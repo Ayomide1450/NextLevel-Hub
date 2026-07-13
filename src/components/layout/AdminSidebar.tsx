@@ -23,7 +23,7 @@ const ROLE_LABEL: Record<AdminRole, string> = {
   MASTER: "Master Admin",
 };
 
-export default function AdminSidebar({ role }: { role: AdminRole }) {
+export default function AdminSidebar({ role, onNavigate }: { role: AdminRole; onNavigate?: () => void }) {
   const pathname = usePathname();
 
   const items = [
@@ -59,6 +59,7 @@ export default function AdminSidebar({ role }: { role: AdminRole }) {
               <Link
                 key={item.href}
                 href={item.href}
+                onClick={onNavigate}
                 className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium mb-0.5 ${
                   active ? "bg-white/10 text-white" : "text-white/60 hover:text-white"
                 }`}
