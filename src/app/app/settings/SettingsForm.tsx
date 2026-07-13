@@ -153,7 +153,7 @@ export default function SettingsForm({
               className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm bg-muted text-ink/50"
             />
             <p className="text-xs text-ink/40 mt-1">
-              Your name is set at signup and can't be changed here — contact support if it needs correcting.
+              Your name is set at signup and can&apos;t be changed here — contact support if it needs correcting.
             </p>
           </div>
           <div>
@@ -164,7 +164,7 @@ export default function SettingsForm({
               className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm bg-muted text-ink/50"
             />
             <p className="text-xs text-ink/40 mt-1">
-              Email changes aren't supported yet — contact support if you need this updated.
+              Email changes aren&apos;t supported yet — contact support if you need this updated.
             </p>
           </div>
           <div className="grid grid-cols-2 gap-3">
@@ -274,7 +274,7 @@ export default function SettingsForm({
           </label>
         ))}
         <p className="text-xs text-ink/40 mt-2">
-          Not wired up yet — these checkboxes don't persist anywhere.
+          Not wired up yet — these checkboxes don&apos;t persist anywhere.
         </p>
       </div>
 

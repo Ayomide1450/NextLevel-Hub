@@ -16,7 +16,7 @@ export default async function AdminAccountsPage() {
     <div>
       <h2 className="font-display text-2xl text-ink font-semibold mb-1">Admin accounts</h2>
       <p className="text-sm text-ink/60 mb-6">
-        Only Master Admins can create or change admin accounts. There's no self-service admin signup.
+        Only Master Admins can create or change admin accounts. There&apos;s no self-service admin signup.
       </p>
       <AdminAccountsClient
         currentAdminId={admin.id}

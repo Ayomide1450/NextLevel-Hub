@@ -28,7 +28,7 @@ export default async function UpgradeCallbackPage({
       {result.granted ? (
         <>
           <CheckCircle2 size={40} className="text-teal mx-auto mb-4" />
-          <h1 className="font-display text-xl font-semibold text-ink mb-2">You're Premium 🎉</h1>
+          <h1 className="font-display text-xl font-semibold text-ink mb-2">You&apos;re Premium 🎉</h1>
           <p className="text-sm text-ink/60 mb-6">Unlimited AI Coach, Resume Studio, and cover letters — enjoy.</p>
           <Link href="/app/dashboard" className="bg-gold text-ink font-semibold text-sm px-6 py-3 rounded-xl inline-block">
             Go to dashboard
