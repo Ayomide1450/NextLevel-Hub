@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import AdminSidebar from "@/components/layout/AdminSidebar";
+import AdminShellClient from "@/components/layout/AdminShellClient";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 
 // Separate shell from the user app (see Document 03, 3.3 Admin nav).
@@ -13,10 +13,5 @@ export default async function AdminDashboardLayout({ children }: { children: Rea
   const admin = await getVerifiedAdmin();
   if (!admin) redirect("/admin/login");
 
-  return (
-    <div className="grid grid-cols-[220px_1fr] min-h-screen bg-paper">
-      <AdminSidebar role={admin.role} />
-      <main className="p-9">{children}</main>
-    </div>
-  );
+  return <AdminShellClient role={admin.role}>{children}</AdminShellClient>;
 }

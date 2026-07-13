@@ -62,21 +62,21 @@ export default function LandingPage() {
       <Navbar />
 
       {/* ---------------- HERO ---------------- */}
-      <section className="pt-14 pb-24 max-w-[1180px] mx-auto px-8">
-        <div className="grid md:grid-cols-2 gap-14 items-center">
+      <section className="pt-8 sm:pt-14 pb-16 sm:pb-24 max-w-[1180px] mx-auto px-4 sm:px-8">
+        <div className="grid md:grid-cols-2 gap-8 sm:gap-14 items-center">
           <div>
             <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">Departures · Your Future</div>
-            <h1 className="font-display text-[56px] leading-[1.03] mt-4 mb-5 max-w-[520px] text-ink font-semibold">
+            <h1 className="font-display text-[32px] sm:text-[42px] md:text-[56px] leading-[1.1] sm:leading-[1.03] mt-4 mb-5 max-w-[520px] text-ink font-semibold">
               Board your next opportunity.
             </h1>
-            <p className="text-[17px] text-ink/60 max-w-[440px] mb-8">
+            <p className="text-[15px] sm:text-[17px] text-ink/60 max-w-[440px] mb-8">
               NextLevel Hub finds the scholarships, jobs, grants and fellowships that actually match you — then helps you prepare a winning application.
             </p>
-            <div className="flex gap-3.5 mb-8">
-              <Link href="/signup" className="inline-flex items-center gap-2 font-semibold text-sm px-[22px] py-3 rounded-xl bg-gold text-ink hover:-translate-y-px transition">
+            <div className="flex flex-col sm:flex-row gap-3 sm:gap-3.5 mb-8">
+              <Link href="/signup" className="inline-flex items-center justify-center gap-2 font-semibold text-sm px-[22px] py-3 rounded-xl bg-gold text-ink hover:-translate-y-px transition">
                 Get matched — it&apos;s free
               </Link>
-              <Link href="/opportunities" className="inline-flex items-center gap-2 font-semibold text-sm px-[22px] py-3 rounded-xl border-[1.5px] border-line-2 text-ink hover:border-ink transition">
+              <Link href="/opportunities" className="inline-flex items-center justify-center gap-2 font-semibold text-sm px-[22px] py-3 rounded-xl border-[1.5px] border-line-2 text-ink hover:border-ink transition">
                 Browse opportunities →
               </Link>
             </div>
@@ -89,7 +89,7 @@ export default function LandingPage() {
 
       {/* ---------------- STAT STRIP ---------------- */}
       <div className="border-t border-b border-line py-7">
-        <div className="max-w-[1180px] mx-auto px-8 flex flex-wrap justify-between gap-5">
+        <div className="max-w-[1180px] mx-auto px-4 sm:px-8 flex flex-wrap justify-between gap-5">
           {stats.map((s) => (
             <div key={s.label} className="font-mono">
               <b className="block font-display text-[26px] text-ink font-semibold">{s.value}</b>
@@ -100,13 +100,13 @@ export default function LandingPage() {
       </div>
 
       {/* ---------------- HOW IT WORKS ---------------- */}
-      <section className="py-24 max-w-[1180px] mx-auto px-8">
+      <section className="py-16 sm:py-24 max-w-[1180px] mx-auto px-4 sm:px-8">
         <div className="max-w-[560px] mb-12">
           <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">How it works</div>
           <h2 className="font-display text-[36px] mt-3 text-ink font-semibold">Four gates to your next level.</h2>
           <p className="text-ink/60 mt-3 text-[15.5px]">Most sites stop at listing opportunities. We stay with you from discovery through arrival.</p>
         </div>
-        <div className="grid grid-cols-2 md:grid-cols-4 border-t-[1.5px] border-b-[1.5px] border-ink">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 border-t-[1.5px] border-b-[1.5px] border-ink">
           {gates.map((g, i) => (
             <div key={g.title} className={`p-6 ${i < gates.length - 1 ? "md:border-r-[1.5px] border-ink" : ""}`}>
               <div className="font-mono text-xs text-gold-deep font-semibold">{g.num}</div>
@@ -118,7 +118,7 @@ export default function LandingPage() {
       </section>
 
       {/* ---------------- CATEGORIES ---------------- */}
-      <section className="pb-24 max-w-[1180px] mx-auto px-8">
+      <section className="pb-16 sm:pb-24 max-w-[1180px] mx-auto px-4 sm:px-8">
         <div className="max-w-[560px] mb-12">
           <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">Where you can go</div>
           <h2 className="font-display text-[36px] mt-3 text-ink font-semibold">Every kind of opportunity, one terminal.</h2>
@@ -139,16 +139,16 @@ export default function LandingPage() {
       </section>
 
       {/* ---------------- AI CO-PILOT ---------------- */}
-      <section className="pb-24 px-8">
-        <div className="max-w-[1180px] mx-auto bg-ink rounded-3xl px-14 py-16">
-          <div className="max-w-[560px] mb-12">
+      <section className="pb-16 sm:pb-24 px-4 sm:px-8">
+        <div className="max-w-[1180px] mx-auto bg-ink rounded-3xl px-6 py-10 sm:px-14 sm:py-16">
+          <div className="max-w-[560px] mb-10 sm:mb-12">
             <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold">Your co-pilot</div>
-            <h2 className="font-display text-[36px] mt-3 text-white font-semibold">AI that works the application with you.</h2>
-            <p className="text-white/60 mt-3 text-[15.5px]">Not a chatbot bolted onto a job board — tools built around actually winning the opportunity.</p>
+            <h2 className="font-display text-[26px] sm:text-[36px] mt-3 text-white font-semibold">AI that works the application with you.</h2>
+            <p className="text-white/60 mt-3 text-[14px] sm:text-[15.5px]">Not a chatbot bolted onto a job board — tools built around actually winning the opportunity.</p>
           </div>
           <div className="grid md:grid-cols-3 gap-5">
             {aiFeatures.map((f) => (
-              <div key={f.title} className="bg-white/5 border border-white/10 rounded-2xl p-6">
+              <div key={f.title} className="bg-white/5 border border-white/10 rounded-2xl p-5 sm:p-6">
                 <span className="w-9 h-9 rounded-lg bg-gold flex items-center justify-center mb-4">
                   <f.icon size={18} className="text-ink" />
                 </span>
@@ -161,7 +161,7 @@ export default function LandingPage() {
       </section>
 
       {/* ---------------- TESTIMONIALS ---------------- */}
-      <section className="pb-24 max-w-[1180px] mx-auto px-8">
+      <section className="pb-16 sm:pb-24 max-w-[1180px] mx-auto px-4 sm:px-8">
         <div className="max-w-[560px] mb-12">
           <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">Postcards from the terminal</div>
           <h2 className="font-display text-[36px] mt-3 text-ink font-semibold">People who boarded early.</h2>
@@ -180,18 +180,18 @@ export default function LandingPage() {
       </section>
 
       {/* ---------------- FINAL CTA ---------------- */}
-      <section className="pb-24 px-8">
-        <div className="max-w-[1180px] mx-auto bg-muted rounded-3xl px-14 py-14 flex flex-col md:flex-row items-center justify-between gap-10">
-          <h2 className="font-display text-[30px] max-w-[380px] text-ink font-semibold">
+      <section className="pb-16 sm:pb-24 px-4 sm:px-8">
+        <div className="max-w-[1180px] mx-auto bg-muted rounded-3xl px-6 py-10 sm:px-14 sm:py-14 flex flex-col md:flex-row items-center justify-between gap-8 sm:gap-10">
+          <h2 className="font-display text-[24px] sm:text-[30px] max-w-[380px] text-ink font-semibold text-center md:text-left">
             Your seat is ready. Let&apos;s find where you&apos;re headed next.
           </h2>
-          <form className="flex gap-2.5">
+          <form className="flex flex-col sm:flex-row gap-2.5 w-full md:w-auto">
             <input
               type="email"
               placeholder="you@email.com"
-              className="px-4 py-3.5 rounded-xl border-[1.5px] border-line-2 min-w-[230px] text-sm"
+              className="px-4 py-3.5 rounded-xl border-[1.5px] border-line-2 w-full sm:min-w-[230px] text-sm"
             />
-            <button type="submit" className="bg-ink text-white font-semibold text-sm px-[22px] py-3.5 rounded-xl hover:-translate-y-px transition">
+            <button type="submit" className="bg-ink text-white font-semibold text-sm px-[22px] py-3.5 rounded-xl hover:-translate-y-px transition whitespace-nowrap">
               Get started →
             </button>
           </form>

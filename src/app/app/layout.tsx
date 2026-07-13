@@ -1,6 +1,5 @@
 import { redirect } from "next/navigation";
-import Sidebar from "@/components/layout/Sidebar";
-import Topbar from "@/components/layout/Topbar";
+import AppShellClient from "@/components/layout/AppShellClient";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
 
 // Wraps every /app/* route with the authenticated app shell.
@@ -16,13 +15,5 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const userId = await getVerifiedUserId();
   if (!userId) redirect("/login");
 
-  return (
-    <div className="grid grid-cols-[236px_1fr] min-h-screen">
-      <Sidebar />
-      <div>
-        <Topbar />
-        <main className="p-9">{children}</main>
-      </div>
-    </div>
-  );
+  return <AppShellClient>{children}</AppShellClient>;
 }
