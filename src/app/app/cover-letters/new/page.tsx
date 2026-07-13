@@ -1,0 +1,82 @@
+"use client";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+
+const tones = ["Confident", "Formal", "Conversational"];
+
+export default function CoverLetterGeneratorPage() {
+  const router = useRouter();
+  const [resumeText, setResumeText] = useState("");
+  const [jobDescription, setJobDescription] = useState("");
+  const [tone, setTone] = useState(tones[0]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [preview, setPreview] = useState("");
+
+  async function generate() {
+    setError("");
+    if (!jobDescription.trim()) {
+      setError("Paste a job description first.");
+      return;
+    }
+    setLoading(true);
+    const res = await fetch("/api/ai/cover-letter", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ resumeText, jobDescription, tone }),
+    });
+    const data = await res.json();
+    setLoading(false);
+
+    if (!res.ok) {
+      setError(data.error || "Something went wrong.");
+      return;
+    }
+    setPreview(data.content);
+    setTimeout(() => router.push(`/app/cover-letters/${data.id}`), 600);
+  }
+
+  return (
+    <div>
+      <h2 className="font-display text-2xl text-ink font-semibold mb-1">New cover letter</h2>
+      <p className="text-ink/60 text-sm mb-6">Paste a job description — AI drafts the rest.</p>
+
+      <div className="grid lg:grid-cols-2 gap-6">
+        <div className="bg-white border border-line rounded-2xl p-5 space-y-4">
+          <div>
+            <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Your background (optional but recommended)</label>
+            <textarea value={resumeText} onChange={(e) => setResumeText(e.target.value)} placeholder="Paste relevant resume content..." className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-3 text-sm min-h-[100px]" />
+          </div>
+          <div>
+            <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Job description or opportunity</label>
+            <textarea value={jobDescription} onChange={(e) => setJobDescription(e.target.value)} placeholder="Paste the job description..." className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-3 text-sm min-h-[160px]" />
+          </div>
+          <div>
+            <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Tone</label>
+            <div className="flex gap-2">
+              {tones.map((t) => (
+                <button key={t} onClick={() => setTone(t)} className={`text-sm px-3.5 py-1.5 rounded-full border ${tone === t ? "bg-ink text-white border-ink" : "border-line-2 text-ink/60"}`}>
+                  {t}
+                </button>
+              ))}
+            </div>
+          </div>
+          {error && <div className="text-coral text-xs">{error}</div>}
+          <button onClick={generate} disabled={loading} className="w-full bg-gold text-ink font-semibold text-sm py-3 rounded-xl disabled:opacity-60">
+            {loading ? "Generating..." : "Generate cover letter"}
+          </button>
+        </div>
+
+        <div className="bg-muted rounded-2xl p-6">
+          {preview ? (
+            <p className="text-sm text-ink whitespace-pre-wrap leading-6">{preview}</p>
+          ) : (
+            <div className="h-full flex items-center justify-center text-center">
+              <p className="text-ink/40 text-sm max-w-[220px]">Your generated letter will appear here, then open for editing.</p>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,40 @@
+import { NextResponse } from "next/server";
+import { getVerifiedUserId } from "@/lib/auth-helpers";
+import { prisma } from "@/lib/prisma";
+
+// PATCH /api/account — updates the Profile (gender, phone, country, education,
+// careerInterests) for the signed-in user.
+// name and email are both locked post-signup — enforced here, not just hidden
+// in the UI, so a direct API call can't bypass that decision either.
+export async function PATCH(request: Request) {
+  const userId = await getVerifiedUserId();
+  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const { gender, phone, country, education, careerInterests } = await request.json();
+  // careerInterests must be an array (Prisma String[] can't take undefined on create,
+  // and we want an explicit [] rather than silently keeping a stale value on update).
+  const interests = Array.isArray(careerInterests) ? careerInterests : [];
+
+  const profile = await prisma.profile.upsert({
+    where: { userId },
+    update: { gender, phone, country, education, careerInterests: interests },
+    create: { userId, gender, phone, country, education, careerInterests: interests },
+  });
+
+  return NextResponse.json({ profile });
+}
+
+// DELETE /api/account — deletes the signed-in user and everything they own.
+// Every child relation (Profile, Application, SavedOpportunity, Resume,
+// CoverLetter, AiChat, Notification, Account, Session, PasswordResetToken)
+// now has onDelete: Cascade in schema.prisma, so this single delete is enough
+// — no manual cleanup ordering needed. Requires `npx prisma db push` to have
+// been run after that schema change for the DB to actually enforce it.
+export async function DELETE() {
+  const userId = await getVerifiedUserId();
+  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  await prisma.user.delete({ where: { id: userId } });
+
+  return NextResponse.json({ message: "Account deleted." });
+}

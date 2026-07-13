@@ -1,0 +1,41 @@
+import "@/styles/globals.css";
+import "@fontsource/space-grotesk/400.css";
+import "@fontsource/space-grotesk/500.css";
+import "@fontsource/space-grotesk/600.css";
+import "@fontsource/space-grotesk/700.css";
+import "@fontsource/inter/400.css";
+import "@fontsource/inter/500.css";
+import "@fontsource/inter/600.css";
+import "@fontsource/inter/700.css";
+import "@fontsource/ibm-plex-mono/400.css";
+import "@fontsource/ibm-plex-mono/500.css";
+import "@fontsource/ibm-plex-mono/600.css";
+import SessionProviderWrapper from "@/components/SessionProviderWrapper";
+import HelpWidget from "@/components/HelpWidget";
+
+// Self-hosted via @fontsource instead of next/font/google. Same three fonts
+// (Space Grotesk, Inter, IBM Plex Mono) as before, but the actual font files
+// now ship as static assets inside node_modules via npm — downloaded once via
+// npm (which reaches the npm registry fine), not fetched live from
+// fonts.googleapis.com on every dev/build (which was timing out repeatedly).
+const fontStyle = {
+  "--font-display": "'Space Grotesk', sans-serif",
+  "--font-body": "'Inter', sans-serif",
+  "--font-mono": "'IBM Plex Mono', monospace",
+} as React.CSSProperties;
+
+export const metadata = {
+  title: "NextLevel Hub — Board your next opportunity",
+  description: "Discover, prepare for, and win the scholarship, job, grant or fellowship that moves you forward.",
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en" style={fontStyle}>
+      <body className="font-body bg-paper text-ink antialiased">
+        <SessionProviderWrapper>{children}</SessionProviderWrapper>
+        <HelpWidget />
+      </body>
+    </html>
+  );
+}

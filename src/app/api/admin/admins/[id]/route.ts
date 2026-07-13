@@ -1,0 +1,32 @@
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { getVerifiedAdmin } from "@/lib/admin-session";
+
+// PATCH /api/admin/admins/[id] — { role } (MASTER only)
+export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const admin = await getVerifiedAdmin("MASTER");
+  if (!admin) return NextResponse.json({ error: "Forbidden — Master Admin only." }, { status: 403 });
+
+  const { role } = await request.json();
+  if (!["STAFF", "MANAGER", "MASTER"].includes(role)) {
+    return NextResponse.json({ error: "Invalid role" }, { status: 400 });
+  }
+
+  const updated = await prisma.adminUser.update({ where: { id }, data: { role } });
+  return NextResponse.json({ id: updated.id, role: updated.role });
+}
+
+// DELETE /api/admin/admins/[id] — remove an admin account (MASTER only)
+export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const admin = await getVerifiedAdmin("MASTER");
+  if (!admin) return NextResponse.json({ error: "Forbidden — Master Admin only." }, { status: 403 });
+
+  if (id === admin.id) {
+    return NextResponse.json({ error: "You can't remove your own account while logged in as it." }, { status: 400 });
+  }
+
+  await prisma.adminUser.delete({ where: { id } });
+  return NextResponse.json({ deleted: true });
+}

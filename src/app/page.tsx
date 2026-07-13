@@ -1,0 +1,204 @@
+import Link from "next/link";
+import Navbar from "@/components/layout/Navbar";
+import Footer from "@/components/layout/Footer";
+import DeparturesBoard from "@/components/ui/DeparturesBoard";
+import {
+  GraduationCap,
+  Laptop,
+  FileText,
+  Landmark,
+  Plane,
+  Trophy,
+  Mail,
+  MessageCircle,
+  Stamp,
+} from "lucide-react";
+
+const heroRows = [
+  { dest: "Chevening Scholarship", org: "FCDO · United Kingdom", type: "Scholarship", closes: "12 days", status: "boarding" as const },
+  { dest: "Google UX Internship", org: "Google · Remote", type: "Internship", closes: "4 days", status: "final" as const },
+  { dest: "MTN Graduate Programme", org: "MTN · Lagos, NG", type: "Job", closes: "21 days", status: "open" as const },
+  { dest: "Mastercard Foundation", org: "Fellowship · Pan-Africa", type: "Fellowship", closes: "33 days", status: "open" as const },
+];
+
+const stats = [
+  { value: "12,400+", label: "OPPORTUNITIES TRACKED" },
+  { value: "58", label: "COUNTRIES COVERED" },
+  { value: "<15s", label: "AI RESUME REVIEW" },
+  { value: "40,000+", label: "BOARDING PASSES ISSUED" },
+];
+
+const gates = [
+  { num: "GATE 01", title: "Discover", desc: "AI matches opportunities to your profile, skills and interests — automatically." },
+  { num: "GATE 02", title: "Prepare", desc: "AI reviews your CV, scores it against ATS systems, and drafts your cover letter." },
+  { num: "GATE 03", title: "Apply", desc: "Apply directly on the source site — we track every deadline so nothing slips." },
+  { num: "GATE 04", title: "Arrive", desc: "Track your status through interview, offer and acceptance, in one place." },
+];
+
+const categories = [
+  { icon: GraduationCap, name: "Scholarships", count: "2,300+ open" },
+  { icon: Laptop, name: "Remote Jobs", count: "4,120+ open" },
+  { icon: FileText, name: "Internships", count: "1,850+ open" },
+  { icon: Landmark, name: "Grants", count: "760+ open" },
+  { icon: Plane, name: "Fellowships", count: "540+ open" },
+  { icon: Trophy, name: "Competitions", count: "310+ open" },
+];
+
+const aiFeatures = [
+  { icon: FileText, title: "Resume X-ray", desc: "Upload your CV and get an ATS score, section-by-section feedback, and rewritten bullet points in seconds." },
+  { icon: Mail, title: "Cover letters, drafted", desc: "Paste a job description and get a tailored, editable cover letter — ready to export as PDF or DOCX." },
+  { icon: MessageCircle, title: "Ask your co-pilot", desc: "\"Which scholarship fits me?\" \"How do I prepare for this interview?\" Get answers grounded in your profile." },
+];
+
+const postcards = [
+  { quote: "I found the Chevening deadline three weeks before it closed, and the AI cover letter draft saved me a whole weekend.", who: "Amaka, Lagos → Chevening Scholar", rotate: "rotate-1" },
+  { quote: "My CV score went from 58 to 91. I started hearing back from remote roles within two weeks.", who: "Tunde, Ibadan → Remote Product Design", rotate: "-rotate-1" },
+  { quote: "The deadline reminders alone are worth it. I used to lose track across a dozen browser tabs.", who: "Grace, Abuja → Mastercard Fellow", rotate: "-rotate-[2deg]" },
+];
+
+export default function LandingPage() {
+  return (
+    <div>
+      <Navbar />
+
+      {/* ---------------- HERO ---------------- */}
+      <section className="pt-14 pb-24 max-w-[1180px] mx-auto px-8">
+        <div className="grid md:grid-cols-2 gap-14 items-center">
+          <div>
+            <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">Departures · Your Future</div>
+            <h1 className="font-display text-[56px] leading-[1.03] mt-4 mb-5 max-w-[520px] text-ink font-semibold">
+              Board your next opportunity.
+            </h1>
+            <p className="text-[17px] text-ink/60 max-w-[440px] mb-8">
+              NextLevel Hub finds the scholarships, jobs, grants and fellowships that actually match you — then helps you prepare a winning application.
+            </p>
+            <div className="flex gap-3.5 mb-8">
+              <Link href="/signup" className="inline-flex items-center gap-2 font-semibold text-sm px-[22px] py-3 rounded-xl bg-gold text-ink hover:-translate-y-px transition">
+                Get matched — it&apos;s free
+              </Link>
+              <Link href="/opportunities" className="inline-flex items-center gap-2 font-semibold text-sm px-[22px] py-3 rounded-xl border-[1.5px] border-line-2 text-ink hover:border-ink transition">
+                Browse opportunities →
+              </Link>
+            </div>
+            <div className="font-mono text-xs text-ink/60">No credit card · 3-minute setup · 12,400+ opportunities tracked</div>
+          </div>
+
+          <DeparturesBoard rows={heroRows} />
+        </div>
+      </section>
+
+      {/* ---------------- STAT STRIP ---------------- */}
+      <div className="border-t border-b border-line py-7">
+        <div className="max-w-[1180px] mx-auto px-8 flex flex-wrap justify-between gap-5">
+          {stats.map((s) => (
+            <div key={s.label} className="font-mono">
+              <b className="block font-display text-[26px] text-ink font-semibold">{s.value}</b>
+              <span className="text-[11.5px] text-ink/60 tracking-wide">{s.label}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* ---------------- HOW IT WORKS ---------------- */}
+      <section className="py-24 max-w-[1180px] mx-auto px-8">
+        <div className="max-w-[560px] mb-12">
+          <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">How it works</div>
+          <h2 className="font-display text-[36px] mt-3 text-ink font-semibold">Four gates to your next level.</h2>
+          <p className="text-ink/60 mt-3 text-[15.5px]">Most sites stop at listing opportunities. We stay with you from discovery through arrival.</p>
+        </div>
+        <div className="grid grid-cols-2 md:grid-cols-4 border-t-[1.5px] border-b-[1.5px] border-ink">
+          {gates.map((g, i) => (
+            <div key={g.title} className={`p-6 ${i < gates.length - 1 ? "md:border-r-[1.5px] border-ink" : ""}`}>
+              <div className="font-mono text-xs text-gold-deep font-semibold">{g.num}</div>
+              <h3 className="font-display text-lg mt-2.5 mb-2 text-ink font-semibold">{g.title}</h3>
+              <p className="text-[13.5px] text-ink/60">{g.desc}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* ---------------- CATEGORIES ---------------- */}
+      <section className="pb-24 max-w-[1180px] mx-auto px-8">
+        <div className="max-w-[560px] mb-12">
+          <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">Where you can go</div>
+          <h2 className="font-display text-[36px] mt-3 text-ink font-semibold">Every kind of opportunity, one terminal.</h2>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+          {categories.map((c) => (
+            <div key={c.name} className="bg-white border border-line rounded-2xl p-5 flex items-center gap-3.5 hover:border-ink hover:-translate-y-0.5 transition">
+              <span className="w-10 h-10 rounded-xl bg-muted flex items-center justify-center flex-shrink-0">
+                <c.icon size={20} className="text-ink" />
+              </span>
+              <div>
+                <h4 className="text-[15.5px] font-semibold text-ink">{c.name}</h4>
+                <span className="font-mono text-xs text-ink/60">{c.count}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* ---------------- AI CO-PILOT ---------------- */}
+      <section className="pb-24 px-8">
+        <div className="max-w-[1180px] mx-auto bg-ink rounded-3xl px-14 py-16">
+          <div className="max-w-[560px] mb-12">
+            <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold">Your co-pilot</div>
+            <h2 className="font-display text-[36px] mt-3 text-white font-semibold">AI that works the application with you.</h2>
+            <p className="text-white/60 mt-3 text-[15.5px]">Not a chatbot bolted onto a job board — tools built around actually winning the opportunity.</p>
+          </div>
+          <div className="grid md:grid-cols-3 gap-5">
+            {aiFeatures.map((f) => (
+              <div key={f.title} className="bg-white/5 border border-white/10 rounded-2xl p-6">
+                <span className="w-9 h-9 rounded-lg bg-gold flex items-center justify-center mb-4">
+                  <f.icon size={18} className="text-ink" />
+                </span>
+                <h4 className="text-white text-base font-semibold mb-2">{f.title}</h4>
+                <p className="text-white/55 text-[13.5px]">{f.desc}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ---------------- TESTIMONIALS ---------------- */}
+      <section className="pb-24 max-w-[1180px] mx-auto px-8">
+        <div className="max-w-[560px] mb-12">
+          <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">Postcards from the terminal</div>
+          <h2 className="font-display text-[36px] mt-3 text-ink font-semibold">People who boarded early.</h2>
+        </div>
+        <div className="grid md:grid-cols-3 gap-6">
+          {postcards.map((p) => (
+            <div key={p.who} className={`bg-white border border-line rounded-2xl p-6 relative ${p.rotate}`}>
+              <span className="absolute top-[18px] right-[18px] w-[38px] h-[44px] border-[1.5px] border-dashed border-line-2 rounded flex items-center justify-center bg-white">
+                <Stamp size={18} className="text-gold-deep" />
+              </span>
+              <p className="text-[14.5px] mb-4 pr-12 text-ink">{p.quote}</p>
+              <div className="font-mono text-xs text-ink/60">— {p.who}</div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* ---------------- FINAL CTA ---------------- */}
+      <section className="pb-24 px-8">
+        <div className="max-w-[1180px] mx-auto bg-muted rounded-3xl px-14 py-14 flex flex-col md:flex-row items-center justify-between gap-10">
+          <h2 className="font-display text-[30px] max-w-[380px] text-ink font-semibold">
+            Your seat is ready. Let&apos;s find where you&apos;re headed next.
+          </h2>
+          <form className="flex gap-2.5">
+            <input
+              type="email"
+              placeholder="you@email.com"
+              className="px-4 py-3.5 rounded-xl border-[1.5px] border-line-2 min-w-[230px] text-sm"
+            />
+            <button type="submit" className="bg-ink text-white font-semibold text-sm px-[22px] py-3.5 rounded-xl hover:-translate-y-px transition">
+              Get started →
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <Footer />
+    </div>
+  );
+}

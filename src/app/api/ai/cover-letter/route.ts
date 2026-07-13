@@ -1,0 +1,36 @@
+import { NextResponse } from "next/server";
+import { generateChatReply, isAiConfigured } from "@/lib/ai";
+import { prisma } from "@/lib/prisma";
+import { getVerifiedUserId } from "@/lib/auth-helpers";
+
+// POST /api/ai/cover-letter — { resumeText, jobDescription, tone, opportunityId? }
+export async function POST(request: Request) {
+  const userId = await getVerifiedUserId();
+  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  if (!isAiConfigured()) {
+    return NextResponse.json({ error: "GROQ_API_KEY is not set. Add it to your .env file." }, { status: 501 });
+  }
+
+  const { resumeText, jobDescription, tone = "Confident", opportunityId } = await request.json();
+  if (!jobDescription) {
+    return NextResponse.json({ error: "jobDescription is required" }, { status: 400 });
+  }
+
+  const content = await generateChatReply([
+    {
+      role: "system",
+      content: `You write tailored, specific cover letters — never generic filler. Tone: ${tone}. Output only the letter body, no subject line, no markdown.`,
+    },
+    {
+      role: "user",
+      content: `Job description / opportunity:\n${jobDescription}\n\nApplicant background:\n${resumeText || "No resume provided — write a strong general letter based on the job description alone."}`,
+    },
+  ]);
+
+  const coverLetter = await prisma.coverLetter.create({
+    data: { userId, opportunityId: opportunityId || null, content, tone },
+  });
+
+  return NextResponse.json(coverLetter, { status: 201 });
+}

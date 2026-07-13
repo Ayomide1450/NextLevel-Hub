@@ -1,0 +1,33 @@
+import { prisma } from "@/lib/prisma";
+import SubmissionRow from "./SubmissionRow";
+
+export default async function AdminSubmissionsPage() {
+  const submissions = await prisma.opportunity.findMany({
+    where: { status: "PENDING" },
+    orderBy: { createdAt: "asc" },
+  });
+
+  return (
+    <div>
+      <h2 className="font-display text-2xl text-ink font-semibold mb-1">Submissions</h2>
+      <p className="text-sm text-ink/60 mb-6">Recruiter-submitted opportunities awaiting review before they go live.</p>
+
+      {submissions.length === 0 && (
+        <div className="bg-muted rounded-2xl p-10 text-center text-sm text-ink/40">Nothing pending review.</div>
+      )}
+
+      <div className="space-y-3">
+        {submissions.map((s) => (
+          <SubmissionRow
+            key={s.id}
+            id={s.id}
+            title={s.title}
+            organization={s.organization}
+            category={s.category}
+            deadline={s.deadline.toISOString()}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}

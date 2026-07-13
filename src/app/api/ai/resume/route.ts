@@ -1,0 +1,95 @@
+import { NextResponse } from "next/server";
+import { generateJson, isAiConfigured } from "@/lib/ai";
+import { prisma } from "@/lib/prisma";
+import { getVerifiedUserId } from "@/lib/auth-helpers";
+import { getUsageStatus, recordUsage } from "@/lib/usage";
+import { logError } from "@/lib/error-log";
+
+const SYSTEM_PROMPT = `You are an expert resume reviewer for NextLevel Hub. Given resume text, evaluate it
+and respond with ONLY valid JSON (no markdown fences, no commentary) in exactly this shape:
+{
+  "score": <integer 0-100, an estimated ATS-compatibility + quality score>,
+  "sections": [
+    { "title": "Professional Summary", "status": "good" | "warn", "note": "<one sentence of specific feedback>" },
+    { "title": "Experience", "status": "good" | "warn", "note": "..." },
+    { "title": "Skills", "status": "good" | "warn", "note": "..." },
+    { "title": "Formatting", "status": "good" | "warn", "note": "..." },
+    { "title": "Education", "status": "good" | "warn", "note": "..." }
+  ]
+}`;
+
+type ResumeFeedback = {
+  score?: number;
+  sections?: { title: string; status: "good" | "warn"; note: string }[];
+};
+
+// POST /api/ai/resume — { resumeText: string }
+// NOTE: this accepts plain text for now. Wiring up real PDF/DOCX text extraction
+// (e.g. via pdf-parse or mammoth) is a follow-up — see README "Next steps".
+export async function POST(request: Request) {
+  const userId = await getVerifiedUserId();
+  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  if (!isAiConfigured()) {
+    return NextResponse.json({ error: "GROQ_API_KEY is not set. Add it to your .env file." }, { status: 501 });
+  }
+
+  const { resumeText } = await request.json();
+  if (!resumeText || resumeText.trim().length < 50) {
+    return NextResponse.json({ error: "Please paste at least a few sentences of resume content." }, { status: 400 });
+  }
+
+  const usage = await getUsageStatus(userId, "RESUME_ANALYSIS");
+  if (!usage.allowed) {
+    return NextResponse.json(
+      {
+        error: `You've used all ${usage.limit} free Resume Studio analyses for today. Upgrade to Premium for unlimited access, or try again after ${usage.resetsAt?.toLocaleString()}.`,
+        limitReached: true,
+        resetsAt: usage.resetsAt,
+      },
+      { status: 429 }
+    );
+  }
+
+  let parsed: ResumeFeedback;
+  try {
+    parsed = await generateJson<ResumeFeedback>([
+      { role: "system", content: SYSTEM_PROMPT },
+      { role: "user", content: resumeText },
+    ]);
+  } catch (err) {
+    // Logging the REAL error server-side — the previous version discarded it entirely,
+    // which is exactly the kind of thing that makes "it's just not working" impossible to debug.
+    console.error("Resume analysis (Groq) error:", err);
+    logError("api/ai/resume", err);
+    const detail = err instanceof Error ? err.message : "Unknown error";
+    return NextResponse.json({ error: `AI analysis failed: ${detail}` }, { status: 502 });
+  }
+  await recordUsage(userId, "RESUME_ANALYSIS");
+
+  const resume = await prisma.resume.create({
+    data: {
+      userId,
+      fileUrl: "text-input", // placeholder until real file upload/storage is wired up
+      atsScore: parsed.score ?? null,
+      feedback: parsed,
+    },
+  });
+
+  return NextResponse.json({ id: resume.id, ...parsed });
+}
+
+// GET /api/ai/resume — this user's past analyses, most recent first.
+// Powers the "Version history" list on the Resume Studio page.
+export async function GET() {
+  const userId = await getVerifiedUserId();
+  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const resumes = await prisma.resume.findMany({
+    where: { userId },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, atsScore: true, createdAt: true },
+  });
+
+  return NextResponse.json({ resumes });
+}

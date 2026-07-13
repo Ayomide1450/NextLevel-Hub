@@ -1,0 +1,56 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { prisma } from "@/lib/prisma";
+import { auth } from "@/auth";
+
+function formatDate(d: Date | null) {
+  if (!d) return "—";
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
+
+export default async function ApplicationDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const session = await auth();
+  if (!session?.user?.id) return null;
+
+  const application = await prisma.application.findUnique({
+    where: { id },
+    include: { opportunity: true },
+  });
+
+  if (!application || application.userId !== session.user.id) notFound();
+
+  return (
+    <div>
+      <Link href="/app/applications" className="font-mono text-[13px] text-ink/60 font-semibold mb-6 inline-block">
+        ← Back to Applications
+      </Link>
+
+      <div className="flex justify-between items-start mb-8">
+        <div>
+          <h1 className="font-display text-[26px] text-ink font-semibold">{application.opportunity.title}</h1>
+          <p className="text-ink/60 text-sm mt-1">{application.opportunity.organization}</p>
+        </div>
+        <span className="font-mono text-xs font-semibold px-3 py-1.5 rounded-md bg-gold/15 text-gold-deep">
+          {application.status.charAt(0) + application.status.slice(1).toLowerCase()}
+        </span>
+      </div>
+
+      <div className="grid lg:grid-cols-[1.6fr_1fr] gap-6">
+        <div className="bg-white border border-line rounded-2xl p-5">
+          <h3 className="text-base font-semibold text-ink mb-3">Notes</h3>
+          <p className="text-sm text-ink/60">{application.notes || "No notes yet."}</p>
+        </div>
+
+        <div className="bg-white border border-line rounded-2xl p-5 h-fit">
+          <h3 className="text-base font-semibold text-ink mb-4">Details</h3>
+          <div className="space-y-3.5 text-sm">
+            <div><div className="text-ink/50 text-xs font-mono uppercase">Deadline</div><div className="font-medium text-ink mt-0.5">{formatDate(application.opportunity.deadline)}</div></div>
+            <div><div className="text-ink/50 text-xs font-mono uppercase">Last updated</div><div className="font-medium text-ink mt-0.5">{formatDate(application.updatedAt)}</div></div>
+            <div><div className="text-ink/50 text-xs font-mono uppercase">Official link</div><a href={application.opportunity.applyUrl} target="_blank" className="font-medium text-teal mt-0.5 block truncate">{application.opportunity.applyUrl}</a></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

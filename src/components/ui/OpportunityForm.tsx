@@ -1,0 +1,119 @@
+"use client";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+
+const categories = ["SCHOLARSHIP", "REMOTE_JOB", "INTERNSHIP", "GRANT", "FELLOWSHIP", "COMPETITION", "CONFERENCE"];
+
+type Initial = {
+  id?: string;
+  title?: string;
+  organization?: string;
+  description?: string;
+  category?: string;
+  country?: string;
+  remote?: boolean;
+  funding?: string;
+  deadline?: string;
+  applyUrl?: string;
+};
+
+export default function OpportunityForm({ initial = {} }: { initial?: Initial }) {
+  const router = useRouter();
+  const [form, setForm] = useState({
+    title: initial.title || "",
+    organization: initial.organization || "",
+    description: initial.description || "",
+    category: initial.category || categories[0],
+    country: initial.country || "",
+    remote: initial.remote || false,
+    funding: initial.funding || "",
+    deadline: initial.deadline ? initial.deadline.slice(0, 10) : "",
+    applyUrl: initial.applyUrl || "",
+  });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
+    setForm((prev) => ({ ...prev, [key]: value }));
+  }
+
+  async function submit() {
+    setError("");
+    if (!form.title || !form.organization || !form.description || !form.deadline || !form.applyUrl) {
+      setError("Please fill in all required fields.");
+      return;
+    }
+    setSaving(true);
+
+    const url = initial.id ? `/api/opportunities/${initial.id}` : "/api/admin/opportunities";
+    const method = initial.id ? "PATCH" : "POST";
+
+    const res = await fetch(url, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(form),
+    });
+
+    setSaving(false);
+    if (!res.ok) {
+      const data = await res.json();
+      setError(data.error || "Something went wrong.");
+      return;
+    }
+    router.push("/admin/opportunities");
+    router.refresh();
+  }
+
+  return (
+    <div className="bg-white border border-line rounded-2xl p-6 max-w-[640px] space-y-4">
+      {error && <div className="bg-coral/10 border border-coral/30 text-coral text-[13px] rounded-lg px-3.5 py-2.5">{error}</div>}
+
+      <div>
+        <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Title *</label>
+        <input value={form.title} onChange={(e) => set("title", e.target.value)} className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
+      </div>
+      <div>
+        <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Organization *</label>
+        <input value={form.organization} onChange={(e) => set("organization", e.target.value)} className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
+      </div>
+      <div>
+        <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Description *</label>
+        <textarea value={form.description} onChange={(e) => set("description", e.target.value)} className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-3 text-sm min-h-[100px]" />
+      </div>
+      <div className="grid grid-cols-2 gap-3.5">
+        <div>
+          <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Category</label>
+          <select value={form.category} onChange={(e) => set("category", e.target.value)} className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm">
+            {categories.map((c) => <option key={c} value={c}>{c.replace("_", " ")}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Funding</label>
+          <input value={form.funding} onChange={(e) => set("funding", e.target.value)} placeholder="Fully Funded / Paid / Unpaid" className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-3.5">
+        <div>
+          <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Country</label>
+          <input value={form.country} onChange={(e) => set("country", e.target.value)} className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
+        </div>
+        <div>
+          <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Deadline *</label>
+          <input type="date" value={form.deadline} onChange={(e) => set("deadline", e.target.value)} className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
+        </div>
+      </div>
+      <label className="flex items-center gap-2 text-sm text-ink">
+        <input type="checkbox" checked={form.remote} onChange={(e) => set("remote", e.target.checked)} className="accent-ink" />
+        Remote
+      </label>
+      <div>
+        <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Apply URL *</label>
+        <input value={form.applyUrl} onChange={(e) => set("applyUrl", e.target.value)} placeholder="https://..." className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
+      </div>
+
+      <button onClick={submit} disabled={saving} className="bg-gold text-ink font-semibold text-sm px-6 py-3 rounded-xl disabled:opacity-60">
+        {saving ? "Saving..." : initial.id ? "Save changes" : "Create opportunity"}
+      </button>
+    </div>
+  );
+}

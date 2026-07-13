@@ -1,0 +1,103 @@
+import Link from "next/link";
+import { prisma } from "@/lib/prisma";
+import { auth } from "@/auth";
+import OpportunityCard from "@/components/ui/OpportunityCard";
+
+function formatDate(d: Date) {
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
+
+const categoryLabels: Record<string, string> = {
+  SCHOLARSHIP: "Scholarships",
+  REMOTE_JOB: "Remote Jobs",
+  INTERNSHIP: "Internships",
+  GRANT: "Grants",
+  FELLOWSHIP: "Fellowships",
+  COMPETITION: "Competitions",
+  CONFERENCE: "Conferences",
+};
+
+export default async function OpportunitiesSearchPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ category?: string; q?: string }>;
+}) {
+  const { category, q } = await searchParams;
+  const session = await auth();
+
+  const [opportunities, savedRows] = await Promise.all([
+    prisma.opportunity.findMany({
+      where: {
+        status: "PUBLISHED",
+        ...(category ? { category: category as never } : {}),
+        ...(q
+          ? {
+              OR: [
+                { title: { contains: q, mode: "insensitive" } },
+                { organization: { contains: q, mode: "insensitive" } },
+              ],
+            }
+          : {}),
+      },
+      orderBy: { deadline: "asc" },
+    }),
+    session?.user?.id
+      ? prisma.savedOpportunity.findMany({ where: { userId: session.user.id }, select: { opportunityId: true } })
+      : Promise.resolve([]),
+  ]);
+
+  const savedIds = new Set(savedRows.map((s) => s.opportunityId));
+
+  return (
+    <div className="grid md:grid-cols-[230px_1fr] gap-6">
+      <aside>
+        <div className="mb-5">
+          <h5 className="font-mono text-[11px] uppercase tracking-wide text-ink/50 mb-2.5">Category</h5>
+          <Link href="/app/opportunities" className={`block text-[13.5px] py-1 ${!category ? "font-semibold text-ink" : "text-ink/60"}`}>
+            All categories
+          </Link>
+          {Object.entries(categoryLabels).map(([value, label]) => (
+            <Link
+              key={value}
+              href={`/app/opportunities?category=${value}`}
+              className={`block text-[13.5px] py-1 ${category === value ? "font-semibold text-ink" : "text-ink/60"}`}
+            >
+              {label}
+            </Link>
+          ))}
+        </div>
+      </aside>
+
+      <section>
+        <div className="flex justify-between items-center mb-4">
+          <span className="font-mono text-[13px] text-ink/60">
+            {opportunities.length} opportunities {q ? `matching "${q}"` : "depart soon"}
+          </span>
+        </div>
+
+        {opportunities.length === 0 ? (
+          <div className="bg-muted rounded-2xl p-10 text-center text-ink/50 text-sm">
+            No opportunities found{q ? ` for "${q}"` : ""}. Try a different {q ? "search term" : "category"}, or run{" "}
+            <code className="font-mono bg-white px-1.5 py-0.5 rounded">npx prisma db seed</code> to load sample data.
+          </div>
+        ) : (
+          opportunities.map((o) => (
+            <OpportunityCard
+              key={o.id}
+              id={o.id}
+              title={o.title}
+              org={`${o.organization}${o.country ? ` · ${o.country}` : o.remote ? " · Remote" : ""}`}
+              tags={[
+                ...(o.funding ? [{ label: o.funding, tone: "gold" as const }] : []),
+                { label: categoryLabels[o.category] ?? o.category, tone: "teal" as const },
+              ]}
+              closes={formatDate(o.deadline)}
+              route={o.remote ? "ANY → RMT" : o.country ? o.country.slice(0, 3).toUpperCase() : "—"}
+              savedDefault={savedIds.has(o.id)}
+            />
+          ))
+        )}
+      </section>
+    </div>
+  );
+}

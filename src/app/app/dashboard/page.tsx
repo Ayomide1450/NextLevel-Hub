@@ -1,0 +1,147 @@
+import Link from "next/link";
+import { prisma } from "@/lib/prisma";
+import { auth } from "@/auth";
+import DeparturesBoard from "@/components/ui/DeparturesBoard";
+import StatCard from "@/components/ui/StatCard";
+import { MessageCircle } from "lucide-react";
+
+function daysUntil(d: Date) {
+  const diff = Math.ceil((d.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+  return diff;
+}
+function formatDate(d: Date) {
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
+
+const tagTone: Record<string, string> = {
+  INTERESTED: "bg-teal/10 text-teal", PREPARING: "bg-coral/10 text-coral", APPLIED: "bg-teal/10 text-teal",
+  ASSESSMENT: "bg-gold/15 text-gold-deep", INTERVIEW: "bg-gold/15 text-gold-deep",
+  OFFER: "bg-teal/10 text-teal", REJECTED: "bg-coral/10 text-coral", ACCEPTED: "bg-teal/10 text-teal",
+};
+
+export default async function DashboardPage() {
+  const session = await auth();
+  if (!session?.user?.id) return null;
+  const userId = session.user.id;
+  const firstName = session.user.name?.split(" ")[0] || "there";
+
+  const [applications, savedCount, recommended, profile] = await Promise.all([
+    prisma.application.findMany({ where: { userId }, include: { opportunity: true }, orderBy: { updatedAt: "desc" }, take: 3 }),
+    prisma.savedOpportunity.count({ where: { userId } }),
+    prisma.opportunity.findMany({ where: { status: "PUBLISHED" }, orderBy: { deadline: "asc" }, take: 3 }),
+    prisma.profile.findUnique({ where: { userId } }),
+  ]);
+
+  const totalApplications = await prisma.application.count({ where: { userId } });
+  const upcomingDeadlines = await prisma.application.findMany({
+    where: { userId, opportunity: { deadline: { gte: new Date() } } },
+    include: { opportunity: true },
+    orderBy: { opportunity: { deadline: "asc" } },
+    take: 3,
+  });
+
+  const profileFields = [
+    profile?.fullName,
+    profile?.gender,
+    profile?.phone,
+    profile?.country,
+    profile?.education,
+    profile?.careerInterests?.length,
+    profile?.resumeUrl,
+  ];
+  const profileCompletion = Math.round((profileFields.filter(Boolean).length / profileFields.length) * 100);
+
+  const recommendedRows = recommended.map((o) => ({
+    dest: o.title,
+    org: `${o.organization}${o.country ? ` · ${o.country}` : o.remote ? " · Remote" : ""}`,
+    type: o.category.replace("_", " "),
+    closes: `${daysUntil(o.deadline)} days`,
+    status: (daysUntil(o.deadline) <= 5 ? "final" : "boarding") as "final" | "boarding",
+  }));
+
+  return (
+    <div>
+      <div className="mb-6">
+        <h2 className="font-display text-2xl text-ink font-semibold">Good to see you, {firstName} ✈</h2>
+        <p className="text-ink/60 text-sm mt-1">{upcomingDeadlines.length} tracked application{upcomingDeadlines.length !== 1 ? "s" : ""} closing soon.</p>
+      </div>
+
+      <div className="bg-ink text-white rounded-2xl px-6 py-5 mb-7 flex items-center gap-6">
+        <div className="flex-shrink-0">
+          <div className="font-mono text-[11px] uppercase tracking-wide text-white/50">Boarding progress</div>
+          <div className="text-[15px] mt-0.5">Complete your profile for better matches</div>
+        </div>
+        <div className="flex-1 h-2 rounded-full bg-white/15 overflow-hidden">
+          <div className="h-full bg-gold rounded-full" style={{ width: `${profileCompletion}%` }} />
+        </div>
+        <div className="font-mono font-semibold text-gold">{profileCompletion}%</div>
+      </div>
+
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-7">
+        <StatCard label="Applications" value={String(totalApplications)} delta={totalApplications > 0 ? "Tracked" : "None yet"} deltaTone="neutral" />
+        <StatCard label="Saved" value={String(savedCount)} delta="opportunities" deltaTone="neutral" />
+        <StatCard label="Upcoming deadlines" value={String(upcomingDeadlines.length)} delta={upcomingDeadlines.length > 0 ? "act soon" : "all clear"} deltaTone={upcomingDeadlines.length > 0 ? "warn" : "good"} />
+        <StatCard label="Profile" value={`${profileCompletion}%`} delta="complete" deltaTone="neutral" />
+      </div>
+
+      <div className="grid lg:grid-cols-[1.5fr_1fr] gap-5">
+        <div>
+          <div className="mb-5">
+            <DeparturesBoard title="Recommended for you" clock="LIVE" rows={recommendedRows} />
+          </div>
+
+          <div className="bg-white border border-line rounded-2xl p-5">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-base font-semibold text-ink">Application pipeline</h3>
+              <Link href="/app/applications" className="font-mono text-xs text-teal font-semibold">View all →</Link>
+            </div>
+            {applications.length === 0 ? (
+              <p className="text-sm text-ink/50 py-4">No applications tracked yet.</p>
+            ) : (
+              applications.map((a) => (
+                <div key={a.id} className="flex justify-between items-center py-3 border-b border-line last:border-none">
+                  <div>
+                    <div className="text-sm font-medium text-ink">{a.opportunity.title}</div>
+                    <div className="text-xs text-ink/50">{a.opportunity.organization}</div>
+                  </div>
+                  <span className={`font-mono text-[11px] font-semibold px-2.5 py-1 rounded-md ${tagTone[a.status]}`}>{a.status}</span>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+
+        <div>
+          <div className="bg-white border border-line rounded-2xl p-5 mb-5">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-base font-semibold text-ink">Upcoming deadlines</h3>
+            </div>
+            {upcomingDeadlines.length === 0 ? (
+              <p className="text-sm text-ink/50 py-4">Nothing due soon.</p>
+            ) : (
+              upcomingDeadlines.map((d) => (
+                <div key={d.id} className="flex justify-between items-center py-3 border-b border-line last:border-none">
+                  <div>
+                    <div className="text-sm font-medium text-ink">{d.opportunity.title}</div>
+                    <div className="text-xs text-ink/50">{d.opportunity.organization}</div>
+                  </div>
+                  <span className={`font-mono text-xs font-semibold ${daysUntil(d.opportunity.deadline) <= 5 ? "text-coral" : "text-ink/50"}`}>
+                    {daysUntil(d.opportunity.deadline)} days
+                  </span>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="bg-muted rounded-2xl p-4">
+            <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">Ask your co-pilot</div>
+            <Link href="/app/coach" className="flex gap-2 items-center mt-3 bg-white border-[1.5px] border-line rounded-xl px-3 py-2.5">
+              <span className="flex-1 text-[13.5px] text-ink/50">Ask anything about your career...</span>
+              <MessageCircle size={16} className="text-ink" />
+            </Link>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

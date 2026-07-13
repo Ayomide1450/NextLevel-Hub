@@ -1,0 +1,58 @@
+import Link from "next/link";
+import Navbar from "@/components/layout/Navbar";
+import Footer from "@/components/layout/Footer";
+import { prisma } from "@/lib/prisma";
+
+function formatDate(d: Date) {
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
+
+export default async function PublicOpportunitiesPage() {
+  const opportunities = await prisma.opportunity.findMany({
+    where: { status: "PUBLISHED" },
+    orderBy: { deadline: "asc" },
+    take: 12,
+  });
+
+  return (
+    <div>
+      <Navbar />
+      <section className="max-w-[1180px] mx-auto px-8 py-14">
+        <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">Opportunities</div>
+        <h1 className="font-display text-[36px] text-ink font-semibold mt-3 mb-2">
+          {opportunities.length}+ open right now.
+        </h1>
+        <p className="text-ink/60 text-[15px] mb-8">Create a free account to unlock full details, save opportunities, and get AI-matched recommendations.</p>
+
+        {opportunities.length === 0 ? (
+          <div className="bg-muted rounded-2xl p-10 text-center text-ink/50 text-sm">
+            No opportunities yet — run <code className="font-mono bg-white px-1.5 py-0.5 rounded">npx prisma db seed</code> to load sample data.
+          </div>
+        ) : (
+          <div className="grid md:grid-cols-2 gap-4">
+            {opportunities.map((o) => (
+              <Link key={o.id} href="/signup" className="bg-white border border-line rounded-2xl p-5 hover:border-ink transition block">
+                <h4 className="text-base font-semibold text-ink mb-1.5">{o.title}</h4>
+                <div className="text-[12.5px] text-ink/50 mb-3">{o.organization}{o.country ? ` · ${o.country}` : ""}</div>
+                <div className="flex gap-1.5 flex-wrap mb-3">
+                  <span className="font-mono text-[11px] font-semibold px-2.5 py-1 rounded-md bg-muted text-ink/60">
+                    {o.category.replace("_", " ")}
+                  </span>
+                  {o.funding && <span className="font-mono text-[11px] font-semibold px-2.5 py-1 rounded-md bg-muted text-ink/60">{o.funding}</span>}
+                </div>
+                <div className="font-mono text-xs text-ink/50">Closes {formatDate(o.deadline)}</div>
+              </Link>
+            ))}
+          </div>
+        )}
+
+        <div className="bg-ink rounded-2xl p-10 text-center mt-10">
+          <h2 className="font-display text-2xl text-white font-semibold mb-2">See full details, save opportunities, get matched</h2>
+          <p className="text-white/60 text-sm mb-6">Free forever plan — no credit card required.</p>
+          <Link href="/signup" className="inline-block bg-gold text-ink font-semibold text-sm px-6 py-3 rounded-xl">Create free account</Link>
+        </div>
+      </section>
+      <Footer />
+    </div>
+  );
+}

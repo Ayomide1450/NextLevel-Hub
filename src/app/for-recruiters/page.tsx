@@ -1,0 +1,31 @@
+import Navbar from "@/components/layout/Navbar";
+import Footer from "@/components/layout/Footer";
+
+export default function ForRecruitersPage() {
+  return (
+    <div>
+      <Navbar />
+      <section className="max-w-[900px] mx-auto px-8 py-16">
+        <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">For Recruiters</div>
+        <h1 className="font-display text-[40px] text-ink font-semibold mt-3 mb-5 max-w-[600px]">Reach candidates who are already prepared.</h1>
+        <p className="text-ink/60 text-[15.5px] max-w-[560px] mb-10">
+          Post roles to a pool of candidates who&apos;ve already had their resumes reviewed and their goals matched by AI — so you spend less time filtering and more time interviewing.
+        </p>
+        <div className="grid md:grid-cols-3 gap-5">
+          {[
+            { title: "Post a role", desc: "List openings directly to our opportunity board — free for the first 3 listings." },
+            { title: "Search candidates", desc: "Filter by skills, education, and career interests across our talent pool." },
+            { title: "Featured placement", desc: "Get priority visibility in search results and category pages." },
+          ].map((f) => (
+            <div key={f.title} className="bg-white border border-line rounded-2xl p-6">
+              <h3 className="font-display text-lg text-ink font-semibold mb-2">{f.title}</h3>
+              <p className="text-[13.5px] text-ink/60">{f.desc}</p>
+            </div>
+          ))}
+        </div>
+        <a href="/contact" className="inline-block mt-10 bg-gold text-ink font-semibold text-sm px-6 py-3 rounded-xl">Get in touch</a>
+      </section>
+      <Footer />
+    </div>
+  );
+}

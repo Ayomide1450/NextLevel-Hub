@@ -1,0 +1,39 @@
+import bcrypt from "bcryptjs";
+import crypto from "crypto";
+import { prisma } from "@/lib/prisma";
+import { sendVerificationEmail } from "@/lib/email";
+
+export class PasswordTooShort extends Error {}
+export class EmailAlreadyExists extends Error {}
+
+const APP_URL = process.env.NEXTAUTH_URL || "http://localhost:3000";
+const MIN_PASSWORD_LENGTH = 8;
+const VERIFICATION_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Core registration logic, extracted out of the route handler for the same
+ * reason as verifyUserCredentials — testable in plain Node without pulling
+ * in next/server. The route handler just calls this and maps the specific
+ * errors to HTTP status codes.
+ */
+export async function registerUser({ name, email, password }: { name: string; email: string; password: string }) {
+  if (password.length < MIN_PASSWORD_LENGTH) throw new PasswordTooShort();
+
+  // Case-insensitive — "Amaka@x.com" and "amaka@x.com" must be the same account.
+  const normalizedEmail = email.toLowerCase();
+  const existing = await prisma.user.findUnique({ where: { email: normalizedEmail } });
+  if (existing) throw new EmailAlreadyExists();
+
+  const passwordHash = await bcrypt.hash(password, 10);
+  const user = await prisma.user.create({
+    data: { email: normalizedEmail, name, passwordHash, profile: { create: { fullName: name } } },
+  });
+
+  const token = crypto.randomBytes(32).toString("hex");
+  await prisma.verificationToken.create({
+    data: { identifier: user.email, token, expires: new Date(Date.now() + VERIFICATION_WINDOW_MS) },
+  });
+  await sendVerificationEmail(user.email, `${APP_URL}/verify-email/${token}`);
+
+  return { id: user.id, email: user.email };
+}

@@ -1,0 +1,312 @@
+"use client";
+import { useState } from "react";
+import { signOut, useSession } from "next-auth/react";
+import PhoneInput from "react-phone-number-input";
+import "react-phone-number-input/style.css";
+import { COUNTRIES, EDUCATION_LEVELS, CAREER_INTERESTS, GENDER_OPTIONS } from "@/lib/options";
+
+export default function SettingsForm({
+  name,
+  email,
+  image,
+  gender,
+  phone,
+  country,
+  education,
+  careerInterests,
+  resumeSignedUrl,
+}: {
+  name: string;
+  email: string;
+  image: string | null;
+  gender: string;
+  phone: string;
+  country: string;
+  education: string;
+  careerInterests: string[];
+  resumeSignedUrl: string | null;
+}) {
+  const { update: updateSession } = useSession();
+  const [form, setForm] = useState({ gender, phone, country, education });
+  const [interests, setInterests] = useState<string[]>(careerInterests);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [resumeFile, setResumeFile] = useState<File | null>(null);
+  const [uploadingResume, setUploadingResume] = useState(false);
+  const [currentResumeUrl, setCurrentResumeUrl] = useState(resumeSignedUrl);
+  const [currentAvatar, setCurrentAvatar] = useState(image);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+
+  const toggleInterest = (i: string) =>
+    setInterests((prev) => (prev.includes(i) ? prev.filter((x) => x !== i) : [...prev, i]));
+
+  async function handleSave() {
+    setSaving(true);
+    setError("");
+    setSaved(false);
+    try {
+      // name is intentionally never sent — it's locked at signup, same as email.
+      const res = await fetch("/api/account", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...form, careerInterests: interests }),
+      });
+      if (!res.ok) throw new Error();
+      setSaved(true);
+    } catch {
+      setError("Couldn't save your changes. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleResumeChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setResumeFile(file);
+    setUploadingResume(true);
+    setError("");
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch("/api/profile/resume", { method: "POST", body: formData });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Upload failed");
+      setCurrentResumeUrl(data.signedUrl);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't upload your resume.");
+      setResumeFile(null);
+    } finally {
+      setUploadingResume(false);
+    }
+  }
+
+  async function handleAvatarChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingAvatar(true);
+    setError("");
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch("/api/profile/avatar", { method: "POST", body: formData });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Upload failed");
+      setCurrentAvatar(data.url);
+      // Push the new image into the JWT so the topbar updates without a re-login.
+      await updateSession({ image: data.url });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't upload your photo.");
+    } finally {
+      setUploadingAvatar(false);
+    }
+  }
+
+  async function handleDelete() {
+    if (!confirming) {
+      setConfirming(true);
+      return;
+    }
+    setDeleting(true);
+    try {
+      const res = await fetch("/api/account", { method: "DELETE" });
+      if (!res.ok) throw new Error();
+      await signOut({ callbackUrl: "/" });
+    } catch {
+      setError("Couldn't delete your account. Please try again.");
+      setDeleting(false);
+      setConfirming(false);
+    }
+  }
+
+  return (
+    <>
+      <div className="bg-white border border-line rounded-2xl p-6 mb-5">
+        <h3 className="text-base font-semibold text-ink mb-4">Profile photo</h3>
+        <div className="flex items-center gap-4">
+          {currentAvatar ? (
+            // eslint-disable-next-line @next/next/no-img-element -- external Supabase Storage URL
+            <img src={currentAvatar} alt="" className="w-16 h-16 rounded-full object-cover border border-line" />
+          ) : (
+            <div className="w-16 h-16 rounded-full bg-gold flex items-center justify-center font-display font-bold text-lg text-ink">
+              {name.split(" ").map((n) => n[0]).slice(0, 2).join("").toUpperCase() || "?"}
+            </div>
+          )}
+          <label className="text-sm font-semibold text-teal cursor-pointer">
+            <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handleAvatarChange} className="hidden" />
+            {uploadingAvatar ? "Uploading..." : "Change photo"}
+          </label>
+        </div>
+      </div>
+
+      <div className="bg-white border border-line rounded-2xl p-6 mb-5">
+        <h3 className="text-base font-semibold text-ink mb-4">Account</h3>
+        <div className="space-y-3.5">
+          <div>
+            <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Full name</label>
+            <input
+              defaultValue={name}
+              disabled
+              className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm bg-muted text-ink/50"
+            />
+            <p className="text-xs text-ink/40 mt-1">
+              Your name is set at signup and can't be changed here — contact support if it needs correcting.
+            </p>
+          </div>
+          <div>
+            <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Email</label>
+            <input
+              defaultValue={email}
+              disabled
+              className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm bg-muted text-ink/50"
+            />
+            <p className="text-xs text-ink/40 mt-1">
+              Email changes aren't supported yet — contact support if you need this updated.
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Gender</label>
+              <select
+                value={form.gender}
+                onChange={(e) => setForm((f) => ({ ...f, gender: e.target.value }))}
+                className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm bg-white"
+              >
+                <option value="">Select</option>
+                {GENDER_OPTIONS.map((g) => (
+                  <option key={g} value={g}>{g}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Phone</label>
+              <PhoneInput
+                international
+                defaultCountry="NG"
+                value={form.phone}
+                onChange={(value) => setForm((f) => ({ ...f, phone: value || "" }))}
+                className="phone-input-field"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Country</label>
+            <select
+              value={form.country}
+              onChange={(e) => setForm((f) => ({ ...f, country: e.target.value }))}
+              className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm bg-white"
+            >
+              <option value="">Select a country</option>
+              {COUNTRIES.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Highest qualification</label>
+            <select
+              value={form.education}
+              onChange={(e) => setForm((f) => ({ ...f, education: e.target.value }))}
+              className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm bg-white"
+            >
+              <option value="">Select a qualification</option>
+              {EDUCATION_LEVELS.map((e) => (
+                <option key={e} value={e}>{e}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Career interests</label>
+            <div className="flex flex-wrap gap-2">
+              {CAREER_INTERESTS.map((i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => toggleInterest(i)}
+                  className={`text-sm px-3.5 py-1.5 rounded-full border-[1.5px] ${
+                    interests.includes(i) ? "bg-ink text-white border-ink" : "border-line-2 text-ink/60"
+                  }`}
+                >
+                  {i}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+        {error && <p className="text-coral text-[13px] mt-3">{error}</p>}
+        <button
+          onClick={handleSave}
+          disabled={saving}
+          className="mt-4 bg-ink text-white font-semibold text-sm px-5 py-2.5 rounded-xl disabled:opacity-60"
+        >
+          {saving ? "Saving..." : saved ? "Saved ✓" : "Save changes"}
+        </button>
+      </div>
+
+      <div className="bg-white border border-line rounded-2xl p-6 mb-5">
+        <h3 className="text-base font-semibold text-ink mb-4">Resume</h3>
+        {currentResumeUrl && (
+          <a href={currentResumeUrl} target="_blank" rel="noreferrer" className="text-sm text-teal font-semibold block mb-3">
+            View current resume →
+          </a>
+        )}
+        <label className="block border-2 border-dashed border-line-2 rounded-xl p-6 text-center text-sm text-ink/50 cursor-pointer hover:border-ink/30">
+          <input type="file" accept=".pdf,.doc,.docx" onChange={handleResumeChange} className="hidden" />
+          {uploadingResume
+            ? "Uploading..."
+            : resumeFile
+            ? `✓ ${resumeFile.name} uploaded`
+            : currentResumeUrl
+            ? "Click to replace with a new file"
+            : "Click to upload your resume (PDF or Word, 5MB max)"}
+        </label>
+      </div>
+
+      <div className="bg-white border border-line rounded-2xl p-6 mb-5">
+        <h3 className="text-base font-semibold text-ink mb-4">Notification preferences</h3>
+        {["Deadline reminders", "New matched opportunities", "Weekly digest email"].map((n) => (
+          <label key={n} className="flex items-center justify-between py-2.5 text-sm text-ink">
+            {n}
+            <input type="checkbox" defaultChecked className="accent-ink w-4 h-4" />
+          </label>
+        ))}
+        <p className="text-xs text-ink/40 mt-2">
+          Not wired up yet — these checkboxes don't persist anywhere.
+        </p>
+      </div>
+
+      <div className="bg-white border border-line rounded-2xl p-6 mb-5 flex items-center justify-between">
+        <div>
+          <h3 className="text-base font-semibold text-ink">Session</h3>
+          <p className="text-sm text-ink/50">Signed in as {email}</p>
+        </div>
+        <button
+          onClick={() => signOut({ callbackUrl: "/" })}
+          className="text-sm font-semibold text-ink/70 hover:text-coral"
+        >
+          Log out
+        </button>
+      </div>
+
+      <div className="bg-white border border-coral/30 rounded-2xl p-6">
+        <h3 className="text-base font-semibold text-coral mb-2">Danger zone</h3>
+        <p className="text-sm text-ink/50 mb-3">Deleting your account is permanent and cannot be undone.</p>
+        <button
+          onClick={handleDelete}
+          disabled={deleting}
+          className="border-[1.5px] border-coral text-coral font-semibold text-sm px-5 py-2.5 rounded-xl disabled:opacity-60"
+        >
+          {deleting ? "Deleting..." : confirming ? "Click again to confirm — this can't be undone" : "Delete account"}
+        </button>
+        {confirming && !deleting && (
+          <button onClick={() => setConfirming(false)} className="ml-3 text-sm text-ink/50 font-semibold">
+            Cancel
+          </button>
+        )}
+      </div>
+    </>
+  );
+}

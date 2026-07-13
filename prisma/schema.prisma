@@ -1,0 +1,309 @@
+// Full schema — see Document 04 (Database Design) for field-level rationale.
+// Account / Session / VerificationToken models are required by the Auth.js Prisma adapter.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  PREMIUM
+}
+
+// Three-tier admin hierarchy, decoupled entirely from the customer-facing
+// User model — admins log in with different credentials at /admin/login,
+// have no bearing on a customer account, and don't need one to exist.
+//   STAFF   — can create/edit content and REQUEST deletions (soft, pending review)
+//   MANAGER — reviews STAFF requests and RECOMMENDS them up to MASTER (or rejects)
+//   MASTER  — final approval authority; the only tier that can manage other admins
+enum AdminRole {
+  STAFF
+  MANAGER
+  MASTER
+}
+
+model AdminUser {
+  id           String    @id @default(cuid())
+  name         String
+  email        String    @unique
+  passwordHash String
+  role         AdminRole @default(STAFF)
+  createdAt    DateTime  @default(now())
+}
+
+enum OpportunityCategory {
+  SCHOLARSHIP
+  REMOTE_JOB
+  INTERNSHIP
+  GRANT
+  FELLOWSHIP
+  COMPETITION
+  CONFERENCE
+}
+
+enum ApplicationStatus {
+  INTERESTED
+  PREPARING
+  APPLIED
+  ASSESSMENT
+  INTERVIEW
+  OFFER
+  REJECTED
+  ACCEPTED
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  passwordHash  String?   // null for OAuth-only users (Google/LinkedIn)
+  role          Role      @default(USER)
+  premiumUntil  DateTime? // set/extended by a successful Paystack payment; null or past = not premium via payment
+  createdAt     DateTime  @default(now())
+
+  accounts      Account[]
+  sessions      Session[]
+  profile       Profile?
+  applications  Application[]
+  savedOpps     SavedOpportunity[]
+  resumes       Resume[]
+  payments      Payment[]
+  passwordResetTokens PasswordResetToken[]
+  usageEvents   UsageEvent[]
+  coverLetters  CoverLetter[]
+  notifications Notification[]
+  aiChats       AiChat[]
+}
+
+// --- Auth.js required models ---
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// --- Product models ---
+
+model Profile {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fullName        String?
+  gender          String?
+  phone           String?
+  country         String?
+  education       String?
+  careerInterests String[]
+  resumeUrl       String?
+}
+
+model Opportunity {
+  id           String              @id @default(cuid())
+  title        String
+  organization String
+  description  String
+  category     OpportunityCategory
+  country      String?
+  remote       Boolean             @default(false)
+  funding      String?
+  deadline     DateTime
+  applyUrl     String
+  featured     Boolean             @default(false)
+  status       String              @default("PUBLISHED")
+  createdAt    DateTime            @default(now())
+
+  // Deletion approval chain (STAFF requests -> MANAGER recommends -> MASTER approves).
+  // Plain string columns holding an AdminUser.id, not a formal relation — AdminUser
+  // rows can be deleted/rotated independently and shouldn't block/cascade an
+  // opportunity's lifecycle. Look up the admin's name separately when displaying.
+  deletionRequestedBy    String?
+  deletionRequestedAt    DateTime?
+  deletionRecommendedBy  String?
+  deletionRecommendedAt  DateTime?
+
+  savedBy      SavedOpportunity[]
+  applications Application[]
+  coverLetters CoverLetter[]
+}
+
+model SavedOpportunity {
+  id            String      @id @default(cuid())
+  userId        String
+  opportunityId String
+  folder        String?     @default("General")
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  opportunity   Opportunity @relation(fields: [opportunityId], references: [id])
+
+  @@unique([userId, opportunityId])
+}
+
+model Application {
+  id            String            @id @default(cuid())
+  userId        String
+  opportunityId String
+  status        ApplicationStatus @default(INTERESTED)
+  notes         String?
+  deadline      DateTime?
+  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  opportunity   Opportunity       @relation(fields: [opportunityId], references: [id])
+  updatedAt     DateTime          @updatedAt
+}
+
+model Resume {
+  id        String   @id @default(cuid())
+  userId    String
+  fileUrl   String
+  atsScore  Int?
+  feedback  Json?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model CoverLetter {
+  id            String   @id @default(cuid())
+  userId        String
+  opportunityId String?
+  content       String
+  tone          String?
+  createdAt     DateTime @default(now())
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  opportunity   Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+}
+
+model AiChat {
+  id        String   @id @default(cuid())
+  userId    String
+  role      String
+  content   String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  type      String
+  message   String
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+enum UsageType {
+  RESUME_ANALYSIS
+  COACH_MESSAGE
+}
+
+// One row per billable AI action. Rate limits are computed by counting rows
+// in the last 24h, not by a decrementing counter — this avoids needing a
+// scheduled job to "reset" anything at midnight; the 24h window just slides.
+model UsageEvent {
+  id        String    @id @default(cuid())
+  userId    String
+  type      UsageType
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type, createdAt])
+}
+
+// Backs /admin/health. Any route can call logError(source, err) from lib/error-log.ts
+// to write here — deliberately NOT linked to User (errors can happen for
+// anonymous/unauthenticated requests too, and we don't want a failed error-log
+// write to cascade-delete or block on a user relation).
+model ErrorLog {
+  id        String   @id @default(cuid())
+  source    String   // e.g. "api/ai/resume", "api/auth/register"
+  message   String
+  stack     String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([source])
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
+model Payment {
+  id          String        @id @default(cuid())
+  userId      String
+  reference   String        @unique // Paystack transaction reference
+  amountKobo  Int           // Paystack works in kobo (NGN x100) — avoids float rounding issues
+  status      PaymentStatus @default(PENDING)
+  createdAt   DateTime      @default(now())
+  verifiedAt  DateTime?
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+enum CampaignStatus {
+  DRAFT
+  SCHEDULED
+  SENT
+}
+
+// Scheduled/targeted outreach, sent as in-app Notification rows to matching
+// users. Distinct from Announcements (which broadcast one message to
+// everyone immediately) — Campaigns support audience targeting and scheduling.
+model Campaign {
+  id          String         @id @default(cuid())
+  title       String
+  message     String
+  audience    String         @default("ALL") // "ALL", "PREMIUM", "USER"
+  status      CampaignStatus @default(DRAFT)
+  scheduledAt DateTime?
+  sentAt      DateTime?
+  createdBy   String?        // AdminUser.id — plain string, no relation (same reasoning as Opportunity's deletion-chain fields)
+  createdAt   DateTime       @default(now())
+}

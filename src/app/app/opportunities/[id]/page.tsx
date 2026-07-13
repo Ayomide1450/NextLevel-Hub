@@ -1,0 +1,92 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { prisma } from "@/lib/prisma";
+import { auth } from "@/auth";
+import OpportunityActions from "@/components/ui/OpportunityActions";
+
+function formatDate(d: Date) {
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
+
+export default async function OpportunityDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const session = await auth();
+
+  const [opportunity, savedRow, similar] = await Promise.all([
+    prisma.opportunity.findUnique({ where: { id } }),
+    session?.user?.id
+      ? prisma.savedOpportunity.findUnique({ where: { userId_opportunityId: { userId: session.user.id, opportunityId: id } } })
+      : Promise.resolve(null),
+    prisma.opportunity.findMany({ where: { status: "PUBLISHED", NOT: { id } }, take: 3, orderBy: { deadline: "asc" } }),
+  ]);
+
+  if (!opportunity) notFound();
+
+  const isClosed = opportunity.deadline < new Date();
+
+  return (
+    <div>
+      <Link href="/app/opportunities" className="font-mono text-[13px] text-ink/60 font-semibold mb-6 inline-block">
+        ← Back to Opportunities
+      </Link>
+
+      <div className="flex bg-white border border-line rounded-[20px] overflow-hidden mb-8">
+        <div className="flex-1 p-8">
+          <div className="flex justify-between items-center font-mono text-[11px] uppercase tracking-[0.1em] text-ink/50 mb-5">
+            <span>NextLevel Air · {opportunity.category.replace("_", " ")}</span>
+            <span>Ref: {opportunity.id.slice(0, 8).toUpperCase()}</span>
+          </div>
+          <h1 className="font-display text-[34px] text-ink font-semibold mb-1.5">{opportunity.title}</h1>
+          <div className="text-ink/60 text-[14.5px] mb-6">{opportunity.organization} — {opportunity.description.slice(0, 90)}...</div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-5 border-t border-dashed border-line-2">
+            {[
+              { label: "Gate (Country)", value: opportunity.country || (opportunity.remote ? "Remote" : "—") },
+              { label: "Class (Funding)", value: opportunity.funding || "—" },
+              { label: "Boarding (Deadline)", value: formatDate(opportunity.deadline) },
+              { label: "Status", value: isClosed ? "Closed" : "Open" },
+            ].map((f) => (
+              <div key={f.label}>
+                <div className="font-mono text-[10px] uppercase tracking-wide text-ink/50">{f.label}</div>
+                <div className="font-mono text-[15px] font-semibold text-ink mt-1">{f.value}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="w-[210px] flex-shrink-0 bg-ink text-white border-l-2 border-dashed border-white/25 p-6 flex flex-col items-center justify-center gap-4">
+          <div className="text-center">
+            <div className="font-mono text-[11px] uppercase tracking-wide text-white/50">Status</div>
+            <div className={`font-mono font-bold text-base mt-1 ${isClosed ? "text-coral" : "text-gold"}`}>
+              {isClosed ? "CLOSED" : "BOARDING"}
+            </div>
+          </div>
+          <div className="w-full h-[42px]" style={{ background: "repeating-linear-gradient(90deg, #fff 0 2px, transparent 2px 5px)" }} />
+          {!isClosed && (
+            <OpportunityActions opportunityId={opportunity.id} applyUrl={opportunity.applyUrl} savedDefault={!!savedRow} />
+          )}
+        </div>
+      </div>
+
+      <div className="grid lg:grid-cols-[1.6fr_1fr] gap-6">
+        <div>
+          <h3 className="text-base font-semibold text-ink mb-3">Overview</h3>
+          <p className="text-[14.5px] text-ink/60 leading-7">{opportunity.description}</p>
+        </div>
+
+        <div>
+          <div className="bg-white border border-line rounded-2xl p-5">
+            <h3 className="text-base font-semibold text-ink mb-4">Similar destinations</h3>
+            {similar.map((s) => (
+              <Link key={s.id} href={`/app/opportunities/${s.id}`} className="flex justify-between items-center py-3 border-b border-line last:border-none">
+                <div>
+                  <div className="text-[13.5px] font-semibold text-ink">{s.title}</div>
+                  <div className="text-[11.5px] text-ink/50">{s.organization}</div>
+                </div>
+                <span className="font-mono text-[11px] font-semibold px-2.5 py-1 rounded-md bg-teal/10 text-teal">{formatDate(s.deadline)}</span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
