@@ -37,7 +37,7 @@ const groups = [
   },
 ];
 
-export default function Sidebar() {
+export default function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const [usage, setUsage] = useState<{
     role: string;
@@ -68,7 +68,7 @@ export default function Sidebar() {
 
   return (
     <aside className="bg-ink text-white p-5 flex flex-col h-screen sticky top-0 overflow-y-auto">
-      <Link href="/app/dashboard" className="flex items-center gap-2.5 font-display font-bold text-lg mb-9 px-2">
+      <Link href="/app/dashboard" onClick={onNavigate} className="flex items-center gap-2.5 font-display font-bold text-lg mb-9 px-2">
         <span className="w-[30px] h-[30px] rounded-lg bg-gold flex items-center justify-center">
           <Plane size={16} className="text-ink" />
         </span>
@@ -83,6 +83,7 @@ export default function Sidebar() {
               <Link
                 key={item.href}
                 href={item.href}
+                onClick={onNavigate}
                 className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium mb-0.5 ${
                   active ? "bg-white/10 text-white" : "text-white/60 hover:text-white"
                 }`}
@@ -105,6 +106,7 @@ export default function Sidebar() {
           </p>
           <Link
             href="/app/upgrade"
+            onClick={onNavigate}
             className="block w-full text-center bg-gold text-ink font-semibold text-sm py-2.5 rounded-lg"
           >
             Upgrade
