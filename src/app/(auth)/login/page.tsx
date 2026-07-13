@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { signIn } from "next-auth/react";
@@ -13,7 +13,7 @@ function errorMessage(code: string | undefined): string {
   return "";
 }
 
-export default function LoginPage() {
+function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const callbackUrl = searchParams.get("callbackUrl") || "/app/dashboard";
@@ -144,5 +144,18 @@ export default function LoginPage() {
         New here? <Link href="/signup" className="text-ink font-semibold">Create an account</Link>
       </p>
     </AuthShell>
+  );
+}
+
+// useSearchParams() (used inside LoginForm, for callbackUrl/error) requires a
+// Suspense boundary during static generation — Next.js can't know the URL's
+// query string at build time, so it needs an explicit fallback to render
+// while that resolves client-side. Without this, `next build` fails outright
+// (it doesn't just warn) on any route using useSearchParams.
+export default function LoginPage() {
+  return (
+    <Suspense fallback={null}>
+      <LoginForm />
+    </Suspense>
   );
 }

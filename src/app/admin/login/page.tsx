@@ -1,10 +1,10 @@
 "use client";
-import { useState } from "react";
+import { useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { signIn, getSession, signOut } from "next-auth/react";
 import { ShieldCheck } from "lucide-react";
 
-export default function AdminLoginPage() {
+function AdminLoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const callbackUrl = searchParams.get("callbackUrl") || "/admin";
@@ -106,5 +106,15 @@ export default function AdminLoginPage() {
         </p>
       </div>
     </div>
+  );
+}
+
+// Same requirement as the regular login page — useSearchParams (for
+// callbackUrl) needs a Suspense boundary or `next build` fails outright.
+export default function AdminLoginPage() {
+  return (
+    <Suspense fallback={null}>
+      <AdminLoginForm />
+    </Suspense>
   );
 }
