@@ -74,7 +74,7 @@ export default function Topbar() {
               <div className="px-4 py-3 border-b border-line font-semibold text-sm text-ink">Notifications</div>
               {loadingNotifs && <div className="px-4 py-6 text-center text-xs text-ink/40">Loading...</div>}
               {!loadingNotifs && notifications.length === 0 && (
-                <div className="px-4 py-6 text-center text-xs text-ink/40">You're all caught up.</div>
+                <div className="px-4 py-6 text-center text-xs text-ink/40">You&apos;re all caught up.</div>
               )}
               {notifications.map((n) => (
                 <div key={n.id} className={`px-4 py-3 text-sm border-b border-line/50 ${!n.readAt ? "bg-gold/10" : ""}`}>
