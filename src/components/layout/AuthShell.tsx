@@ -26,14 +26,14 @@ export default function AuthShell({
           </span>
           NextLevel Hub
         </Link>
-        <div className="max-w-[380px] w-full">
-          <h1 className="font-display text-[30px] text-ink font-semibold mb-2">{title}</h1>
-          <p className="text-ink/60 text-sm mb-8">{subtitle}</p>
+        <div className="max-w-[440px] w-full">
+          <h1 className="font-display text-[30px] lg:text-[34px] text-ink font-semibold mb-2">{title}</h1>
+          <p className="text-ink/60 text-sm lg:text-base mb-8">{subtitle}</p>
           {children}
         </div>
       </div>
       <div className="hidden lg:flex items-center justify-center bg-muted px-14">
-        <div className="max-w-[440px] w-full">
+        <div className="max-w-[520px] w-full">
           <DeparturesBoard rows={rows} />
         </div>
       </div>

@@ -16,7 +16,11 @@ class EmailNotVerifiedError extends CredentialsSignin {
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   adapter: PrismaAdapter(prisma),
-  session: { strategy: "jwt" },
+  // Default is 30 days — far too long for a platform handling personal data
+  // and job applications. 8 hours means staying idle overnight (or for an
+  // extended break) requires logging back in, without being annoying during
+  // a normal active session.
+  session: { strategy: "jwt", maxAge: 8 * 60 * 60 },
   pages: {
     signIn: "/login",
     newUser: "/app/onboarding",

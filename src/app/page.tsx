@@ -67,10 +67,10 @@ export default function LandingPage() {
         <div className="grid md:grid-cols-2 gap-8 sm:gap-14 items-center">
           <div>
             <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">Departures · Your Future</div>
-            <h1 className="font-display text-[32px] sm:text-[42px] md:text-[56px] leading-[1.1] sm:leading-[1.03] mt-4 mb-5 max-w-[520px] text-ink font-semibold">
+            <h1 className="font-display text-[32px] sm:text-[42px] md:text-[56px] lg:text-[64px] leading-[1.1] sm:leading-[1.03] mt-4 mb-5 max-w-[600px] text-ink font-semibold">
               Board your next opportunity.
             </h1>
-            <p className="text-[15px] sm:text-[17px] text-ink/60 max-w-[440px] mb-8">
+            <p className="text-[15px] sm:text-[17px] lg:text-[18.5px] text-ink/60 max-w-[500px] mb-8">
               NextLevel Hub finds the scholarships, jobs, grants and fellowships that actually match you — then helps you prepare a winning application.
             </p>
             <div className="flex flex-col sm:flex-row gap-3 sm:gap-3.5 mb-8">
@@ -102,7 +102,7 @@ export default function LandingPage() {
 
       {/* ---------------- HOW IT WORKS ---------------- */}
       <section className="py-16 sm:py-24 max-w-[1320px] mx-auto px-4 sm:px-8">
-        <div className="max-w-[560px] mb-12">
+        <div className="max-w-[640px] mb-12">
           <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">How it works</div>
           <h2 className="font-display text-[36px] mt-3 text-ink font-semibold">Four gates to your next level.</h2>
           <p className="text-ink/60 mt-3 text-[15.5px]">Most sites stop at listing opportunities. We stay with you from discovery through arrival.</p>
@@ -120,7 +120,7 @@ export default function LandingPage() {
 
       {/* ---------------- CATEGORIES ---------------- */}
       <section className="pb-16 sm:pb-24 max-w-[1320px] mx-auto px-4 sm:px-8">
-        <div className="max-w-[560px] mb-12">
+        <div className="max-w-[640px] mb-12">
           <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">Where you can go</div>
           <h2 className="font-display text-[36px] mt-3 text-ink font-semibold">Every kind of opportunity, one terminal.</h2>
         </div>
@@ -142,9 +142,9 @@ export default function LandingPage() {
       {/* ---------------- AI CO-PILOT ---------------- */}
       <section className="pb-16 sm:pb-24 px-4 sm:px-8">
         <div className="max-w-[1320px] mx-auto bg-ink rounded-3xl px-6 py-10 sm:px-14 sm:py-16">
-          <div className="max-w-[560px] mb-10 sm:mb-12">
+          <div className="max-w-[640px] mb-10 sm:mb-12">
             <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold">Your co-pilot</div>
-            <h2 className="font-display text-[26px] sm:text-[36px] mt-3 text-white font-semibold">AI that works the application with you.</h2>
+            <h2 className="font-display text-[26px] sm:text-[36px] lg:text-[40px] mt-3 text-white font-semibold">AI that works the application with you.</h2>
             <p className="text-white/60 mt-3 text-[14px] sm:text-[15.5px]">Not a chatbot bolted onto a job board — tools built around actually winning the opportunity.</p>
           </div>
           <div className="grid md:grid-cols-3 gap-5">
@@ -163,7 +163,7 @@ export default function LandingPage() {
 
       {/* ---------------- TESTIMONIALS ---------------- */}
       <section className="pb-16 sm:pb-24 max-w-[1320px] mx-auto px-4 sm:px-8">
-        <div className="max-w-[560px] mb-12">
+        <div className="max-w-[640px] mb-12">
           <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">Postcards from the terminal</div>
           <h2 className="font-display text-[36px] mt-3 text-ink font-semibold">People who boarded early.</h2>
         </div>
@@ -183,7 +183,7 @@ export default function LandingPage() {
       {/* ---------------- FINAL CTA ---------------- */}
       <section className="pb-16 sm:pb-24 px-4 sm:px-8">
         <div className="max-w-[1320px] mx-auto bg-muted rounded-3xl px-6 py-10 sm:px-14 sm:py-14 flex flex-col md:flex-row items-center justify-between gap-8 sm:gap-10">
-          <h2 className="font-display text-[24px] sm:text-[30px] max-w-[380px] text-ink font-semibold text-center md:text-left">
+          <h2 className="font-display text-[24px] sm:text-[30px] lg:text-[34px] max-w-[440px] text-ink font-semibold text-center md:text-left">
             Your seat is ready. Let&apos;s find where you&apos;re headed next.
           </h2>
           <NewsletterForm />

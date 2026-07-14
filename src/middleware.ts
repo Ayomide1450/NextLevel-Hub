@@ -17,7 +17,8 @@ export default auth((req) => {
   const isAdminRoute = pathname.startsWith("/admin");
   const isAdminLoginRoute = pathname === "/admin/login";
   const isAppRoute = pathname.startsWith("/app");
-  const isRecruiterRoute = pathname.startsWith("/recruiter") && pathname !== "/recruiter/signup";
+  const isRecruiterRoute =
+    pathname.startsWith("/recruiter") && pathname !== "/recruiter/signup" && pathname !== "/recruiter/login";
 
   if (isAdminLoginRoute) {
     // Already-logged-in admins shouldn't see the login form again — send them
