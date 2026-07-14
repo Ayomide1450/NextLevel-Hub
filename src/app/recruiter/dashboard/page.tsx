@@ -15,7 +15,7 @@ export default async function RecruiterDashboardPage() {
   return (
     <div>
       <h2 className="font-display text-2xl text-ink font-semibold mb-1">Welcome back</h2>
-      <p className="text-sm text-ink/60 mb-6">Here's how your listings are doing.</p>
+      <p className="text-sm text-ink/60 mb-6">Here&apos;s how your listings are doing.</p>
 
       <div className="grid grid-cols-3 gap-4 mb-8">
         {[
