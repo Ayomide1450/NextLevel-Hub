@@ -23,7 +23,7 @@ export default function ForRecruitersPage() {
             </div>
           ))}
         </div>
-        <a href="/contact" className="inline-block mt-10 bg-gold text-ink font-semibold text-sm px-6 py-3 rounded-xl">Get in touch</a>
+        <a href="/recruiter/signup" className="inline-block mt-10 bg-gold text-ink font-semibold text-sm px-6 py-3 rounded-xl">Create a recruiter account</a>
       </section>
       <Footer />
     </div>

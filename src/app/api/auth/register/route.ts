@@ -7,7 +7,7 @@ import { registerUser, PasswordTooShort, EmailAlreadyExists } from "@/lib/regist
 // see /verify-email/[token] for that step. See Document 06 (API Documentation).
 export async function POST(request: Request) {
   try {
-    const { name, email, password } = await request.json();
+    const { name, email, password, role } = await request.json();
 
     if (!name || !email || !password) {
       return NextResponse.json(
@@ -16,7 +16,11 @@ export async function POST(request: Request) {
       );
     }
 
-    const user = await registerUser({ name, email, password });
+    // Only these two are ever settable via self-service signup — PREMIUM is
+    // granted by payment, never chosen at signup.
+    const safeRole = role === "RECRUITER" ? "RECRUITER" : "USER";
+
+    const user = await registerUser({ name, email, password, role: safeRole });
 
     return NextResponse.json(
       { id: user.id, email: user.email, requiresVerification: true },

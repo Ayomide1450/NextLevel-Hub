@@ -278,14 +278,14 @@ export default function SettingsForm({
         </p>
       </div>
 
-      <div className="bg-white border border-line rounded-2xl p-6 mb-5 flex items-center justify-between">
-        <div>
+      <div className="bg-white border border-line rounded-2xl p-6 mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
           <h3 className="text-base font-semibold text-ink">Session</h3>
-          <p className="text-sm text-ink/50">Signed in as {email}</p>
+          <p className="text-sm text-ink/50 truncate">Signed in as {email}</p>
         </div>
         <button
           onClick={() => signOut({ callbackUrl: "/" })}
-          className="text-sm font-semibold text-ink/70 hover:text-coral"
+          className="text-sm font-semibold text-ink/70 hover:text-coral shrink-0"
         >
           Log out
         </button>

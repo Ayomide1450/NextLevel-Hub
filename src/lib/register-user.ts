@@ -16,7 +16,17 @@ const VERIFICATION_WINDOW_MS = 24 * 60 * 60 * 1000;
  * in next/server. The route handler just calls this and maps the specific
  * errors to HTTP status codes.
  */
-export async function registerUser({ name, email, password }: { name: string; email: string; password: string }) {
+export async function registerUser({
+  name,
+  email,
+  password,
+  role,
+}: {
+  name: string;
+  email: string;
+  password: string;
+  role?: "USER" | "RECRUITER";
+}) {
   if (password.length < MIN_PASSWORD_LENGTH) throw new PasswordTooShort();
 
   // Case-insensitive — "Amaka@x.com" and "amaka@x.com" must be the same account.
@@ -26,7 +36,13 @@ export async function registerUser({ name, email, password }: { name: string; em
 
   const passwordHash = await bcrypt.hash(password, 10);
   const user = await prisma.user.create({
-    data: { email: normalizedEmail, name, passwordHash, profile: { create: { fullName: name } } },
+    data: {
+      email: normalizedEmail,
+      name,
+      passwordHash,
+      role: role ?? "USER",
+      profile: { create: { fullName: name } },
+    },
   });
 
   const token = crypto.randomBytes(32).toString("hex");

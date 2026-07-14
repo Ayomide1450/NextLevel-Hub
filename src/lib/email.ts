@@ -7,6 +7,10 @@ export function isEmailConfigured() {
   return resend !== null;
 }
 
+export async function sendEmail(to: string, subject: string, html: string) {
+  await send(to, subject, html);
+}
+
 async function send(to: string, subject: string, html: string) {
   if (!resend) {
     console.warn(`[email] RESEND_API_KEY not set — would have sent "${subject}" to ${to}`);

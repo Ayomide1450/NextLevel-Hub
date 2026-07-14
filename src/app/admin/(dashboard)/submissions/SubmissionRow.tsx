@@ -8,12 +8,14 @@ export default function SubmissionRow({
   organization,
   category,
   deadline,
+  submitter,
 }: {
   id: string;
   title: string;
   organization: string;
   category: string;
   deadline: string;
+  submitter: { name: string | null; email: string } | null;
 }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -32,6 +34,11 @@ export default function SubmissionRow({
         <p className="text-xs text-ink/50">
           {organization} · {category} · Deadline {new Date(deadline).toLocaleDateString()}
         </p>
+        {submitter && (
+          <p className="text-xs text-teal mt-1">
+            Submitted by {submitter.name ?? submitter.email} ({submitter.email})
+          </p>
+        )}
       </div>
       <div className="flex gap-2">
         <button

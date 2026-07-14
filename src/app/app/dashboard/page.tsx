@@ -66,15 +66,17 @@ export default async function DashboardPage() {
         <p className="text-ink/60 text-sm mt-1">{upcomingDeadlines.length} tracked application{upcomingDeadlines.length !== 1 ? "s" : ""} closing soon.</p>
       </div>
 
-      <div className="bg-ink text-white rounded-2xl px-6 py-5 mb-7 flex items-center gap-6">
-        <div className="flex-shrink-0">
+      <div className="bg-ink text-white rounded-2xl px-5 sm:px-6 py-5 mb-7 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-6">
+        <div className="shrink-0">
           <div className="font-mono text-[11px] uppercase tracking-wide text-white/50">Boarding progress</div>
           <div className="text-[15px] mt-0.5">Complete your profile for better matches</div>
         </div>
-        <div className="flex-1 h-2 rounded-full bg-white/15 overflow-hidden">
-          <div className="h-full bg-gold rounded-full" style={{ width: `${profileCompletion}%` }} />
+        <div className="flex items-center gap-3 sm:contents">
+          <div className="flex-1 h-2 rounded-full bg-white/15 overflow-hidden">
+            <div className="h-full bg-gold rounded-full" style={{ width: `${profileCompletion}%` }} />
+          </div>
+          <div className="font-mono font-semibold text-gold shrink-0">{profileCompletion}%</div>
         </div>
-        <div className="font-mono font-semibold text-gold">{profileCompletion}%</div>
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-7">

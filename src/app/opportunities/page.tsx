@@ -17,7 +17,7 @@ export default async function PublicOpportunitiesPage() {
   return (
     <div>
       <Navbar />
-      <section className="max-w-[1180px] mx-auto px-8 py-14">
+      <section className="max-w-[1320px] mx-auto px-8 py-14">
         <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">Opportunities</div>
         <h1 className="font-display text-[36px] text-ink font-semibold mt-3 mb-2">
           {opportunities.length}+ open right now.

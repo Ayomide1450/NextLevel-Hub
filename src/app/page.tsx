@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
+import NewsletterForm from "@/components/ui/NewsletterForm";
 import DeparturesBoard from "@/components/ui/DeparturesBoard";
 import {
   GraduationCap,
@@ -62,7 +63,7 @@ export default function LandingPage() {
       <Navbar />
 
       {/* ---------------- HERO ---------------- */}
-      <section className="pt-8 sm:pt-14 pb-16 sm:pb-24 max-w-[1180px] mx-auto px-4 sm:px-8">
+      <section className="pt-8 sm:pt-14 pb-16 sm:pb-24 max-w-[1320px] mx-auto px-4 sm:px-8">
         <div className="grid md:grid-cols-2 gap-8 sm:gap-14 items-center">
           <div>
             <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">Departures · Your Future</div>
@@ -89,7 +90,7 @@ export default function LandingPage() {
 
       {/* ---------------- STAT STRIP ---------------- */}
       <div className="border-t border-b border-line py-7">
-        <div className="max-w-[1180px] mx-auto px-4 sm:px-8 flex flex-wrap justify-between gap-5">
+        <div className="max-w-[1320px] mx-auto px-4 sm:px-8 flex flex-wrap justify-between gap-5">
           {stats.map((s) => (
             <div key={s.label} className="font-mono">
               <b className="block font-display text-[26px] text-ink font-semibold">{s.value}</b>
@@ -100,7 +101,7 @@ export default function LandingPage() {
       </div>
 
       {/* ---------------- HOW IT WORKS ---------------- */}
-      <section className="py-16 sm:py-24 max-w-[1180px] mx-auto px-4 sm:px-8">
+      <section className="py-16 sm:py-24 max-w-[1320px] mx-auto px-4 sm:px-8">
         <div className="max-w-[560px] mb-12">
           <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">How it works</div>
           <h2 className="font-display text-[36px] mt-3 text-ink font-semibold">Four gates to your next level.</h2>
@@ -118,7 +119,7 @@ export default function LandingPage() {
       </section>
 
       {/* ---------------- CATEGORIES ---------------- */}
-      <section className="pb-16 sm:pb-24 max-w-[1180px] mx-auto px-4 sm:px-8">
+      <section className="pb-16 sm:pb-24 max-w-[1320px] mx-auto px-4 sm:px-8">
         <div className="max-w-[560px] mb-12">
           <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">Where you can go</div>
           <h2 className="font-display text-[36px] mt-3 text-ink font-semibold">Every kind of opportunity, one terminal.</h2>
@@ -140,7 +141,7 @@ export default function LandingPage() {
 
       {/* ---------------- AI CO-PILOT ---------------- */}
       <section className="pb-16 sm:pb-24 px-4 sm:px-8">
-        <div className="max-w-[1180px] mx-auto bg-ink rounded-3xl px-6 py-10 sm:px-14 sm:py-16">
+        <div className="max-w-[1320px] mx-auto bg-ink rounded-3xl px-6 py-10 sm:px-14 sm:py-16">
           <div className="max-w-[560px] mb-10 sm:mb-12">
             <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold">Your co-pilot</div>
             <h2 className="font-display text-[26px] sm:text-[36px] mt-3 text-white font-semibold">AI that works the application with you.</h2>
@@ -161,7 +162,7 @@ export default function LandingPage() {
       </section>
 
       {/* ---------------- TESTIMONIALS ---------------- */}
-      <section className="pb-16 sm:pb-24 max-w-[1180px] mx-auto px-4 sm:px-8">
+      <section className="pb-16 sm:pb-24 max-w-[1320px] mx-auto px-4 sm:px-8">
         <div className="max-w-[560px] mb-12">
           <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">Postcards from the terminal</div>
           <h2 className="font-display text-[36px] mt-3 text-ink font-semibold">People who boarded early.</h2>
@@ -181,20 +182,11 @@ export default function LandingPage() {
 
       {/* ---------------- FINAL CTA ---------------- */}
       <section className="pb-16 sm:pb-24 px-4 sm:px-8">
-        <div className="max-w-[1180px] mx-auto bg-muted rounded-3xl px-6 py-10 sm:px-14 sm:py-14 flex flex-col md:flex-row items-center justify-between gap-8 sm:gap-10">
+        <div className="max-w-[1320px] mx-auto bg-muted rounded-3xl px-6 py-10 sm:px-14 sm:py-14 flex flex-col md:flex-row items-center justify-between gap-8 sm:gap-10">
           <h2 className="font-display text-[24px] sm:text-[30px] max-w-[380px] text-ink font-semibold text-center md:text-left">
             Your seat is ready. Let&apos;s find where you&apos;re headed next.
           </h2>
-          <form className="flex flex-col sm:flex-row gap-2.5 w-full md:w-auto">
-            <input
-              type="email"
-              placeholder="you@email.com"
-              className="px-4 py-3.5 rounded-xl border-[1.5px] border-line-2 w-full sm:min-w-[230px] text-sm"
-            />
-            <button type="submit" className="bg-ink text-white font-semibold text-sm px-[22px] py-3.5 rounded-xl hover:-translate-y-px transition whitespace-nowrap">
-              Get started →
-            </button>
-          </form>
+          <NewsletterForm />
         </div>
       </section>
 

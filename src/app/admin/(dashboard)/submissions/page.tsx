@@ -7,6 +7,13 @@ export default async function AdminSubmissionsPage() {
     orderBy: { createdAt: "asc" },
   });
 
+  const submitterIds = Array.from(new Set(submissions.map((s) => s.submittedBy).filter((x): x is string => !!x)));
+  const submitters = await prisma.user.findMany({
+    where: { id: { in: submitterIds } },
+    select: { id: true, name: true, email: true },
+  });
+  const submitterByIdMap = Object.fromEntries(submitters.map((u) => [u.id, u]));
+
   return (
     <div>
       <h2 className="font-display text-2xl text-ink font-semibold mb-1">Submissions</h2>
@@ -25,6 +32,7 @@ export default async function AdminSubmissionsPage() {
             organization={s.organization}
             category={s.category}
             deadline={s.deadline.toISOString()}
+            submitter={s.submittedBy ? submitterByIdMap[s.submittedBy] ?? null : null}
           />
         ))}
       </div>

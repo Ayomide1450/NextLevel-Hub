@@ -1,9 +1,78 @@
+"use client";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+
+const CATEGORIES = ["SCHOLARSHIP", "REMOTE_JOB", "INTERNSHIP", "GRANT", "FELLOWSHIP", "COMPETITION", "CONFERENCE"];
+
 export default function RecruiterPostJobPage() {
+  const router = useRouter();
+  const [form, setForm] = useState({
+    title: "", organization: "", description: "", category: "REMOTE_JOB",
+    country: "", remote: false, funding: "", deadline: "", applyUrl: "",
+  });
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [done, setDone] = useState(false);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    setLoading(true);
+    const res = await fetch("/api/recruiter/opportunities", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(form),
+    });
+    const data = await res.json();
+    setLoading(false);
+    if (!res.ok) {
+      setError(data.error || "Something went wrong.");
+      return;
+    }
+    setDone(true);
+    setTimeout(() => router.push("/recruiter/listings"), 1500);
+  }
+
+  if (done) {
+    return (
+      <div className="max-w-xl bg-white border border-line rounded-2xl p-8 text-center">
+        <h2 className="font-display text-xl font-semibold text-ink mb-2">Submitted for review</h2>
+        <p className="text-sm text-ink/60">
+          Our team reviews every listing before it goes live — you&apos;ll be able to track its status on My Listings.
+        </p>
+      </div>
+    );
+  }
+
   return (
-    <main className="p-8">
-      {/* /recruiter/post-job */}
-      <h1 className="font-display text-2xl text-ink">RecruiterPostJobPage</h1>
-      <p className="text-sm text-ink/60 mt-2">Placeholder page — see Document 03 (Information Architecture) for the full content spec.</p>
-    </main>
+    <div className="max-w-2xl">
+      <h2 className="font-display text-2xl text-ink font-semibold mb-1">Post a job</h2>
+      <p className="text-sm text-ink/60 mb-6">Every listing is reviewed by our team before it goes live.</p>
+
+      <form onSubmit={handleSubmit} className="bg-white border border-line rounded-2xl p-6 grid gap-3.5">
+        {error && <div className="bg-coral/10 border border-coral/30 text-coral text-sm rounded-lg px-3.5 py-2.5">{error}</div>}
+        <input placeholder="Job title" required value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
+        <input placeholder="Company / organization" required value={form.organization} onChange={(e) => setForm((f) => ({ ...f, organization: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
+        <textarea placeholder="Description" required rows={4} value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
+        <select value={form.category} onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm bg-white">
+          {CATEGORIES.map((c) => <option key={c} value={c}>{c.replace("_", " ")}</option>)}
+        </select>
+        <div className="grid grid-cols-2 gap-3">
+          <input placeholder="Country (optional)" value={form.country} onChange={(e) => setForm((f) => ({ ...f, country: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
+          <input placeholder="Funding / salary (optional)" value={form.funding} onChange={(e) => setForm((f) => ({ ...f, funding: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
+        </div>
+        <label className="flex items-center gap-2 text-sm text-ink">
+          <input type="checkbox" checked={form.remote} onChange={(e) => setForm((f) => ({ ...f, remote: e.target.checked }))} />
+          This is a remote position
+        </label>
+        <div className="grid grid-cols-2 gap-3">
+          <input type="date" required value={form.deadline} onChange={(e) => setForm((f) => ({ ...f, deadline: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
+          <input type="url" placeholder="Application URL" required value={form.applyUrl} onChange={(e) => setForm((f) => ({ ...f, applyUrl: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
+        </div>
+        <button type="submit" disabled={loading} className="bg-ink text-white rounded-lg py-3 text-sm font-semibold disabled:opacity-60">
+          {loading ? "Submitting..." : "Submit for review"}
+        </button>
+      </form>
+    </div>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
-import { MessageCircleQuestion, X, Send } from "lucide-react";
+import { MessageCircleQuestion, X, Send, UserRound } from "lucide-react";
 
 type Turn = { role: "user" | "assistant"; content: string };
 
@@ -11,6 +11,8 @@ export default function HelpWidget() {
     { role: "assistant", content: "Hi! I can help with common questions about using NextLevel Hub — ask away." },
   ]);
   const [loading, setLoading] = useState(false);
+  const [escalating, setEscalating] = useState(false);
+  const [escalated, setEscalated] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -39,6 +41,24 @@ export default function HelpWidget() {
     }
   }
 
+  async function handleEscalate() {
+    setEscalating(true);
+    try {
+      const res = await fetch("/api/support/escalate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ transcript: turns }),
+      });
+      const data = await res.json();
+      setTurns((prev) => [...prev, { role: "assistant", content: data.message || data.error || "Something went wrong." }]);
+      setEscalated(true);
+    } catch {
+      setTurns((prev) => [...prev, { role: "assistant", content: "Couldn't reach a human right now — please try again." }]);
+    } finally {
+      setEscalating(false);
+    }
+  }
+
   return (
     <div className="fixed bottom-6 right-6 z-50">
       {open && (
@@ -63,6 +83,18 @@ export default function HelpWidget() {
             {loading && <div className="text-xs text-ink/40">Typing...</div>}
             <div ref={bottomRef} />
           </div>
+          {!escalated && turns.length > 1 && (
+            <div className="px-4 pb-2">
+              <button
+                onClick={handleEscalate}
+                disabled={escalating}
+                className="flex items-center gap-1.5 text-xs font-semibold text-teal disabled:opacity-60"
+              >
+                <UserRound size={13} />
+                {escalating ? "Connecting..." : "Not helpful? Talk to a human"}
+              </button>
+            </div>
+          )}
           <div className="border-t border-line p-3 flex gap-2">
             <input
               value={input}

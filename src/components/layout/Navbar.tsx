@@ -4,7 +4,7 @@ import { Plane } from "lucide-react";
 // Marketing nav — see Document 03, section 3.1.
 export default function Navbar() {
   return (
-    <div className="max-w-[1180px] mx-auto px-4 sm:px-8">
+    <div className="max-w-[1320px] mx-auto px-4 sm:px-8">
       <nav className="flex items-center justify-between py-4 sm:py-6 gap-2">
         <Link href="/" className="flex items-center gap-1.5 sm:gap-2.5 font-display font-bold text-base sm:text-lg text-ink shrink-0">
           <span className="w-7 h-7 sm:w-[30px] sm:h-[30px] rounded-lg bg-ink flex items-center justify-center shrink-0">

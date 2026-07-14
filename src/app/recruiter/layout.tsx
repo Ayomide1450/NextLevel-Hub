@@ -1,9 +1,18 @@
-// Recruiter shell (Phase 2) — see Document 03 sitemap, RECRUITER zone.
-export default function RecruiterLayout({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="grid grid-cols-[220px_1fr] min-h-screen bg-paper">
-      <aside className="bg-ink text-white p-6">{/* Recruiter nav: Dashboard, Post a Job, Listings, Candidates */}</aside>
-      <main className="p-9">{children}</main>
-    </div>
-  );
+import { redirect } from "next/navigation";
+import { auth } from "@/auth";
+import { prisma } from "@/lib/prisma";
+import RecruiterShellClient from "@/components/layout/RecruiterShellClient";
+
+// Recruiter shell — gated to Role.RECRUITER only. middleware.ts already blocks
+// this at the edge based on the JWT's role claim, but that can't see whether
+// the User row still exists or its role changed since the token was issued —
+// same reasoning as the /app and /admin layouts' own DB-verification checks.
+export default async function RecruiterLayout({ children }: { children: React.ReactNode }) {
+  const session = await auth();
+  if (!session?.user?.id) redirect("/login?callbackUrl=/recruiter/dashboard");
+
+  const user = await prisma.user.findUnique({ where: { id: session.user.id }, select: { role: true } });
+  if (!user || user.role !== "RECRUITER") redirect("/app/dashboard");
+
+  return <RecruiterShellClient>{children}</RecruiterShellClient>;
 }

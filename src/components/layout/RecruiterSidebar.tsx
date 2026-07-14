@@ -1,0 +1,47 @@
+"use client";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { LayoutGrid, FilePlus, ListChecks, Users, ArrowLeft } from "lucide-react";
+
+const items = [
+  { href: "/recruiter/dashboard", label: "Dashboard", icon: LayoutGrid, exact: true },
+  { href: "/recruiter/post-job", label: "Post a Job", icon: FilePlus },
+  { href: "/recruiter/listings", label: "My Listings", icon: ListChecks },
+  { href: "/recruiter/candidates", label: "Candidates", icon: Users },
+];
+
+export default function RecruiterSidebar({ onNavigate }: { onNavigate?: () => void }) {
+  const pathname = usePathname();
+  return (
+    <aside className="bg-ink text-white p-5 flex flex-col h-screen sticky top-0">
+      <Link href="/recruiter/dashboard" onClick={onNavigate} className="flex items-center gap-2.5 font-display font-bold text-lg mb-1 px-2">
+        NextLevel
+      </Link>
+      <div className="font-mono text-[11px] uppercase tracking-wide text-gold px-2 mb-7">Recruiter</div>
+
+      <nav className="flex-1">
+        {items.map((item) => {
+          const active = item.exact ? pathname === item.href : pathname?.startsWith(item.href);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              onClick={onNavigate}
+              className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium mb-0.5 ${
+                active ? "bg-white/10 text-white" : "text-white/60 hover:text-white"
+              }`}
+            >
+              <item.icon size={17} className={active ? "text-gold" : ""} />
+              {item.label}
+            </Link>
+          );
+        })}
+      </nav>
+
+      <Link href="/app/dashboard" onClick={onNavigate} className="flex items-center gap-2.5 px-3 py-2.5 text-sm text-white/50 hover:text-white border-t border-white/10 pt-4 mt-4">
+        <ArrowLeft size={16} />
+        Back to app
+      </Link>
+    </aside>
+  );
+}

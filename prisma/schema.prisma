@@ -13,6 +13,7 @@ datasource db {
 enum Role {
   USER
   PREMIUM
+  RECRUITER
 }
 
 // Three-tier admin hierarchy, decoupled entirely from the customer-facing
@@ -148,6 +149,7 @@ model Opportunity {
   featured     Boolean             @default(false)
   status       String              @default("PUBLISHED")
   createdAt    DateTime            @default(now())
+  submittedBy  String?             // User.id of the recruiter who posted this, if any — plain string, same reasoning as the deletion-chain fields below
 
   // Deletion approval chain (STAFF requests -> MANAGER recommends -> MASTER approves).
   // Plain string columns holding an AdminUser.id, not a formal relation — AdminUser
@@ -306,4 +308,22 @@ model Campaign {
   sentAt      DateTime?
   createdBy   String?        // AdminUser.id — plain string, no relation (same reasoning as Opportunity's deletion-chain fields)
   createdAt   DateTime       @default(now())
+}
+
+// Backs the "Your seat is ready" homepage signup form — not tied to a User
+// account at all, since someone can join the newsletter before ever signing up.
+model NewsletterSignup {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  createdAt DateTime @default(now())
+}
+
+// Backs the public /contact form. Not tied to a User — anyone can reach out,
+// logged in or not.
+model ContactMessage {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  message   String
+  createdAt DateTime @default(now())
 }

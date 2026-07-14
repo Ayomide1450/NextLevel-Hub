@@ -2,7 +2,7 @@
 import { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { signIn } from "next-auth/react";
+import { signIn, getSession } from "next-auth/react";
 import AuthShell from "@/components/layout/AuthShell";
 
 function errorMessage(code: string | undefined): string {
@@ -53,6 +53,19 @@ function LoginForm() {
       setError(errorMessage(result.error));
       return;
     }
+
+    // Recruiters land in their own dashboard by default — but respect an
+    // explicit callbackUrl (e.g. middleware bounced them here from a
+    // specific protected page they were actually trying to reach).
+    if (!searchParams.get("callbackUrl")) {
+      const session = await getSession();
+      const role = (session?.user as { role?: string } | undefined)?.role;
+      if (role === "RECRUITER") {
+        router.push("/recruiter/dashboard");
+        return;
+      }
+    }
+
     router.push(callbackUrl);
   }
 

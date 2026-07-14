@@ -1,0 +1,61 @@
+import { NextResponse } from "next/server";
+import { auth } from "@/auth";
+import { prisma } from "@/lib/prisma";
+import { notifyAllAdmins } from "@/lib/admin-notify";
+
+// GET /api/recruiter/opportunities — the signed-in recruiter's own submissions
+export async function GET() {
+  const session = await auth();
+  if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const opportunities = await prisma.opportunity.findMany({
+    where: { submittedBy: session.user.id },
+    orderBy: { createdAt: "desc" },
+  });
+  return NextResponse.json({ opportunities });
+}
+
+// POST /api/recruiter/opportunities — submit a new listing for review.
+// Always lands as PENDING — recruiters can't publish directly, same
+// Submissions queue Staff already reviews for any other source.
+export async function POST(request: Request) {
+  const session = await auth();
+  if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const user = await prisma.user.findUnique({ where: { id: session.user.id }, select: { role: true, name: true } });
+  if (!user || user.role !== "RECRUITER") {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  const body = await request.json();
+  const { title, organization, description, category, country, remote, funding, deadline, applyUrl } = body;
+
+  if (!title || !organization || !description || !category || !deadline || !applyUrl) {
+    return NextResponse.json({ error: "Missing required fields." }, { status: 400 });
+  }
+
+  const opportunity = await prisma.opportunity.create({
+    data: {
+      title,
+      organization,
+      description,
+      category,
+      country: country || null,
+      remote: Boolean(remote),
+      funding: funding || null,
+      deadline: new Date(deadline),
+      applyUrl,
+      status: "PENDING",
+      submittedBy: session.user.id,
+    },
+  });
+
+  notifyAllAdmins(
+    "New recruiter submission awaiting review",
+    `<p><strong>${user.name}</strong> submitted a new opportunity for review:</p>
+     <p><strong>${title}</strong> at ${organization}</p>
+     <p>Review it at /admin/submissions.</p>`
+  ).catch(() => {}); // best-effort — the submission itself already saved successfully
+
+  return NextResponse.json({ opportunity }, { status: 201 });
+}

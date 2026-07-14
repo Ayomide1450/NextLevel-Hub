@@ -32,7 +32,7 @@ const columns = [
 
 export default function Footer() {
   return (
-    <footer className="max-w-[1180px] mx-auto px-8 pt-16 pb-10">
+    <footer className="max-w-[1320px] mx-auto px-4 sm:px-8 pt-12 sm:pt-16 pb-10">
       <div className="grid grid-cols-1 md:grid-cols-[1.4fr_1fr_1fr_1fr] gap-8 pb-10 border-b border-line mb-6">
         <div>
           <div className="flex items-center gap-2.5 font-display font-bold text-lg text-ink">
@@ -60,7 +60,7 @@ export default function Footer() {
           </div>
         ))}
       </div>
-      <div className="flex justify-between font-mono text-xs text-ink/50">
+      <div className="flex flex-col sm:flex-row gap-2 sm:justify-between font-mono text-[11px] sm:text-xs text-ink/50 text-center sm:text-left">
         <span>© 2026 NEXTLEVEL HUB</span>
         <span>MADE FOR THOSE GOING SOMEWHERE</span>
       </div>
