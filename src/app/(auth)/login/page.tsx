@@ -9,6 +9,8 @@ function errorMessage(code: string | undefined): string {
   if (code === "EMAIL_NOT_VERIFIED") return "Please verify your email before logging in.";
   if (code === "OAuthAccountNotLinked")
     return "That email is already registered with a password. Log in with your password instead.";
+  if (code === "NEW_DEVICE_CODE_SENT") return "We sent a verification code to your email — enter it below.";
+  if (code === "INVALID_DEVICE_CODE") return "That code is wrong or has expired. Check your email for the latest one.";
   if (code) return "Incorrect email or password.";
   return "";
 }
@@ -21,6 +23,8 @@ function LoginForm() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [awaitingCode, setAwaitingCode] = useState(false);
   const [error, setError] = useState(errorMessage(urlError ?? undefined));
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
@@ -46,11 +50,12 @@ function LoginForm() {
     setResendSent(false);
     setLoading(true);
 
-    const result = await signIn("credentials", { email, password, redirect: false });
+    const result = await signIn("credentials", { email, password, code: awaitingCode ? code : undefined, redirect: false });
 
     setLoading(false);
     if (result?.error) {
       setError(errorMessage(result.error));
+      if (result.error === "NEW_DEVICE_CODE_SENT") setAwaitingCode(true);
       return;
     }
 
@@ -84,28 +89,32 @@ function LoginForm() {
   }
 
   return (
-    <AuthShell title="Welcome back" subtitle="Log in to pick up where you left off.">
-      <div className="flex gap-3 mb-5">
-        <button
-          type="button"
-          onClick={() => signIn("google", { callbackUrl })}
-          className="flex-1 border-[1.5px] border-line-2 rounded-xl py-2.5 text-sm font-semibold text-ink"
-        >
-          Google
-        </button>
-        <button
-          type="button"
-          onClick={() => signIn("linkedin", { callbackUrl })}
-          className="flex-1 border-[1.5px] border-line-2 rounded-xl py-2.5 text-sm font-semibold text-ink"
-        >
-          LinkedIn
-        </button>
-      </div>
-      <div className="flex items-center gap-3 my-5">
-        <div className="flex-1 h-px bg-line" />
-        <span className="font-mono text-xs text-ink/40">OR</span>
-        <div className="flex-1 h-px bg-line" />
-      </div>
+    <AuthShell title={awaitingCode ? "Confirm it's you" : "Welcome back"} subtitle={awaitingCode ? `Enter the code we sent to ${email}.` : "Log in to pick up where you left off."}>
+      {!awaitingCode && (
+        <>
+          <div className="flex gap-3 mb-5">
+            <button
+              type="button"
+              onClick={() => signIn("google", { callbackUrl })}
+              className="flex-1 border-[1.5px] border-line-2 rounded-xl py-2.5 text-sm font-semibold text-ink"
+            >
+              Google
+            </button>
+            <button
+              type="button"
+              onClick={() => signIn("linkedin", { callbackUrl })}
+              className="flex-1 border-[1.5px] border-line-2 rounded-xl py-2.5 text-sm font-semibold text-ink"
+            >
+              LinkedIn
+            </button>
+          </div>
+          <div className="flex items-center gap-3 my-5">
+            <div className="flex-1 h-px bg-line" />
+            <span className="font-mono text-xs text-ink/40">OR</span>
+            <div className="flex-1 h-px bg-line" />
+          </div>
+        </>
+      )}
 
       <form onSubmit={handleSubmit} className="space-y-3.5">
         {error && (
@@ -120,42 +129,69 @@ function LoginForm() {
             )}
           </div>
         )}
-        <div>
-          <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Email</label>
-          <input
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@email.com"
-            className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm"
-          />
-        </div>
-        <div>
-          <div className="flex justify-between items-center mb-1.5">
-            <label className="text-xs font-semibold text-ink/70">Password</label>
-            <Link href="/forgot-password" className="text-xs text-teal font-semibold">Forgot?</Link>
+
+        {awaitingCode ? (
+          <div>
+            <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Verification code</label>
+            <input
+              type="text"
+              inputMode="numeric"
+              required
+              autoFocus
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              placeholder="6-digit code"
+              className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm tracking-widest"
+            />
           </div>
-          <input
-            type="password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="••••••••"
-            className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm"
-          />
-        </div>
+        ) : (
+          <>
+            <div>
+              <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Email</label>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@email.com"
+                className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm"
+              />
+            </div>
+            <div>
+              <div className="flex justify-between items-center mb-1.5">
+                <label className="text-xs font-semibold text-ink/70">Password</label>
+                <Link href="/forgot-password" className="text-xs text-teal font-semibold">Forgot?</Link>
+              </div>
+              <input
+                type="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm"
+              />
+            </div>
+          </>
+        )}
+
         <button
           type="submit"
           disabled={loading}
           className="w-full bg-gold text-ink font-semibold text-sm py-3 rounded-xl mt-2 disabled:opacity-60"
         >
-          {loading ? "Logging in..." : "Log in"}
+          {loading ? "Checking..." : awaitingCode ? "Confirm and log in" : "Log in"}
         </button>
+        {awaitingCode && (
+          <button type="button" onClick={() => setAwaitingCode(false)} className="w-full text-xs text-ink/50 font-semibold">
+            ← Use a different account
+          </button>
+        )}
       </form>
-      <p className="text-xs text-ink/50 mt-5">
-        New here? <Link href="/signup" className="text-ink font-semibold">Create an account</Link>
-      </p>
+      {!awaitingCode && (
+        <p className="text-xs text-ink/50 mt-5">
+          New here? <Link href="/signup" className="text-ink font-semibold">Create an account</Link>
+        </p>
+      )}
     </AuthShell>
   );
 }

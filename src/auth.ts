@@ -5,6 +5,7 @@ import Credentials from "next-auth/providers/credentials";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import { prisma } from "@/lib/prisma";
 import { verifyUserCredentials, verifyAdminCredentials, EmailNotVerified } from "@/lib/credentials-auth";
+import { computeFingerprint, isDeviceTrusted, trustDevice, sendDeviceVerificationCode, verifyDeviceCode } from "@/lib/device-trust";
 
 // Auth.js v5 masks any plain `throw new Error(...)` inside authorize() down to
 // a generic "CredentialsSignin" code — it does NOT forward the message to the
@@ -13,14 +14,23 @@ import { verifyUserCredentials, verifyAdminCredentials, EmailNotVerified } from 
 class EmailNotVerifiedError extends CredentialsSignin {
   code = "EMAIL_NOT_VERIFIED";
 }
+class NewDeviceCodeSentError extends CredentialsSignin {
+  code = "NEW_DEVICE_CODE_SENT";
+}
+class InvalidDeviceCodeError extends CredentialsSignin {
+  code = "INVALID_DEVICE_CODE";
+}
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   adapter: PrismaAdapter(prisma),
-  // Default is 30 days — far too long for a platform handling personal data
-  // and job applications. 8 hours means staying idle overnight (or for an
-  // extended break) requires logging back in, without being annoying during
-  // a normal active session.
-  session: { strategy: "jwt", maxAge: 8 * 60 * 60 },
+  // Sliding-window session: maxAge is the absolute cap since last activity,
+  // updateAge is how often that cap gets pushed back out during active use.
+  // In practice: browse the site at all within any 20-minute window and your
+  // session keeps extending — stop for a full hour with zero requests and it
+  // expires. This is the actual fix for "8 hours is too long even with
+  // activity" — the number that matters isn't the session length, it's how
+  // long you can be IDLE, and that's now ~1 hour, not 8.
+  session: { strategy: "jwt", maxAge: 60 * 60, updateAge: 20 * 60 },
   pages: {
     signIn: "/login",
     newUser: "/app/onboarding",
@@ -35,22 +45,54 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       clientId: process.env.LINKEDIN_CLIENT_ID,
       clientSecret: process.env.LINKEDIN_CLIENT_SECRET,
     }),
-    // Regular customer login — checks the User table.
+    // Regular customer login — checks the User table. Also runs new-device
+    // verification: an unrecognized (IP + browser) combination pauses login
+    // and emails a code instead of completing the sign-in — see
+    // src/lib/device-trust.ts. Scoped to credentials login only; Google/
+    // LinkedIn already run their own device/security checks on their end.
     Credentials({
       id: "credentials",
       name: "Credentials",
       credentials: {
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" },
+        code: { label: "Verification code", type: "text" },
       },
-      async authorize(credentials) {
+      async authorize(credentials, request) {
         if (!credentials?.email || !credentials?.password) return null;
+
+        let user;
         try {
-          return await verifyUserCredentials(credentials.email as string, credentials.password as string);
+          user = await verifyUserCredentials(credentials.email as string, credentials.password as string);
         } catch (err) {
           if (err instanceof EmailNotVerified) throw new EmailNotVerifiedError();
           throw err;
         }
+        if (!user) return null;
+
+        const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+        const userAgent = request.headers.get("user-agent") || "unknown";
+        const fingerprint = computeFingerprint(ip, userAgent);
+
+        if (await isDeviceTrusted(user.id, fingerprint)) {
+          await trustDevice(user.id, fingerprint); // refresh the 60-day trust window
+          return user;
+        }
+
+        const submittedCode = credentials.code as string | undefined;
+        if (submittedCode) {
+          const valid = await verifyDeviceCode(user.id, fingerprint, submittedCode);
+          if (!valid) throw new InvalidDeviceCodeError();
+          await trustDevice(user.id, fingerprint);
+          return user;
+        }
+
+        // First attempt from this device — pause here and email a code instead
+        // of completing the login. The client sees this specific error code
+        // and re-submits the SAME email/password plus the code in one more
+        // signIn() call, which takes the branch above.
+        await sendDeviceVerificationCode(user.id, fingerprint, user.email);
+        throw new NewDeviceCodeSentError();
       },
     }),
     // Admin login — completely separate identity, checks the AdminUser table

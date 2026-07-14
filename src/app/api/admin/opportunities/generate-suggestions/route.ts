@@ -12,10 +12,10 @@ you have no way to confirm current deadlines, URLs, or even whether a program is
 programs are a reasonable starting point, but every field you produce should be treated by the reviewer as
 "needs verification," not as fact.
 
-Return ONLY a JSON array of exactly the requested count, each item shaped exactly like:
-{ "title": string, "organization": string, "description": string (2-3 sentences), "category": one of ${CATEGORIES.join("|")},
-  "country": string or null, "remote": boolean, "funding": string or null }
-Do not include a deadline or applyUrl — a human will look those up and confirm them; do not guess.`;
+Return ONLY a JSON object of exactly this shape — a bare array is not valid here, it must be wrapped:
+{ "items": [ { "title": string, "organization": string, "description": string (2-3 sentences),
+  "category": one of ${CATEGORIES.join("|")}, "country": string or null, "remote": boolean, "funding": string or null }, ... ] }
+Do not include a deadline or applyUrl in any item — a human will look those up and confirm them; do not guess.`;
 
 // POST /api/admin/opportunities/generate-suggestions — { count } (STAFF+)
 // AI drafts candidate listings from its own general knowledge (NOT live web
@@ -45,11 +45,14 @@ export async function POST(request: Request) {
 
   let drafts: Draft[];
   try {
-    const result = await generateJson<{ items: Draft[] } | Draft[]>([
+    const result = await generateJson<{ items: Draft[] }>([
       { role: "system", content: SYSTEM_PROMPT },
       { role: "user", content: `Generate ${requestedCount} draft opportunities.` },
     ]);
-    drafts = Array.isArray(result) ? result : result.items;
+    drafts = Array.isArray(result?.items) ? result.items : [];
+    if (drafts.length === 0) {
+      throw new Error("AI response didn't include a valid items array.");
+    }
   } catch (err) {
     console.error("AI opportunity suggestion error:", err);
     logError("api/admin/opportunities/generate-suggestions", err);

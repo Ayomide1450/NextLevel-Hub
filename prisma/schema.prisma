@@ -77,6 +77,8 @@ model User {
   savedOpps     SavedOpportunity[]
   resumes       Resume[]
   payments      Payment[]
+  trustedDevices          TrustedDevice[]
+  loginVerificationCodes  LoginVerificationCode[]
   passwordResetTokens PasswordResetToken[]
   usageEvents   UsageEvent[]
   coverLetters  CoverLetter[]
@@ -327,4 +329,36 @@ model ContactMessage {
   email     String
   message   String
   createdAt DateTime @default(now())
+}
+
+// Scoped to credentials (email/password) login only — Google/LinkedIn already
+// run their own device/security checks on their end, and OAuth's one-click
+// flow doesn't have a natural place to insert a "enter this code" step.
+//
+// A device is "trusted" for 60 days since its last successful login, then
+// needs re-verification — long enough to not nag someone who logs in every
+// few weeks, short enough that a stale trust doesn't linger forever.
+model TrustedDevice {
+  id          String   @id @default(cuid())
+  userId      String
+  fingerprint String   // hash of IP + User-Agent — see src/lib/device-trust.ts
+  lastUsedAt  DateTime @default(now())
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, fingerprint])
+}
+
+// A pending "enter the code we emailed you" challenge for one specific
+// unrecognized (userId, fingerprint) pair. Short-lived and single-use.
+model LoginVerificationCode {
+  id          String   @id @default(cuid())
+  userId      String
+  fingerprint String
+  code        String   // 6 digits, plain — short expiry makes this an acceptable tradeoff vs. hashing
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, fingerprint])
 }
