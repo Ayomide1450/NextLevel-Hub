@@ -21,12 +21,22 @@ export type VerifiedAdmin = { id: string; email: string; name: string; role: str
  * the password.
  */
 export async function verifyUserCredentials(email: string, password: string): Promise<VerifiedUser | null> {
-  const user = await prisma.user.findUnique({ where: { email: email.toLowerCase() } });
+  const normalizedEmail = email.toLowerCase();
+  const user = await prisma.user.findUnique({ where: { email: normalizedEmail } });
+
+  // TEMPORARY diagnostic logging — remove once the login issue is confirmed fixed.
+  // Never logs the password or hash itself, only whether things matched.
+  console.log("[login-debug] attempting login for:", normalizedEmail);
+  console.log("[login-debug] user found:", !!user);
+  console.log("[login-debug] has passwordHash set:", !!user?.passwordHash);
 
   // No account, or an OAuth-only account with no password set.
   if (!user || !user.passwordHash) return null;
 
   const isValid = await bcrypt.compare(password, user.passwordHash);
+  console.log("[login-debug] bcrypt.compare result:", isValid);
+  console.log("[login-debug] emailVerified:", !!user.emailVerified);
+
   if (!isValid) return null;
 
   if (!user.emailVerified) throw new EmailNotVerified();
