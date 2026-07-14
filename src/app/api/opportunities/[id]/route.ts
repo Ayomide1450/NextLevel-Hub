@@ -19,7 +19,11 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   if (!admin) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const body = await request.json();
-  const updated = await prisma.opportunity.update({ where: { id }, data: body });
+  const { deadline, ...rest } = body;
+  const updated = await prisma.opportunity.update({
+    where: { id },
+    data: { ...rest, deadline: deadline ? new Date(deadline) : null },
+  });
   return NextResponse.json(updated);
 }
 

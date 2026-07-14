@@ -33,7 +33,7 @@ export default async function RecruiterListingsPage() {
           <div key={l.id} className="bg-white border border-line rounded-2xl p-5 flex justify-between items-center">
             <div>
               <h3 className="font-semibold text-ink text-sm">{l.title}</h3>
-              <p className="text-xs text-ink/50">{l.organization} · Deadline {new Date(l.deadline).toLocaleDateString()}</p>
+              <p className="text-xs text-ink/50">{l.organization} · {l.deadline ? `Deadline ${new Date(l.deadline).toLocaleDateString()}` : "No deadline"}</p>
             </div>
             <span className={`font-mono text-[10px] font-semibold px-2.5 py-1 rounded-md ${STATUS_STYLE[l.status] ?? "bg-muted text-ink/50"}`}>
               {l.status}

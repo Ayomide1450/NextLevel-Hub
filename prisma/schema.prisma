@@ -46,6 +46,10 @@ enum OpportunityCategory {
   FELLOWSHIP
   COMPETITION
   CONFERENCE
+  FREE_TRAINING
+  PAID_TRAINING
+  UNITED_NATIONS
+  LEADERSHIP_PROGRAM
 }
 
 enum ApplicationStatus {
@@ -147,7 +151,7 @@ model Opportunity {
   country      String?
   remote       Boolean             @default(false)
   funding      String?
-  deadline     DateTime
+  deadline     DateTime?
   applyUrl     String
   featured     Boolean             @default(false)
   status       String              @default("PUBLISHED")

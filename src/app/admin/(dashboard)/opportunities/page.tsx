@@ -28,7 +28,7 @@ export default async function AdminOpportunitiesPage() {
               <tr key={o.id} className="border-t border-line">
                 <td className="px-5 py-3 font-medium text-ink">{o.title}</td>
                 <td className="px-5 py-3 text-ink/60">{o.category.replace("_", " ")}</td>
-                <td className="px-5 py-3 text-ink/60 font-mono text-xs">{o.deadline.toLocaleDateString()}</td>
+                <td className="px-5 py-3 text-ink/60 font-mono text-xs">{o.deadline ? o.deadline.toLocaleDateString() : "No deadline"}</td>
                 <td className="px-5 py-3">
                   <span className="font-mono text-[11px] font-semibold px-2 py-1 rounded-md bg-teal/10 text-teal">{o.status}</span>
                 </td>

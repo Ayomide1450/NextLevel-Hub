@@ -2,7 +2,10 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-const categories = ["SCHOLARSHIP", "REMOTE_JOB", "INTERNSHIP", "GRANT", "FELLOWSHIP", "COMPETITION", "CONFERENCE"];
+const categories = [
+  "SCHOLARSHIP", "REMOTE_JOB", "INTERNSHIP", "GRANT", "FELLOWSHIP", "COMPETITION", "CONFERENCE",
+  "FREE_TRAINING", "PAID_TRAINING", "UNITED_NATIONS", "LEADERSHIP_PROGRAM",
+];
 
 type Initial = {
   id?: string;
@@ -39,7 +42,7 @@ export default function OpportunityForm({ initial = {} }: { initial?: Initial })
 
   async function submit() {
     setError("");
-    if (!form.title || !form.organization || !form.description || !form.deadline || !form.applyUrl) {
+    if (!form.title || !form.organization || !form.description || !form.applyUrl) {
       setError("Please fill in all required fields.");
       return;
     }
@@ -51,7 +54,7 @@ export default function OpportunityForm({ initial = {} }: { initial?: Initial })
     const res = await fetch(url, {
       method,
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(form),
+      body: JSON.stringify({ ...form, deadline: form.deadline || null }),
     });
 
     setSaving(false);
@@ -98,7 +101,7 @@ export default function OpportunityForm({ initial = {} }: { initial?: Initial })
           <input value={form.country} onChange={(e) => set("country", e.target.value)} className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
         </div>
         <div>
-          <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Deadline *</label>
+          <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Deadline (leave blank if none — e.g. ongoing training)</label>
           <input type="date" value={form.deadline} onChange={(e) => set("deadline", e.target.value)} className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
         </div>
       </div>

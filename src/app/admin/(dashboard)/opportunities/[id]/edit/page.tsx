@@ -20,7 +20,7 @@ export default async function AdminEditOpportunityPage({ params }: { params: Pro
           country: opportunity.country || "",
           remote: opportunity.remote,
           funding: opportunity.funding || "",
-          deadline: opportunity.deadline.toISOString(),
+          deadline: opportunity.deadline ? opportunity.deadline.toISOString() : "",
           applyUrl: opportunity.applyUrl,
         }}
       />

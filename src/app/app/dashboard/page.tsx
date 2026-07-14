@@ -5,11 +5,12 @@ import DeparturesBoard from "@/components/ui/DeparturesBoard";
 import StatCard from "@/components/ui/StatCard";
 import { MessageCircle } from "lucide-react";
 
-function daysUntil(d: Date) {
-  const diff = Math.ceil((d.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
-  return diff;
+function daysUntil(d: Date | null): number | null {
+  if (!d) return null;
+  return Math.ceil((d.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
 }
-function formatDate(d: Date) {
+function formatDate(d: Date | null) {
+  if (!d) return "No deadline";
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
@@ -51,13 +52,16 @@ export default async function DashboardPage() {
   ];
   const profileCompletion = Math.round((profileFields.filter(Boolean).length / profileFields.length) * 100);
 
-  const recommendedRows = recommended.map((o) => ({
-    dest: o.title,
-    org: `${o.organization}${o.country ? ` · ${o.country}` : o.remote ? " · Remote" : ""}`,
-    type: o.category.replace("_", " "),
-    closes: `${daysUntil(o.deadline)} days`,
-    status: (daysUntil(o.deadline) <= 5 ? "final" : "boarding") as "final" | "boarding",
-  }));
+  const recommendedRows = recommended.map((o) => {
+    const days = daysUntil(o.deadline);
+    return {
+      dest: o.title,
+      org: `${o.organization}${o.country ? ` · ${o.country}` : o.remote ? " · Remote" : ""}`,
+      type: o.category.replace("_", " "),
+      closes: days === null ? "No deadline" : `${days} days`,
+      status: (days !== null && days <= 5 ? "final" : "boarding") as "final" | "boarding",
+    };
+  });
 
   return (
     <div>
@@ -121,17 +125,20 @@ export default async function DashboardPage() {
             {upcomingDeadlines.length === 0 ? (
               <p className="text-sm text-ink/50 py-4">Nothing due soon.</p>
             ) : (
-              upcomingDeadlines.map((d) => (
-                <div key={d.id} className="flex justify-between items-center py-3 border-b border-line last:border-none">
-                  <div>
-                    <div className="text-sm font-medium text-ink">{d.opportunity.title}</div>
-                    <div className="text-xs text-ink/50">{d.opportunity.organization}</div>
+              upcomingDeadlines.map((d) => {
+                const days = daysUntil(d.opportunity.deadline);
+                return (
+                  <div key={d.id} className="flex justify-between items-center py-3 border-b border-line last:border-none">
+                    <div>
+                      <div className="text-sm font-medium text-ink">{d.opportunity.title}</div>
+                      <div className="text-xs text-ink/50">{d.opportunity.organization}</div>
+                    </div>
+                    <span className={`font-mono text-xs font-semibold ${days !== null && days <= 5 ? "text-coral" : "text-ink/50"}`}>
+                      {days === null ? "No deadline" : `${days} days`}
+                    </span>
                   </div>
-                  <span className={`font-mono text-xs font-semibold ${daysUntil(d.opportunity.deadline) <= 5 ? "text-coral" : "text-ink/50"}`}>
-                    {daysUntil(d.opportunity.deadline)} days
-                  </span>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
 

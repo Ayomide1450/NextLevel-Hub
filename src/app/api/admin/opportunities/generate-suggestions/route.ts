@@ -4,7 +4,10 @@ import { getVerifiedAdmin } from "@/lib/admin-session";
 import { generateJson, isAiConfigured } from "@/lib/ai";
 import { logError } from "@/lib/error-log";
 
-const CATEGORIES = ["SCHOLARSHIP", "REMOTE_JOB", "INTERNSHIP", "GRANT", "FELLOWSHIP", "COMPETITION", "CONFERENCE"];
+const CATEGORIES = [
+  "SCHOLARSHIP", "REMOTE_JOB", "INTERNSHIP", "GRANT", "FELLOWSHIP", "COMPETITION", "CONFERENCE",
+  "FREE_TRAINING", "PAID_TRAINING", "UNITED_NATIONS", "LEADERSHIP_PROGRAM",
+];
 
 const SYSTEM_PROMPT = `You draft DRAFT candidate opportunity listings (scholarships, jobs, grants, fellowships,
 internships) for a human reviewer to fact-check before anything goes live. You are NOT a live search engine —

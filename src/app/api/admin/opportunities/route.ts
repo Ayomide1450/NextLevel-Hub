@@ -10,7 +10,7 @@ export async function POST(request: Request) {
   const body = await request.json();
   const { title, organization, description, category, country, remote, funding, deadline, applyUrl } = body;
 
-  if (!title || !organization || !description || !category || !deadline || !applyUrl) {
+  if (!title || !organization || !description || !category || !applyUrl) {
     return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
   }
 
@@ -23,7 +23,7 @@ export async function POST(request: Request) {
       country: country || null,
       remote: !!remote,
       funding: funding || null,
-      deadline: new Date(deadline),
+      deadline: deadline ? new Date(deadline) : null,
       applyUrl,
     },
   });

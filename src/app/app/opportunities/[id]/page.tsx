@@ -4,7 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
 import OpportunityActions from "@/components/ui/OpportunityActions";
 
-function formatDate(d: Date) {
+function formatDate(d: Date | null) {
+  if (!d) return "No deadline";
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
@@ -22,7 +23,7 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
 
   if (!opportunity) notFound();
 
-  const isClosed = opportunity.deadline < new Date();
+  const isClosed = opportunity.deadline ? opportunity.deadline < new Date() : false;
 
   return (
     <div>

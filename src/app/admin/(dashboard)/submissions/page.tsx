@@ -31,7 +31,7 @@ export default async function AdminSubmissionsPage() {
             title={s.title}
             organization={s.organization}
             category={s.category}
-            deadline={s.deadline.toISOString()}
+            deadline={s.deadline ? s.deadline.toISOString() : null}
             submitter={s.submittedBy ? submitterByIdMap[s.submittedBy] ?? null : null}
           />
         ))}

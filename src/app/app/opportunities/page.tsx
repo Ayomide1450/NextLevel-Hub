@@ -3,7 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
 import OpportunityCard from "@/components/ui/OpportunityCard";
 
-function formatDate(d: Date) {
+function formatDate(d: Date | null) {
+  if (!d) return "No deadline";
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
@@ -15,6 +16,10 @@ const categoryLabels: Record<string, string> = {
   FELLOWSHIP: "Fellowships",
   COMPETITION: "Competitions",
   CONFERENCE: "Conferences",
+  FREE_TRAINING: "Free Online Training",
+  PAID_TRAINING: "Paid Online Training",
+  UNITED_NATIONS: "United Nations",
+  LEADERSHIP_PROGRAM: "Leadership Programs",
 };
 
 export default async function OpportunitiesSearchPage({

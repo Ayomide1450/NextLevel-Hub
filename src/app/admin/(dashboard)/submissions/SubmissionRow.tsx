@@ -14,7 +14,7 @@ export default function SubmissionRow({
   title: string;
   organization: string;
   category: string;
-  deadline: string;
+  deadline: string | null;
   submitter: { name: string | null; email: string } | null;
 }) {
   const router = useRouter();
@@ -32,7 +32,7 @@ export default function SubmissionRow({
       <div>
         <h3 className="font-semibold text-ink text-sm">{title}</h3>
         <p className="text-xs text-ink/50">
-          {organization} · {category} · Deadline {new Date(deadline).toLocaleDateString()}
+          {organization} · {category} · {deadline ? `Deadline ${new Date(deadline).toLocaleDateString()}` : "No deadline"}
         </p>
         {submitter && (
           <p className="text-xs text-teal mt-1">
