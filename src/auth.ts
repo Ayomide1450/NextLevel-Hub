@@ -5,7 +5,7 @@ import Credentials from "next-auth/providers/credentials";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import { prisma } from "@/lib/prisma";
 import { verifyUserCredentials, verifyAdminCredentials, EmailNotVerified } from "@/lib/credentials-auth";
-import { computeFingerprint, isDeviceTrusted, trustDevice, sendDeviceVerificationCode, verifyDeviceCode } from "@/lib/device-trust";
+import { computeFingerprint, getDeviceIdFromCookieHeader, isDeviceTrusted, trustDevice, sendDeviceVerificationCode, verifyDeviceCode } from "@/lib/device-trust";
 
 // Auth.js v5 masks any plain `throw new Error(...)` inside authorize() down to
 // a generic "CredentialsSignin" code — it does NOT forward the message to the
@@ -70,29 +70,52 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         }
         if (!user) return null;
 
-        const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-        const userAgent = request.headers.get("user-agent") || "unknown";
-        const fingerprint = computeFingerprint(ip, userAgent);
+        // Device verification is a bonus security layer, not the gate to your
+        // account — it must NEVER be able to fully lock out a legitimate,
+        // correct-password login. Wrapped so that any failure in this block
+        // (a migration not yet applied, a DB hiccup, or IP address volatility
+        // from Vercel's edge network / mobile carriers producing a different
+        // fingerprint between requests) fails OPEN: log it, skip the check,
+        // let the real credentials through. Better to occasionally skip an
+        // extra check than to ever brick someone's own account.
+        try {
+          // Primary: the stable cookie middleware.ts assigns on every visit —
+          // survives IP/network changes entirely. Fallback: the old IP+UA
+          // hash, only for the rare case the cookie didn't make it through
+          // (e.g. a client blocking cookies) — still wrapped in the fail-open
+          // handling below either way.
+          const cookieDeviceId = getDeviceIdFromCookieHeader(request.headers.get("cookie"));
+          const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+          const userAgent = request.headers.get("user-agent") || "unknown";
+          const fingerprint = cookieDeviceId ?? computeFingerprint(ip, userAgent);
 
-        if (await isDeviceTrusted(user.id, fingerprint)) {
-          await trustDevice(user.id, fingerprint); // refresh the 60-day trust window
+          if (await isDeviceTrusted(user.id, fingerprint)) {
+            await trustDevice(user.id, fingerprint); // refresh the 60-day trust window
+            return user;
+          }
+
+          const submittedCode = credentials.code as string | undefined;
+          if (submittedCode) {
+            const valid = await verifyDeviceCode(user.id, fingerprint, submittedCode);
+            if (!valid) throw new InvalidDeviceCodeError();
+            await trustDevice(user.id, fingerprint);
+            return user;
+          }
+
+          // First attempt from this device — pause here and email a code instead
+          // of completing the login. The client sees this specific error code
+          // and re-submits the SAME email/password plus the code in one more
+          // signIn() call, which takes the branch above.
+          await sendDeviceVerificationCode(user.id, fingerprint, user.email);
+          throw new NewDeviceCodeSentError();
+        } catch (err) {
+          // Re-throw our OWN intentional flow-control errors (these are the
+          // actual feature working as designed) — only swallow genuine
+          // infrastructure failures.
+          if (err instanceof NewDeviceCodeSentError || err instanceof InvalidDeviceCodeError) throw err;
+          console.error("Device-trust check failed, allowing login through:", err);
           return user;
         }
-
-        const submittedCode = credentials.code as string | undefined;
-        if (submittedCode) {
-          const valid = await verifyDeviceCode(user.id, fingerprint, submittedCode);
-          if (!valid) throw new InvalidDeviceCodeError();
-          await trustDevice(user.id, fingerprint);
-          return user;
-        }
-
-        // First attempt from this device — pause here and email a code instead
-        // of completing the login. The client sees this specific error code
-        // and re-submits the SAME email/password plus the code in one more
-        // signIn() call, which takes the branch above.
-        await sendDeviceVerificationCode(user.id, fingerprint, user.email);
-        throw new NewDeviceCodeSentError();
       },
     }),
     // Admin login — completely separate identity, checks the AdminUser table

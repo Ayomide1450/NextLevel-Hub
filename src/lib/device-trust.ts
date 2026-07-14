@@ -5,7 +5,27 @@ import { sendEmail } from "@/lib/email";
 const TRUST_DURATION_MS = 60 * 24 * 60 * 60 * 1000; // 60 days
 const CODE_EXPIRY_MS = 15 * 60 * 1000; // 15 minutes
 
-/** Deterministic fingerprint for a request — same IP + same browser = same device. */
+const DEVICE_COOKIE = "nlh_device_id";
+
+/**
+ * Reads the stable device-id cookie that middleware.ts assigns on every
+ * visit. This is the primary device identifier now — a random value that
+ * persists in the browser regardless of IP/network changes, unlike the
+ * IP-based fingerprint this replaced (which could change between two
+ * requests from the same device on Vercel's edge network and once caused a
+ * real lockout).
+ */
+export function getDeviceIdFromCookieHeader(cookieHeader: string | null): string | null {
+  if (!cookieHeader) return null;
+  const match = cookieHeader.match(new RegExp(`(?:^|;\\s*)${DEVICE_COOKIE}=([^;]+)`));
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+/**
+ * Fallback fingerprint for the rare case the device-id cookie is somehow
+ * missing (e.g. a client blocking cookies entirely). Kept only as a safety
+ * net, not the primary mechanism — see getDeviceIdFromCookieHeader above.
+ */
 export function computeFingerprint(ip: string, userAgent: string): string {
   return crypto.createHash("sha256").update(`${ip}::${userAgent}`).digest("hex");
 }

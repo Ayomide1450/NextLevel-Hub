@@ -1,12 +1,24 @@
 import { auth } from "@/auth";
 import { NextResponse } from "next/server";
 
+const DEVICE_COOKIE = "nlh_device_id";
+const DEVICE_COOKIE_MAX_AGE = 365 * 24 * 60 * 60; // 1 year
+
 // Protects every /app/* and /admin/* route — see Document 03 (Information
 // Architecture, section 6: Access Matrix). Unauthenticated users hitting
 // /app/* are sent to /login; unauthenticated users hitting /admin/* are sent
 // to /admin/login instead — a separate, admin-branded entry point. Non-admins
 // who ARE logged in but hit /admin/* are bounced to their own dashboard
 // rather than the login page, since logging in again wouldn't help them.
+//
+// ALSO assigns a stable, long-lived device-id cookie on every visit (see
+// src/lib/device-trust.ts) — this replaced an IP-address-based fingerprint
+// that turned out to be unreliable on Vercel's edge network / mobile
+// carriers, which could report a different IP between two requests from the
+// very same browser and once caused a legitimate user to get locked out
+// entirely. A cookie is stable regardless of network changes, which is the
+// actual reason Google/Facebook-style "new device" checks use one instead of
+// the IP address.
 export default auth((req) => {
   const isLoggedIn = !!req.auth;
   const accountType = (req.auth?.user as { accountType?: string } | undefined)?.accountType;
@@ -20,44 +32,63 @@ export default auth((req) => {
   const isRecruiterRoute =
     pathname.startsWith("/recruiter") && pathname !== "/recruiter/signup" && pathname !== "/recruiter/login";
 
+  function withDeviceCookie(response: NextResponse) {
+    if (!req.cookies.get(DEVICE_COOKIE)) {
+      response.cookies.set(DEVICE_COOKIE, crypto.randomUUID(), {
+        httpOnly: true,
+        secure: true,
+        sameSite: "lax",
+        maxAge: DEVICE_COOKIE_MAX_AGE,
+        path: "/",
+      });
+    }
+    return response;
+  }
+
   if (isAdminLoginRoute) {
     // Already-logged-in admins shouldn't see the login form again — send them
     // straight in. Logged-in non-admins (regular customer sessions) get
     // bounced same as any other /admin/* hit.
-    if (isLoggedIn && isAdminAccount) return NextResponse.redirect(new URL("/admin", req.nextUrl.origin));
-    if (isLoggedIn && !isAdminAccount) return NextResponse.redirect(new URL("/app/dashboard", req.nextUrl.origin));
-    return; // not logged in — let the admin login page render
+    if (isLoggedIn && isAdminAccount) return withDeviceCookie(NextResponse.redirect(new URL("/admin", req.nextUrl.origin)));
+    if (isLoggedIn && !isAdminAccount) return withDeviceCookie(NextResponse.redirect(new URL("/app/dashboard", req.nextUrl.origin)));
+    return withDeviceCookie(NextResponse.next()); // not logged in — let the admin login page render
   }
 
   if (isAppRoute && !isLoggedIn) {
     const loginUrl = new URL("/login", req.nextUrl.origin);
     loginUrl.searchParams.set("callbackUrl", pathname);
-    return NextResponse.redirect(loginUrl);
+    return withDeviceCookie(NextResponse.redirect(loginUrl));
   }
 
   if (isAdminRoute && !isLoggedIn) {
     const loginUrl = new URL("/admin/login", req.nextUrl.origin);
     loginUrl.searchParams.set("callbackUrl", pathname);
-    return NextResponse.redirect(loginUrl);
+    return withDeviceCookie(NextResponse.redirect(loginUrl));
   }
 
   if (isAdminRoute && isLoggedIn && !isAdminAccount) {
-    return NextResponse.redirect(new URL("/app/dashboard", req.nextUrl.origin));
+    return withDeviceCookie(NextResponse.redirect(new URL("/app/dashboard", req.nextUrl.origin)));
   }
 
   if (isRecruiterRoute && !isLoggedIn) {
     const loginUrl = new URL("/login", req.nextUrl.origin);
     loginUrl.searchParams.set("callbackUrl", pathname);
-    return NextResponse.redirect(loginUrl);
+    return withDeviceCookie(NextResponse.redirect(loginUrl));
   }
 
   if (isRecruiterRoute && isLoggedIn && role !== "RECRUITER") {
     // Logged in, but not a recruiter account — bounce to their own dashboard
     // rather than a login page that wouldn't help them.
-    return NextResponse.redirect(new URL(isAdminAccount ? "/admin" : "/app/dashboard", req.nextUrl.origin));
+    return withDeviceCookie(NextResponse.redirect(new URL(isAdminAccount ? "/admin" : "/app/dashboard", req.nextUrl.origin)));
   }
+
+  return withDeviceCookie(NextResponse.next());
 });
 
+// Widened from just /app, /admin, /recruiter to run on every real page —
+// the device-id cookie needs to already exist by the time someone reaches
+// /login, not just after they've logged in. Excludes static assets and API
+// routes for performance; those don't need the cookie assigned on their own.
 export const config = {
-  matcher: ["/app/:path*", "/admin/:path*", "/recruiter/:path*"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/).*)"],
 };

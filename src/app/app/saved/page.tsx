@@ -3,7 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
 import OpportunityCard from "@/components/ui/OpportunityCard";
 
-function formatDate(d: Date) {
+function formatDate(d: Date | null) {
+  if (!d) return "No deadline";
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
