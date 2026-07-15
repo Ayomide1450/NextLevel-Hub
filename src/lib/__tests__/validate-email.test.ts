@@ -17,6 +17,26 @@ describe("isValidEmail", () => {
   it("rejects a missing domain extension", () => {
     expect(isValidEmail("a@b")).toBe(false);
   });
+
+  it("rejects a leading dot in the local part", () => {
+    expect(isValidEmail(".test@example.com")).toBe(false);
+  });
+
+  it("rejects a trailing dot right before the @", () => {
+    expect(isValidEmail("test.@example.com")).toBe(false);
+  });
+
+  it("rejects consecutive dots in the local part", () => {
+    expect(isValidEmail("te..st@example.com")).toBe(false);
+  });
+
+  it("rejects an empty local part", () => {
+    expect(isValidEmail("@example.com")).toBe(false);
+  });
+
+  it("rejects a malformed domain with no name before the extension", () => {
+    expect(isValidEmail("test@.com")).toBe(false);
+  });
 });
 
 describe("normalizeEmailForDuplicateCheck", () => {

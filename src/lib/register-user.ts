@@ -3,14 +3,13 @@ import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { sendVerificationEmail } from "@/lib/email";
 import { isValidEmail, normalizeEmailForDuplicateCheck } from "@/lib/validate-email";
+import { isPasswordStrongEnough } from "@/lib/password-strength";
 
 export class InvalidEmail extends Error {}
-
-export class PasswordTooShort extends Error {}
+export class PasswordTooWeak extends Error {}
 export class EmailAlreadyExists extends Error {}
 
 const APP_URL = process.env.NEXTAUTH_URL || "http://localhost:3000";
-const MIN_PASSWORD_LENGTH = 8;
 const VERIFICATION_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 /**
@@ -30,7 +29,7 @@ export async function registerUser({
   password: string;
   role?: "USER" | "RECRUITER";
 }) {
-  if (password.length < MIN_PASSWORD_LENGTH) throw new PasswordTooShort();
+  if (!isPasswordStrongEnough(password)) throw new PasswordTooWeak();
   if (!isValidEmail(email)) throw new InvalidEmail();
 
   // Case-insensitive, and Gmail-dot/plus-tag-insensitive — see

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { registerUser, PasswordTooShort, EmailAlreadyExists, InvalidEmail } from "@/lib/register-user";
+import { registerUser, PasswordTooWeak, EmailAlreadyExists, InvalidEmail } from "@/lib/register-user";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { verifyTurnstile } from "@/lib/turnstile";
 
@@ -43,8 +43,11 @@ export async function POST(request: Request) {
       { status: 201 }
     );
   } catch (err) {
-    if (err instanceof PasswordTooShort) {
-      return NextResponse.json({ error: "Password must be at least 8 characters." }, { status: 400 });
+    if (err instanceof PasswordTooWeak) {
+      return NextResponse.json(
+        { error: "Password must be at least 8 characters and include an uppercase letter, a lowercase letter, a number, and a symbol." },
+        { status: 400 }
+      );
     }
     if (err instanceof InvalidEmail) {
       return NextResponse.json({ error: "Please enter a valid email address." }, { status: 400 });

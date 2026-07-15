@@ -4,7 +4,9 @@ import Link from "next/link";
 import { signIn } from "next-auth/react";
 import AuthShell from "@/components/layout/AuthShell";
 import PasswordInput from "@/components/ui/PasswordInput";
+import PasswordStrengthChecklist from "@/components/ui/PasswordStrengthChecklist";
 import TurnstileWidget from "@/components/ui/TurnstileWidget";
+import { isPasswordStrongEnough } from "@/lib/password-strength";
 
 export default function SignupPage() {
   const [name, setName] = useState("");
@@ -21,8 +23,8 @@ export default function SignupPage() {
     e.preventDefault();
     setError("");
 
-    if (password.length < 8) {
-      setError("Password must be at least 8 characters.");
+    if (!isPasswordStrongEnough(password)) {
+      setError("Password must meet all the requirements shown below.");
       return;
     }
     if (password !== confirmPassword) {
@@ -153,6 +155,7 @@ export default function SignupPage() {
             onChange={(e) => setPassword(e.target.value)}
             placeholder="8+ characters"
           />
+          <PasswordStrengthChecklist password={password} />
         </div>
         <div>
           <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Confirm password</label>

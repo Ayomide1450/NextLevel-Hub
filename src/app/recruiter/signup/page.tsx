@@ -3,7 +3,9 @@ import { useState } from "react";
 import Link from "next/link";
 import AuthShell from "@/components/layout/AuthShell";
 import PasswordInput from "@/components/ui/PasswordInput";
+import PasswordStrengthChecklist from "@/components/ui/PasswordStrengthChecklist";
 import TurnstileWidget from "@/components/ui/TurnstileWidget";
+import { isPasswordStrongEnough } from "@/lib/password-strength";
 
 export default function RecruiterSignupPage() {
   const [form, setForm] = useState({ name: "", company: "", email: "", password: "", confirmPassword: "" });
@@ -16,8 +18,8 @@ export default function RecruiterSignupPage() {
     e.preventDefault();
     setError("");
 
-    if (form.password.length < 8) {
-      setError("Password must be at least 8 characters.");
+    if (!isPasswordStrongEnough(form.password)) {
+      setError("Password must meet all the requirements shown below.");
       return;
     }
     if (form.password !== form.confirmPassword) {
@@ -97,6 +99,7 @@ export default function RecruiterSignupPage() {
           value={form.password}
           onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
         />
+        <PasswordStrengthChecklist password={form.password} />
         <PasswordInput
           placeholder="Confirm password"
           required

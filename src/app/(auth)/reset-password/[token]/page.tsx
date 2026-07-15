@@ -4,6 +4,8 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import AuthShell from "@/components/layout/AuthShell";
 import PasswordInput from "@/components/ui/PasswordInput";
+import PasswordStrengthChecklist from "@/components/ui/PasswordStrengthChecklist";
+import { isPasswordStrongEnough } from "@/lib/password-strength";
 
 export default function ResetPasswordPage() {
   const params = useParams<{ token: string }>();
@@ -18,8 +20,8 @@ export default function ResetPasswordPage() {
     e.preventDefault();
     setError("");
 
-    if (password.length < 8) {
-      setError("Password must be at least 8 characters.");
+    if (!isPasswordStrongEnough(password)) {
+      setError("Password must meet all the requirements shown below.");
       return;
     }
     if (password !== confirmPassword) {
@@ -70,6 +72,7 @@ export default function ResetPasswordPage() {
             onChange={(e) => setPassword(e.target.value)}
             placeholder="8+ characters"
           />
+          <PasswordStrengthChecklist password={password} />
         </div>
         <div>
           <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Confirm new password</label>
