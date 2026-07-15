@@ -83,7 +83,7 @@ export default function HelpWidget() {
             {loading && <div className="text-xs text-ink/40">Typing...</div>}
             <div ref={bottomRef} />
           </div>
-          {!escalated && turns.length > 1 && (
+          {!escalated && turns.filter((t) => t.role === "assistant").length >= 3 && (
             <div className="px-4 pb-2">
               <button
                 onClick={handleEscalate}
@@ -91,7 +91,7 @@ export default function HelpWidget() {
                 className="flex items-center gap-1.5 text-xs font-semibold text-teal disabled:opacity-60"
               >
                 <UserRound size={13} />
-                {escalating ? "Connecting..." : "Not helpful? Talk to a human"}
+                {escalating ? "Connecting..." : "Still need help? Talk to a person"}
               </button>
             </div>
           )}

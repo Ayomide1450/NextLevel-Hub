@@ -39,6 +39,23 @@ export async function sendPasswordResetEmail(to: string, resetUrl: string) {
   );
 }
 
+// Sent instead of a reset link when someone requests a password reset for an
+// account that has no password at all (created via Google/LinkedIn). The web
+// response stays generic either way (never reveals via the API itself
+// whether an account exists) — but leaving the person with total silence
+// and no explanation is a real UX gap, not a security requirement. Only the
+// account's actual owner ever sees this, since it only goes to their inbox.
+export async function sendOAuthOnlyAccountEmail(to: string, provider: string) {
+  await send(
+    to,
+    "About your NextLevel Hub password reset request",
+    `<p>Someone (hopefully you) tried to reset the password for this account.</p>
+     <p>This account was created using <strong>${provider}</strong> sign-in and doesn't have a password at all —
+     there's nothing to reset. Just use the "${provider}" button on the login page instead.</p>
+     <p>If this wasn't you, no action is needed — nothing changes on your account either way.</p>`
+  );
+}
+
 export async function sendAlertEmail(subject: string, bodyHtml: string) {
   const to = process.env.ALERT_EMAIL;
   if (!to) {

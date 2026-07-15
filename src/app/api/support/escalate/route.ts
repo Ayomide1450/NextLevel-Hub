@@ -36,7 +36,7 @@ export async function POST(request: Request) {
     `<p><strong>${name}</strong> (${email}) asked the Help Assistant to bring in a human.</p>
      <pre style="white-space:pre-wrap;font-family:inherit;">${transcriptText}</pre>
      <p>Reply directly to their email to follow up.</p>`
-  ).catch(() => {});
+  ).catch((err) => console.error("Escalation notification failed:", err));
 
   return NextResponse.json({ message: "A team member will follow up by email shortly." });
 }
