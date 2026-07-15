@@ -5,13 +5,18 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { signIn, getSession } from "next-auth/react";
 import AuthShell from "@/components/layout/AuthShell";
 
-function errorMessage(code: string | undefined): string {
-  if (code === "EMAIL_NOT_VERIFIED") return "Please verify your email before logging in.";
+function reasonMessage(reason: string | undefined): string {
+  if (reason === "EMAIL_NOT_VERIFIED") return "Please verify your email before logging in.";
+  if (reason === "NEW_DEVICE_CODE_SENT") return "We sent a verification code to your email — enter it below.";
+  if (reason === "INVALID_DEVICE_CODE") return "That code is wrong or has expired. Check your email for the latest one.";
+  if (reason === "WRONG_CREDENTIALS") return "Incorrect email or password.";
+  return "Something went wrong. Please try again.";
+}
+
+function oauthErrorMessage(code: string | undefined): string {
   if (code === "OAuthAccountNotLinked")
     return "That email is already registered with a password. Log in with your password instead.";
-  if (code === "NEW_DEVICE_CODE_SENT") return "We sent a verification code to your email — enter it below.";
-  if (code === "INVALID_DEVICE_CODE") return "That code is wrong or has expired. Check your email for the latest one.";
-  if (code) return "Incorrect email or password.";
+  if (code) return "Something went wrong signing in. Please try again.";
   return "";
 }
 
@@ -25,16 +30,13 @@ function LoginForm() {
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [awaitingCode, setAwaitingCode] = useState(false);
-  const [error, setError] = useState(errorMessage(urlError ?? undefined));
+  const [error, setError] = useState(oauthErrorMessage(urlError ?? undefined));
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
   const [resendSent, setResendSent] = useState(false);
 
-  // Strip ?error= from the URL right after reading it. Otherwise a dev-mode
-  // Fast Refresh reload, a browser back/forward, or any other remount of this
-  // page re-reads the SAME stale error from a previous unrelated attempt (e.g.
-  // a failed Google sign-in) and shows it again during a later, unrelated
-  // credentials attempt — even one that's actually still in progress.
+  // Strip ?error= from the URL right after reading it — same reasoning as
+  // before: a stale OAuth error shouldn't resurface on an unrelated later attempt.
   useEffect(() => {
     if (urlError) {
       const params = new URLSearchParams(searchParams.toString());
@@ -50,12 +52,36 @@ function LoginForm() {
     setResendSent(false);
     setLoading(true);
 
-    const result = await signIn("credentials", { email, password, code: awaitingCode ? code : undefined, redirect: false });
+    // Step 1: check credentials + device trust via a plain API call we fully
+    // control the response shape of — NextAuth's own signIn() with
+    // redirect:false does NOT expose which specific reason a Credentials
+    // login failed for (confirmed directly: it always returns the generic
+    // "CredentialsSignin" string, never our custom codes). That's why this
+    // extra step exists instead of reading the reason off signIn() itself.
+    const precheckRes = await fetch("/api/auth/precheck-login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password, code: awaitingCode ? code : undefined }),
+    });
+    const precheck = await precheckRes.json();
 
+    if (!precheck.ok) {
+      setLoading(false);
+      setError(reasonMessage(precheck.reason));
+      setAwaitingCode(precheck.reason === "NEW_DEVICE_CODE_SENT" || precheck.reason === "INVALID_DEVICE_CODE");
+      return;
+    }
+
+    // Step 2: credentials + device are already confirmed good — this call
+    // will simply succeed (authorize() re-checks the same things and finds
+    // them fine, since nothing changed in between).
+    const result = await signIn("credentials", { email, password, redirect: false });
     setLoading(false);
+
     if (result?.error) {
-      setError(errorMessage(result.error));
-      if (result.error === "NEW_DEVICE_CODE_SENT") setAwaitingCode(true);
+      // Shouldn't normally happen given the precheck just passed, but if it
+      // ever does, don't leave the user stuck on a silent failure.
+      setError("Something went wrong. Please try again.");
       return;
     }
 
@@ -132,8 +158,10 @@ function LoginForm() {
 
         {awaitingCode ? (
           <div>
-            <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Verification code</label>
+            <label htmlFor="login-code" className="text-xs font-semibold text-ink/70 mb-1.5 block">Verification code</label>
             <input
+              id="login-code"
+              name="code"
               type="text"
               inputMode="numeric"
               required
@@ -147,8 +175,10 @@ function LoginForm() {
         ) : (
           <>
             <div>
-              <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Email</label>
+              <label htmlFor="login-email" className="text-xs font-semibold text-ink/70 mb-1.5 block">Email</label>
               <input
+                id="login-email"
+                name="email"
                 type="email"
                 required
                 value={email}
@@ -159,10 +189,12 @@ function LoginForm() {
             </div>
             <div>
               <div className="flex justify-between items-center mb-1.5">
-                <label className="text-xs font-semibold text-ink/70">Password</label>
+                <label htmlFor="login-password" className="text-xs font-semibold text-ink/70">Password</label>
                 <Link href="/forgot-password" className="text-xs text-teal font-semibold">Forgot?</Link>
               </div>
               <input
+                id="login-password"
+                name="password"
                 type="password"
                 required
                 value={password}
