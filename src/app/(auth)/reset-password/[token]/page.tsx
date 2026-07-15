@@ -6,6 +6,7 @@ import AuthShell from "@/components/layout/AuthShell";
 import PasswordInput from "@/components/ui/PasswordInput";
 import PasswordStrengthChecklist from "@/components/ui/PasswordStrengthChecklist";
 import { isPasswordStrongEnough } from "@/lib/password-strength";
+import { Check, Loader2 } from "lucide-react";
 
 export default function ResetPasswordPage() {
   const params = useParams<{ token: string }>();
@@ -53,6 +54,9 @@ export default function ResetPasswordPage() {
   if (done) {
     return (
       <AuthShell title="Password updated" subtitle="Redirecting you to log in...">
+        <div className="w-12 h-12 rounded-full bg-teal/10 flex items-center justify-center mb-5" style={{ animation: "fade-scale-in 0.4s ease-out" }}>
+          <Check size={22} className="text-teal" />
+        </div>
         <Link href="/login" className="text-ink font-semibold text-sm">Go to log in now →</Link>
       </AuthShell>
     );
@@ -86,8 +90,9 @@ export default function ResetPasswordPage() {
         <button
           type="submit"
           disabled={loading}
-          className="w-full bg-gold text-ink font-semibold text-sm py-3 rounded-xl mt-2 disabled:opacity-60"
+          className="w-full flex items-center justify-center gap-2 bg-gold text-ink font-semibold text-sm py-3 rounded-xl mt-2 disabled:opacity-70 transition-all duration-300 hover:enabled:-translate-y-0.5 hover:enabled:shadow-[0_10px_24px_-8px_rgba(240,162,2,0.5)]"
         >
+          {loading && <Loader2 size={16} className="animate-spin" />}
           {loading ? "Saving..." : "Set new password"}
         </button>
       </form>

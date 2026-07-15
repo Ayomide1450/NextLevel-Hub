@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
+import { Loader2 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { signIn, getSession } from "next-auth/react";
 import AuthShell from "@/components/layout/AuthShell";
@@ -38,11 +39,25 @@ function LoginForm() {
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [awaitingCode, setAwaitingCode] = useState(false);
+  const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState(oauthErrorMessage(urlError ?? undefined));
   const [loading, setLoading] = useState(false);
   const [redirecting, setRedirecting] = useState(false);
   const [resending, setResending] = useState(false);
   const [resendSent, setResendSent] = useState(false);
+
+  // Pre-fill a remembered email on return visits — this only ever stores an
+  // email address locally, never a password or session token, and never
+  // changes how long a session lasts (see the note in AuthShell/this file's
+  // history — session duration is a deliberate 5-minute security choice and
+  // isn't something this checkbox silently overrides).
+  useEffect(() => {
+    const remembered = localStorage.getItem("nlh_remembered_email");
+    if (remembered) {
+      setEmail(remembered);
+      setRememberMe(true);
+    }
+  }, []);
 
   // Strip ?error= from the URL right after reading it — same reasoning as
   // before: a stale OAuth error shouldn't resurface on an unrelated later attempt.
@@ -99,6 +114,12 @@ function LoginForm() {
     // it on success (the previous behavior) created a brief window where a
     // successful login's button looked clickable again, and someone unsure
     // whether it "worked" could click it a second time.
+    if (rememberMe) {
+      localStorage.setItem("nlh_remembered_email", email);
+    } else {
+      localStorage.removeItem("nlh_remembered_email");
+    }
+
     setRedirecting(true);
 
     // Recruiters land in their own dashboard by default — but respect an
@@ -222,14 +243,24 @@ function LoginForm() {
                 placeholder="••••••••"
               />
             </div>
+            <label className="flex items-center gap-2 text-xs text-ink/60 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
+                className="rounded border-line-2"
+              />
+              Remember my email on this device
+            </label>
           </>
         )}
 
         <button
           type="submit"
           disabled={loading || redirecting}
-          className="w-full bg-gold text-ink font-semibold text-sm py-3 rounded-xl mt-2 disabled:opacity-60"
+          className="w-full flex items-center justify-center gap-2 bg-gold text-ink font-semibold text-sm py-3 rounded-xl mt-2 disabled:opacity-70 transition-all duration-300 hover:enabled:-translate-y-0.5 hover:enabled:shadow-[0_10px_24px_-8px_rgba(240,162,2,0.5)]"
         >
+          {(loading || redirecting) && <Loader2 size={16} className="animate-spin" />}
           {redirecting ? "Redirecting..." : loading ? "Checking..." : awaitingCode ? "Confirm and log in" : "Log in"}
         </button>
         {awaitingCode && (

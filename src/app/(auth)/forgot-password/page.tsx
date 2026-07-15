@@ -2,6 +2,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import AuthShell from "@/components/layout/AuthShell";
+import { Check, Loader2 } from "lucide-react";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -26,9 +27,14 @@ export default function ForgotPasswordPage() {
   return (
     <AuthShell title="Reset your password" subtitle="We'll email you a link to set a new one.">
       {sent ? (
-        <p className="text-sm text-ink/60">
-          If <strong>{email}</strong> has an account, a reset link is on its way — check your inbox.
-        </p>
+        <>
+          <div className="w-12 h-12 rounded-full bg-teal/10 flex items-center justify-center mb-5" style={{ animation: "fade-scale-in 0.4s ease-out" }}>
+            <Check size={22} className="text-teal" />
+          </div>
+          <p className="text-sm text-ink/60">
+            If <strong>{email}</strong> has an account, a reset link is on its way — check your inbox.
+          </p>
+        </>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-3.5">
           <div>
@@ -45,8 +51,9 @@ export default function ForgotPasswordPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-gold text-ink font-semibold text-sm py-3 rounded-xl mt-2 disabled:opacity-60"
+            className="w-full flex items-center justify-center gap-2 bg-gold text-ink font-semibold text-sm py-3 rounded-xl mt-2 disabled:opacity-70 transition-all duration-300 hover:enabled:-translate-y-0.5 hover:enabled:shadow-[0_10px_24px_-8px_rgba(240,162,2,0.5)]"
           >
+            {loading && <Loader2 size={16} className="animate-spin" />}
             {loading ? "Sending..." : "Send reset link"}
           </button>
         </form>

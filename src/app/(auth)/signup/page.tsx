@@ -7,6 +7,7 @@ import PasswordInput from "@/components/ui/PasswordInput";
 import PasswordStrengthChecklist from "@/components/ui/PasswordStrengthChecklist";
 import TurnstileWidget from "@/components/ui/TurnstileWidget";
 import { isPasswordStrongEnough } from "@/lib/password-strength";
+import { Check, Loader2 } from "lucide-react";
 
 export default function SignupPage() {
   const [name, setName] = useState("");
@@ -72,6 +73,9 @@ export default function SignupPage() {
   if (sentTo) {
     return (
       <AuthShell title="Check your email" subtitle={`We sent a verification link to ${sentTo}.`}>
+        <div className="w-12 h-12 rounded-full bg-teal/10 flex items-center justify-center mb-5" style={{ animation: "fade-scale-in 0.4s ease-out" }}>
+          <Check size={22} className="text-teal" />
+        </div>
         <p className="text-sm text-ink/60 mb-5">
           Click the link in that email to activate your account, then log in.
         </p>
@@ -170,8 +174,9 @@ export default function SignupPage() {
         <button
           type="submit"
           disabled={loading}
-          className="w-full bg-gold text-ink font-semibold text-sm py-3 rounded-xl mt-2 disabled:opacity-60"
+          className="w-full flex items-center justify-center gap-2 bg-gold text-ink font-semibold text-sm py-3 rounded-xl mt-2 disabled:opacity-70 transition-all duration-300 hover:enabled:-translate-y-0.5 hover:enabled:shadow-[0_10px_24px_-8px_rgba(240,162,2,0.5)]"
         >
+          {loading && <Loader2 size={16} className="animate-spin" />}
           {loading ? "Creating account..." : "Create account"}
         </button>
       </form>
