@@ -2,6 +2,8 @@ import Link from "next/link";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import NewsletterForm from "@/components/ui/NewsletterForm";
+import FadeInSection from "@/components/ui/FadeInSection";
+import TestimonialCarousel from "@/components/ui/TestimonialCarousel";
 import DeparturesBoard from "@/components/ui/DeparturesBoard";
 import {
   GraduationCap,
@@ -12,7 +14,6 @@ import {
   Trophy,
   Mail,
   MessageCircle,
-  Stamp,
 } from "lucide-react";
 
 const heroRows = [
@@ -52,9 +53,11 @@ const aiFeatures = [
 ];
 
 const postcards = [
-  { quote: "I found the Chevening deadline three weeks before it closed, and the AI cover letter draft saved me a whole weekend.", who: "Amaka, Lagos → Chevening Scholar", rotate: "rotate-1" },
-  { quote: "My CV score went from 58 to 91. I started hearing back from remote roles within two weeks.", who: "Tunde, Ibadan → Remote Product Design", rotate: "-rotate-1" },
-  { quote: "The deadline reminders alone are worth it. I used to lose track across a dozen browser tabs.", who: "Grace, Abuja → Mastercard Fellow", rotate: "-rotate-[2deg]" },
+  { quote: "I found the Chevening deadline three weeks before it closed, and the AI cover letter draft saved me a whole weekend.", who: "Amaka", role: "Lagos → Chevening Scholar", rating: 5, verified: true },
+  { quote: "My CV score went from 58 to 91. I started hearing back from remote roles within two weeks.", who: "Tunde", role: "Ibadan → Remote Product Design", rating: 5, verified: true },
+  { quote: "The deadline reminders alone are worth it. I used to lose track across a dozen browser tabs.", who: "Grace", role: "Abuja → Mastercard Fellow", rating: 5, verified: true },
+  { quote: "The AI Coach felt like having a career mentor on call at 2am — genuinely useful, not generic advice.", who: "Chidi", role: "Enugu → UX Research Intern", rating: 5, verified: true },
+  { quote: "I've tried three other job boards. This is the first one that actually matched things I'd apply to.", who: "Bisi", role: "Port Harcourt → Data Analyst", rating: 4, verified: true },
 ];
 
 export default function LandingPage() {
@@ -63,28 +66,54 @@ export default function LandingPage() {
       <Navbar />
 
       {/* ---------------- HERO ---------------- */}
-      <section className="pt-8 sm:pt-14 pb-16 sm:pb-24 max-w-[1320px] mx-auto px-4 sm:px-8">
-        <div className="grid md:grid-cols-2 gap-8 sm:gap-14 items-center">
+      <section className="relative pt-8 sm:pt-14 pb-16 sm:pb-24 max-w-[1320px] mx-auto px-4 sm:px-8 overflow-hidden">
+        {/* Ambient animated glow — pure decoration, sits behind everything, never interactive */}
+        <div
+          aria-hidden="true"
+          className="animate-gradient-drift pointer-events-none absolute -top-40 left-1/2 -translate-x-1/2 w-[900px] h-[600px] rounded-full opacity-[0.15] blur-3xl"
+          style={{ background: "linear-gradient(120deg, #F0A202, #12203B, #2AA1A1)" }}
+        />
+        {/* Floating decorative accents — subtle, GPU-accelerated transforms only */}
+        <div aria-hidden="true" className="animate-float-slow pointer-events-none absolute top-24 right-[8%] hidden lg:block">
+          <div className="w-14 h-14 rounded-2xl border-[1.5px] border-dashed border-gold/40 bg-white/40 backdrop-blur-sm" />
+        </div>
+        <div aria-hidden="true" className="animate-float-slow-delayed pointer-events-none absolute bottom-10 left-[4%] hidden lg:block">
+          <div className="w-10 h-10 rounded-full border-[1.5px] border-dashed border-teal/40 bg-white/40 backdrop-blur-sm" />
+        </div>
+
+        <div className="relative grid md:grid-cols-2 gap-8 sm:gap-14 items-center">
           <div>
-            <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">Departures · Your Future</div>
-            <h1 className="font-display text-[32px] sm:text-[42px] md:text-[56px] lg:text-[64px] leading-[1.1] sm:leading-[1.03] mt-4 mb-5 max-w-[600px] text-ink font-semibold">
-              Board your next opportunity.
-            </h1>
-            <p className="text-[15px] sm:text-[17px] lg:text-[18.5px] text-ink/60 max-w-[500px] mb-8">
-              NextLevel Hub finds the scholarships, jobs, grants and fellowships that actually match you — then helps you prepare a winning application.
-            </p>
-            <div className="flex flex-col sm:flex-row gap-3 sm:gap-3.5 mb-8">
-              <Link href="/signup" className="inline-flex items-center justify-center gap-2 font-semibold text-sm px-[22px] py-3 rounded-xl bg-gold text-ink hover:-translate-y-px transition">
-                Get matched — it&apos;s free
-              </Link>
-              <Link href="/opportunities" className="inline-flex items-center justify-center gap-2 font-semibold text-sm px-[22px] py-3 rounded-xl border-[1.5px] border-line-2 text-ink hover:border-ink transition">
-                Browse opportunities →
-              </Link>
-            </div>
-            <div className="font-mono text-xs text-ink/60">No credit card · 3-minute setup · 12,400+ opportunities tracked</div>
+            <FadeInSection>
+              <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">Departures · Your Future</div>
+            </FadeInSection>
+            <FadeInSection delayMs={80}>
+              <h1 className="font-display text-[32px] sm:text-[42px] md:text-[56px] lg:text-[64px] leading-[1.1] sm:leading-[1.03] mt-4 mb-5 max-w-[600px] text-ink font-semibold">
+                Board your next opportunity.
+              </h1>
+            </FadeInSection>
+            <FadeInSection delayMs={160}>
+              <p className="text-[15px] sm:text-[17px] lg:text-[18.5px] text-ink/60 max-w-[500px] mb-8">
+                NextLevel Hub finds the scholarships, jobs, grants and fellowships that actually match you — then helps you prepare a winning application.
+              </p>
+            </FadeInSection>
+            <FadeInSection delayMs={240}>
+              <div className="flex flex-col sm:flex-row gap-3 sm:gap-3.5 mb-8">
+                <Link href="/signup" className="group inline-flex items-center justify-center gap-2 font-semibold text-sm px-[22px] py-3 rounded-xl bg-gold text-ink hover:-translate-y-0.5 hover:shadow-[0_12px_28px_-8px_rgba(240,162,2,0.55)] transition-all duration-300">
+                  Get matched — it&apos;s free
+                </Link>
+                <Link href="/opportunities" className="inline-flex items-center justify-center gap-2 font-semibold text-sm px-[22px] py-3 rounded-xl border-[1.5px] border-line-2 text-ink hover:border-ink hover:-translate-y-0.5 transition-all duration-300">
+                  Browse opportunities →
+                </Link>
+              </div>
+            </FadeInSection>
+            <FadeInSection delayMs={320}>
+              <div className="font-mono text-xs text-ink/60">No credit card · 3-minute setup · 12,400+ opportunities tracked</div>
+            </FadeInSection>
           </div>
 
-          <DeparturesBoard rows={heroRows} />
+          <FadeInSection delayMs={200}>
+            <DeparturesBoard rows={heroRows} />
+          </FadeInSection>
         </div>
       </section>
 
@@ -102,11 +131,11 @@ export default function LandingPage() {
 
       {/* ---------------- HOW IT WORKS ---------------- */}
       <section className="py-16 sm:py-24 max-w-[1320px] mx-auto px-4 sm:px-8">
-        <div className="max-w-[640px] mb-12">
+        <FadeInSection className="max-w-[640px] mb-12">
           <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">How it works</div>
           <h2 className="font-display text-[36px] mt-3 text-ink font-semibold">Four gates to your next level.</h2>
           <p className="text-ink/60 mt-3 text-[15.5px]">Most sites stop at listing opportunities. We stay with you from discovery through arrival.</p>
-        </div>
+        </FadeInSection>
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 border-t-[1.5px] border-b-[1.5px] border-ink">
           {gates.map((g, i) => (
             <div key={g.title} className={`p-6 ${i < gates.length - 1 ? "md:border-r-[1.5px] border-ink" : ""}`}>
@@ -120,10 +149,10 @@ export default function LandingPage() {
 
       {/* ---------------- CATEGORIES ---------------- */}
       <section className="pb-16 sm:pb-24 max-w-[1320px] mx-auto px-4 sm:px-8">
-        <div className="max-w-[640px] mb-12">
+        <FadeInSection className="max-w-[640px] mb-12">
           <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">Where you can go</div>
           <h2 className="font-display text-[36px] mt-3 text-ink font-semibold">Every kind of opportunity, one terminal.</h2>
-        </div>
+        </FadeInSection>
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
           {categories.map((c) => (
             <div key={c.name} className="bg-white border border-line rounded-2xl p-5 flex items-center gap-3.5 hover:border-ink hover:-translate-y-0.5 transition">
@@ -162,23 +191,16 @@ export default function LandingPage() {
       </section>
 
       {/* ---------------- TESTIMONIALS ---------------- */}
-      <section className="pb-16 sm:pb-24 max-w-[1320px] mx-auto px-4 sm:px-8">
-        <div className="max-w-[640px] mb-12">
-          <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">Postcards from the terminal</div>
-          <h2 className="font-display text-[36px] mt-3 text-ink font-semibold">People who boarded early.</h2>
-        </div>
-        <div className="grid md:grid-cols-3 gap-6">
-          {postcards.map((p) => (
-            <div key={p.who} className={`bg-white border border-line rounded-2xl p-6 relative ${p.rotate}`}>
-              <span className="absolute top-[18px] right-[18px] w-[38px] h-[44px] border-[1.5px] border-dashed border-line-2 rounded flex items-center justify-center bg-white">
-                <Stamp size={18} className="text-gold-deep" />
-              </span>
-              <p className="text-[14.5px] mb-4 pr-12 text-ink">{p.quote}</p>
-              <div className="font-mono text-xs text-ink/60">— {p.who}</div>
-            </div>
-          ))}
-        </div>
+      <section className="pb-16 sm:pb-24">
+        <FadeInSection className="max-w-[640px] mb-10 mx-auto px-4 sm:px-8" delayMs={0}>
+          <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep text-center sm:text-left">Postcards from the terminal</div>
+          <h2 className="font-display text-[28px] sm:text-[36px] mt-3 text-ink font-semibold text-center sm:text-left">People who boarded early.</h2>
+        </FadeInSection>
+        <FadeInSection delayMs={100}>
+          <TestimonialCarousel testimonials={postcards} />
+        </FadeInSection>
       </section>
+
 
       {/* ---------------- FINAL CTA ---------------- */}
       <section className="pb-16 sm:pb-24 px-4 sm:px-8">

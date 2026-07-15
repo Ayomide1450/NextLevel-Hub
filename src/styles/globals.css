@@ -12,3 +12,66 @@ body {
   background: var(--paper);
   color: var(--ink);
 }
+
+/* Hero background — slow, subtle gradient drift, never distracting */
+@keyframes gradient-drift {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+.animate-gradient-drift {
+  background-size: 200% 200%;
+  animation: gradient-drift 18s ease-in-out infinite;
+}
+
+/* Gentle floating motion for decorative elements */
+@keyframes float-slow {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-14px); }
+}
+.animate-float-slow {
+  animation: float-slow 7s ease-in-out infinite;
+}
+@keyframes float-slow-delayed {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-10px); }
+}
+.animate-float-slow-delayed {
+  animation: float-slow-delayed 9s ease-in-out infinite 1.5s;
+}
+
+/* Infinite testimonial marquee — duplicated content scrolls seamlessly */
+@keyframes marquee-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.animate-marquee {
+  animation: marquee-scroll 40s linear infinite;
+}
+.marquee-paused:hover .animate-marquee {
+  animation-play-state: paused;
+}
+
+/* Scroll-reveal fade-in-up, driven by the FadeInSection component toggling this class */
+.reveal-init {
+  opacity: 0;
+  transform: translateY(18px);
+}
+.reveal-visible {
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 0.7s ease-out, transform 0.7s ease-out;
+}
+
+/* Respect reduced-motion preference — accessibility requirement, not optional */
+@media (prefers-reduced-motion: reduce) {
+  .animate-gradient-drift,
+  .animate-float-slow,
+  .animate-float-slow-delayed,
+  .animate-marquee {
+    animation: none !important;
+  }
+  .reveal-init {
+    opacity: 1;
+    transform: none;
+  }
+}
