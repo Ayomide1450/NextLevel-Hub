@@ -2,9 +2,12 @@
 import { useState } from "react";
 import Link from "next/link";
 import AuthShell from "@/components/layout/AuthShell";
+import PasswordInput from "@/components/ui/PasswordInput";
+import TurnstileWidget from "@/components/ui/TurnstileWidget";
 
 export default function RecruiterSignupPage() {
   const [form, setForm] = useState({ name: "", company: "", email: "", password: "", confirmPassword: "" });
+  const [turnstileToken, setTurnstileToken] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null);
@@ -32,6 +35,7 @@ export default function RecruiterSignupPage() {
           email: form.email,
           password: form.password,
           role: "RECRUITER",
+          turnstileToken,
         }),
       });
       const data = await res.json();
@@ -87,22 +91,19 @@ export default function RecruiterSignupPage() {
           onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
           className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm"
         />
-        <input
-          type="password"
+        <PasswordInput
           placeholder="Password (8+ characters)"
           required
           value={form.password}
           onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
-          className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm"
         />
-        <input
-          type="password"
+        <PasswordInput
           placeholder="Confirm password"
           required
           value={form.confirmPassword}
           onChange={(e) => setForm((f) => ({ ...f, confirmPassword: e.target.value }))}
-          className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm"
         />
+        <TurnstileWidget onVerify={setTurnstileToken} />
         <button
           type="submit"
           disabled={loading}

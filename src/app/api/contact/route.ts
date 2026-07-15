@@ -1,12 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { notifyAllAdmins } from "@/lib/admin-notify";
-
-// A pragmatic email check, not a full RFC 5322 parser (nothing fully
-// validates an email without actually sending to it) — but it does catch
-// the exact kind of junk that got through before: missing/invalid domain,
-// stray characters, no @ at all.
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,}$/;
+import { isValidEmail } from "@/lib/validate-email";
 
 // POST /api/contact — { name, email, message }
 export async function POST(request: Request) {
@@ -14,7 +9,7 @@ export async function POST(request: Request) {
   if (!name || !email || !message) {
     return NextResponse.json({ error: "Name, email, and message are all required." }, { status: 400 });
   }
-  if (!EMAIL_RE.test(email)) {
+  if (!isValidEmail(email)) {
     return NextResponse.json({ error: "Please enter a valid email address." }, { status: 400 });
   }
 

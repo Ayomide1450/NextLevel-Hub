@@ -39,20 +39,21 @@ export async function sendPasswordResetEmail(to: string, resetUrl: string) {
   );
 }
 
-// Sent instead of a reset link when someone requests a password reset for an
-// account that has no password at all (created via Google/LinkedIn). The web
-// response stays generic either way (never reveals via the API itself
-// whether an account exists) — but leaving the person with total silence
-// and no explanation is a real UX gap, not a security requirement. Only the
-// account's actual owner ever sees this, since it only goes to their inbox.
-export async function sendOAuthOnlyAccountEmail(to: string, provider: string) {
+// Sent when someone requests a "password reset" for an account that was
+// created via Google/LinkedIn and has no password yet. Rather than just
+// explaining "there's nothing to reset," this gives them a real, working
+// link to set one — additive, not a replacement for their existing
+// Google/LinkedIn login.
+export async function sendSetPasswordEmail(to: string, setUrl: string, provider: string) {
   await send(
     to,
-    "About your NextLevel Hub password reset request",
-    `<p>Someone (hopefully you) tried to reset the password for this account.</p>
-     <p>This account was created using <strong>${provider}</strong> sign-in and doesn't have a password at all —
-     there's nothing to reset. Just use the "${provider}" button on the login page instead.</p>
-     <p>If this wasn't you, no action is needed — nothing changes on your account either way.</p>`
+    "Set a password for your NextLevel Hub account",
+    `<p>Someone (hopefully you) requested a password for this account.</p>
+     <p>This account currently signs in with <strong>${provider}</strong> — it doesn't have a password yet, but you
+     can set one now if you'd like the option to log in either way going forward:</p>
+     <p><a href="${setUrl}">Set a password</a> (expires in 1 hour).</p>
+     <p>Your ${provider} sign-in will keep working exactly as before either way — this is optional, not a replacement.</p>
+     <p>If this wasn't you, no action is needed — nothing changes on your account unless you click the link above.</p>`
   );
 }
 

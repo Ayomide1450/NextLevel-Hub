@@ -33,7 +33,10 @@ export default async function AdminUsersPage() {
                     {u.suspended && <span className="text-coral font-semibold">Suspended</span>}
                     {!u.suspended && isLocked && <span className="text-gold font-semibold">Locked</span>}
                     {!u.suspended && !isLocked && u.forcePasswordReset && <span className="text-ink/50">Reset required</span>}
-                    {!u.suspended && !isLocked && !u.forcePasswordReset && <span className="text-teal">OK</span>}
+                    {!u.suspended && !isLocked && !u.forcePasswordReset && !u.emailVerified && (
+                      <span className="text-gold font-semibold">Unverified</span>
+                    )}
+                    {!u.suspended && !isLocked && !u.forcePasswordReset && u.emailVerified && <span className="text-teal">OK</span>}
                   </td>
                   <td className="px-5 py-3">
                     <UserSecurityActions

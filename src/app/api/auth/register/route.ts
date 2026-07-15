@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
-import { registerUser, PasswordTooShort, EmailAlreadyExists } from "@/lib/register-user";
+import { registerUser, PasswordTooShort, EmailAlreadyExists, InvalidEmail } from "@/lib/register-user";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { verifyTurnstile } from "@/lib/turnstile";
 
 const RATE_LIMIT = 5; // registrations per IP, per window
 const RATE_WINDOW_MS = 60 * 60 * 1000; // 1 hour
@@ -17,7 +18,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Too many accounts created recently. Please try again later." }, { status: 429 });
     }
 
-    const { name, email, password, role } = await request.json();
+    const { name, email, password, role, turnstileToken } = await request.json();
+
+    const captchaOk = await verifyTurnstile(turnstileToken, ip);
+    if (!captchaOk) {
+      return NextResponse.json({ error: "CAPTCHA verification failed. Please try again." }, { status: 400 });
+    }
 
     if (!name || !email || !password) {
       return NextResponse.json(
@@ -39,6 +45,9 @@ export async function POST(request: Request) {
   } catch (err) {
     if (err instanceof PasswordTooShort) {
       return NextResponse.json({ error: "Password must be at least 8 characters." }, { status: 400 });
+    }
+    if (err instanceof InvalidEmail) {
+      return NextResponse.json({ error: "Please enter a valid email address." }, { status: 400 });
     }
     if (err instanceof EmailAlreadyExists) {
       return NextResponse.json(

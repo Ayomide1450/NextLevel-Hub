@@ -2,6 +2,9 @@ import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { sendVerificationEmail } from "@/lib/email";
+import { isValidEmail, normalizeEmailForDuplicateCheck } from "@/lib/validate-email";
+
+export class InvalidEmail extends Error {}
 
 export class PasswordTooShort extends Error {}
 export class EmailAlreadyExists extends Error {}
@@ -28,9 +31,11 @@ export async function registerUser({
   role?: "USER" | "RECRUITER";
 }) {
   if (password.length < MIN_PASSWORD_LENGTH) throw new PasswordTooShort();
+  if (!isValidEmail(email)) throw new InvalidEmail();
 
-  // Case-insensitive — "Amaka@x.com" and "amaka@x.com" must be the same account.
-  const normalizedEmail = email.toLowerCase();
+  // Case-insensitive, and Gmail-dot/plus-tag-insensitive — see
+  // normalizeEmailForDuplicateCheck for why this matters.
+  const normalizedEmail = normalizeEmailForDuplicateCheck(email);
   const existing = await prisma.user.findUnique({ where: { email: normalizedEmail } });
   if (existing) throw new EmailAlreadyExists();
 

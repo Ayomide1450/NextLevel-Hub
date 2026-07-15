@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import AuthShell from "@/components/layout/AuthShell";
+import PasswordInput from "@/components/ui/PasswordInput";
 
 export default function ResetPasswordPage() {
   const params = useParams<{ token: string }>();
@@ -63,24 +64,20 @@ export default function ResetPasswordPage() {
         )}
         <div>
           <label className="text-xs font-semibold text-ink/70 mb-1.5 block">New password</label>
-          <input
-            type="password"
+          <PasswordInput
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="8+ characters"
-            className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm"
           />
         </div>
         <div>
           <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Confirm new password</label>
-          <input
-            type="password"
+          <PasswordInput
             required
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
             placeholder="Re-enter your password"
-            className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm"
           />
         </div>
         <button

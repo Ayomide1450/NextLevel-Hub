@@ -3,12 +3,15 @@ import { useState } from "react";
 import Link from "next/link";
 import { signIn } from "next-auth/react";
 import AuthShell from "@/components/layout/AuthShell";
+import PasswordInput from "@/components/ui/PasswordInput";
+import TurnstileWidget from "@/components/ui/TurnstileWidget";
 
 export default function SignupPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null);
@@ -32,7 +35,7 @@ export default function SignupPage() {
       const res = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, email, password }),
+        body: JSON.stringify({ name, email, password, turnstileToken }),
       });
       const data = await res.json();
 
@@ -144,26 +147,23 @@ export default function SignupPage() {
         </div>
         <div>
           <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Password</label>
-          <input
-            type="password"
+          <PasswordInput
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="8+ characters"
-            className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm"
           />
         </div>
         <div>
           <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Confirm password</label>
-          <input
-            type="password"
+          <PasswordInput
             required
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
             placeholder="Re-enter your password"
-            className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm"
           />
         </div>
+        <TurnstileWidget onVerify={setTurnstileToken} />
         <button
           type="submit"
           disabled={loading}

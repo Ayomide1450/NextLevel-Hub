@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import PasswordInput from "@/components/ui/PasswordInput";
 
 type AdminRow = { id: string; name: string; email: string; role: string; createdAt: string };
 
@@ -68,8 +69,7 @@ export default function AdminAccountsClient({
           onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
           className="border border-line-2 rounded-lg px-3 py-2 text-sm"
         />
-        <input
-          type="password"
+        <PasswordInput
           placeholder="Password (8+ characters)"
           required
           value={form.password}

@@ -37,13 +37,19 @@ export default async function AdminHealthPage() {
   const admin = await getVerifiedAdmin("MASTER");
   if (!admin) redirect("/admin"); // hidden from nav for lower ranks, but also hard-blocked if visited directly
 
-  const [dbOk, recentErrors, errorCountsBySource] = await Promise.all([
+  const [dbOk, recentErrors, errorCountsBySource24h, errorCountsBySource7d] = await Promise.all([
     checkDb(),
-    prisma.errorLog.findMany({ orderBy: { createdAt: "desc" }, take: 50 }),
+    prisma.errorLog.findMany({ orderBy: { createdAt: "desc" }, take: 200 }),
     prisma.errorLog.groupBy({
       by: ["source"],
       _count: true,
       where: { createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) } },
+      orderBy: { _count: { source: "desc" } },
+    }),
+    prisma.errorLog.groupBy({
+      by: ["source"],
+      _count: true,
+      where: { createdAt: { gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) } },
       orderBy: { _count: { source: "desc" } },
     }),
   ]);
@@ -52,6 +58,21 @@ export default async function AdminHealthPage() {
   const resendOk = Boolean(process.env.RESEND_API_KEY);
   const supabaseOk = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
   const alertsOk = Boolean(process.env.ALERT_EMAIL && process.env.RESEND_API_KEY);
+
+  // Group the actual error rows by source, so each page/route's errors sit
+  // together in their own expandable section instead of one long
+  // chronological list mixing every source together.
+  const errorsBySource = new Map<string, typeof recentErrors>();
+  for (const err of recentErrors) {
+    if (!errorsBySource.has(err.source)) errorsBySource.set(err.source, []);
+    errorsBySource.get(err.source)!.push(err);
+  }
+  const sourcesSortedByRecency = Array.from(errorsBySource.keys()).sort(
+    (a, b) => errorsBySource.get(b)![0].createdAt.getTime() - errorsBySource.get(a)![0].createdAt.getTime()
+  );
+
+  const count7dBySource = Object.fromEntries(errorCountsBySource7d.map((r) => [r.source, r._count]));
+  const totalLast24h = errorCountsBySource24h.reduce((sum, r) => sum + r._count, 0);
 
   return (
     <div>
@@ -69,44 +90,67 @@ export default async function AdminHealthPage() {
         </div>
 
         <div className="bg-white border border-line rounded-2xl p-6">
-          <h2 className="text-sm font-semibold text-ink mb-3">Errors in the last 24h, by source</h2>
-          {errorCountsBySource.length === 0 ? (
+          <div className="flex justify-between items-baseline mb-3">
+            <h2 className="text-sm font-semibold text-ink">Errors by page/route</h2>
+            <span className="font-mono text-xs text-ink/40">{totalLast24h} in last 24h</span>
+          </div>
+          {errorCountsBySource24h.length === 0 ? (
             <p className="text-sm text-ink/40 py-6 text-center">No errors logged in the last 24 hours.</p>
           ) : (
-            errorCountsBySource.map((row) => (
-              <div key={row.source} className="flex justify-between items-center py-2 text-sm">
-                <span className="text-ink font-mono text-xs">{row.source}</span>
-                <span className="text-coral font-semibold">{row._count}</span>
-              </div>
-            ))
+            <div className="space-y-1">
+              {errorCountsBySource24h.map((row) => (
+                <div key={row.source} className="flex justify-between items-center py-2 text-sm border-b border-line last:border-0">
+                  <span className="text-ink font-mono text-xs">{row.source}</span>
+                  <span className="flex items-center gap-3">
+                    <span className="text-coral font-semibold">{row._count} / 24h</span>
+                    <span className="text-ink/30 text-xs">{count7dBySource[row.source] ?? 0} / 7d</span>
+                  </span>
+                </div>
+              ))}
+            </div>
           )}
         </div>
       </div>
 
       <ErrorAnalyzer />
 
-      <h2 className="text-base font-semibold text-ink mb-3">Recent errors</h2>
-      <div className="bg-white border border-line rounded-2xl overflow-hidden">
-        {recentErrors.length === 0 && (
-          <div className="p-8 text-center text-sm text-ink/40 flex flex-col items-center gap-2">
-            <AlertTriangle size={20} className="text-ink/20" />
-            Nothing logged yet — errors from AI routes and auth flows will show up here as they happen.
-          </div>
-        )}
-        {recentErrors.map((e, i) => (
-          <details key={e.id} className={`px-5 py-4 ${i < recentErrors.length - 1 ? "border-b border-line" : ""}`}>
-            <summary className="cursor-pointer flex justify-between items-center text-sm">
-              <span className="font-mono text-xs text-teal">{e.source}</span>
-              <span className="text-ink/40 text-xs">{new Date(e.createdAt).toLocaleString()}</span>
-            </summary>
-            <p className="text-sm text-ink mt-2">{e.message}</p>
-            {e.stack && (
-              <pre className="text-xs text-ink/50 bg-muted rounded-lg p-3 mt-2 overflow-x-auto whitespace-pre-wrap">
-                {e.stack}
-              </pre>
-            )}
-          </details>
-        ))}
+      <h2 className="text-base font-semibold text-ink mb-3">Recent errors, grouped by page/route</h2>
+      {sourcesSortedByRecency.length === 0 && (
+        <div className="bg-white border border-line rounded-2xl p-8 text-center text-sm text-ink/40 flex flex-col items-center gap-2">
+          <AlertTriangle size={20} className="text-ink/20" />
+          Nothing logged yet — errors from AI routes and auth flows will show up here as they happen.
+        </div>
+      )}
+      <div className="space-y-3">
+        {sourcesSortedByRecency.map((source) => {
+          const errors = errorsBySource.get(source)!;
+          return (
+            <details key={source} className="bg-white border border-line rounded-2xl overflow-hidden">
+              <summary className="cursor-pointer flex justify-between items-center px-5 py-4">
+                <span className="font-mono text-sm text-teal font-semibold">{source}</span>
+                <span className="flex items-center gap-3 text-xs">
+                  <span className="text-coral font-semibold">{errors.length} shown</span>
+                  <span className="text-ink/40">most recent {errors[0].createdAt.toLocaleString()}</span>
+                </span>
+              </summary>
+              <div className="border-t border-line">
+                {errors.map((e, i) => (
+                  <details key={e.id} className={`px-5 py-4 ${i < errors.length - 1 ? "border-b border-line" : ""}`}>
+                    <summary className="cursor-pointer flex justify-between items-center text-sm">
+                      <span className="text-ink">{e.message}</span>
+                      <span className="text-ink/40 text-xs shrink-0 ml-3">{new Date(e.createdAt).toLocaleString()}</span>
+                    </summary>
+                    {e.stack && (
+                      <pre className="text-xs text-ink/50 bg-muted rounded-lg p-3 mt-2 overflow-x-auto whitespace-pre-wrap">
+                        {e.stack}
+                      </pre>
+                    )}
+                  </details>
+                ))}
+              </div>
+            </details>
+          );
+        })}
       </div>
     </div>
   );

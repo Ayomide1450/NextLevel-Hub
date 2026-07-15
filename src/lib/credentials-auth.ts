@@ -1,5 +1,6 @@
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
+import { normalizeEmailForDuplicateCheck } from "@/lib/validate-email";
 
 /** Thrown when credentials are correct but the account's email isn't verified yet. */
 export class EmailNotVerified extends Error {}
@@ -36,7 +37,7 @@ export type VerifiedAdmin = { id: string; email: string; name: string; role: str
  * exists (the same trade-off GitHub/Google make).
  */
 export async function verifyUserCredentials(email: string, password: string): Promise<VerifiedUser | null> {
-  const user = await prisma.user.findUnique({ where: { email: email.toLowerCase() } });
+  const user = await prisma.user.findUnique({ where: { email: normalizeEmailForDuplicateCheck(email) } });
 
   // No account, or an OAuth-only account with no password set.
   if (!user || !user.passwordHash) return null;

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { signIn, getSession } from "next-auth/react";
 import AuthShell from "@/components/layout/AuthShell";
+import PasswordInput from "@/components/ui/PasswordInput";
 
 function reasonMessage(reason: string | undefined, retryAfterMs?: number): string {
   if (reason === "EMAIL_NOT_VERIFIED") return "Please verify your email before logging in.";
@@ -204,15 +205,13 @@ function LoginForm() {
                 <label htmlFor="login-password" className="text-xs font-semibold text-ink/70">Password</label>
                 <Link href="/forgot-password" className="text-xs text-teal font-semibold">Forgot?</Link>
               </div>
-              <input
+              <PasswordInput
                 id="login-password"
                 name="password"
-                type="password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm"
               />
             </div>
           </>
