@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { sendWelcomeEmail } from "@/lib/email";
 
 // POST /api/auth/verify-email — { token }
 // This is the ONLY place that actually mutates emailVerified. The page at
@@ -18,8 +19,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "This link is invalid or has expired." }, { status: 400 });
   }
 
-  await prisma.user.update({ where: { email: record.identifier }, data: { emailVerified: new Date() } });
+  const user = await prisma.user.update({
+    where: { email: record.identifier },
+    data: { emailVerified: new Date() },
+  });
   await prisma.verificationToken.deleteMany({ where: { token } });
+
+  sendWelcomeEmail(user.email, user.name ?? "").catch((err) => console.error("Welcome email failed:", err));
 
   return NextResponse.json({ message: "Email verified." });
 }

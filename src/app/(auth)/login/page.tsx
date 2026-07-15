@@ -40,6 +40,7 @@ function LoginForm() {
   const [awaitingCode, setAwaitingCode] = useState(false);
   const [error, setError] = useState(oauthErrorMessage(urlError ?? undefined));
   const [loading, setLoading] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
   const [resending, setResending] = useState(false);
   const [resendSent, setResendSent] = useState(false);
 
@@ -84,14 +85,21 @@ function LoginForm() {
     // will simply succeed (authorize() re-checks the same things and finds
     // them fine, since nothing changed in between).
     const result = await signIn("credentials", { email, password, redirect: false });
-    setLoading(false);
 
     if (result?.error) {
       // Shouldn't normally happen given the precheck just passed, but if it
       // ever does, don't leave the user stuck on a silent failure.
+      setLoading(false);
       setError("Something went wrong. Please try again.");
       return;
     }
+
+    // Deliberately do NOT setLoading(false) here — the button stays disabled
+    // ("Redirecting...") until the page actually navigates away. Re-enabling
+    // it on success (the previous behavior) created a brief window where a
+    // successful login's button looked clickable again, and someone unsure
+    // whether it "worked" could click it a second time.
+    setRedirecting(true);
 
     // Recruiters land in their own dashboard by default — but respect an
     // explicit callbackUrl (e.g. middleware bounced them here from a
@@ -219,10 +227,10 @@ function LoginForm() {
 
         <button
           type="submit"
-          disabled={loading}
+          disabled={loading || redirecting}
           className="w-full bg-gold text-ink font-semibold text-sm py-3 rounded-xl mt-2 disabled:opacity-60"
         >
-          {loading ? "Checking..." : awaitingCode ? "Confirm and log in" : "Log in"}
+          {redirecting ? "Redirecting..." : loading ? "Checking..." : awaitingCode ? "Confirm and log in" : "Log in"}
         </button>
         {awaitingCode && (
           <button type="button" onClick={() => setAwaitingCode(false)} className="w-full text-xs text-ink/50 font-semibold">

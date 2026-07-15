@@ -23,14 +23,13 @@ class InvalidDeviceCodeError extends CredentialsSignin {
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   adapter: PrismaAdapter(prisma),
-  // Sliding-window session: maxAge is the absolute cap since last activity,
-  // updateAge is how often that cap gets pushed back out during active use.
-  // In practice: browse the site at all within any 20-minute window and your
-  // session keeps extending — stop for a full hour with zero requests and it
-  // expires. This is the actual fix for "8 hours is too long even with
-  // activity" — the number that matters isn't the session length, it's how
-  // long you can be IDLE, and that's now ~1 hour, not 8.
-  session: { strategy: "jwt", maxAge: 60 * 60, updateAge: 20 * 60 },
+  // Explicit choice: 5-minute idle timeout. Any page visit within a 5-minute
+  // window extends it (updateAge below); stop entirely for 5 minutes and the
+  // next click anywhere sends you back to login. This is deliberately
+  // aggressive — most sites use hours to days — chosen here specifically for
+  // tighter security at the cost of needing to log back in often during any
+  // pause in activity.
+  session: { strategy: "jwt", maxAge: 5 * 60, updateAge: 2 * 60 },
   pages: {
     signIn: "/login",
     newUser: "/app/onboarding",
