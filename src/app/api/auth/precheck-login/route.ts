@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
-import { verifyUserCredentials, EmailNotVerified } from "@/lib/credentials-auth";
+import { verifyUserCredentials, EmailNotVerified, AccountLocked, AccountSuspended, PasswordResetRequired } from "@/lib/credentials-auth";
 import { getDeviceIdFromCookieHeader, computeFingerprint, isDeviceTrusted, trustDevice, sendDeviceVerificationCode, verifyDeviceCode } from "@/lib/device-trust";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+
+const LOGIN_RATE_LIMIT = 10; // per IP, per window — generous, since account-level lockout is the real protection
+const LOGIN_RATE_WINDOW_MS = 5 * 60 * 1000;
 
 // POST /api/auth/precheck-login — { email, password, code? }
 //
@@ -26,11 +30,25 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, reason: "MISSING_FIELDS" }, { status: 400 });
   }
 
+  // IP-level rate limit as a second layer alongside the account-level lockout
+  // below — this catches an attacker spraying many different email addresses
+  // from one IP, which per-account lockout alone wouldn't catch.
+  const ip = getClientIp(request);
+  const { allowed } = await checkRateLimit(`login:${ip}`, LOGIN_RATE_LIMIT, LOGIN_RATE_WINDOW_MS);
+  if (!allowed) {
+    return NextResponse.json({ ok: false, reason: "RATE_LIMITED" }, { status: 429 });
+  }
+
   let user;
   try {
     user = await verifyUserCredentials(email, password);
   } catch (err) {
     if (err instanceof EmailNotVerified) return NextResponse.json({ ok: false, reason: "EMAIL_NOT_VERIFIED" });
+    if (err instanceof AccountSuspended) return NextResponse.json({ ok: false, reason: "ACCOUNT_SUSPENDED" });
+    if (err instanceof PasswordResetRequired) return NextResponse.json({ ok: false, reason: "PASSWORD_RESET_REQUIRED" });
+    if (err instanceof AccountLocked) {
+      return NextResponse.json({ ok: false, reason: "ACCOUNT_LOCKED", retryAfterMs: err.retryAfterMs });
+    }
     throw err;
   }
   if (!user) return NextResponse.json({ ok: false, reason: "WRONG_CREDENTIALS" });

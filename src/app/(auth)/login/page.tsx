@@ -5,11 +5,18 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { signIn, getSession } from "next-auth/react";
 import AuthShell from "@/components/layout/AuthShell";
 
-function reasonMessage(reason: string | undefined): string {
+function reasonMessage(reason: string | undefined, retryAfterMs?: number): string {
   if (reason === "EMAIL_NOT_VERIFIED") return "Please verify your email before logging in.";
   if (reason === "NEW_DEVICE_CODE_SENT") return "We sent a verification code to your email — enter it below.";
   if (reason === "INVALID_DEVICE_CODE") return "That code is wrong or has expired. Check your email for the latest one.";
   if (reason === "WRONG_CREDENTIALS") return "Incorrect email or password.";
+  if (reason === "ACCOUNT_SUSPENDED") return "This account has been suspended. Contact support if you think this is a mistake.";
+  if (reason === "PASSWORD_RESET_REQUIRED") return "For security, you need to reset your password before logging in again.";
+  if (reason === "ACCOUNT_LOCKED") {
+    const minutes = retryAfterMs ? Math.ceil(retryAfterMs / 60000) : null;
+    return `Too many failed attempts. Try again in ${minutes ?? "a few"} minute${minutes === 1 ? "" : "s"}, or reset your password.`;
+  }
+  if (reason === "RATE_LIMITED") return "Too many login attempts from this connection. Please wait a few minutes and try again.";
   return "Something went wrong. Please try again.";
 }
 
@@ -67,7 +74,7 @@ function LoginForm() {
 
     if (!precheck.ok) {
       setLoading(false);
-      setError(reasonMessage(precheck.reason));
+      setError(reasonMessage(precheck.reason, precheck.retryAfterMs));
       setAwaitingCode(precheck.reason === "NEW_DEVICE_CODE_SENT" || precheck.reason === "INVALID_DEVICE_CODE");
       return;
     }
@@ -151,6 +158,11 @@ function LoginForm() {
                 <button type="button" onClick={handleResend} disabled={resending} className="underline font-semibold">
                   {resending ? "Sending..." : resendSent ? "Sent — check your inbox" : "Resend verification email"}
                 </button>
+              </div>
+            )}
+            {error.includes("reset your password before logging in") && (
+              <div className="mt-1.5">
+                <Link href="/forgot-password" className="underline font-semibold">Reset your password</Link>
               </div>
             )}
           </div>

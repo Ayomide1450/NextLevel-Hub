@@ -3,8 +3,21 @@ import { prisma } from "@/lib/prisma";
 
 /** Thrown when credentials are correct but the account's email isn't verified yet. */
 export class EmailNotVerified extends Error {}
+/** Thrown when the account is temporarily locked from too many failed attempts. */
+export class AccountLocked extends Error {
+  constructor(public retryAfterMs: number) {
+    super("Account locked");
+  }
+}
+/** Thrown when an admin has suspended this account. */
+export class AccountSuspended extends Error {}
+/** Thrown when an admin has required this account to reset its password before logging in again. */
+export class PasswordResetRequired extends Error {}
 
-export type VerifiedUser = { id: string; email: string; name: string | null; image: string | null; role: string };
+const MAX_FAILED_ATTEMPTS = 5;
+const LOCKOUT_DURATION_MS = 15 * 60 * 1000; // 15 minutes
+
+export type VerifiedUser = { id: string; email: string; name: string | null; image: string | null; role: string; sessionVersion: number };
 export type VerifiedAdmin = { id: string; email: string; name: string; role: string };
 
 /**
@@ -16,9 +29,11 @@ export type VerifiedAdmin = { id: string; email: string; name: string; role: str
  *
  * Returns null for "wrong email or password" (deliberately vague — never
  * reveal which part was wrong, or whether the email exists at all).
- * Throws EmailNotVerified for "right credentials, but not verified yet" —
- * that one's fine to be specific about, since you already proved you know
- * the password.
+ * Throws specific errors for everything else — verified accounts get precise
+ * feedback since you've already proven you know the password, or (for
+ * lockout/suspension) because clearly telling a legitimate user why they're
+ * blocked is worth the very small enumeration cost of confirming the account
+ * exists (the same trade-off GitHub/Google make).
  */
 export async function verifyUserCredentials(email: string, password: string): Promise<VerifiedUser | null> {
   const user = await prisma.user.findUnique({ where: { email: email.toLowerCase() } });
@@ -26,12 +41,36 @@ export async function verifyUserCredentials(email: string, password: string): Pr
   // No account, or an OAuth-only account with no password set.
   if (!user || !user.passwordHash) return null;
 
-  const isValid = await bcrypt.compare(password, user.passwordHash);
-  if (!isValid) return null;
+  if (user.suspended) throw new AccountSuspended();
 
+  if (user.lockedUntil && user.lockedUntil > new Date()) {
+    throw new AccountLocked(user.lockedUntil.getTime() - Date.now());
+  }
+
+  const isValid = await bcrypt.compare(password, user.passwordHash);
+
+  if (!isValid) {
+    const newCount = user.failedLoginCount + 1;
+    const shouldLock = newCount >= MAX_FAILED_ATTEMPTS;
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        failedLoginCount: shouldLock ? 0 : newCount,
+        lockedUntil: shouldLock ? new Date(Date.now() + LOCKOUT_DURATION_MS) : user.lockedUntil,
+      },
+    });
+    return null;
+  }
+
+  // Correct password — clear any prior failure count.
+  if (user.failedLoginCount > 0) {
+    await prisma.user.update({ where: { id: user.id }, data: { failedLoginCount: 0 } });
+  }
+
+  if (user.forcePasswordReset) throw new PasswordResetRequired();
   if (!user.emailVerified) throw new EmailNotVerified();
 
-  return { id: user.id, email: user.email, name: user.name, image: user.image, role: user.role };
+  return { id: user.id, email: user.email, name: user.name, image: user.image, role: user.role, sessionVersion: user.sessionVersion };
 }
 
 /**

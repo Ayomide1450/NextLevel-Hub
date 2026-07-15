@@ -162,6 +162,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (user) {
         token.role = (user as { role?: string }).role;
         token.accountType = account?.provider === "admin-credentials" ? "admin" : "user";
+        token.sessionVersion = (user as { sessionVersion?: number }).sessionVersion ?? 0;
       }
       if (trigger === "update" && session?.image) {
         token.picture = session.image;
@@ -172,8 +173,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     async session({ session, token }) {
       if (session.user && token.sub) {
         session.user.id = token.sub;
-        (session.user as { role?: string; accountType?: string }).role = token.role as string;
-        (session.user as { role?: string; accountType?: string }).accountType = token.accountType as string;
+        (session.user as { role?: string; accountType?: string; sessionVersion?: number }).role = token.role as string;
+        (session.user as { role?: string; accountType?: string; sessionVersion?: number }).accountType = token.accountType as string;
+        (session.user as { role?: string; accountType?: string; sessionVersion?: number }).sessionVersion = token.sessionVersion as number;
       }
       return session;
     },

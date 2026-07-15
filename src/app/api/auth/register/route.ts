@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
 import { registerUser, PasswordTooShort, EmailAlreadyExists } from "@/lib/register-user";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+
+const RATE_LIMIT = 5; // registrations per IP, per window
+const RATE_WINDOW_MS = 60 * 60 * 1000; // 1 hour
 
 // POST /api/auth/register
 // Creates a new user with a hashed password and emailVerified: null, then
@@ -7,6 +11,12 @@ import { registerUser, PasswordTooShort, EmailAlreadyExists } from "@/lib/regist
 // see /verify-email/[token] for that step. See Document 06 (API Documentation).
 export async function POST(request: Request) {
   try {
+    const ip = getClientIp(request);
+    const { allowed } = await checkRateLimit(`register:${ip}`, RATE_LIMIT, RATE_WINDOW_MS);
+    if (!allowed) {
+      return NextResponse.json({ error: "Too many accounts created recently. Please try again later." }, { status: 429 });
+    }
+
     const { name, email, password, role } = await request.json();
 
     if (!name || !email || !password) {

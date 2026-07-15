@@ -34,6 +34,7 @@ export default function SettingsForm({
   const [error, setError] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [loggingOutEverywhere, setLoggingOutEverywhere] = useState(false);
   const [resumeFile, setResumeFile] = useState<File | null>(null);
   const [uploadingResume, setUploadingResume] = useState(false);
   const [currentResumeUrl, setCurrentResumeUrl] = useState(resumeSignedUrl);
@@ -102,6 +103,15 @@ export default function SettingsForm({
       setError(err instanceof Error ? err.message : "Couldn't upload your photo.");
     } finally {
       setUploadingAvatar(false);
+    }
+  }
+
+  async function handleLogoutEverywhere() {
+    setLoggingOutEverywhere(true);
+    try {
+      await fetch("/api/account/logout-everywhere", { method: "POST" });
+    } finally {
+      await signOut({ callbackUrl: "/login" }); // this device's own session just got invalidated too
     }
   }
 
@@ -283,12 +293,21 @@ export default function SettingsForm({
           <h3 className="text-base font-semibold text-ink">Session</h3>
           <p className="text-sm text-ink/50 truncate">Signed in as {email}</p>
         </div>
-        <button
-          onClick={() => signOut({ callbackUrl: "/" })}
-          className="text-sm font-semibold text-ink/70 hover:text-coral shrink-0"
-        >
-          Log out
-        </button>
+        <div className="flex gap-4 shrink-0">
+          <button
+            onClick={handleLogoutEverywhere}
+            disabled={loggingOutEverywhere}
+            className="text-sm font-semibold text-ink/70 hover:text-coral disabled:opacity-60"
+          >
+            {loggingOutEverywhere ? "Logging out..." : "Log out everywhere"}
+          </button>
+          <button
+            onClick={() => signOut({ callbackUrl: "/" })}
+            className="text-sm font-semibold text-ink/70 hover:text-coral"
+          >
+            Log out
+          </button>
+        </div>
       </div>
 
       <div className="bg-white border border-coral/30 rounded-2xl p-6">

@@ -71,6 +71,20 @@ model User {
   image         String?
   passwordHash  String?   // null for OAuth-only users (Google/LinkedIn)
   role          Role      @default(USER)
+
+  // --- Security audit additions ---
+  // Bumped whenever the password changes or an admin/user forces a logout
+  // everywhere. Embedded in the JWT at sign-in; checked on every request —
+  // a mismatch means the token was issued before this number changed, so
+  // it's treated as invalid. This is what makes "invalidate other sessions
+  // after password change" and "logout of all devices" possible at all
+  // with stateless JWT sessions, which otherwise have no way to be revoked
+  // individually.
+  sessionVersion    Int       @default(0)
+  failedLoginCount  Int       @default(0)
+  lockedUntil       DateTime? // null = not locked
+  suspended         Boolean   @default(false) // admin-set — blocks login entirely, distinct from a temporary lockout
+  forcePasswordReset Boolean  @default(false) // admin-set — next login must go through password reset first
   premiumUntil  DateTime? // set/extended by a successful Paystack payment; null or past = not premium via payment
   createdAt     DateTime  @default(now())
 
@@ -325,6 +339,19 @@ model NewsletterSignup {
   createdAt DateTime @default(now())
 }
 
+// Generic rate-limit tracker — one row per attempt, keyed by whatever the
+// caller chooses (e.g. "register:203.0.113.4" or "resend-verify:a@b.com").
+// Counting rows in a time window (see src/lib/rate-limit.ts) avoids needing
+// a separate reset job; old rows are just ignored once they age out, and can
+// be pruned periodically if the table grows large.
+model RateLimitEvent {
+  id        String   @id @default(cuid())
+  key       String
+  createdAt DateTime @default(now())
+
+  @@index([key, createdAt])
+}
+
 // Backs the public /contact form. Not tied to a User — anyone can reach out,
 // logged in or not.
 model ContactMessage {
@@ -368,6 +395,7 @@ model LoginVerificationCode {
   userId      String
   fingerprint String   // same device-id cookie value as TrustedDevice, above
   code        String   // 6 digits, plain — short expiry makes this an acceptable tradeoff vs. hashing
+  attempts    Int      @default(0) // max 5 wrong guesses before the code is invalidated outright
   expiresAt   DateTime
   createdAt   DateTime @default(now())
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)

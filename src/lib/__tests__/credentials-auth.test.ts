@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
-    user: { findUnique: vi.fn() },
+    user: { findUnique: vi.fn(), update: vi.fn() },
     adminUser: { findUnique: vi.fn() },
   },
 }));
@@ -12,11 +12,39 @@ vi.mock("bcryptjs", () => ({
 
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
-import { verifyUserCredentials, verifyAdminCredentials, EmailNotVerified } from "@/lib/credentials-auth";
+import {
+  verifyUserCredentials,
+  verifyAdminCredentials,
+  EmailNotVerified,
+  AccountLocked,
+  AccountSuspended,
+  PasswordResetRequired,
+} from "@/lib/credentials-auth";
 
 const mockedFindUniqueUser = prisma.user.findUnique as unknown as ReturnType<typeof vi.fn>;
+const mockedUpdateUser = prisma.user.update as unknown as ReturnType<typeof vi.fn>;
 const mockedFindUniqueAdmin = prisma.adminUser.findUnique as unknown as ReturnType<typeof vi.fn>;
 const mockedCompare = bcrypt.compare as unknown as ReturnType<typeof vi.fn>;
+
+// Baseline fixture with every field verifyUserCredentials now reads —
+// individual tests override only what they need to differ.
+function baseUser(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "u1",
+    email: "a@b.com",
+    name: "A",
+    image: null,
+    role: "USER",
+    passwordHash: "hash",
+    emailVerified: new Date(),
+    sessionVersion: 0,
+    failedLoginCount: 0,
+    lockedUntil: null,
+    suspended: false,
+    forcePasswordReset: false,
+    ...overrides,
+  };
+}
 
 describe("verifyUserCredentials", () => {
   beforeEach(() => vi.clearAllMocks());
@@ -30,40 +58,90 @@ describe("verifyUserCredentials", () => {
   });
 
   it("returns null for an OAuth-only account (no passwordHash) rather than crashing on bcrypt.compare(null)", async () => {
-    mockedFindUniqueUser.mockResolvedValue({ id: "u1", email: "a@b.com", passwordHash: null, emailVerified: new Date() });
+    mockedFindUniqueUser.mockResolvedValue(baseUser({ passwordHash: null }));
     const result = await verifyUserCredentials("a@b.com", "somepassword");
     expect(result).toBeNull();
     expect(mockedCompare).not.toHaveBeenCalled();
   });
 
   it("returns null for a wrong password", async () => {
-    mockedFindUniqueUser.mockResolvedValue({ id: "u1", email: "a@b.com", passwordHash: "hash", emailVerified: new Date() });
+    mockedFindUniqueUser.mockResolvedValue(baseUser());
     mockedCompare.mockResolvedValue(false);
     const result = await verifyUserCredentials("a@b.com", "wrongpassword");
     expect(result).toBeNull();
   });
 
   it("throws EmailNotVerified for correct credentials on an unverified account", async () => {
-    mockedFindUniqueUser.mockResolvedValue({
-      id: "u1", email: "a@b.com", name: "A", image: null, role: "USER", passwordHash: "hash", emailVerified: null,
-    });
+    mockedFindUniqueUser.mockResolvedValue(baseUser({ emailVerified: null }));
     mockedCompare.mockResolvedValue(true);
     await expect(verifyUserCredentials("a@b.com", "correct")).rejects.toThrow(EmailNotVerified);
   });
 
-  it("returns the user for correct, verified credentials", async () => {
-    mockedFindUniqueUser.mockResolvedValue({
-      id: "u1", email: "a@b.com", name: "A", image: null, role: "USER", passwordHash: "hash", emailVerified: new Date(),
-    });
+  it("returns the user (with sessionVersion) for correct, verified credentials", async () => {
+    mockedFindUniqueUser.mockResolvedValue(baseUser());
     mockedCompare.mockResolvedValue(true);
     const result = await verifyUserCredentials("a@b.com", "correct");
-    expect(result).toEqual({ id: "u1", email: "a@b.com", name: "A", image: null, role: "USER" });
+    expect(result).toEqual({ id: "u1", email: "a@b.com", name: "A", image: null, role: "USER", sessionVersion: 0 });
   });
 
   it("normalizes email case before the lookup — Amy@X.com and amy@x.com must hit the same account", async () => {
     mockedFindUniqueUser.mockResolvedValue(null);
     await verifyUserCredentials("Amy@Example.COM", "pw");
     expect(mockedFindUniqueUser).toHaveBeenCalledWith({ where: { email: "amy@example.com" } });
+  });
+
+  it("throws AccountSuspended before even checking the password", async () => {
+    mockedFindUniqueUser.mockResolvedValue(baseUser({ suspended: true }));
+    await expect(verifyUserCredentials("a@b.com", "correct")).rejects.toThrow(AccountSuspended);
+    expect(mockedCompare).not.toHaveBeenCalled();
+  });
+
+  it("throws AccountLocked while lockedUntil is still in the future, without touching the password", async () => {
+    const future = new Date(Date.now() + 5 * 60 * 1000);
+    mockedFindUniqueUser.mockResolvedValue(baseUser({ lockedUntil: future }));
+    await expect(verifyUserCredentials("a@b.com", "correct")).rejects.toThrow(AccountLocked);
+    expect(mockedCompare).not.toHaveBeenCalled();
+  });
+
+  it("does NOT throw AccountLocked once lockedUntil has passed", async () => {
+    const past = new Date(Date.now() - 1000);
+    mockedFindUniqueUser.mockResolvedValue(baseUser({ lockedUntil: past }));
+    mockedCompare.mockResolvedValue(true);
+    const result = await verifyUserCredentials("a@b.com", "correct");
+    expect(result).not.toBeNull();
+  });
+
+  it("locks the account on the 5th consecutive wrong password, not before", async () => {
+    mockedFindUniqueUser.mockResolvedValue(baseUser({ failedLoginCount: 3 }));
+    mockedCompare.mockResolvedValue(false);
+    await verifyUserCredentials("a@b.com", "wrong");
+    // 4th failure — should increment the counter, not lock yet.
+    expect(mockedUpdateUser).toHaveBeenCalledWith({
+      where: { id: "u1" },
+      data: { failedLoginCount: 4, lockedUntil: null },
+    });
+  });
+
+  it("locks and resets the counter on the 5th consecutive wrong password", async () => {
+    mockedFindUniqueUser.mockResolvedValue(baseUser({ failedLoginCount: 4 }));
+    mockedCompare.mockResolvedValue(false);
+    await verifyUserCredentials("a@b.com", "wrong");
+    const call = mockedUpdateUser.mock.calls[0][0];
+    expect(call.data.failedLoginCount).toBe(0);
+    expect(call.data.lockedUntil).toBeInstanceOf(Date);
+  });
+
+  it("clears the failed-login counter on a successful login", async () => {
+    mockedFindUniqueUser.mockResolvedValue(baseUser({ failedLoginCount: 2 }));
+    mockedCompare.mockResolvedValue(true);
+    await verifyUserCredentials("a@b.com", "correct");
+    expect(mockedUpdateUser).toHaveBeenCalledWith({ where: { id: "u1" }, data: { failedLoginCount: 0 } });
+  });
+
+  it("throws PasswordResetRequired for correct credentials when an admin has forced a reset", async () => {
+    mockedFindUniqueUser.mockResolvedValue(baseUser({ forcePasswordReset: true }));
+    mockedCompare.mockResolvedValue(true);
+    await expect(verifyUserCredentials("a@b.com", "correct")).rejects.toThrow(PasswordResetRequired);
   });
 });
 
