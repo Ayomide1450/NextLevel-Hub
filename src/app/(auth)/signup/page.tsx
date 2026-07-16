@@ -1,5 +1,6 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { signIn } from "next-auth/react";
 import AuthShell from "@/components/layout/AuthShell";
@@ -22,7 +23,9 @@ const CATEGORY_OPTIONS = [
 
 const TOTAL_STEPS = 4;
 
-export default function SignupPage() {
+function SignupForm() {
+  const searchParams = useSearchParams();
+  const noAccount = searchParams.get("noAccount") === "1";
   const [step, setStep] = useState(1);
   const [categories, setCategories] = useState<string[]>([]);
   const [country, setCountry] = useState("");
@@ -155,6 +158,11 @@ export default function SignupPage() {
 
         {step === 1 && (
           <>
+            {noAccount && (
+              <div className="bg-gold/10 border border-gold/30 text-ink text-[13px] rounded-lg px-3.5 py-2.5 mb-5">
+                We couldn&apos;t find an account with that Google/LinkedIn email. Create one below — it only takes a minute.
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-2.5 mb-6">
               {CATEGORY_OPTIONS.map((opt) => {
                 const active = categories.includes(opt.value);
@@ -326,5 +334,16 @@ export default function SignupPage() {
         </p>
       )}
     </AuthShell>
+  );
+}
+
+// useSearchParams() (used above, for the noAccount hint) requires a Suspense
+// boundary during static generation — see the login page fix earlier for
+// the same reasoning: without this, `next build` fails outright.
+export default function SignupPage() {
+  return (
+    <Suspense fallback={null}>
+      <SignupForm />
+    </Suspense>
   );
 }

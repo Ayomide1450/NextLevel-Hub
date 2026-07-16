@@ -158,14 +158,14 @@ function LoginForm() {
           <div className="flex gap-3 mb-5">
             <button
               type="button"
-              onClick={() => signIn("google", { callbackUrl })}
+              onClick={() => signIn("google-login", { callbackUrl })}
               className="flex-1 border-[1.5px] border-line-2 rounded-xl py-2.5 text-sm font-semibold text-ink"
             >
               Google
             </button>
             <button
               type="button"
-              onClick={() => signIn("linkedin", { callbackUrl })}
+              onClick={() => signIn("linkedin-login", { callbackUrl })}
               className="flex-1 border-[1.5px] border-line-2 rounded-xl py-2.5 text-sm font-semibold text-ink"
             >
               LinkedIn

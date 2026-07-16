@@ -44,6 +44,26 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       clientId: process.env.LINKEDIN_CLIENT_ID,
       clientSecret: process.env.LINKEDIN_CLIENT_SECRET,
     }),
+    // Same providers, distinct IDs, used ONLY by the login page's buttons.
+    // Auth.js's signIn callback has no visibility into which page/button
+    // triggered a sign-in (only user/account/profile — confirmed against the
+    // actual type definitions rather than assumed) — so "let Google create a
+    // new account from signup, but not from login" can't be done with an
+    // if-check inside one shared callback. Registering the same provider
+    // twice under different IDs is what makes the two contexts distinguishable
+    // at all, and it's additive — the plain "google"/"linkedin" IDs above are
+    // untouched and still used by every signup entry point exactly as before.
+    Google({
+      id: "google-login",
+      clientId: process.env.GOOGLE_CLIENT_ID,
+      clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+      authorization: { params: { prompt: "select_account" } },
+    }),
+    LinkedIn({
+      id: "linkedin-login",
+      clientId: process.env.LINKEDIN_CLIENT_ID,
+      clientSecret: process.env.LINKEDIN_CLIENT_SECRET,
+    }),
     // Regular customer login — checks the User table. Also runs new-device
     // verification: an unrecognized (IP + browser) combination pauses login
     // and emails a code instead of completing the sign-in — see
@@ -140,6 +160,19 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     // Google/LinkedIn already verify the email on their end — mark it verified
     // in our DB on first OAuth sign-in so those users skip our own code-verification step.
     async signIn({ user, account }) {
+      const isLoginOnlyVariant = account?.provider === "google-login" || account?.provider === "linkedin-login";
+
+      if (isLoginOnlyVariant && user.email) {
+        const existing = await prisma.user.findUnique({ where: { email: user.email } });
+        if (!existing) {
+          // No account with this email — redirect to signup instead of
+          // silently creating one. The regular "google"/"linkedin" IDs
+          // (used by every signup entry point) are completely unaffected —
+          // this only ever blocks the login page's specific buttons.
+          return "/signup?noAccount=1";
+        }
+      }
+
       if (account?.provider && account.provider !== "credentials" && account.provider !== "admin-credentials" && user.email) {
         await prisma.user.update({
           where: { email: user.email },
