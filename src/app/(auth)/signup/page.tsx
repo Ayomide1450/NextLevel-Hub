@@ -163,7 +163,7 @@ function SignupForm() {
                 We couldn&apos;t find an account with that Google/LinkedIn email. Create one below — it only takes a minute.
               </div>
             )}
-            <div className="grid grid-cols-2 gap-2.5 mb-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-6">
               {CATEGORY_OPTIONS.map((opt) => {
                 const active = categories.includes(opt.value);
                 return (

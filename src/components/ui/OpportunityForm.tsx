@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Sparkles } from "lucide-react";
 
 const categories = [
   "SCHOLARSHIP", "REMOTE_JOB", "INTERNSHIP", "GRANT", "FELLOWSHIP", "COMPETITION", "CONFERENCE",
@@ -35,9 +36,33 @@ export default function OpportunityForm({ initial = {} }: { initial?: Initial })
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [rewriting, setRewriting] = useState(false);
+  const [rewriteError, setRewriteError] = useState("");
 
   function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
+  }
+
+  async function handleRewrite() {
+    setRewriting(true);
+    setRewriteError("");
+    try {
+      const res = await fetch("/api/admin/opportunities/rewrite-description", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: form.description }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setRewriteError(data.error || "Rewrite failed.");
+        return;
+      }
+      set("description", data.rewritten);
+    } catch {
+      setRewriteError("Network error. Please try again.");
+    } finally {
+      setRewriting(false);
+    }
   }
 
   async function submit() {
@@ -80,8 +105,25 @@ export default function OpportunityForm({ initial = {} }: { initial?: Initial })
         <input value={form.organization} onChange={(e) => set("organization", e.target.value)} className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
       </div>
       <div>
-        <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Description *</label>
-        <textarea value={form.description} onChange={(e) => set("description", e.target.value)} className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-3 text-sm min-h-[100px]" />
+        <div className="flex items-center justify-between mb-1.5">
+          <label className="text-xs font-semibold text-ink/70">Description *</label>
+          <button
+            type="button"
+            onClick={handleRewrite}
+            disabled={rewriting || form.description.trim().length < 20}
+            className="flex items-center gap-1.5 text-xs font-semibold text-teal disabled:opacity-40"
+          >
+            <Sparkles size={13} />
+            {rewriting ? "Rewriting..." : "Rewrite with AI"}
+          </button>
+        </div>
+        <p className="text-[11px] text-ink/40 mb-1.5">
+          Paste the source text, then click Rewrite — restructures the wording/grammar and adds{" "}
+          <strong>bold</strong> on key facts, so it doesn&apos;t read as a copy. Use **bold** and *italic* and
+          &quot;- &quot; for bullet points — these render formatted on the live listing.
+        </p>
+        {rewriteError && <p className="text-xs text-coral mb-1.5">{rewriteError}</p>}
+        <textarea value={form.description} onChange={(e) => set("description", e.target.value)} className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-3 text-sm min-h-[140px]" />
       </div>
       <div className="grid grid-cols-2 gap-3.5">
         <div>

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { renderSimpleMarkdown } from "@/lib/simple-markdown";
 import { auth } from "@/auth";
 import OpportunityActions from "@/components/ui/OpportunityActions";
 
@@ -74,7 +75,10 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
       <div className="grid lg:grid-cols-[1.6fr_1fr] gap-6">
         <div>
           <h3 className="text-base font-semibold text-ink mb-3">Overview</h3>
-          <p className="text-[14.5px] text-ink/60 leading-7">{opportunity.description}</p>
+          <div
+            className="text-[14.5px] text-ink/60 leading-7 [&_strong]:text-ink [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-5 [&_p]:mb-3"
+            dangerouslySetInnerHTML={{ __html: renderSimpleMarkdown(opportunity.description) }}
+          />
         </div>
 
         <div>

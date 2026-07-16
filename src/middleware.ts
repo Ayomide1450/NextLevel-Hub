@@ -36,7 +36,11 @@ export default auth((req) => {
     if (!req.cookies.get(DEVICE_COOKIE)) {
       response.cookies.set(DEVICE_COOKIE, crypto.randomUUID(), {
         httpOnly: true,
-        secure: true,
+        // Hardcoding `secure: true` silently breaks this cookie entirely on
+        // local HTTP dev — browsers refuse to set a Secure cookie over plain
+        // HTTP, so the device-id would never persist and every local login
+        // would look like a "new device." Only require it on real HTTPS.
+        secure: req.nextUrl.protocol === "https:",
         sameSite: "lax",
         maxAge: DEVICE_COOKIE_MAX_AGE,
         path: "/",

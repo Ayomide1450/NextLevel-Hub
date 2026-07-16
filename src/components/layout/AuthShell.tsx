@@ -20,7 +20,7 @@ export default function AuthShell({
 }) {
   return (
     <div className="min-h-screen grid lg:grid-cols-2">
-      <div className="relative flex flex-col justify-center px-10 md:px-20 py-14 overflow-hidden">
+      <div className="relative flex flex-col justify-center px-5 sm:px-10 md:px-20 py-10 sm:py-14 overflow-hidden">
         {/* Faint ambient glow behind the form — echoes the homepage hero, keeps the whole site feeling of one piece */}
         <div
           aria-hidden="true"
