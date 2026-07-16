@@ -54,7 +54,7 @@ export default function ResetPasswordPage() {
   if (done) {
     return (
       <AuthShell title="Password updated" subtitle="Redirecting you to log in...">
-        <div className="w-12 h-12 rounded-full bg-teal/10 flex items-center justify-center mb-5" style={{ animation: "fade-scale-in 0.4s ease-out" }}>
+        <div className="w-12 h-12 rounded-full bg-teal/10 flex items-center justify-center mb-5 fade-scale-in-anim">
           <Check size={22} className="text-teal" />
         </div>
         <Link href="/login" className="text-ink font-semibold text-sm">Go to log in now →</Link>

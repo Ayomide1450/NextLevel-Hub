@@ -62,10 +62,22 @@ body {
   transition: opacity 0.7s ease-out, transform 0.7s ease-out;
 }
 
+/* Signup wizard step transitions */
+@keyframes fade-slide-in {
+  from { opacity: 0; transform: translateX(12px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+.fade-slide-in-anim {
+  animation: fade-slide-in 0.35s ease-out;
+}
+
 /* Gentle entrance for success-state icons (e.g. "check your email" checkmark) */
 @keyframes fade-scale-in {
   from { opacity: 0; transform: scale(0.8); }
   to { opacity: 1; transform: scale(1); }
+}
+.fade-scale-in-anim {
+  animation: fade-scale-in 0.4s ease-out;
 }
 
 /* Respect reduced-motion preference — accessibility requirement, not optional */
@@ -73,7 +85,9 @@ body {
   .animate-gradient-drift,
   .animate-float-slow,
   .animate-float-slow-delayed,
-  .animate-marquee {
+  .animate-marquee,
+  .fade-slide-in-anim,
+  .fade-scale-in-anim {
     animation: none !important;
   }
   .reveal-init {

@@ -28,7 +28,7 @@ export default function ForgotPasswordPage() {
     <AuthShell title="Reset your password" subtitle="We'll email you a link to set a new one.">
       {sent ? (
         <>
-          <div className="w-12 h-12 rounded-full bg-teal/10 flex items-center justify-center mb-5" style={{ animation: "fade-scale-in 0.4s ease-out" }}>
+          <div className="w-12 h-12 rounded-full bg-teal/10 flex items-center justify-center mb-5 fade-scale-in-anim">
             <Check size={22} className="text-teal" />
           </div>
           <p className="text-sm text-ink/60">

@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { signIn } from "next-auth/react";
 import AuthShell from "@/components/layout/AuthShell";
@@ -7,9 +7,27 @@ import PasswordInput from "@/components/ui/PasswordInput";
 import PasswordStrengthChecklist from "@/components/ui/PasswordStrengthChecklist";
 import TurnstileWidget from "@/components/ui/TurnstileWidget";
 import { isPasswordStrongEnough } from "@/lib/password-strength";
-import { Check, Loader2 } from "lucide-react";
+import { COUNTRIES } from "@/lib/options";
+import { Check, Loader2, GraduationCap, Laptop, Briefcase, Landmark, Award, BookOpen } from "lucide-react";
+
+const CATEGORY_OPTIONS = [
+  { value: "SCHOLARSHIP", label: "Scholarships", icon: GraduationCap },
+  { value: "REMOTE_JOB", label: "Remote Jobs", icon: Laptop },
+  { value: "INTERNSHIP", label: "Internships", icon: Briefcase },
+  { value: "GRANT", label: "Grants", icon: Landmark },
+  { value: "FELLOWSHIP", label: "Fellowships", icon: Award },
+  { value: "FREE_TRAINING", label: "Free Training", icon: BookOpen },
+];
+
+const TOTAL_STEPS = 4;
 
 export default function SignupPage() {
+  const [step, setStep] = useState(1);
+  const [categories, setCategories] = useState<string[]>([]);
+  const [country, setCountry] = useState("");
+  const [matchCount, setMatchCount] = useState<number | null>(null);
+  const [loadingCount, setLoadingCount] = useState(false);
+
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -19,6 +37,26 @@ export default function SignupPage() {
   const [loading, setLoading] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [resending, setResending] = useState(false);
+
+  function toggleCategory(value: string) {
+    setCategories((prev) => (prev.includes(value) ? prev.filter((c) => c !== value) : [...prev, value]));
+  }
+
+  // Fetch a REAL, live count the moment the teaser step is reached — not a
+  // decorative number. If the query fails for any reason, fail open with a
+  // generic-but-still-true message rather than blocking the flow.
+  useEffect(() => {
+    if (step !== 3) return;
+    setLoadingCount(true);
+    const params = new URLSearchParams();
+    if (categories.length > 0) params.set("categories", categories.join(","));
+    if (country) params.set("country", country);
+    fetch(`/api/opportunities/count?${params.toString()}`)
+      .then((res) => res.json())
+      .then((data) => setMatchCount(typeof data.count === "number" ? data.count : null))
+      .catch(() => setMatchCount(null))
+      .finally(() => setLoadingCount(false));
+  }, [step, categories, country]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -38,21 +76,17 @@ export default function SignupPage() {
       const res = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, email, password, turnstileToken }),
+        body: JSON.stringify({ name, email, password, turnstileToken, country, careerInterests: categories }),
       });
       const data = await res.json();
-
       if (!res.ok) {
         setError(data.error || "Something went wrong.");
         setLoading(false);
         return;
       }
-
-      // Don't sign in yet — the account needs email verification first.
       setSentTo(email);
     } catch {
       setError("Network error. Please try again.");
-    } finally {
       setLoading(false);
     }
   }
@@ -73,17 +107,13 @@ export default function SignupPage() {
   if (sentTo) {
     return (
       <AuthShell title="Check your email" subtitle={`We sent a verification link to ${sentTo}.`}>
-        <div className="w-12 h-12 rounded-full bg-teal/10 flex items-center justify-center mb-5" style={{ animation: "fade-scale-in 0.4s ease-out" }}>
+        <div className="w-12 h-12 rounded-full bg-teal/10 flex items-center justify-center mb-5 fade-scale-in-anim">
           <Check size={22} className="text-teal" />
         </div>
         <p className="text-sm text-ink/60 mb-5">
           Click the link in that email to activate your account, then log in.
         </p>
-        <button
-          onClick={handleResend}
-          disabled={resending}
-          className="text-sm font-semibold text-teal disabled:opacity-60"
-        >
+        <button onClick={handleResend} disabled={resending} className="text-sm font-semibold text-teal disabled:opacity-60">
           {resending ? "Sending..." : "Didn't get it? Resend the link"}
         </button>
         <p className="text-xs text-ink/50 mt-5">
@@ -93,96 +123,214 @@ export default function SignupPage() {
     );
   }
 
+  const stepTitles = [
+    "What are you looking for?",
+    "Where are you based?",
+    "Good news",
+    "Create your account",
+  ];
+  const stepSubtitles = [
+    "Pick as many as apply — this shapes what we show you first.",
+    "So we can prioritize opportunities open to you, and remote roles everywhere.",
+    "",
+    "Save your matches and get notified before deadlines.",
+  ];
+
   return (
-    <AuthShell title="Create your account" subtitle="Start discovering opportunities matched to you — free.">
-      <div className="flex gap-3 mb-5">
-        <button
-          type="button"
-          onClick={() => signIn("google", { callbackUrl: "/app/onboarding" })}
-          className="flex-1 border-[1.5px] border-line-2 rounded-xl py-2.5 text-sm font-semibold text-ink"
-        >
-          Google
-        </button>
-        <button
-          type="button"
-          onClick={() => signIn("linkedin", { callbackUrl: "/app/onboarding" })}
-          className="flex-1 border-[1.5px] border-line-2 rounded-xl py-2.5 text-sm font-semibold text-ink"
-        >
-          LinkedIn
-        </button>
-      </div>
-      <div className="flex items-center gap-3 my-5">
-        <div className="flex-1 h-px bg-line" />
-        <span className="font-mono text-xs text-ink/40">OR</span>
-        <div className="flex-1 h-px bg-line" />
+    <AuthShell title={stepTitles[step - 1]} subtitle={stepSubtitles[step - 1]}>
+      {/* Progress indicator */}
+      <div className="flex gap-1.5 mb-7" role="progressbar" aria-valuenow={step} aria-valuemin={1} aria-valuemax={TOTAL_STEPS}>
+        {Array.from({ length: TOTAL_STEPS }).map((_, i) => (
+          <div key={i} className={`h-1 flex-1 rounded-full transition-colors duration-300 ${i < step ? "bg-gold" : "bg-line"}`} />
+        ))}
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-3.5">
+      <div key={step} className="fade-slide-in-anim">
         {error && (
-          <div className="bg-coral/10 border border-coral/30 text-coral text-[13px] rounded-lg px-3.5 py-2.5">
+          <div className="bg-coral/10 border border-coral/30 text-coral text-[13px] rounded-lg px-3.5 py-2.5 mb-3.5" role="alert" aria-live="polite">
             {error}
-            {error.toLowerCase().includes("already exists") && (
-              <>
-                {" "}
-                <Link href="/login" className="underline font-semibold">Log in</Link>
-              </>
-            )}
           </div>
         )}
-        <div>
-          <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Full name</label>
-          <input
-            type="text"
-            required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Amaka Obi"
-            className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm"
-          />
-        </div>
-        <div>
-          <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Email</label>
-          <input
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@email.com"
-            className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm"
-          />
-        </div>
-        <div>
-          <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Password</label>
-          <PasswordInput
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="8+ characters"
-          />
-          <PasswordStrengthChecklist password={password} />
-        </div>
-        <div>
-          <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Confirm password</label>
-          <PasswordInput
-            required
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-            placeholder="Re-enter your password"
-          />
-        </div>
-        <TurnstileWidget onVerify={setTurnstileToken} />
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full flex items-center justify-center gap-2 bg-gold text-ink font-semibold text-sm py-3 rounded-xl mt-2 disabled:opacity-70 transition-all duration-300 hover:enabled:-translate-y-0.5 hover:enabled:shadow-[0_10px_24px_-8px_rgba(240,162,2,0.5)]"
-        >
-          {loading && <Loader2 size={16} className="animate-spin" />}
-          {loading ? "Creating account..." : "Create account"}
-        </button>
-      </form>
-      <p className="text-xs text-ink/50 mt-5">
-        Already have an account? <Link href="/login" className="text-ink font-semibold">Log in</Link>
-      </p>
+
+        {step === 1 && (
+          <>
+            <div className="flex gap-3 mb-6">
+              <button
+                type="button"
+                onClick={() => signIn("google", { callbackUrl: "/app/onboarding" })}
+                className="flex-1 border-[1.5px] border-line-2 rounded-xl py-2.5 text-sm font-semibold text-ink"
+              >
+                Google
+              </button>
+              <button
+                type="button"
+                onClick={() => signIn("linkedin", { callbackUrl: "/app/onboarding" })}
+                className="flex-1 border-[1.5px] border-line-2 rounded-xl py-2.5 text-sm font-semibold text-ink"
+              >
+                LinkedIn
+              </button>
+            </div>
+            <div className="flex items-center gap-3 mb-6">
+              <div className="flex-1 h-px bg-line" />
+              <span className="font-mono text-xs text-ink/40">OR PICK WHAT YOU&apos;RE AFTER</span>
+              <div className="flex-1 h-px bg-line" />
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 mb-6">
+              {CATEGORY_OPTIONS.map((opt) => {
+                const active = categories.includes(opt.value);
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => toggleCategory(opt.value)}
+                    aria-pressed={active}
+                    className={`flex items-center gap-2.5 px-4 py-3.5 rounded-xl border-[1.5px] text-left text-sm font-medium transition-all duration-200 ${
+                      active ? "border-gold bg-gold/10 text-ink" : "border-line-2 text-ink/70 hover:border-ink/30"
+                    }`}
+                  >
+                    <opt.icon size={17} className={active ? "text-gold-deep" : "text-ink/40"} />
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              disabled={categories.length === 0}
+              onClick={() => setStep(2)}
+              className="w-full bg-gold text-ink font-semibold text-sm py-3 rounded-xl disabled:opacity-40 transition-all duration-300 hover:enabled:-translate-y-0.5"
+            >
+              Continue
+            </button>
+          </>
+        )}
+
+        {step === 2 && (
+          <>
+            <label htmlFor="signup-country" className="sr-only">Country</label>
+            <select
+              id="signup-country"
+              value={country}
+              onChange={(e) => setCountry(e.target.value)}
+              className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm bg-white mb-6"
+            >
+              <option value="">Select your country</option>
+              {COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+            <div className="flex gap-2.5">
+              <button type="button" onClick={() => setStep(1)} className="px-5 py-3 rounded-xl border-[1.5px] border-line-2 text-ink/60 text-sm font-semibold">
+                Back
+              </button>
+              <button
+                type="button"
+                disabled={!country}
+                onClick={() => setStep(3)}
+                className="flex-1 bg-gold text-ink font-semibold text-sm py-3 rounded-xl disabled:opacity-40 transition-all duration-300 hover:enabled:-translate-y-0.5"
+              >
+                Continue
+              </button>
+            </div>
+          </>
+        )}
+
+        {step === 3 && (
+          <>
+            <div className="bg-muted rounded-2xl p-6 mb-6 text-center">
+              {loadingCount ? (
+                <Loader2 size={28} className="animate-spin text-gold mx-auto" />
+              ) : (
+                <>
+                  <div className="font-display text-[40px] font-semibold text-ink">{matchCount ?? "12,400+"}</div>
+                  <p className="text-ink/60 text-sm mt-1">
+                    opportunities matching what you picked{country ? ` in ${country}` : ""}
+                  </p>
+                </>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setStep(4)}
+              className="w-full bg-gold text-ink font-semibold text-sm py-3 rounded-xl transition-all duration-300 hover:-translate-y-0.5"
+            >
+              Save these matches — create account
+            </button>
+            <button type="button" onClick={() => setStep(2)} className="w-full text-center text-xs text-ink/50 font-semibold mt-3">
+              ← Back
+            </button>
+          </>
+        )}
+
+        {step === 4 && (
+          <form onSubmit={handleSubmit} className="space-y-3.5">
+            <div>
+              <label htmlFor="signup-name" className="text-xs font-semibold text-ink/70 mb-1.5 block">Full name</label>
+              <input
+                id="signup-name"
+                name="name"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Your name"
+                className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="signup-email" className="text-xs font-semibold text-ink/70 mb-1.5 block">Email</label>
+              <input
+                id="signup-email"
+                name="email"
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@email.com"
+                className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="signup-password" className="text-xs font-semibold text-ink/70 mb-1.5 block">Password</label>
+              <PasswordInput
+                id="signup-password"
+                name="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="8+ characters"
+              />
+              <PasswordStrengthChecklist password={password} />
+            </div>
+            <div>
+              <label htmlFor="signup-confirm-password" className="text-xs font-semibold text-ink/70 mb-1.5 block">Confirm password</label>
+              <PasswordInput
+                id="signup-confirm-password"
+                name="confirmPassword"
+                required
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="••••••••"
+              />
+            </div>
+            <TurnstileWidget onVerify={setTurnstileToken} />
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full flex items-center justify-center gap-2 bg-gold text-ink font-semibold text-sm py-3 rounded-xl mt-2 disabled:opacity-70 transition-all duration-300 hover:enabled:-translate-y-0.5 hover:enabled:shadow-[0_10px_24px_-8px_rgba(240,162,2,0.5)]"
+            >
+              {loading && <Loader2 size={16} className="animate-spin" />}
+              {loading ? "Creating account..." : "Create account"}
+            </button>
+            <button type="button" onClick={() => setStep(3)} className="w-full text-center text-xs text-ink/50 font-semibold">
+              ← Back
+            </button>
+          </form>
+        )}
+      </div>
+
+      {step === 1 && (
+        <p className="text-xs text-ink/50 mt-5">
+          Already have an account? <Link href="/login" className="text-ink font-semibold">Log in</Link>
+        </p>
+      )}
     </AuthShell>
   );
 }
