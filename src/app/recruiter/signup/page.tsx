@@ -2,6 +2,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import AuthShell from "@/components/layout/AuthShell";
+import EmailField from "@/components/ui/EmailField";
 import PasswordInput from "@/components/ui/PasswordInput";
 import PasswordStrengthChecklist from "@/components/ui/PasswordStrengthChecklist";
 import TurnstileWidget from "@/components/ui/TurnstileWidget";
@@ -85,14 +86,7 @@ export default function RecruiterSignupPage() {
           onChange={(e) => setForm((f) => ({ ...f, company: e.target.value }))}
           className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm"
         />
-        <input
-          type="email"
-          placeholder="Work email"
-          required
-          value={form.email}
-          onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
-          className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm"
-        />
+        <EmailField id="recruiter-email" name="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} placeholder="Work email" />
         <PasswordInput
           placeholder="Password (8+ characters)"
           required

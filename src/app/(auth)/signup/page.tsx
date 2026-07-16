@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { signIn } from "next-auth/react";
 import AuthShell from "@/components/layout/AuthShell";
+import EmailField from "@/components/ui/EmailField";
 import PasswordInput from "@/components/ui/PasswordInput";
 import PasswordStrengthChecklist from "@/components/ui/PasswordStrengthChecklist";
 import TurnstileWidget from "@/components/ui/TurnstileWidget";
@@ -277,16 +278,7 @@ export default function SignupPage() {
             </div>
             <div>
               <label htmlFor="signup-email" className="text-xs font-semibold text-ink/70 mb-1.5 block">Email</label>
-              <input
-                id="signup-email"
-                name="email"
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@email.com"
-                className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm"
-              />
+              <EmailField id="signup-email" name="email" value={email} onChange={(e) => setEmail(e.target.value)} />
             </div>
             <div>
               <label htmlFor="signup-password" className="text-xs font-semibold text-ink/70 mb-1.5 block">Password</label>

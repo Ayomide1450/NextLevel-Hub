@@ -2,6 +2,7 @@
 import { useState } from "react";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
+import EmailField from "@/components/ui/EmailField";
 import { Twitter, Linkedin, Instagram } from "lucide-react";
 
 const SOCIALS = [
@@ -75,14 +76,7 @@ export default function ContactPage() {
               onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
               className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm"
             />
-            <input
-              type="email"
-              placeholder="Email"
-              required
-              value={form.email}
-              onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
-              className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm"
-            />
+            <EmailField id="contact-email" name="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} placeholder="Email" />
             <textarea
               placeholder="Message"
               required
