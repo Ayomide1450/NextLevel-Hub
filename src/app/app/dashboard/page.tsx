@@ -29,7 +29,11 @@ export default async function DashboardPage() {
   const [applications, savedCount, recommended, profile] = await Promise.all([
     prisma.application.findMany({ where: { userId }, include: { opportunity: true }, orderBy: { updatedAt: "desc" }, take: 3 }),
     prisma.savedOpportunity.count({ where: { userId } }),
-    prisma.opportunity.findMany({ where: { status: "PUBLISHED" }, orderBy: { deadline: "asc" }, take: 3 }),
+    prisma.opportunity.findMany({
+      where: { status: "PUBLISHED", OR: [{ deadline: null }, { deadline: { gte: new Date() } }] },
+      orderBy: { deadline: "asc" },
+      take: 3,
+    }),
     prisma.profile.findUnique({ where: { userId } }),
   ]);
 

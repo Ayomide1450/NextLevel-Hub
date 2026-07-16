@@ -13,10 +13,11 @@ export async function GET(request: Request) {
   const count = await prisma.opportunity.count({
     where: {
       status: "PUBLISHED",
-      ...(categories.length > 0 ? { category: { in: categories as never[] } } : {}),
-      ...(country && country !== "Other"
-        ? { OR: [{ country }, { remote: true }] } // remote roles match regardless of country
-        : {}),
+      AND: [
+        { OR: [{ deadline: null }, { deadline: { gte: new Date() } }] },
+        ...(categories.length > 0 ? [{ category: { in: categories as never[] } }] : []),
+        ...(country && country !== "Other" ? [{ OR: [{ country }, { remote: true }] }] : []),
+      ],
     },
   });
 

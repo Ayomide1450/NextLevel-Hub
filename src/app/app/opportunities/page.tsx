@@ -34,15 +34,18 @@ export default async function OpportunitiesSearchPage({
     prisma.opportunity.findMany({
       where: {
         status: "PUBLISHED",
-        ...(category ? { category: category as never } : {}),
-        ...(q
-          ? {
-              OR: [
-                { title: { contains: q, mode: "insensitive" } },
-                { organization: { contains: q, mode: "insensitive" } },
-              ],
-            }
-          : {}),
+        AND: [
+          { OR: [{ deadline: null }, { deadline: { gte: new Date() } }] },
+          ...(category ? [{ category: category as never }] : []),
+          ...(q
+            ? [{
+                OR: [
+                  { title: { contains: q, mode: "insensitive" as const } },
+                  { organization: { contains: q, mode: "insensitive" as const } },
+                ],
+              }]
+            : []),
+        ],
       },
       orderBy: { deadline: "asc" },
     }),

@@ -10,7 +10,10 @@ function formatDate(d: Date | null) {
 
 export default async function PublicOpportunitiesPage() {
   const opportunities = await prisma.opportunity.findMany({
-    where: { status: "PUBLISHED" },
+    where: {
+      status: "PUBLISHED",
+      OR: [{ deadline: null }, { deadline: { gte: new Date() } }],
+    },
     orderBy: { deadline: "asc" },
     take: 12,
   });

@@ -154,27 +154,6 @@ export default function SignupPage() {
 
         {step === 1 && (
           <>
-            <div className="flex gap-3 mb-6">
-              <button
-                type="button"
-                onClick={() => signIn("google", { callbackUrl: "/app/onboarding" })}
-                className="flex-1 border-[1.5px] border-line-2 rounded-xl py-2.5 text-sm font-semibold text-ink"
-              >
-                Google
-              </button>
-              <button
-                type="button"
-                onClick={() => signIn("linkedin", { callbackUrl: "/app/onboarding" })}
-                className="flex-1 border-[1.5px] border-line-2 rounded-xl py-2.5 text-sm font-semibold text-ink"
-              >
-                LinkedIn
-              </button>
-            </div>
-            <div className="flex items-center gap-3 mb-6">
-              <div className="flex-1 h-px bg-line" />
-              <span className="font-mono text-xs text-ink/40">OR PICK WHAT YOU&apos;RE AFTER</span>
-              <div className="flex-1 h-px bg-line" />
-            </div>
             <div className="grid grid-cols-2 gap-2.5 mb-6">
               {CATEGORY_OPTIONS.map((opt) => {
                 const active = categories.includes(opt.value);
@@ -261,6 +240,28 @@ export default function SignupPage() {
         )}
 
         {step === 4 && (
+          <>
+            <div className="flex gap-3 mb-5">
+              <button
+                type="button"
+                onClick={() => signIn("google", { callbackUrl: "/app/onboarding" })}
+                className="flex-1 border-[1.5px] border-line-2 rounded-xl py-2.5 text-sm font-semibold text-ink"
+              >
+                Google
+              </button>
+              <button
+                type="button"
+                onClick={() => signIn("linkedin", { callbackUrl: "/app/onboarding" })}
+                className="flex-1 border-[1.5px] border-line-2 rounded-xl py-2.5 text-sm font-semibold text-ink"
+              >
+                LinkedIn
+              </button>
+            </div>
+            <div className="flex items-center gap-3 mb-5">
+              <div className="flex-1 h-px bg-line" />
+              <span className="font-mono text-xs text-ink/40">OR</span>
+              <div className="flex-1 h-px bg-line" />
+            </div>
           <form onSubmit={handleSubmit} className="space-y-3.5">
             <div>
               <label htmlFor="signup-name" className="text-xs font-semibold text-ink/70 mb-1.5 block">Full name</label>
@@ -323,6 +324,7 @@ export default function SignupPage() {
               ← Back
             </button>
           </form>
+          </>
         )}
       </div>
 

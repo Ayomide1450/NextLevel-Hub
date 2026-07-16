@@ -18,7 +18,11 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
     session?.user?.id
       ? prisma.savedOpportunity.findUnique({ where: { userId_opportunityId: { userId: session.user.id, opportunityId: id } } })
       : Promise.resolve(null),
-    prisma.opportunity.findMany({ where: { status: "PUBLISHED", NOT: { id } }, take: 3, orderBy: { deadline: "asc" } }),
+    prisma.opportunity.findMany({
+      where: { status: "PUBLISHED", NOT: { id }, OR: [{ deadline: null }, { deadline: { gte: new Date() } }] },
+      take: 3,
+      orderBy: { deadline: "asc" },
+    }),
   ]);
 
   if (!opportunity) notFound();
