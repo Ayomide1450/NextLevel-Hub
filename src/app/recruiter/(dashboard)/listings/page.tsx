@@ -11,7 +11,11 @@ const STATUS_STYLE: Record<string, string> = {
 export default async function RecruiterListingsPage() {
   const session = await auth();
   const listings = session?.user?.id
-    ? await prisma.opportunity.findMany({ where: { submittedBy: session.user.id }, orderBy: { createdAt: "desc" } })
+    ? await prisma.opportunity.findMany({
+        where: { submittedBy: session.user.id },
+        orderBy: { createdAt: "desc" },
+        include: { _count: { select: { applications: true } } },
+      })
     : [];
 
   return (
@@ -35,9 +39,16 @@ export default async function RecruiterListingsPage() {
               <h3 className="font-semibold text-ink text-sm">{l.title}</h3>
               <p className="text-xs text-ink/50">{l.organization} · {l.deadline ? `Deadline ${new Date(l.deadline).toLocaleDateString()}` : "No deadline"}</p>
             </div>
-            <span className={`font-mono text-[10px] font-semibold px-2.5 py-1 rounded-md ${STATUS_STYLE[l.status] ?? "bg-muted text-ink/50"}`}>
-              {l.status}
-            </span>
+            <div className="flex items-center gap-3">
+              {l.status === "PUBLISHED" && (
+                <Link href={`/recruiter/applicants/${l.id}`} className="text-teal text-xs font-semibold">
+                  {l._count.applications} applicant{l._count.applications === 1 ? "" : "s"} →
+                </Link>
+              )}
+              <span className={`font-mono text-[10px] font-semibold px-2.5 py-1 rounded-md ${STATUS_STYLE[l.status] ?? "bg-muted text-ink/50"}`}>
+                {l.status}
+              </span>
+            </div>
           </div>
         ))}
       </div>

@@ -28,7 +28,7 @@ export async function POST(request: Request) {
   }
 
   const body = await request.json();
-  const { title, organization, description, category, country, remote, funding, deadline, applyUrl } = body;
+  const { title, organization, description, category, country, remote, funding, deadline, applyUrl, eligibility, howToApply, documentsNeeded, benefits } = body;
 
   if (!title || !organization || !description || !category || !applyUrl) {
     return NextResponse.json({ error: "Missing required fields." }, { status: 400 });
@@ -47,6 +47,10 @@ export async function POST(request: Request) {
       applyUrl,
       status: "PENDING",
       submittedBy: session.user.id,
+      eligibility: eligibility || null,
+      howToApply: howToApply || null,
+      documentsNeeded: documentsNeeded || null,
+      benefits: benefits || null,
     },
   });
 

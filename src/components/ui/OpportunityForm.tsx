@@ -20,6 +20,10 @@ type Initial = {
   funding?: string;
   deadline?: string;
   applyUrl?: string;
+  eligibility?: string;
+  howToApply?: string;
+  documentsNeeded?: string;
+  benefits?: string;
 };
 
 export default function OpportunityForm({ initial = {} }: { initial?: Initial }) {
@@ -34,6 +38,10 @@ export default function OpportunityForm({ initial = {} }: { initial?: Initial })
     funding: initial.funding || "",
     deadline: initial.deadline ? initial.deadline.slice(0, 10) : "",
     applyUrl: initial.applyUrl || "",
+    eligibility: initial.eligibility || "",
+    howToApply: initial.howToApply || "",
+    documentsNeeded: initial.documentsNeeded || "",
+    benefits: initial.benefits || "",
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -152,6 +160,22 @@ export default function OpportunityForm({ initial = {} }: { initial?: Initial })
         <input type="checkbox" checked={form.remote} onChange={(e) => set("remote", e.target.checked)} className="accent-ink" />
         Remote
       </label>
+      <div>
+        <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Eligibility — who can apply (countries, education level, age, etc.)</label>
+        <FormattedTextarea value={form.eligibility} onChange={(v) => set("eligibility", v)} minHeightClass="min-h-[80px]" />
+      </div>
+      <div>
+        <label className="text-xs font-semibold text-ink/70 mb-1.5 block">How to apply — the actual steps</label>
+        <FormattedTextarea value={form.howToApply} onChange={(v) => set("howToApply", v)} minHeightClass="min-h-[80px]" />
+      </div>
+      <div>
+        <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Documents needed (e.g. transcript, passport, recommendation letters)</label>
+        <FormattedTextarea value={form.documentsNeeded} onChange={(v) => set("documentsNeeded", v)} minHeightClass="min-h-[80px]" />
+      </div>
+      <div>
+        <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Benefits — what winning/being accepted actually includes</label>
+        <FormattedTextarea value={form.benefits} onChange={(v) => set("benefits", v)} minHeightClass="min-h-[80px]" />
+      </div>
       <div>
         <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Apply URL *</label>
         <input value={form.applyUrl} onChange={(e) => set("applyUrl", e.target.value)} placeholder="https://..." className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />

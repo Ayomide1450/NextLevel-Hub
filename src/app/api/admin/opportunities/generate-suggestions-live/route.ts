@@ -15,11 +15,29 @@ to verify before anything goes live. Base every field ONLY on what's actually in
 never fill gaps with your own general knowledge, and never invent a deadline, funding amount, or fact not present
 in the source text. If a result doesn't contain enough real information to form a listing, skip it rather than guessing.
 
+This platform is meant to BE the destination someone needs — not a page that just redirects them to yet another
+directory/aggregator site. Write the description in your own words, in full: what this opportunity IS, its
+purpose, and why it matters — don't just restate a one-line teaser from the source.
+
+IMPORTANT — identify the source type: if the URL/content is from a secondary aggregator or listing site
+(e.g. scholarships.com, a "top 10 scholarships" blog post, a general jobs board repost) rather than the
+organization's own official page, set "sourceIsAggregator": true. This tells the reviewer they still need to
+find and link the organization's actual official page — the platform should point users to the real, authoritative
+source, not to another middleman.
+
 Return ONLY a JSON object of this shape:
-{ "items": [ { "title": string, "organization": string, "description": string (2-3 sentences, cite what's actually
-  in the source), "category": one of ${CATEGORIES.join("|")}, "country": string or null, "remote": boolean,
-  "funding": string or null, "sourceUrl": string (the exact URL this came from) }, ... ] }
-Only include items with genuine substance — an empty array is fine if nothing in the results is usable.`;
+{ "items": [ {
+  "title": string, "organization": string,
+  "description": string (3-5 sentences: what this is, its purpose, why it matters),
+  "eligibility": string (who can apply, based only on what the source actually states),
+  "howToApply": string (the actual process, based only on the source),
+  "documentsNeeded": string (only if the source actually mentions specific documents — "- " bullets),
+  "benefits": string (only if the source actually states what's included),
+  "category": one of ${CATEGORIES.join("|")}, "country": string or null, "remote": boolean, "funding": string or null,
+  "sourceUrl": string (the exact URL this came from), "sourceIsAggregator": boolean
+}, ... ] }
+Only include items with genuine substance — an empty array is fine if nothing in the results is usable.
+Leave any field blank/null rather than guessing if the source doesn't actually cover it.`;
 
 // POST /api/admin/opportunities/generate-suggestions-live — { query } (STAFF+)
 // Unlike /generate-suggestions (AI's own knowledge only), this actually
@@ -60,8 +78,10 @@ export async function POST(request: Request) {
     .join("\n\n");
 
   type Draft = {
-    title: string; organization: string; description: string; category: string;
-    country: string | null; remote: boolean; funding: string | null; sourceUrl: string;
+    title: string; organization: string; description: string;
+    eligibility: string; howToApply: string; documentsNeeded: string; benefits: string;
+    category: string; country: string | null; remote: boolean; funding: string | null;
+    sourceUrl: string; sourceIsAggregator: boolean;
   };
 
   let drafts: Draft[];
@@ -84,14 +104,21 @@ export async function POST(request: Request) {
   const placeholderDeadline = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
 
   const created = await prisma.$transaction(
-    drafts.map((d) =>
-      prisma.opportunity.create({
+    drafts.map((d) => {
+      const aggregatorWarning = d.sourceIsAggregator
+        ? `⚠ SOURCE IS A SECONDARY AGGREGATOR, NOT THE OFFICIAL PAGE — find and link the organization's own official page before publishing.\n\n`
+        : "";
+      return prisma.opportunity.create({
         data: {
           title: d.title,
           organization: d.organization,
           // Source URL appended so the reviewer can click through and verify
           // before copying the real apply link into the (still blocked) field below.
-          description: `${d.description}\n\n- Source: ${d.sourceUrl}`,
+          description: `${aggregatorWarning}${d.description}\n\n- Source: ${d.sourceUrl}`,
+          eligibility: d.eligibility || null,
+          howToApply: d.howToApply || null,
+          documentsNeeded: d.documentsNeeded || null,
+          benefits: d.benefits || null,
           category: CATEGORIES.includes(d.category) ? (d.category as never) : "REMOTE_JOB",
           country: d.country,
           remote: Boolean(d.remote),
@@ -100,8 +127,8 @@ export async function POST(request: Request) {
           applyUrl: "https://REPLACE-ME-verify-this-url.example.com",
           status: "AI_DRAFT",
         },
-      })
-    )
+      });
+    })
   );
 
   return NextResponse.json({ created: created.length });

@@ -15,9 +15,21 @@ you have no way to confirm current deadlines, URLs, or even whether a program is
 programs are a reasonable starting point, but every field you produce should be treated by the reviewer as
 "needs verification," not as fact.
 
+Write COMPLETE, DETAILED content for each field below — this platform is meant to be the definitive source a
+visitor needs, not a teaser that sends them elsewhere to actually learn what the opportunity is. Someone reading
+only this listing should understand everything they need before deciding whether to apply.
+
 Return ONLY a JSON object of exactly this shape — a bare array is not valid here, it must be wrapped:
-{ "items": [ { "title": string, "organization": string, "description": string (2-3 sentences),
-  "category": one of ${CATEGORIES.join("|")}, "country": string or null, "remote": boolean, "funding": string or null }, ... ] }
+{ "items": [ {
+  "title": string,
+  "organization": string,
+  "description": string (3-5 sentences: what this opportunity IS, its purpose, and why it matters — not just a restated title),
+  "eligibility": string (who can apply — countries/regions, education level, age, field of study, any other real qualifying criteria),
+  "howToApply": string (the actual application process/steps, as concretely as you can),
+  "documentsNeeded": string (e.g. transcript, passport copy, recommendation letters, personal statement — use "- " bullet points),
+  "benefits": string (what winning/being accepted actually includes — stipend amount, travel, mentorship, certificate, etc.),
+  "category": one of ${CATEGORIES.join("|")}, "country": string or null, "remote": boolean, "funding": string or null (e.g. "Fully funded", "Partial funding", "Unpaid")
+}, ... ] }
 Do not include a deadline or applyUrl in any item — a human will look those up and confirm them; do not guess.`;
 
 // POST /api/admin/opportunities/generate-suggestions — { count } (STAFF+)
@@ -40,6 +52,10 @@ export async function POST(request: Request) {
     title: string;
     organization: string;
     description: string;
+    eligibility: string;
+    howToApply: string;
+    documentsNeeded: string;
+    benefits: string;
     category: string;
     country: string | null;
     remote: boolean;
@@ -74,6 +90,10 @@ export async function POST(request: Request) {
           title: d.title,
           organization: d.organization,
           description: d.description,
+          eligibility: d.eligibility || null,
+          howToApply: d.howToApply || null,
+          documentsNeeded: d.documentsNeeded || null,
+          benefits: d.benefits || null,
           category: CATEGORIES.includes(d.category) ? (d.category as never) : "REMOTE_JOB",
           country: d.country,
           remote: Boolean(d.remote),

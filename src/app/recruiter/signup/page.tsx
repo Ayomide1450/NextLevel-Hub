@@ -34,7 +34,8 @@ export default function RecruiterSignupPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: `${form.name} (${form.company})`,
+          name: form.name,
+          company: form.company,
           email: form.email,
           password: form.password,
           role: "RECRUITER",

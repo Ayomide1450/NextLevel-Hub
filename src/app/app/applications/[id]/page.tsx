@@ -42,12 +42,26 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
           <p className="text-sm text-ink/60">{application.notes || "No notes yet."}</p>
         </div>
 
-        <div className="bg-white border border-line rounded-2xl p-5 h-fit">
-          <h3 className="text-base font-semibold text-ink mb-4">Details</h3>
-          <div className="space-y-3.5 text-sm">
-            <div><div className="text-ink/50 text-xs font-mono uppercase">Deadline</div><div className="font-medium text-ink mt-0.5">{formatDate(application.opportunity.deadline)}</div></div>
-            <div><div className="text-ink/50 text-xs font-mono uppercase">Last updated</div><div className="font-medium text-ink mt-0.5">{formatDate(application.updatedAt)}</div></div>
-            <div><div className="text-ink/50 text-xs font-mono uppercase">Official link</div><a href={application.opportunity.applyUrl} target="_blank" className="font-medium text-teal mt-0.5 block truncate">{application.opportunity.applyUrl}</a></div>
+        <div className="space-y-4">
+          {application.interviewRound > 0 && (
+            <div className="bg-ink text-white rounded-2xl p-5">
+              <div className="font-mono text-[11px] uppercase text-white/50 mb-1">Interview — Round {application.interviewRound}</div>
+              {application.interviewScheduledAt && (
+                <div className="text-sm mb-3">{application.interviewScheduledAt.toLocaleString()}</div>
+              )}
+              <Link href={`/interview/${application.id}`} className="inline-block bg-gold text-ink font-semibold text-sm px-4 py-2 rounded-lg">
+                Join interview room →
+              </Link>
+            </div>
+          )}
+
+          <div className="bg-white border border-line rounded-2xl p-5 h-fit">
+            <h3 className="text-base font-semibold text-ink mb-4">Details</h3>
+            <div className="space-y-3.5 text-sm">
+              <div><div className="text-ink/50 text-xs font-mono uppercase">Deadline</div><div className="font-medium text-ink mt-0.5">{formatDate(application.opportunity.deadline)}</div></div>
+              <div><div className="text-ink/50 text-xs font-mono uppercase">Last updated</div><div className="font-medium text-ink mt-0.5">{formatDate(application.updatedAt)}</div></div>
+              <div><div className="text-ink/50 text-xs font-mono uppercase">Official link</div><a href={application.opportunity.applyUrl} target="_blank" className="font-medium text-teal mt-0.5 block truncate">{application.opportunity.applyUrl}</a></div>
+            </div>
           </div>
         </div>
       </div>

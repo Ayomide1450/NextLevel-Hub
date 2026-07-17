@@ -1,0 +1,46 @@
+import { redirect, notFound } from "next/navigation";
+import { auth } from "@/auth";
+import { prisma } from "@/lib/prisma";
+import ApplicantRow from "./ApplicantRow";
+
+export default async function RecruiterApplicantsPage({ params }: { params: Promise<{ opportunityId: string }> }) {
+  const { opportunityId } = await params;
+  const session = await auth();
+  if (!session?.user?.id) redirect("/login");
+
+  const opportunity = await prisma.opportunity.findUnique({ where: { id: opportunityId } });
+  if (!opportunity || opportunity.submittedBy !== session.user.id) notFound();
+
+  const applications = await prisma.application.findMany({
+    where: { opportunityId },
+    include: { user: { select: { name: true, email: true } } },
+    orderBy: { updatedAt: "desc" },
+  });
+
+  return (
+    <div>
+      <h2 className="font-display text-2xl text-ink font-semibold mb-1">{opportunity.title}</h2>
+      <p className="text-sm text-ink/60 mb-6">{applications.length} applicant{applications.length === 1 ? "" : "s"}</p>
+
+      {applications.length === 0 && (
+        <div className="bg-muted rounded-2xl p-10 text-center text-sm text-ink/40">No applicants yet.</div>
+      )}
+
+      <div className="space-y-3">
+        {applications.map((a) => (
+          <ApplicantRow
+            key={a.id}
+            id={a.id}
+            name={a.user.name || a.user.email}
+            email={a.user.email}
+            status={a.status}
+            recruiterNotes={a.recruiterNotes}
+            interviewRound={a.interviewRound}
+            interviewScheduledAt={a.interviewScheduledAt?.toISOString() ?? null}
+            interviewScore={a.interviewScore}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}

@@ -155,6 +155,7 @@ model Profile {
   education       String?
   careerInterests String[]
   resumeUrl       String?
+  company         String? // recruiter accounts only — was previously (wrongly) crammed into User.name as "Name (Company)"
 }
 
 model Opportunity {
@@ -168,6 +169,10 @@ model Opportunity {
   funding      String?
   deadline     DateTime?
   applyUrl     String
+  eligibility     String? // who can apply — countries, education level, age, etc.
+  howToApply      String? // the actual application steps/process
+  documentsNeeded String? // e.g. transcript, passport, recommendation letters
+  benefits        String? // what winning/being accepted actually includes
   featured     Boolean             @default(false)
   status       String              @default("PUBLISHED")
   createdAt    DateTime            @default(now())
@@ -208,6 +213,15 @@ model Application {
   user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   opportunity   Opportunity       @relation(fields: [opportunityId], references: [id])
   updatedAt     DateTime          @updatedAt
+  // --- Recruiter-driven hiring pipeline — only meaningful when
+  // opportunity.submittedBy is set (an on-platform recruiter's own posting).
+  // For any other opportunity, this row stays exactly the plain
+  // self-tracked entry it always was — nothing here changes that.
+  recruiterNotes       String?
+  interviewRound       Int       @default(0) // 0 = none scheduled yet; 1, 2, 3... for successive rounds
+  interviewScheduledAt DateTime?
+  interviewRoomName    String?   // Jitsi Meet room name (public server, no API key needed — any name works)
+  interviewScore       Int?      // recruiter's own 1-10 rating after the interview
 }
 
 model Resume {

@@ -73,12 +73,67 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
       </div>
 
       <div className="grid lg:grid-cols-[1.6fr_1fr] gap-6">
-        <div>
-          <h3 className="text-base font-semibold text-ink mb-3">Overview</h3>
-          <div
-            className="text-[14.5px] text-ink/60 leading-7 [&_strong]:text-ink [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-5 [&_p]:mb-3"
-            dangerouslySetInnerHTML={{ __html: renderSimpleMarkdown(opportunity.description) }}
-          />
+        <div className="space-y-7">
+          <div>
+            <h3 className="text-base font-semibold text-ink mb-3">Overview</h3>
+            <div
+              className="text-[14.5px] text-ink/60 leading-7 [&_strong]:text-ink [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-5 [&_p]:mb-3"
+              dangerouslySetInnerHTML={{ __html: renderSimpleMarkdown(opportunity.description) }}
+            />
+          </div>
+
+          {opportunity.eligibility && (
+            <div className="bg-white border border-line rounded-2xl p-6">
+              <h3 className="text-base font-semibold text-ink mb-3">Who can apply</h3>
+              <div
+                className="text-[14.5px] text-ink/60 leading-7 [&_strong]:text-ink [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-5 [&_p]:mb-3"
+                dangerouslySetInnerHTML={{ __html: renderSimpleMarkdown(opportunity.eligibility) }}
+              />
+            </div>
+          )}
+
+          {opportunity.documentsNeeded && (
+            <div className="bg-white border border-line rounded-2xl p-6">
+              <h3 className="text-base font-semibold text-ink mb-3">Documents you&apos;ll need</h3>
+              <div
+                className="text-[14.5px] text-ink/60 leading-7 [&_strong]:text-ink [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-5 [&_p]:mb-3"
+                dangerouslySetInnerHTML={{ __html: renderSimpleMarkdown(opportunity.documentsNeeded) }}
+              />
+            </div>
+          )}
+
+          {opportunity.howToApply && (
+            <div className="bg-white border border-line rounded-2xl p-6">
+              <h3 className="text-base font-semibold text-ink mb-3">How to apply</h3>
+              <div
+                className="text-[14.5px] text-ink/60 leading-7 [&_strong]:text-ink [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-5 [&_p]:mb-3"
+                dangerouslySetInnerHTML={{ __html: renderSimpleMarkdown(opportunity.howToApply) }}
+              />
+            </div>
+          )}
+
+          {opportunity.benefits && (
+            <div className="bg-gold/5 border border-gold/20 rounded-2xl p-6">
+              <h3 className="text-base font-semibold text-ink mb-3">What you get</h3>
+              <div
+                className="text-[14.5px] text-ink/70 leading-7 [&_strong]:text-ink [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-5 [&_p]:mb-3"
+                dangerouslySetInnerHTML={{ __html: renderSimpleMarkdown(opportunity.benefits) }}
+              />
+            </div>
+          )}
+
+          {!isClosed && (
+            <div className="pt-2">
+              <a
+                href={opportunity.applyUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-2 bg-gold text-ink font-semibold text-sm px-6 py-3 rounded-xl hover:-translate-y-0.5 transition-all duration-300"
+              >
+                Apply now →
+              </a>
+            </div>
+          )}
         </div>
 
         <div>

@@ -25,6 +25,7 @@ export async function registerUser({
   role,
   country,
   careerInterests,
+  company,
 }: {
   name: string;
   email: string;
@@ -32,6 +33,7 @@ export async function registerUser({
   role?: "USER" | "RECRUITER";
   country?: string;
   careerInterests?: string[];
+  company?: string;
 }) {
   if (!isPasswordStrongEnough(password)) throw new PasswordTooWeak();
   if (!isValidEmail(email)) throw new InvalidEmail();
@@ -52,7 +54,7 @@ export async function registerUser({
       // Pre-seeded from the signup wizard's "what are you looking for" /
       // "where are you based" steps, if provided — so /app/onboarding can
       // skip questions already answered instead of asking twice.
-      profile: { create: { fullName: name, country: country || undefined, careerInterests: careerInterests ?? [] } },
+      profile: { create: { fullName: name, country: country || undefined, careerInterests: careerInterests ?? [], company: company || undefined } },
     },
   });
 

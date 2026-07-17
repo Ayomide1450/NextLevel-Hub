@@ -1,18 +1,53 @@
+import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import UserRoleSelect from "@/components/ui/UserRoleSelect";
 import UserSecurityActions from "@/components/ui/UserSecurityActions";
 
-export default async function AdminUsersPage() {
-  const users = await prisma.user.findMany({ orderBy: { createdAt: "desc" } });
+export default async function AdminUsersPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ role?: string }>;
+}) {
+  const { role } = await searchParams;
+  const roleFilter = role && ["USER", "PREMIUM", "RECRUITER"].includes(role) ? role : undefined;
+
+  const users = await prisma.user.findMany({
+    where: roleFilter ? { role: roleFilter as never } : {},
+    orderBy: { createdAt: "desc" },
+    include: { profile: { select: { company: true } } },
+  });
+
+  const filters = [
+    { label: "All", value: undefined },
+    { label: "Users", value: "USER" },
+    { label: "Premium", value: "PREMIUM" },
+    { label: "Recruiters", value: "RECRUITER" },
+  ];
 
   return (
     <div>
-      <h2 className="font-display text-2xl text-ink font-semibold mb-6">Customers ({users.length})</h2>
+      <div className="flex items-center justify-between mb-4">
+        <h2 className="font-display text-2xl text-ink font-semibold">Customers ({users.length})</h2>
+      </div>
+      <div className="flex gap-2 mb-5">
+        {filters.map((f) => (
+          <Link
+            key={f.label}
+            href={f.value ? `/admin/users?role=${f.value}` : "/admin/users"}
+            className={`text-xs font-semibold px-3 py-1.5 rounded-lg ${
+              roleFilter === f.value ? "bg-ink text-white" : "bg-muted text-ink/60"
+            }`}
+          >
+            {f.label}
+          </Link>
+        ))}
+      </div>
       <div className="bg-white border border-line rounded-2xl overflow-hidden">
         <table className="w-full text-sm">
           <thead>
             <tr className="bg-muted text-left font-mono text-[11px] uppercase text-ink/50">
               <th className="px-5 py-3">Name</th>
+              <th className="px-5 py-3">Company</th>
               <th className="px-5 py-3">Email</th>
               <th className="px-5 py-3">Joined</th>
               <th className="px-5 py-3">Role</th>
@@ -26,6 +61,7 @@ export default async function AdminUsersPage() {
               return (
                 <tr key={u.id} className="border-t border-line">
                   <td className="px-5 py-3 font-medium text-ink">{u.name || "—"}</td>
+                  <td className="px-5 py-3 text-ink/60">{u.profile?.company || "—"}</td>
                   <td className="px-5 py-3 text-ink/60">{u.email}</td>
                   <td className="px-5 py-3 text-ink/60 font-mono text-xs">{u.createdAt.toLocaleDateString()}</td>
                   <td className="px-5 py-3"><UserRoleSelect id={u.id} role={u.role} /></td>

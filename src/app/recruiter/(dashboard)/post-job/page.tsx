@@ -13,6 +13,7 @@ export default function RecruiterPostJobPage() {
   const [form, setForm] = useState({
     title: "", organization: "", description: "", category: "REMOTE_JOB",
     country: "", remote: false, funding: "", deadline: "", applyUrl: "",
+    eligibility: "", howToApply: "", documentsNeeded: "", benefits: "",
   });
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -75,6 +76,22 @@ export default function RecruiterPostJobPage() {
         <div className="grid grid-cols-2 gap-3">
           <input type="date" value={form.deadline} onChange={(e) => setForm((f) => ({ ...f, deadline: e.target.value }))} placeholder="Deadline (optional)" className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
           <input type="url" placeholder="Application URL" required value={form.applyUrl} onChange={(e) => setForm((f) => ({ ...f, applyUrl: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
+        </div>
+        <div>
+          <label className="text-xs font-semibold text-ink/70 mb-1 block">Eligibility (who can apply)</label>
+          <FormattedTextarea value={form.eligibility} onChange={(v) => setForm((f) => ({ ...f, eligibility: v }))} minHeightClass="min-h-[70px]" />
+        </div>
+        <div>
+          <label className="text-xs font-semibold text-ink/70 mb-1 block">How to apply</label>
+          <FormattedTextarea value={form.howToApply} onChange={(v) => setForm((f) => ({ ...f, howToApply: v }))} minHeightClass="min-h-[70px]" />
+        </div>
+        <div>
+          <label className="text-xs font-semibold text-ink/70 mb-1 block">Documents needed</label>
+          <FormattedTextarea value={form.documentsNeeded} onChange={(v) => setForm((f) => ({ ...f, documentsNeeded: v }))} minHeightClass="min-h-[70px]" />
+        </div>
+        <div>
+          <label className="text-xs font-semibold text-ink/70 mb-1 block">Benefits</label>
+          <FormattedTextarea value={form.benefits} onChange={(v) => setForm((f) => ({ ...f, benefits: v }))} minHeightClass="min-h-[70px]" />
         </div>
         <button type="submit" disabled={loading} className="bg-ink text-white rounded-lg py-3 text-sm font-semibold disabled:opacity-60">
           {loading ? "Submitting..." : "Submit for review"}
