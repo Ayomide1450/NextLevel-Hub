@@ -450,3 +450,33 @@ model EmailChangeRequest {
   createdAt DateTime @default(now())
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
+
+// Live human support chat — polling-based (client asks "any new messages?"
+// every few seconds), deliberately not a third-party realtime service, so
+// this costs nothing and needs no new signup/API key.
+model SupportConversation {
+  id                String   @id @default(cuid())
+  userName          String
+  userEmail         String
+  status            String   @default("WAITING") // WAITING -> ACTIVE -> CLOSED
+  assignedAdminId   String?
+  assignedAdminName String?
+  transcript        String?  // the AI chat transcript so far, for context when an admin joins
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  messages          SupportMessage[]
+
+  @@index([status])
+}
+
+model SupportMessage {
+  id             String              @id @default(cuid())
+  conversationId String
+  conversation   SupportConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderType     String // "USER" | "ADMIN"
+  senderName     String
+  content        String
+  createdAt      DateTime            @default(now())
+
+  @@index([conversationId, createdAt])
+}

@@ -1,0 +1,130 @@
+"use client";
+import { useState, useEffect, useRef } from "react";
+
+type Message = { id: string; senderType: string; senderName: string; content: string };
+type Conversation = {
+  id: string; userName: string; userEmail: string; status: string;
+  assignedAdminId: string | null; transcript: string | null; messages: Message[];
+};
+
+const POLL_INTERVAL_MS = 3000;
+
+export default function LiveChatClient() {
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [input, setInput] = useState("");
+  const bottomRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    async function poll() {
+      const res = await fetch("/api/admin/live-chat");
+      if (!res.ok) return;
+      const data = await res.json();
+      setConversations(data.conversations);
+    }
+    poll();
+    const interval = setInterval(poll, POLL_INTERVAL_MS);
+    return () => clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [activeId, conversations]);
+
+  async function handleJoin(id: string) {
+    const res = await fetch(`/api/admin/live-chat/${id}/join`, { method: "POST" });
+    if (res.ok) setActiveId(id);
+    else alert((await res.json()).error);
+  }
+
+  async function handleSend() {
+    if (!input.trim() || !activeId) return;
+    const content = input.trim();
+    setInput("");
+    await fetch(`/api/admin/live-chat/${activeId}/message`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content }),
+    });
+  }
+
+  async function handleClose(id: string) {
+    await fetch(`/api/admin/live-chat/${id}/close`, { method: "POST" });
+    if (activeId === id) setActiveId(null);
+  }
+
+  const waiting = conversations.filter((c) => c.status === "WAITING");
+  const active = conversations.filter((c) => c.status === "ACTIVE");
+  const activeConversation = conversations.find((c) => c.id === activeId);
+
+  if (activeConversation) {
+    return (
+      <div className="bg-white border border-line rounded-2xl overflow-hidden h-[500px] flex flex-col">
+        <div className="bg-ink text-white px-4 py-3 flex justify-between items-center">
+          <div>
+            <div className="text-sm font-semibold">{activeConversation.userName}</div>
+            <div className="text-xs text-white/50">{activeConversation.userEmail}</div>
+          </div>
+          <div className="flex gap-2">
+            <button onClick={() => setActiveId(null)} className="text-xs text-white/70">← Back</button>
+            <button onClick={() => handleClose(activeConversation.id)} className="text-xs bg-coral/80 px-2.5 py-1 rounded-md">Close</button>
+          </div>
+        </div>
+        {activeConversation.transcript && (
+          <div className="bg-muted px-4 py-2 text-[11px] text-ink/50 max-h-20 overflow-y-auto">
+            <strong>AI chat so far:</strong> {activeConversation.transcript}
+          </div>
+        )}
+        <div className="flex-1 overflow-y-auto p-4 space-y-3">
+          {activeConversation.messages.map((m) => (
+            <div key={m.id} className={`text-sm rounded-xl px-3.5 py-2.5 max-w-[75%] ${m.senderType === "ADMIN" ? "bg-ink text-white ml-auto" : "bg-muted text-ink"}`}>
+              {m.content}
+            </div>
+          ))}
+          <div ref={bottomRef} />
+        </div>
+        <div className="border-t border-line p-3 flex gap-2">
+          <input
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && handleSend()}
+            placeholder="Reply..."
+            className="flex-1 border border-line-2 rounded-lg px-3 py-2 text-sm"
+          />
+          <button onClick={handleSend} className="bg-gold text-ink text-sm font-semibold px-4 rounded-lg">Send</button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h3 className="text-sm font-semibold text-ink mb-3">Waiting ({waiting.length})</h3>
+        {waiting.length === 0 && <p className="text-xs text-ink/40">No one&apos;s waiting right now.</p>}
+        <div className="space-y-2">
+          {waiting.map((c) => (
+            <div key={c.id} className="bg-white border border-line rounded-xl p-4 flex justify-between items-center">
+              <div>
+                <div className="text-sm font-semibold text-ink">{c.userName}</div>
+                <div className="text-xs text-ink/50">{c.userEmail}</div>
+              </div>
+              <button onClick={() => handleJoin(c.id)} className="bg-ink text-white text-xs font-semibold px-3.5 py-2 rounded-lg">Join</button>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div>
+        <h3 className="text-sm font-semibold text-ink mb-3">Your active chats ({active.length})</h3>
+        <div className="space-y-2">
+          {active.map((c) => (
+            <button key={c.id} onClick={() => setActiveId(c.id)} className="w-full text-left bg-white border border-line rounded-xl p-4 hover:border-ink/30">
+              <div className="text-sm font-semibold text-ink">{c.userName}</div>
+              <div className="text-xs text-ink/50">{c.messages.length} message{c.messages.length === 1 ? "" : "s"}</div>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
