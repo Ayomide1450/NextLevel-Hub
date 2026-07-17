@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
+import { logAdminAction } from "@/lib/admin-audit";
 
 // GET /api/admin/admins — list all admin accounts (MASTER only)
 export async function GET() {
@@ -39,6 +40,15 @@ export async function POST(request: Request) {
   const created = await prisma.adminUser.create({
     data: { name, email: email.toLowerCase(), passwordHash, role },
     select: { id: true, name: true, email: true, role: true, createdAt: true },
+  });
+
+  logAdminAction({
+    adminId: admin.id,
+    adminName: admin.name,
+    action: "CREATE_ADMIN",
+    targetType: "AdminUser",
+    targetId: created.id,
+    details: `${created.email} as ${role}`,
   });
 
   return NextResponse.json({ admin: created }, { status: 201 });

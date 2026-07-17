@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
+import { logAdminAction } from "@/lib/admin-audit";
 
 type Action = "suspend" | "unsuspend" | "unlock" | "force-reset" | "logout-everywhere";
 
@@ -26,6 +27,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!dataByAction[action]) return NextResponse.json({ error: "Invalid action" }, { status: 400 });
 
   const updated = await prisma.user.update({ where: { id }, data: dataByAction[action] });
+
+  logAdminAction({
+    adminId: admin.id,
+    adminName: admin.name,
+    action: action.toUpperCase().replace(/-/g, "_") + "_USER",
+    targetType: "User",
+    targetId: id,
+    details: updated.email,
+  });
+
   return NextResponse.json({
     id: updated.id,
     suspended: updated.suspended,

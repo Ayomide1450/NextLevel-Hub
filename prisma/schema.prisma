@@ -402,3 +402,21 @@ model LoginVerificationCode {
 
   @@unique([userId, fingerprint])
 }
+
+// "Who did what, when" for admin actions — the accountability gap flagged in
+// the last security audit. adminName is denormalized (stored as plain text,
+// not a relation) deliberately: if an admin account is later removed, the
+// log entry should still say who did it rather than going blank.
+model AdminAuditLog {
+  id         String   @id @default(cuid())
+  adminId    String
+  adminName  String
+  action     String   // e.g. "SUSPEND_USER", "APPROVE_OPPORTUNITY_DELETION"
+  targetType String   // e.g. "User", "Opportunity", "AdminUser"
+  targetId   String
+  details    String?  // short human-readable specifics, e.g. the target's email or title
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([adminId])
+}

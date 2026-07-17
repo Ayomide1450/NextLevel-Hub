@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Plane } from "lucide-react";
@@ -19,6 +19,28 @@ export default function OnboardingPage() {
   const [resumeFile, setResumeFile] = useState<File | null>(null);
   const [uploadingResume, setUploadingResume] = useState(false);
   const [resumeUploaded, setResumeUploaded] = useState(false);
+  // True when country already came from the signup wizard — that's a
+  // genuinely identical question, safe to skip. NOT used for career
+  // interests: the wizard collects broad opportunity-type picks (Scholarship,
+  // Remote Job, etc.) while this step collects specific career-field
+  // interests (UX Design, Data Science, etc.) — different taxonomies that
+  // happen to share one database field. Treating those as "already
+  // answered" would be incorrect, not just redundant.
+  const [countryPrefilled, setCountryPrefilled] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/profile")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((profile) => {
+        if (!profile) return;
+        if (profile.fullName) setFullName(profile.fullName);
+        if (profile.country) {
+          setCountry(profile.country);
+          setCountryPrefilled(true);
+        }
+      })
+      .catch(() => {}); // non-fatal — onboarding just proceeds with blank defaults
+  }, []);
 
   const toggle = (i: string) => setSelected((prev) => (prev.includes(i) ? prev.filter((x) => x !== i) : [...prev, i]));
 
@@ -88,16 +110,21 @@ export default function OnboardingPage() {
                   onChange={(e) => setFullName(e.target.value)}
                   className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm"
                 />
-                <select
-                  value={country}
-                  onChange={(e) => setCountry(e.target.value)}
-                  className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm bg-white"
-                >
-                  <option value="">Select your country</option>
-                  {COUNTRIES.map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                </select>
+                <div>
+                  <select
+                    value={country}
+                    onChange={(e) => setCountry(e.target.value)}
+                    className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm bg-white"
+                  >
+                    <option value="">Select your country</option>
+                    {COUNTRIES.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+                  {countryPrefilled && (
+                    <p className="text-xs text-teal mt-1">Already set from signup — change it here if needed.</p>
+                  )}
+                </div>
                 <select
                   value={education}
                   onChange={(e) => setEducation(e.target.value)}

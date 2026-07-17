@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { assertValidDeletionTransition, InvalidDeletionTransition } from "@/lib/deletion-workflow";
+import { logAdminAction } from "@/lib/admin-audit";
 
 // POST — MASTER only, final approval. This is the ONLY step that actually deletes the row.
 export async function POST(_request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -9,7 +10,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
   const admin = await getVerifiedAdmin("MASTER");
   if (!admin) return NextResponse.json({ error: "Forbidden — Master Admin only." }, { status: 403 });
 
-  const existing = await prisma.opportunity.findUnique({ where: { id }, select: { status: true } });
+  const existing = await prisma.opportunity.findUnique({ where: { id }, select: { status: true, title: true } });
   if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   try {
@@ -20,5 +21,15 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
   }
 
   await prisma.opportunity.delete({ where: { id } });
+
+  logAdminAction({
+    adminId: admin.id,
+    adminName: admin.name,
+    action: "APPROVE_OPPORTUNITY_DELETION",
+    targetType: "Opportunity",
+    targetId: id,
+    details: existing.title,
+  });
+
   return NextResponse.json({ deleted: true });
 }

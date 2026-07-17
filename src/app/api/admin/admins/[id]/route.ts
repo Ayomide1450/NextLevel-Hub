@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
+import { logAdminAction } from "@/lib/admin-audit";
 
 // PATCH /api/admin/admins/[id] — { role } (MASTER only)
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -14,6 +15,16 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   }
 
   const updated = await prisma.adminUser.update({ where: { id }, data: { role } });
+
+  logAdminAction({
+    adminId: admin.id,
+    adminName: admin.name,
+    action: "CHANGE_ADMIN_ROLE",
+    targetType: "AdminUser",
+    targetId: id,
+    details: `${updated.email} -> ${role}`,
+  });
+
   return NextResponse.json({ id: updated.id, role: updated.role });
 }
 
@@ -27,6 +38,17 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
     return NextResponse.json({ error: "You can't remove your own account while logged in as it." }, { status: 400 });
   }
 
+  const target = await prisma.adminUser.findUnique({ where: { id }, select: { email: true } });
   await prisma.adminUser.delete({ where: { id } });
+
+  logAdminAction({
+    adminId: admin.id,
+    adminName: admin.name,
+    action: "REMOVE_ADMIN",
+    targetType: "AdminUser",
+    targetId: id,
+    details: target?.email,
+  });
+
   return NextResponse.json({ deleted: true });
 }
