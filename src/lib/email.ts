@@ -39,6 +39,7 @@ export async function sendVerificationEmail(to: string, verifyUrl: string) {
      ${ctaButton(verifyUrl, "Verify my email")}
      <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:0;">
        This link expires in 24 hours. If you didn't create this account, you can safely ignore this email.
+       Don't see this in your main inbox next time? Check your spam or junk folder — it happens.
      </p>`
   );
 }
@@ -115,6 +116,25 @@ export async function sendSetPasswordEmail(to: string, setUrl: string, provider:
      <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:0;">
        Your ${provider} sign-in keeps working exactly as before either way — this is optional, not a replacement.
        If this wasn't you, no action is needed — nothing changes unless you click the link above.
+     </p>`
+  );
+}
+
+// Sent to the NEW address when someone requests an email change — the email
+// only ever actually changes once this exact link is clicked, which is what
+// proves the person requesting the change actually controls the new inbox.
+export async function sendEmailChangeConfirmation(to: string, confirmUrl: string) {
+  await sendBranded(
+    to,
+    "Confirm your new NextLevel Hub email",
+    "One click to finish updating your account email.",
+    `<h1 style="font-size:20px;color:#12203B;margin:0 0 12px;">Confirm this is your email</h1>
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0;">
+       Someone requested to change a NextLevel Hub account's email to this address. If that was you, confirm below:
+     </p>
+     ${ctaButton(confirmUrl, "Confirm email change")}
+     <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:0;">
+       This link expires in 1 hour. If you didn't request this, you can safely ignore this email — nothing changes unless you click the link above.
      </p>`
   );
 }

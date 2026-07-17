@@ -35,6 +35,12 @@ export default function SettingsForm({
   const [deleting, setDeleting] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [loggingOutEverywhere, setLoggingOutEverywhere] = useState(false);
+  const [showEmailChange, setShowEmailChange] = useState(false);
+  const [emailChangePassword, setEmailChangePassword] = useState("");
+  const [newEmail, setNewEmail] = useState("");
+  const [changingEmail, setChangingEmail] = useState(false);
+  const [emailChangeError, setEmailChangeError] = useState("");
+  const [emailChangeSent, setEmailChangeSent] = useState("");
   const [resumeFile, setResumeFile] = useState<File | null>(null);
   const [uploadingResume, setUploadingResume] = useState(false);
   const [currentResumeUrl, setCurrentResumeUrl] = useState(resumeSignedUrl);
@@ -106,6 +112,28 @@ export default function SettingsForm({
     }
   }
 
+  async function handleChangeEmail() {
+    setEmailChangeError("");
+    setChangingEmail(true);
+    try {
+      const res = await fetch("/api/account/change-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword: emailChangePassword, newEmail }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setEmailChangeError(data.error || "Something went wrong.");
+        return;
+      }
+      setEmailChangeSent(data.message);
+    } catch {
+      setEmailChangeError("Network error. Please try again.");
+    } finally {
+      setChangingEmail(false);
+    }
+  }
+
   async function handleLogoutEverywhere() {
     setLoggingOutEverywhere(true);
     try {
@@ -173,9 +201,56 @@ export default function SettingsForm({
               disabled
               className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm bg-muted text-ink/50"
             />
-            <p className="text-xs text-ink/40 mt-1">
-              Email changes aren&apos;t supported yet — contact support if you need this updated.
-            </p>
+            {!showEmailChange ? (
+              <button
+                type="button"
+                onClick={() => setShowEmailChange(true)}
+                className="text-xs text-teal font-semibold mt-1.5"
+              >
+                Change email
+              </button>
+            ) : (
+              <div className="mt-2.5 p-3.5 bg-muted rounded-xl space-y-2.5">
+                {emailChangeError && <p className="text-xs text-coral">{emailChangeError}</p>}
+                {emailChangeSent ? (
+                  <p className="text-xs text-teal">{emailChangeSent}</p>
+                ) : (
+                  <>
+                    <input
+                      type="password"
+                      placeholder="Current password"
+                      value={emailChangePassword}
+                      onChange={(e) => setEmailChangePassword(e.target.value)}
+                      className="w-full border-[1.5px] border-line-2 rounded-lg px-3 py-2 text-sm"
+                    />
+                    <input
+                      type="email"
+                      placeholder="New email address"
+                      value={newEmail}
+                      onChange={(e) => setNewEmail(e.target.value)}
+                      className="w-full border-[1.5px] border-line-2 rounded-lg px-3 py-2 text-sm"
+                    />
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={handleChangeEmail}
+                        disabled={changingEmail}
+                        className="bg-ink text-white text-xs font-semibold px-3.5 py-2 rounded-lg disabled:opacity-60"
+                      >
+                        {changingEmail ? "Sending..." : "Send confirmation link"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setShowEmailChange(false); setEmailChangeError(""); }}
+                        className="text-ink/50 text-xs font-semibold px-3.5 py-2"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>

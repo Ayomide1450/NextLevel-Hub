@@ -186,7 +186,7 @@ function LoginForm() {
             {error.includes("verify your email") && (
               <div className="mt-1.5">
                 <button type="button" onClick={handleResend} disabled={resending} className="underline font-semibold">
-                  {resending ? "Sending..." : resendSent ? "Sent — check your inbox" : "Resend verification email"}
+                  {resending ? "Sending..." : resendSent ? "Sent — check your inbox (and spam folder)" : "Resend verification email"}
                 </button>
               </div>
             )}

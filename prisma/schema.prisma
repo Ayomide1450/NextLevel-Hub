@@ -97,6 +97,7 @@ model User {
   payments      Payment[]
   trustedDevices          TrustedDevice[]
   loginVerificationCodes  LoginVerificationCode[]
+  emailChangeRequests     EmailChangeRequest[]
   passwordResetTokens PasswordResetToken[]
   usageEvents   UsageEvent[]
   coverLetters  CoverLetter[]
@@ -419,4 +420,19 @@ model AdminAuditLog {
 
   @@index([createdAt])
   @@index([adminId])
+}
+
+// A pending "change my email" request. The email NEVER actually changes on
+// request alone — only once this exact token is confirmed, proving the
+// person actually controls the NEW address (not just that they clicked
+// "change" while logged into the old one, which alone wouldn't prove
+// anything about ownership of the new address).
+model EmailChangeRequest {
+  id        String   @id @default(cuid())
+  userId    String
+  newEmail  String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

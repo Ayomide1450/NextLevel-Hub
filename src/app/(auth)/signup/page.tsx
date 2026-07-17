@@ -115,7 +115,7 @@ function SignupForm() {
           <Check size={22} className="text-teal" />
         </div>
         <p className="text-sm text-ink/60 mb-5">
-          Click the link in that email to activate your account, then log in.
+          Click the link in that email to activate your account, then log in. Don&apos;t see it? Check your spam or junk folder.
         </p>
         <button onClick={handleResend} disabled={resending} className="text-sm font-semibold text-teal disabled:opacity-60">
           {resending ? "Sending..." : "Didn't get it? Resend the link"}
