@@ -36,6 +36,7 @@ export function renderSimpleMarkdown(text: string): string {
     const content = isBullet ? trimmed.slice(2) : trimmed;
     const formatted = content
       .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+      .replace(/__(.+?)__/g, "<u>$1</u>")
       .replace(/\*(.+?)\*/g, "<em>$1</em>");
 
     if (isBullet) {

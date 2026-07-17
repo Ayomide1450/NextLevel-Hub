@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import FormattedTextarea from "@/components/ui/FormattedTextarea";
 
 const CATEGORIES = [
   "SCHOLARSHIP", "REMOTE_JOB", "INTERNSHIP", "GRANT", "FELLOWSHIP", "COMPETITION", "CONFERENCE",
@@ -56,7 +57,10 @@ export default function RecruiterPostJobPage() {
         {error && <div className="bg-coral/10 border border-coral/30 text-coral text-sm rounded-lg px-3.5 py-2.5">{error}</div>}
         <input placeholder="Job title" required value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
         <input placeholder="Company / organization" required value={form.organization} onChange={(e) => setForm((f) => ({ ...f, organization: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
-        <textarea placeholder="Description" required rows={4} value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
+        <div>
+          <label className="text-xs font-semibold text-ink/70 mb-1 block">Description</label>
+          <FormattedTextarea value={form.description} onChange={(v) => setForm((f) => ({ ...f, description: v }))} minHeightClass="min-h-[120px]" />
+        </div>
         <select value={form.category} onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm bg-white">
           {CATEGORIES.map((c) => <option key={c} value={c}>{c.replace("_", " ")}</option>)}
         </select>

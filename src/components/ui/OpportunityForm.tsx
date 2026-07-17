@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Sparkles } from "lucide-react";
+import FormattedTextarea from "@/components/ui/FormattedTextarea";
 
 const categories = [
   "SCHOLARSHIP", "REMOTE_JOB", "INTERNSHIP", "GRANT", "FELLOWSHIP", "COMPETITION", "CONFERENCE",
@@ -123,7 +124,7 @@ export default function OpportunityForm({ initial = {} }: { initial?: Initial })
           &quot;- &quot; for bullet points — these render formatted on the live listing.
         </p>
         {rewriteError && <p className="text-xs text-coral mb-1.5">{rewriteError}</p>}
-        <textarea value={form.description} onChange={(e) => set("description", e.target.value)} className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-3 text-sm min-h-[140px]" />
+        <FormattedTextarea value={form.description} onChange={(v) => set("description", v)} />
       </div>
       <div className="grid grid-cols-2 gap-3.5">
         <div>
