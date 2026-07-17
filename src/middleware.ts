@@ -64,6 +64,16 @@ export default auth((req) => {
     return withDeviceCookie(NextResponse.redirect(loginUrl));
   }
 
+  if (isAppRoute && isLoggedIn && role === "RECRUITER") {
+    // A recruiter account should only ever operate in the recruiter zone —
+    // this was the missing half of the protection already built the other
+    // way (blocking non-recruiters from /recruiter/*). Without this, a
+    // recruiter could reach /app/settings and delete the underlying User
+    // row entirely — since recruiter is a role on that same row, not a
+    // separate account, that deletion took the recruiter identity down too.
+    return withDeviceCookie(NextResponse.redirect(new URL("/recruiter/dashboard", req.nextUrl.origin)));
+  }
+
   if (isAdminRoute && !isLoggedIn) {
     const loginUrl = new URL("/admin/login", req.nextUrl.origin);
     loginUrl.searchParams.set("callbackUrl", pathname);
