@@ -46,8 +46,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" style={fontStyle}>
       <body className="font-body bg-paper text-ink antialiased">
-        <SessionProviderWrapper>{children}</SessionProviderWrapper>
-        <HelpWidget />
+        <SessionProviderWrapper>
+          {children}
+          <HelpWidget />
+        </SessionProviderWrapper>
       </body>
     </html>
   );
