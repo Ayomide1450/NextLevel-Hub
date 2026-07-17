@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Sparkles } from "lucide-react";
+import { Sparkles, Search } from "lucide-react";
 
 type Draft = { id: string; title: string; organization: string; category: string; applyUrl: string };
 
@@ -12,6 +12,9 @@ export default function AiSuggestionsClient({ drafts }: { drafts: Draft[] }) {
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState("");
   const [actingId, setActingId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState("");
 
   async function handleGenerate() {
     setGenerating(true);
@@ -27,6 +30,25 @@ export default function AiSuggestionsClient({ drafts }: { drafts: Draft[] }) {
       setError(data.error || "Generation failed.");
       return;
     }
+    router.refresh();
+  }
+
+  async function handleLiveSearch() {
+    if (!searchQuery.trim()) return;
+    setSearching(true);
+    setSearchError("");
+    const res = await fetch("/api/admin/opportunities/generate-suggestions-live", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: searchQuery }),
+    });
+    const data = await res.json();
+    setSearching(false);
+    if (!res.ok) {
+      setSearchError(data.error || "Search failed.");
+      return;
+    }
+    setSearchQuery("");
     router.refresh();
   }
 
@@ -51,28 +73,56 @@ export default function AiSuggestionsClient({ drafts }: { drafts: Draft[] }) {
 
   return (
     <>
-      <div className="bg-white border border-line rounded-2xl p-5 mb-6 flex items-center gap-3">
-        <select
-          value={count}
-          onChange={(e) => setCount(Number(e.target.value))}
-          className="border border-line-2 rounded-lg px-3 py-2 text-sm bg-white"
-        >
-          {[3, 5, 10].map((n) => <option key={n} value={n}>{n} suggestions</option>)}
-        </select>
-        <button
-          onClick={handleGenerate}
-          disabled={generating}
-          className="flex items-center gap-1.5 bg-ink text-white text-sm font-semibold px-4 py-2 rounded-lg disabled:opacity-60"
-        >
-          <Sparkles size={15} />
-          {generating ? "Generating..." : "Generate with AI"}
-        </button>
-        {error && <span className="text-coral text-sm">{error}</span>}
+      <div className="grid md:grid-cols-2 gap-4 mb-6">
+        <div className="bg-white border border-line rounded-2xl p-5">
+          <h3 className="text-sm font-semibold text-ink mb-1">From AI&apos;s own knowledge</h3>
+          <p className="text-xs text-ink/50 mb-3">No web search — drafts based on training data alone. Faster, but can&apos;t confirm anything is current.</p>
+          <div className="flex items-center gap-3">
+            <select
+              value={count}
+              onChange={(e) => setCount(Number(e.target.value))}
+              className="border border-line-2 rounded-lg px-3 py-2 text-sm bg-white"
+            >
+              {[3, 5, 10].map((n) => <option key={n} value={n}>{n} suggestions</option>)}
+            </select>
+            <button
+              onClick={handleGenerate}
+              disabled={generating}
+              className="flex items-center gap-1.5 bg-ink text-white text-sm font-semibold px-4 py-2 rounded-lg disabled:opacity-60"
+            >
+              <Sparkles size={15} />
+              {generating ? "Generating..." : "Generate"}
+            </button>
+          </div>
+          {error && <p className="text-coral text-xs mt-2">{error}</p>}
+        </div>
+
+        <div className="bg-white border border-line rounded-2xl p-5">
+          <h3 className="text-sm font-semibold text-ink mb-1">Search the live web</h3>
+          <p className="text-xs text-ink/50 mb-3">Real current search results, extracted by AI — grounded in actual pages, not guessed.</p>
+          <div className="flex items-center gap-2">
+            <input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="e.g. remote UX internships 2026"
+              className="flex-1 border border-line-2 rounded-lg px-3 py-2 text-sm"
+            />
+            <button
+              onClick={handleLiveSearch}
+              disabled={searching || !searchQuery.trim()}
+              className="flex items-center gap-1.5 bg-teal text-white text-sm font-semibold px-4 py-2 rounded-lg disabled:opacity-60 whitespace-nowrap"
+            >
+              <Search size={15} />
+              {searching ? "Searching..." : "Search"}
+            </button>
+          </div>
+          {searchError && <p className="text-coral text-xs mt-2">{searchError}</p>}
+        </div>
       </div>
 
       {drafts.length === 0 && (
         <div className="bg-muted rounded-2xl p-10 text-center text-sm text-ink/40">
-          No drafts waiting — click &quot;Generate with AI&quot; to create some.
+          No drafts waiting — generate some with either option above.
         </div>
       )}
 

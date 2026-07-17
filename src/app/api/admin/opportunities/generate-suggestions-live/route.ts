@@ -1,0 +1,108 @@
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { getVerifiedAdmin } from "@/lib/admin-session";
+import { generateJson, isAiConfigured } from "@/lib/ai";
+import { tavilySearch, isTavilyConfigured } from "@/lib/tavily";
+import { logError } from "@/lib/error-log";
+
+const CATEGORIES = [
+  "SCHOLARSHIP", "REMOTE_JOB", "INTERNSHIP", "GRANT", "FELLOWSHIP", "COMPETITION", "CONFERENCE",
+  "FREE_TRAINING", "PAID_TRAINING", "UNITED_NATIONS", "LEADERSHIP_PROGRAM",
+];
+
+const SYSTEM_PROMPT = `You extract candidate opportunity listings from real search results for a human reviewer
+to verify before anything goes live. Base every field ONLY on what's actually in the search results provided —
+never fill gaps with your own general knowledge, and never invent a deadline, funding amount, or fact not present
+in the source text. If a result doesn't contain enough real information to form a listing, skip it rather than guessing.
+
+Return ONLY a JSON object of this shape:
+{ "items": [ { "title": string, "organization": string, "description": string (2-3 sentences, cite what's actually
+  in the source), "category": one of ${CATEGORIES.join("|")}, "country": string or null, "remote": boolean,
+  "funding": string or null, "sourceUrl": string (the exact URL this came from) }, ... ] }
+Only include items with genuine substance — an empty array is fine if nothing in the results is usable.`;
+
+// POST /api/admin/opportunities/generate-suggestions-live — { query } (STAFF+)
+// Unlike /generate-suggestions (AI's own knowledge only), this actually
+// searches the web via Tavily first, then has the AI extract structured
+// data ONLY from those real results — grounded in genuine current pages,
+// not the model's training data. Same mandatory-review safety as the
+// knowledge-only version: every draft still lands as AI_DRAFT, and approval
+// is still blocked until the placeholder apply URL is manually replaced —
+// a real source URL being found doesn't bypass that, since the found URL
+// could still be the wrong page or a stale listing.
+export async function POST(request: Request) {
+  const admin = await getVerifiedAdmin("STAFF");
+  if (!admin) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
+  if (!isAiConfigured()) return NextResponse.json({ error: "GROQ_API_KEY is not set." }, { status: 503 });
+  if (!isTavilyConfigured()) return NextResponse.json({ error: "TAVILY_API_KEY is not set." }, { status: 503 });
+
+  const { query } = await request.json();
+  if (!query || typeof query !== "string" || query.trim().length < 3) {
+    return NextResponse.json({ error: "Enter something to search for, e.g. 'remote UX internships 2026'." }, { status: 400 });
+  }
+
+  let searchResults;
+  try {
+    searchResults = await tavilySearch(query, 6);
+  } catch (err) {
+    console.error("Tavily search error:", err);
+    logError("api/admin/opportunities/generate-suggestions-live", err);
+    return NextResponse.json({ error: "Web search failed. Please try again." }, { status: 502 });
+  }
+
+  if (searchResults.length === 0) {
+    return NextResponse.json({ error: "No search results found for that query." }, { status: 404 });
+  }
+
+  const searchContext = searchResults
+    .map((r, i) => `[Result ${i + 1}] ${r.title}\nURL: ${r.url}\n${r.content.slice(0, 800)}`)
+    .join("\n\n");
+
+  type Draft = {
+    title: string; organization: string; description: string; category: string;
+    country: string | null; remote: boolean; funding: string | null; sourceUrl: string;
+  };
+
+  let drafts: Draft[];
+  try {
+    const result = await generateJson<{ items: Draft[] }>([
+      { role: "system", content: SYSTEM_PROMPT },
+      { role: "user", content: `Search query was: "${query}"\n\nSearch results:\n\n${searchContext}` },
+    ]);
+    drafts = Array.isArray(result?.items) ? result.items : [];
+  } catch (err) {
+    console.error("Live-search extraction error:", err);
+    logError("api/admin/opportunities/generate-suggestions-live", err);
+    return NextResponse.json({ error: "AI extraction failed. Please try again." }, { status: 502 });
+  }
+
+  if (drafts.length === 0) {
+    return NextResponse.json({ error: "The AI couldn't find usable listings in these search results." }, { status: 404 });
+  }
+
+  const placeholderDeadline = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+
+  const created = await prisma.$transaction(
+    drafts.map((d) =>
+      prisma.opportunity.create({
+        data: {
+          title: d.title,
+          organization: d.organization,
+          // Source URL appended so the reviewer can click through and verify
+          // before copying the real apply link into the (still blocked) field below.
+          description: `${d.description}\n\n- Source: ${d.sourceUrl}`,
+          category: CATEGORIES.includes(d.category) ? (d.category as never) : "REMOTE_JOB",
+          country: d.country,
+          remote: Boolean(d.remote),
+          funding: d.funding,
+          deadline: placeholderDeadline,
+          applyUrl: "https://REPLACE-ME-verify-this-url.example.com",
+          status: "AI_DRAFT",
+        },
+      })
+    )
+  );
+
+  return NextResponse.json({ created: created.length });
+}
