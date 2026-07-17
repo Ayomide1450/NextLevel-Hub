@@ -32,9 +32,6 @@ export default auth((req) => {
   const isRecruiterRoute =
     pathname.startsWith("/recruiter") && pathname !== "/recruiter/signup" && pathname !== "/recruiter/login";
 
-  // TEMPORARY diagnostic — remove once this is resolved.
-  console.log("[mw-debug] pathname:", pathname, "isLoggedIn:", isLoggedIn, "isRecruiterRoute:", isRecruiterRoute, "isAppRoute:", isAppRoute, "isAdminRoute:", isAdminRoute);
-
   function withDeviceCookie(response: NextResponse) {
     if (!req.cookies.get(DEVICE_COOKIE)) {
       response.cookies.set(DEVICE_COOKIE, crypto.randomUUID(), {
@@ -53,7 +50,6 @@ export default auth((req) => {
   }
 
   if (isAdminLoginRoute) {
-    console.log("[mw-debug] -> isAdminLoginRoute branch");
     // Already-logged-in admins shouldn't see the login form again — send them
     // straight in. Logged-in non-admins (regular customer sessions) get
     // bounced same as any other /admin/* hit.
@@ -63,39 +59,33 @@ export default auth((req) => {
   }
 
   if (isAppRoute && !isLoggedIn) {
-    console.log("[mw-debug] -> isAppRoute && !isLoggedIn, redirecting to /login");
     const loginUrl = new URL("/login", req.nextUrl.origin);
     loginUrl.searchParams.set("callbackUrl", pathname);
     return withDeviceCookie(NextResponse.redirect(loginUrl));
   }
 
   if (isAdminRoute && !isLoggedIn) {
-    console.log("[mw-debug] -> isAdminRoute && !isLoggedIn, redirecting to /admin/login");
     const loginUrl = new URL("/admin/login", req.nextUrl.origin);
     loginUrl.searchParams.set("callbackUrl", pathname);
     return withDeviceCookie(NextResponse.redirect(loginUrl));
   }
 
   if (isAdminRoute && isLoggedIn && !isAdminAccount) {
-    console.log("[mw-debug] -> isAdminRoute && isLoggedIn && !isAdminAccount, redirecting to /app/dashboard");
     return withDeviceCookie(NextResponse.redirect(new URL("/app/dashboard", req.nextUrl.origin)));
   }
 
   if (isRecruiterRoute && !isLoggedIn) {
-    console.log("[mw-debug] -> isRecruiterRoute && !isLoggedIn, redirecting to /login");
     const loginUrl = new URL("/login", req.nextUrl.origin);
     loginUrl.searchParams.set("callbackUrl", pathname);
     return withDeviceCookie(NextResponse.redirect(loginUrl));
   }
 
   if (isRecruiterRoute && isLoggedIn && role !== "RECRUITER") {
-    console.log("[mw-debug] -> isRecruiterRoute && isLoggedIn && role !== RECRUITER, redirecting");
     // Logged in, but not a recruiter account — bounce to their own dashboard
     // rather than a login page that wouldn't help them.
     return withDeviceCookie(NextResponse.redirect(new URL(isAdminAccount ? "/admin" : "/app/dashboard", req.nextUrl.origin)));
   }
 
-  console.log("[mw-debug] -> no branch matched, calling NextResponse.next()");
   return withDeviceCookie(NextResponse.next());
 });
 
