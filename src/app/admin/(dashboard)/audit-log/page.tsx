@@ -26,6 +26,7 @@ export default async function AdminAuditLogPage() {
       )}
 
       <div className="bg-white border border-line rounded-2xl overflow-hidden">
+        <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
             <tr className="bg-muted text-left font-mono text-[11px] uppercase text-ink/50">
@@ -48,6 +49,7 @@ export default async function AdminAuditLogPage() {
             ))}
           </tbody>
         </table>
+        </div>
       </div>
     </div>
   );

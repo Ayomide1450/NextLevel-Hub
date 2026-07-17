@@ -28,6 +28,18 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   const updated = await prisma.user.update({ where: { id }, data: dataByAction[action] });
 
+  // Best-practice safety: a suspended recruiter's already-published listings
+  // shouldn't just stay live with no accountable owner. Move them back to
+  // PENDING so an admin consciously re-reviews each one, rather than either
+  // silently leaving them up or silently deleting content that might still
+  // be legitimate — the human decides, this just makes sure a human looks.
+  if (action === "suspend" && updated.role === "RECRUITER") {
+    await prisma.opportunity.updateMany({
+      where: { submittedBy: id, status: "PUBLISHED" },
+      data: { status: "PENDING" },
+    });
+  }
+
   logAdminAction({
     adminId: admin.id,
     adminName: admin.name,

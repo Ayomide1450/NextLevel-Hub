@@ -14,7 +14,7 @@ export default async function PublicOpportunitiesPage() {
       status: "PUBLISHED",
       OR: [{ deadline: null }, { deadline: { gte: new Date() } }],
     },
-    orderBy: { deadline: "asc" },
+    orderBy: { createdAt: "desc" },
     take: 12,
   });
 

@@ -34,6 +34,16 @@ export async function DELETE() {
   const userId = await getVerifiedUserId();
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+  // Same reasoning as recruiter suspension: an account being deleted
+  // shouldn't leave already-published listings live with no accountable
+  // owner at all. Moves them back to PENDING for admin re-review rather
+  // than silently keeping or silently deleting content that might still
+  // be legitimate.
+  await prisma.opportunity.updateMany({
+    where: { submittedBy: userId, status: "PUBLISHED" },
+    data: { status: "PENDING" },
+  });
+
   await prisma.user.delete({ where: { id: userId } });
 
   return NextResponse.json({ message: "Account deleted." });

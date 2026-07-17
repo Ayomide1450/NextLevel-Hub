@@ -50,6 +50,7 @@ export default async function AdminReportsPage() {
       </div>
 
       <h2 className="font-mono text-[11px] uppercase tracking-wide text-ink/50 mb-2.5">Applications by status</h2>
+      <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <tbody>
           {applicationsByStatus.map((row) => (
@@ -60,6 +61,7 @@ export default async function AdminReportsPage() {
           ))}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }

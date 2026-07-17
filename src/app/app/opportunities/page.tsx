@@ -47,7 +47,7 @@ export default async function OpportunitiesSearchPage({
             : []),
         ],
       },
-      orderBy: { deadline: "asc" },
+      orderBy: { createdAt: "desc" },
     }),
     session?.user?.id
       ? prisma.savedOpportunity.findMany({ where: { userId: session.user.id }, select: { opportunityId: true } })

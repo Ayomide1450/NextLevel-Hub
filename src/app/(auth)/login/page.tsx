@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, Suspense } from "react";
+import { useState, useEffect, useRef, Suspense } from "react";
 import Link from "next/link";
 import { Loader2 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -43,6 +43,7 @@ function LoginForm() {
   const [error, setError] = useState(oauthErrorMessage(urlError ?? undefined));
   const [loading, setLoading] = useState(false);
   const [redirecting, setRedirecting] = useState(false);
+  const submitRequestId = useRef(0);
   const [resending, setResending] = useState(false);
   const [resendSent, setResendSent] = useState(false);
 
@@ -72,6 +73,13 @@ function LoginForm() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    // Guard against overlapping submissions — pressing Enter while a
+    // previous request is still in flight (easy to do while re-typing a
+    // code) could otherwise fire two requests at once; if their responses
+    // arrive out of order, a stale result could override the real one.
+    if (loading || redirecting) return;
+
+    const requestId = ++submitRequestId.current;
     setError("");
     setResendSent(false);
     setLoading(true);
@@ -87,6 +95,10 @@ function LoginForm() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email, password, code: awaitingCode ? code : undefined }),
     });
+    // If a newer submission has started since this one began, this response
+    // is stale — drop it entirely rather than let it clobber a more recent,
+    // more accurate state.
+    if (requestId !== submitRequestId.current) return;
     const precheck = await precheckRes.json();
 
     if (!precheck.ok) {

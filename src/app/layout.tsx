@@ -25,8 +25,21 @@ const fontStyle = {
 } as React.CSSProperties;
 
 export const metadata = {
+  metadataBase: new URL("https://www.nextlevelhub.xyz"),
   title: "NextLevel Hub — Board your next opportunity",
   description: "Discover, prepare for, and win the scholarship, job, grant or fellowship that moves you forward.",
+  openGraph: {
+    title: "NextLevel Hub — Board your next opportunity",
+    description: "Discover, prepare for, and win the scholarship, job, grant or fellowship that moves you forward.",
+    url: "https://www.nextlevelhub.xyz",
+    siteName: "NextLevel Hub",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "NextLevel Hub — Board your next opportunity",
+    description: "Discover, prepare for, and win the scholarship, job, grant or fellowship that moves you forward.",
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

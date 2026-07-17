@@ -45,9 +45,14 @@ export default function DeletionRequestRow({ item, viewerRole }: { item: Item; v
             isPending ? "bg-gold/10 text-gold" : "bg-teal/10 text-teal"
           }`}
         >
-          {isPending ? "Awaiting review" : "Recommended — awaiting Master"}
+          {isPending ? "Needs a Manager to recommend" : "Recommended — needs Master approval"}
         </span>
       </div>
+      <p className="text-[11px] text-ink/40 mb-2">
+        {isPending
+          ? "By design, this can't skip to final deletion yet — even a Master account requesting this needs a separate Manager to recommend it first, so no single admin can unilaterally delete content."
+          : "One more step — a Master needs to give final approval below before this is actually deleted."}
+      </p>
 
       <div className="text-xs text-ink/50 mb-4 space-y-0.5">
         {item.requestedByName && (
