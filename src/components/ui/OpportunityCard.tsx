@@ -18,6 +18,7 @@ export default function OpportunityCard({
   tags,
   closes,
   route,
+  imageUrl,
   savedDefault = false,
 }: {
   id: string;
@@ -26,6 +27,7 @@ export default function OpportunityCard({
   tags: Tag[];
   closes: string;
   route: string;
+  imageUrl?: string | null;
   savedDefault?: boolean;
 }) {
   const [saved, setSaved] = useState(savedDefault);
@@ -52,8 +54,18 @@ export default function OpportunityCard({
   }
 
   return (
-    <article className="flex bg-white border border-line rounded-2xl mb-3.5 overflow-hidden">
-      <div className="flex-1 p-5">
+    <article className="flex flex-col sm:flex-row bg-white border border-line rounded-2xl mb-3.5 overflow-hidden">
+      {imageUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={imageUrl} alt="" loading="lazy" className="w-full h-36 sm:h-auto sm:w-32 object-cover flex-shrink-0" />
+      ) : (
+        <div
+          aria-hidden="true"
+          className="w-full h-20 sm:h-auto sm:w-32 flex-shrink-0"
+          style={{ background: "linear-gradient(135deg, #12203B, #1a2d52)" }}
+        />
+      )}
+      <div className="flex-1 p-5 min-w-0">
         <h4 className="text-base font-semibold text-ink mb-1.5">{title}</h4>
         <div className="text-[12.5px] text-ink/50 mb-2.5">{org}</div>
         <div className="flex gap-1.5 flex-wrap">
@@ -64,7 +76,7 @@ export default function OpportunityCard({
           ))}
         </div>
       </div>
-      <div className="w-[170px] flex-shrink-0 bg-muted border-l-2 border-dashed border-line-2 p-4 flex flex-col justify-between relative">
+      <div className="w-full sm:w-[170px] flex-shrink-0 bg-muted sm:border-l-2 border-t-2 sm:border-t-0 border-dashed border-line-2 p-4 flex sm:flex-col justify-between gap-3 relative">
         <div>
           <div className="font-mono text-[10px] uppercase text-ink/50">Closes</div>
           <div className="font-mono text-[13px] font-semibold text-ink mt-0.5">{closes}</div>
@@ -82,7 +94,7 @@ export default function OpportunityCard({
           >
             <Bookmark size={14} className={saved ? "fill-gold stroke-gold-deep" : "stroke-ink fill-none"} />
           </button>
-          <Link href={`/app/opportunities/${id}`} className="flex-1 text-center bg-ink text-white rounded-lg py-1.5 text-[12.5px] font-semibold">
+          <Link href={`/app/opportunities/${id}`} className="flex-1 text-center bg-ink text-white rounded-lg py-1.5 text-[12.5px] font-semibold whitespace-nowrap">
             View
           </Link>
         </div>

@@ -12,7 +12,7 @@ export default function RecruiterPostJobPage() {
   const router = useRouter();
   const [form, setForm] = useState({
     title: "", organization: "", description: "", category: "REMOTE_JOB",
-    country: "", remote: false, funding: "", deadline: "", applyUrl: "",
+    country: "", remote: false, funding: "", deadline: "", applyUrl: "", imageUrl: "",
     eligibility: "", howToApply: "", documentsNeeded: "", benefits: "",
   });
   const [error, setError] = useState("");
@@ -76,6 +76,7 @@ export default function RecruiterPostJobPage() {
         <div className="grid grid-cols-2 gap-3">
           <input type="date" value={form.deadline} onChange={(e) => setForm((f) => ({ ...f, deadline: e.target.value }))} placeholder="Deadline (optional)" className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
           <input type="url" placeholder="Application URL" required value={form.applyUrl} onChange={(e) => setForm((f) => ({ ...f, applyUrl: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
+          <input type="url" placeholder="Image URL (optional)" value={form.imageUrl} onChange={(e) => setForm((f) => ({ ...f, imageUrl: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
         </div>
         <div>
           <label className="text-xs font-semibold text-ink/70 mb-1 block">Eligibility (who can apply)</label>

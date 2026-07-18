@@ -20,6 +20,7 @@ type Initial = {
   funding?: string;
   deadline?: string;
   applyUrl?: string;
+  imageUrl?: string;
   eligibility?: string;
   howToApply?: string;
   documentsNeeded?: string;
@@ -38,6 +39,7 @@ export default function OpportunityForm({ initial = {} }: { initial?: Initial })
     funding: initial.funding || "",
     deadline: initial.deadline ? initial.deadline.slice(0, 10) : "",
     applyUrl: initial.applyUrl || "",
+    imageUrl: initial.imageUrl || "",
     eligibility: initial.eligibility || "",
     howToApply: initial.howToApply || "",
     documentsNeeded: initial.documentsNeeded || "",
@@ -175,6 +177,10 @@ export default function OpportunityForm({ initial = {} }: { initial?: Initial })
       <div>
         <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Benefits — what winning/being accepted actually includes</label>
         <FormattedTextarea value={form.benefits} onChange={(v) => set("benefits", v)} minHeightClass="min-h-[80px]" />
+      </div>
+      <div>
+        <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Image URL (optional — shown on cards and the detail page)</label>
+        <input value={form.imageUrl} onChange={(e) => set("imageUrl", e.target.value)} placeholder="https://..." className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
       </div>
       <div>
         <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Apply URL *</label>

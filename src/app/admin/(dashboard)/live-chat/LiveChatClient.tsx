@@ -71,9 +71,10 @@ export default function LiveChatClient() {
           </div>
         </div>
         {activeConversation.transcript && (
-          <div className="bg-muted px-4 py-2 text-[11px] text-ink/50 max-h-20 overflow-y-auto">
-            <strong>AI chat so far:</strong> {activeConversation.transcript}
-          </div>
+          <details className="bg-muted px-4 py-2 text-[11px] text-ink/50">
+            <summary className="cursor-pointer font-semibold text-ink/60">AI chat so far (click to expand)</summary>
+            <div className="mt-2 max-h-40 overflow-y-auto whitespace-pre-wrap">{activeConversation.transcript}</div>
+          </details>
         )}
         <div className="flex-1 overflow-y-auto p-4 space-y-3">
           {activeConversation.messages.map((m) => (

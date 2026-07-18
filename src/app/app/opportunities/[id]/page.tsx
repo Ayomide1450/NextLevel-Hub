@@ -36,7 +36,11 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
         ← Back to Opportunities
       </Link>
 
-      <div className="flex bg-white border border-line rounded-[20px] overflow-hidden mb-8">
+      {opportunity.imageUrl && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={opportunity.imageUrl} alt="" loading="lazy" className="w-full h-48 sm:h-64 object-cover rounded-[20px] mb-6" />
+      )}
+      <div className="flex flex-col sm:flex-row bg-white border border-line rounded-[20px] overflow-hidden mb-8">
         <div className="flex-1 p-8">
           <div className="flex justify-between items-center font-mono text-[11px] uppercase tracking-[0.1em] text-ink/50 mb-5">
             <span>NextLevel Air · {opportunity.category.replace("_", " ")}</span>
@@ -58,7 +62,7 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
             ))}
           </div>
         </div>
-        <div className="w-[210px] flex-shrink-0 bg-ink text-white border-l-2 border-dashed border-white/25 p-6 flex flex-col items-center justify-center gap-4">
+        <div className="w-full sm:w-[210px] flex-shrink-0 bg-ink text-white border-t-2 sm:border-t-0 sm:border-l-2 border-dashed border-white/25 p-6 flex flex-col items-center justify-center gap-4">
           <div className="text-center">
             <div className="font-mono text-[11px] uppercase tracking-wide text-white/50">Status</div>
             <div className={`font-mono font-bold text-base mt-1 ${isClosed ? "text-coral" : "text-gold"}`}>

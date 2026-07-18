@@ -20,7 +20,7 @@ export default function HelpWidget() {
     { role: "assistant", content: "Hi! I can help with common questions about using NextLevel Hub — ask away." },
   ]);
   const [loading, setLoading] = useState(false);
-  const [mode, setMode] = useState<"ai" | "collecting-info" | "waiting" | "live" | "escalated">("ai");
+  const [mode, setMode] = useState<"ai" | "collecting-info" | "waiting" | "live" | "escalated" | "ended">("ai");
   const [nameInput, setNameInput] = useState("");
   const [emailInput, setEmailInput] = useState("");
   const [conversationId, setConversationId] = useState<string | null>(null);
@@ -75,7 +75,10 @@ export default function HelpWidget() {
         setMode("live");
       } else if (data.status === "CLOSED") {
         if (pollRef.current) clearInterval(pollRef.current);
-        setMode("escalated");
+        // Only distinguish here if we actually reached a live conversation —
+        // if it was closed before ever going ACTIVE that's still a timeout-style
+        // case, but in practice CLOSED only happens after ACTIVE in this flow.
+        setMode("ended");
       } else if (Date.now() - waitStartRef.current > WAIT_TIMEOUT_MS) {
         // No admin available within the wait window — fall back gracefully.
         if (pollRef.current) clearInterval(pollRef.current);
@@ -161,6 +164,23 @@ export default function HelpWidget() {
                   No agent is available right now — our support team will reach out to you by email shortly.
                 </div>
               )}
+              {mode === "ended" && (
+                <div className="text-sm text-ink/60 bg-muted rounded-xl px-3.5 py-2.5">
+                  This conversation has ended. Need more help?{" "}
+                  {process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ? (
+                    <a
+                      href={`https://wa.me/${process.env.NEXT_PUBLIC_WHATSAPP_NUMBER}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-teal font-semibold"
+                    >
+                      Message us on WhatsApp
+                    </a>
+                  ) : (
+                    "Reach out through the contact page any time."
+                  )}
+                </div>
+              )}
               <div ref={bottomRef} />
             </div>
           )}
@@ -190,12 +210,12 @@ export default function HelpWidget() {
               onChange={(e) => (mode === "live" ? setLiveInput(e.target.value) : setInput(e.target.value))}
               onKeyDown={(e) => e.key === "Enter" && (mode === "live" ? handleSendLive() : handleSend())}
               placeholder={mode === "live" ? "Message the agent..." : "Ask a question..."}
-              disabled={mode === "waiting" || mode === "escalated" || mode === "collecting-info"}
+              disabled={mode === "waiting" || mode === "escalated" || mode === "collecting-info" || mode === "ended"}
               className="flex-1 border border-line-2 rounded-lg px-3 py-2 text-sm outline-none disabled:opacity-50"
             />
             <button
               onClick={mode === "live" ? handleSendLive : handleSend}
-              disabled={loading || mode === "waiting" || mode === "escalated" || mode === "collecting-info"}
+              disabled={loading || mode === "waiting" || mode === "escalated" || mode === "collecting-info" || mode === "ended"}
               className="bg-gold text-ink rounded-lg px-3 disabled:opacity-60"
             >
               <Send size={16} />

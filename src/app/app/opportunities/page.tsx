@@ -95,6 +95,7 @@ export default async function OpportunitiesSearchPage({
               id={o.id}
               title={o.title}
               org={`${o.organization}${o.country ? ` · ${o.country}` : o.remote ? " · Remote" : ""}`}
+              imageUrl={o.imageUrl}
               tags={[
                 ...(o.funding ? [{ label: o.funding, tone: "gold" as const }] : []),
                 { label: categoryLabels[o.category] ?? o.category, tone: "teal" as const },

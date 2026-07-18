@@ -173,14 +173,6 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         }
       }
 
-      if (account?.provider && account.provider !== "credentials" && account.provider !== "admin-credentials" && user.email) {
-        await prisma.user.update({
-          where: { email: user.email },
-          data: { emailVerified: new Date() },
-        }).catch(() => {
-          // Non-fatal — if this races with adapter user creation, the next sign-in will retry it.
-        });
-      }
       return true;
     },
     // Persist role + account type onto the JWT. accountType distinguishes an
@@ -195,6 +187,21 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.role = (user as { role?: string }).role;
         token.accountType = account?.provider === "admin-credentials" ? "admin" : "user";
         token.sessionVersion = (user as { sessionVersion?: number }).sessionVersion ?? 0;
+
+        // Google/LinkedIn already verify the email on their end — mark it
+        // verified in our DB on first OAuth sign-in, so those users skip our
+        // own code-verification step. Done here (jwt callback), not in
+        // signIn, specifically because `user` here is guaranteed to already
+        // exist in the DB — the Prisma Adapter creates the row before this
+        // callback runs. Doing this in signIn instead raced the adapter's
+        // own user-creation for a brand-new account and silently failed,
+        // leaving genuine Google signups stuck permanently unverified.
+        if (account?.provider && account.provider !== "credentials" && account.provider !== "admin-credentials") {
+          await prisma.user.update({
+            where: { id: (user as { id: string }).id },
+            data: { emailVerified: new Date() },
+          }).catch((err) => console.error("Failed to auto-verify OAuth sign-in:", err));
+        }
       }
       if (trigger === "update" && session?.image) {
         token.picture = session.image;

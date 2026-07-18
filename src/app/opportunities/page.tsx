@@ -35,7 +35,14 @@ export default async function PublicOpportunitiesPage() {
         ) : (
           <div className="grid md:grid-cols-2 gap-4">
             {opportunities.map((o) => (
-              <Link key={o.id} href="/signup" className="bg-white border border-line rounded-2xl p-5 hover:border-ink transition block">
+              <Link key={o.id} href="/signup" className="bg-white border border-line rounded-2xl overflow-hidden hover:border-ink transition block">
+                {o.imageUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={o.imageUrl} alt="" loading="lazy" className="w-full h-32 object-cover" />
+                ) : (
+                  <div aria-hidden="true" className="w-full h-16" style={{ background: "linear-gradient(135deg, #12203B, #1a2d52)" }} />
+                )}
+                <div className="p-5">
                 <h4 className="text-base font-semibold text-ink mb-1.5">{o.title}</h4>
                 <div className="text-[12.5px] text-ink/50 mb-3">{o.organization}{o.country ? ` · ${o.country}` : ""}</div>
                 <div className="flex gap-1.5 flex-wrap mb-3">
@@ -45,6 +52,7 @@ export default async function PublicOpportunitiesPage() {
                   {o.funding && <span className="font-mono text-[11px] font-semibold px-2.5 py-1 rounded-md bg-muted text-ink/60">{o.funding}</span>}
                 </div>
                 <div className="font-mono text-xs text-ink/50">Closes {formatDate(o.deadline)}</div>
+                </div>
               </Link>
             ))}
           </div>

@@ -169,6 +169,7 @@ model Opportunity {
   funding      String?
   deadline     DateTime?
   applyUrl     String
+  imageUrl        String? // shown on cards and the detail page — a real photo/graphic reads much better than text alone
   eligibility     String? // who can apply — countries, education level, age, etc.
   howToApply      String? // the actual application steps/process
   documentsNeeded String? // e.g. transcript, passport, recommendation letters
