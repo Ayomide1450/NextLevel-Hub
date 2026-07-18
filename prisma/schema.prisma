@@ -99,6 +99,7 @@ model User {
   trustedDevices          TrustedDevice[]
   loginVerificationCodes  LoginVerificationCode[]
   emailChangeRequests     EmailChangeRequest[]
+  builtResume             BuiltResume?
   passwordResetTokens PasswordResetToken[]
   usageEvents   UsageEvent[]
   coverLetters  CoverLetter[]
@@ -481,4 +482,19 @@ model SupportMessage {
   createdAt      DateTime            @default(now())
 
   @@index([conversationId, createdAt])
+}
+
+// The Resume Builder's saved content — one per user, edited in place (not
+// versioned like the AI Resume Studio's uploaded analyses). Stored as JSON
+// text rather than a fully normalized schema (separate Experience/Education
+// tables) since the shape is edited as a whole unit and never queried by
+// its individual fields — simpler and fully sufficient for this.
+model BuiltResume {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  template  String   @default("classic") // "classic" | "modern" | "minimal"
+  data      String   // JSON: { fullName, email, phone, location, summary, experience[], education[], skills[] }
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
 }

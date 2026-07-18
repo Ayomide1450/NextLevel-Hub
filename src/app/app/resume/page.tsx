@@ -100,6 +100,9 @@ export default function ResumeStudioPage() {
           <p className="text-ink/60 text-sm mt-1">
             Upload or paste your resume — AI scores it and flags exactly what to fix.
           </p>
+          <Link href="/app/resume/build" className="inline-flex items-center gap-1.5 text-teal font-semibold text-sm mt-2">
+            Don&apos;t have a resume yet? Build one from scratch →
+          </Link>
         </div>
         {usage && (
           <span className="font-mono text-xs text-ink/50 bg-muted px-3 py-1.5 rounded-full whitespace-nowrap">
