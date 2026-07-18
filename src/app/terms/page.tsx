@@ -24,7 +24,7 @@ export default function TermsPage() {
         <h2 className="font-display text-lg text-ink font-semibold mt-8 mb-2">Recruiter accounts</h2>
         <ul className="text-ink/70 text-[15px] leading-7 list-disc pl-5 space-y-1">
           <li>Job/opportunity postings must be genuine, accurate, and for real positions — no fake listings to harvest personal information</li>
-          <li><strong>Recruiters may never charge candidates a fee</strong> to apply, interview, or be considered — asking a candidate for money, a "processing fee," or payment of any kind is a serious violation and will result in immediate account suspension</li>
+          <li><strong>Recruiters may never charge candidates a fee</strong> to apply, interview, or be considered — asking a candidate for money, a &quot;processing fee,&quot; or payment of any kind is a serious violation and will result in immediate account suspension</li>
           <li>Every posted listing is reviewed by our team before going live; we can remove any listing that violates these terms</li>
           <li>Recruiters are responsible for how they treat candidates who apply — harassment, discrimination, or misuse of candidate information is prohibited</li>
         </ul>
