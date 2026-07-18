@@ -11,6 +11,7 @@ import {
   Megaphone,
   Mail,
   MessageCircle,
+  Flag,
   Send,
   BarChart3,
   Activity,
@@ -62,6 +63,7 @@ export default function AdminSidebar({ role, onNavigate }: { role: AdminRole; on
     { href: "/admin/admins", label: "Admins", icon: ShieldCheck, minRank: "MASTER" as AdminRole },
     { href: "/admin/announcements", label: "Announcements", icon: Megaphone, minRank: "STAFF" as AdminRole },
     { href: "/admin/contact-messages", label: "Contact Messages", icon: Mail, minRank: "STAFF" as AdminRole },
+    { href: "/admin/opportunity-reports", label: "Reported Listings", icon: Flag, minRank: "STAFF" as AdminRole },
     { href: "/admin/live-chat", label: "Live Chat", icon: MessageCircle, minRank: "STAFF" as AdminRole },
     { href: "/admin/campaigns", label: "Campaigns", icon: Send, minRank: "STAFF" as AdminRole },
     { href: "/admin/reports", label: "Reports", icon: BarChart3, minRank: "STAFF" as AdminRole },
@@ -69,7 +71,7 @@ export default function AdminSidebar({ role, onNavigate }: { role: AdminRole; on
   ];
 
   return (
-    <aside className="bg-ink text-white p-5 flex flex-col h-screen sticky top-0">
+    <aside className="bg-ink text-white p-5 flex flex-col h-screen sticky top-0 overflow-hidden">
       <div className="flex items-center gap-2.5 font-display font-bold text-lg mb-1 px-2">
         NextLevel
       </div>
@@ -79,7 +81,7 @@ export default function AdminSidebar({ role, onNavigate }: { role: AdminRole; on
         <span className="text-[11px] text-white/50">{ROLE_LABEL[role]}</span>
       </div>
 
-      <nav className="flex-1">
+      <nav className="flex-1 overflow-y-auto min-h-0">
         {items
           .filter((item) => hasAdminRank(role, item.minRank))
           .map((item) => {

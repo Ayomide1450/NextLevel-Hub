@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
+import { logAdminAction } from "@/lib/admin-audit";
 
 // POST — STAFF+ approves a recruiter-submitted opportunity, publishing it.
 // Single-step (not the 3-tier chain) — publishing new content is lower-risk
@@ -11,5 +12,6 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
   if (!admin) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const updated = await prisma.opportunity.update({ where: { id }, data: { status: "PUBLISHED" } });
+  logAdminAction({ adminId: admin.id, adminName: admin.name, action: "APPROVE_SUBMISSION", targetType: "Opportunity", targetId: id, details: updated.title });
   return NextResponse.json({ opportunity: updated });
 }

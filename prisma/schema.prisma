@@ -160,6 +160,10 @@ model Profile {
   careerInterests String[]
   resumeUrl       String?
   company         String? // recruiter accounts only — was previously (wrongly) crammed into User.name as "Name (Company)"
+  companyVerified Boolean  @default(false) // admin manually confirms this is a real, legitimate company
+  portfolioUrl    String?
+  linkedinUrl     String?
+  githubUrl       String?
 }
 
 model Opportunity {
@@ -180,6 +184,7 @@ model Opportunity {
   benefits        String? // what winning/being accepted actually includes
   featured     Boolean             @default(false)
   status       String              @default("PUBLISHED")
+  deletedAt    DateTime? // soft-delete marker — set instead of actually removing the row, so deletion is always reversible. Existing "status: PUBLISHED" filters throughout the app already exclude these naturally once status also flips to "DELETED"
   createdAt    DateTime            @default(now())
   submittedBy  String?             // User.id of the recruiter who posted this, if any — plain string, same reasoning as the deletion-chain fields below
 
@@ -520,4 +525,25 @@ model SecurityActionRequest {
   reviewedAt       DateTime?
 
   @@index([status])
+}
+
+// A candidate flagging a listing/recruiter as suspicious — the job-scam
+// reporting gap identified in the security audit. Deliberately captures the
+// reporter even though reports could be anonymous-ish, so repeat abuse of
+// the report feature itself is traceable.
+model OpportunityReport {
+  id             String   @id @default(cuid())
+  opportunityId  String
+  reporterId     String
+  reporterName   String
+  reason         String   // "asked_for_money" | "fake_listing" | "suspicious_recruiter" | "other"
+  details        String?
+  status         String   @default("PENDING") // PENDING | ACTIONED | DISMISSED
+  reviewedById   String?
+  reviewedByName String?
+  createdAt      DateTime @default(now())
+  reviewedAt     DateTime?
+
+  @@index([status])
+  @@index([opportunityId])
 }

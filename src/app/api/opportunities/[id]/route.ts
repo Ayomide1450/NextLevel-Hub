@@ -44,7 +44,7 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
   // "no single admin can unilaterally delete" — everyone else, including
   // Master, still goes through request -> recommend -> approve.
   if (admin.role === "WEB_MASTER") {
-    await prisma.opportunity.delete({ where: { id } });
+    await prisma.opportunity.update({ where: { id }, data: { status: "DELETED", deletedAt: new Date() } });
     logAdminAction({
       adminId: admin.id,
       adminName: admin.name,

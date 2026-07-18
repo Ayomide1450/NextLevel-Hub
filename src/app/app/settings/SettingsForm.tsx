@@ -385,6 +385,12 @@ export default function SettingsForm({
         </div>
       </div>
 
+      <div className="bg-white border border-line rounded-2xl p-6">
+        <h3 className="text-base font-semibold text-ink mb-2">Your data</h3>
+        <p className="text-sm text-ink/50 mb-3">Download a copy of everything stored about your account.</p>
+        <a href="/api/account/export" download className="text-teal text-sm font-semibold">Download my data</a>
+      </div>
+
       <div className="bg-white border border-coral/30 rounded-2xl p-6">
         <h3 className="text-base font-semibold text-coral mb-2">Danger zone</h3>
         <p className="text-sm text-ink/50 mb-3">Deleting your account is permanent and cannot be undone.</p>

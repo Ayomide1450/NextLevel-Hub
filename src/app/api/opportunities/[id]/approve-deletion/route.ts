@@ -20,7 +20,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     throw err;
   }
 
-  await prisma.opportunity.delete({ where: { id } });
+  await prisma.opportunity.update({ where: { id }, data: { status: "DELETED", deletedAt: new Date() } });
 
   logAdminAction({
     adminId: admin.id,

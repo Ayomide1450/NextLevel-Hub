@@ -14,6 +14,7 @@ import SessionProviderWrapper from "@/components/SessionProviderWrapper";
 import HelpWidget from "@/components/HelpWidget";
 import OfflineBanner from "@/components/OfflineBanner";
 import SystemStatusBanner from "@/components/SystemStatusBanner";
+import CookieConsent from "@/components/CookieConsent";
 import ErrorBoundary from "@/components/ErrorBoundary";
 
 // Self-hosted via @fontsource instead of next/font/google. Same three fonts
@@ -56,6 +57,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <HelpWidget />
           </ErrorBoundary>
           <OfflineBanner />
+          <CookieConsent />
         </SessionProviderWrapper>
       </body>
     </html>

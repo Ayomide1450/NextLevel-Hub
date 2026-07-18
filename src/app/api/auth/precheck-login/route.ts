@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { verifyUserCredentials, EmailNotVerified, AccountLocked, AccountSuspended, PasswordResetRequired } from "@/lib/credentials-auth";
 import { getDeviceIdFromCookieHeader, computeFingerprint, isDeviceTrusted, trustDevice, sendDeviceVerificationCode, verifyDeviceCode } from "@/lib/device-trust";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { sendEmail } from "@/lib/email";
 
 const LOGIN_RATE_LIMIT = 10; // per IP, per window — generous, since account-level lockout is the real protection
 const LOGIN_RATE_WINDOW_MS = 5 * 60 * 1000;
@@ -70,6 +71,13 @@ export async function POST(request: Request) {
       const valid = await verifyDeviceCode(user.id, fingerprint, code);
       if (!valid) return NextResponse.json({ ok: false, reason: "INVALID_DEVICE_CODE" });
       await trustDevice(user.id, fingerprint);
+      sendEmail(
+        user.email,
+        "New device added to your account",
+        `<p>A new device/browser was just verified and added to your trusted devices.</p>
+         <p><strong>User agent:</strong> ${userAgent}</p>
+         <p>If this wasn't you, change your password immediately and contact support.</p>`
+      ).catch(() => {});
       return NextResponse.json({ ok: true });
     }
 

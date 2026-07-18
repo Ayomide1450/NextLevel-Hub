@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { renderSimpleMarkdown } from "@/lib/simple-markdown";
 import { FileText, Users, ClipboardList, ListChecks, Gift } from "lucide-react";
+import ReportOpportunityButton from "@/components/ui/ReportOpportunityButton";
 import { auth } from "@/auth";
 import OpportunityActions from "@/components/ui/OpportunityActions";
 
@@ -174,6 +175,9 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
               </Link>
             </div>
           )}
+          <div className="pt-3">
+            <ReportOpportunityButton opportunityId={opportunity.id} />
+          </div>
         </div>
 
         <div>
