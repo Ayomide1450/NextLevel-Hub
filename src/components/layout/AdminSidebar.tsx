@@ -27,6 +27,7 @@ const ROLE_LABEL: Record<AdminRole, string> = {
   STAFF: "Staff",
   MANAGER: "Manager",
   MASTER: "Master Admin",
+  WEB_MASTER: "Web Master",
 };
 
 export default function AdminSidebar({ role, onNavigate }: { role: AdminRole; onNavigate?: () => void }) {
