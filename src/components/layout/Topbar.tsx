@@ -1,15 +1,12 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
-import { useRouter } from "next/navigation";
-import { Search, Bell, Menu } from "lucide-react";
+import { Bell, Menu } from "lucide-react";
 import { useSession } from "next-auth/react";
 
 type NotificationItem = { id: string; type: string; message: string; readAt: string | null; createdAt: string };
 
 export default function Topbar({ onMenuClick }: { onMenuClick?: () => void }) {
   const { data: session } = useSession();
-  const router = useRouter();
-  const [query, setQuery] = useState("");
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [loadingNotifs, setLoadingNotifs] = useState(false);
@@ -19,12 +16,6 @@ export default function Topbar({ onMenuClick }: { onMenuClick?: () => void }) {
     ? session.user.name.split(" ").map((n) => n[0]).slice(0, 2).join("").toUpperCase()
     : "?";
   const unreadCount = notifications.filter((n) => !n.readAt).length;
-
-  function handleSearchSubmit(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (e.key === "Enter" && query.trim()) {
-      router.push(`/app/opportunities?q=${encodeURIComponent(query.trim())}`);
-    }
-  }
 
   async function toggleNotifications() {
     const opening = !notifOpen;
@@ -54,16 +45,7 @@ export default function Topbar({ onMenuClick }: { onMenuClick?: () => void }) {
       <button onClick={onMenuClick} aria-label="Open menu" className="md:hidden shrink-0">
         <Menu size={22} className="text-ink" />
       </button>
-      <div className="flex items-center gap-2.5 bg-white border-[1.5px] border-line rounded-xl px-3.5 py-2.5 w-full max-w-[360px]">
-        <Search size={16} className="text-ink/50 shrink-0" />
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={handleSearchSubmit}
-          placeholder="Search opportunities... (press Enter)"
-          className="border-none outline-none flex-1 bg-transparent text-sm"
-        />
-      </div>
+      <div className="flex-1" />
       <div className="flex items-center gap-4">
         <div className="relative" ref={panelRef}>
           <button aria-label="Notifications" className="relative" onClick={toggleNotifications}>

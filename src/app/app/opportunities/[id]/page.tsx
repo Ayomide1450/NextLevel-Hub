@@ -2,12 +2,17 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { renderSimpleMarkdown } from "@/lib/simple-markdown";
+import { FileText, Users, ClipboardList, ListChecks, Gift } from "lucide-react";
 import { auth } from "@/auth";
 import OpportunityActions from "@/components/ui/OpportunityActions";
 
 function formatDate(d: Date | null) {
   if (!d) return "No deadline";
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
+
+function stripMarkdownForPreview(text: string): string {
+  return text.replace(/\*\*(.+?)\*\*/g, "$1").replace(/\*(.+?)\*/g, "$1").replace(/^- /gm, "").replace(/\n/g, " ").trim();
 }
 
 export default async function OpportunityDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -47,7 +52,7 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
             <span>Ref: {opportunity.id.slice(0, 8).toUpperCase()}</span>
           </div>
           <h1 className="font-display text-[34px] text-ink font-semibold mb-1.5">{opportunity.title}</h1>
-          <div className="text-ink/60 text-[14.5px] mb-6">{opportunity.organization} — {opportunity.description.slice(0, 90)}...</div>
+          <div className="text-ink/60 text-[14.5px] mb-6">{opportunity.organization} — {stripMarkdownForPreview(opportunity.description).slice(0, 90)}...</div>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-5 border-t border-dashed border-line-2">
             {[
               { label: "Gate (Country)", value: opportunity.country || (opportunity.remote ? "Remote" : "—") },
@@ -79,18 +84,28 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
       <div className="grid lg:grid-cols-[1.6fr_1fr] gap-6">
         <div className="space-y-7">
           <div>
-            <h3 className="text-base font-semibold text-ink mb-3">Overview</h3>
+            <div className="flex items-center gap-2.5 mb-3.5">
+              <span className="w-8 h-8 rounded-lg bg-ink/5 flex items-center justify-center flex-shrink-0">
+                <FileText size={15} className="text-ink/70" />
+              </span>
+              <h3 className="text-[15px] font-semibold text-ink">Overview</h3>
+            </div>
             <div
-              className="text-[14.5px] text-ink/60 leading-7 [&_strong]:text-ink [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-5 [&_p]:mb-3"
+              className="text-[14.5px] text-ink/70 leading-[1.85] [&_strong]:text-ink [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1 [&_p]:mb-3.5"
               dangerouslySetInnerHTML={{ __html: renderSimpleMarkdown(opportunity.description) }}
             />
           </div>
 
           {opportunity.eligibility && (
             <div className="bg-white border border-line rounded-2xl p-6">
-              <h3 className="text-base font-semibold text-ink mb-3">Who can apply</h3>
+              <div className="flex items-center gap-2.5 mb-3.5">
+                <span className="w-8 h-8 rounded-lg bg-teal/10 flex items-center justify-center flex-shrink-0">
+                  <Users size={15} className="text-teal" />
+                </span>
+                <h3 className="text-[15px] font-semibold text-ink">Who can apply</h3>
+              </div>
               <div
-                className="text-[14.5px] text-ink/60 leading-7 [&_strong]:text-ink [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-5 [&_p]:mb-3"
+                className="text-[14.5px] text-ink/70 leading-[1.85] [&_strong]:text-ink [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1 [&_p]:mb-3.5"
                 dangerouslySetInnerHTML={{ __html: renderSimpleMarkdown(opportunity.eligibility) }}
               />
             </div>
@@ -98,9 +113,14 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
 
           {opportunity.documentsNeeded && (
             <div className="bg-white border border-line rounded-2xl p-6">
-              <h3 className="text-base font-semibold text-ink mb-3">Documents you&apos;ll need</h3>
+              <div className="flex items-center gap-2.5 mb-3.5">
+                <span className="w-8 h-8 rounded-lg bg-coral/10 flex items-center justify-center flex-shrink-0">
+                  <ClipboardList size={15} className="text-coral" />
+                </span>
+                <h3 className="text-[15px] font-semibold text-ink">Documents you&apos;ll need</h3>
+              </div>
               <div
-                className="text-[14.5px] text-ink/60 leading-7 [&_strong]:text-ink [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-5 [&_p]:mb-3"
+                className="text-[14.5px] text-ink/70 leading-[1.85] [&_strong]:text-ink [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1 [&_p]:mb-3.5"
                 dangerouslySetInnerHTML={{ __html: renderSimpleMarkdown(opportunity.documentsNeeded) }}
               />
             </div>
@@ -108,9 +128,14 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
 
           {opportunity.howToApply && (
             <div className="bg-white border border-line rounded-2xl p-6">
-              <h3 className="text-base font-semibold text-ink mb-3">How to apply</h3>
+              <div className="flex items-center gap-2.5 mb-3.5">
+                <span className="w-8 h-8 rounded-lg bg-ink/5 flex items-center justify-center flex-shrink-0">
+                  <ListChecks size={15} className="text-ink/70" />
+                </span>
+                <h3 className="text-[15px] font-semibold text-ink">How to apply</h3>
+              </div>
               <div
-                className="text-[14.5px] text-ink/60 leading-7 [&_strong]:text-ink [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-5 [&_p]:mb-3"
+                className="text-[14.5px] text-ink/70 leading-[1.85] [&_strong]:text-ink [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1 [&_p]:mb-3.5"
                 dangerouslySetInnerHTML={{ __html: renderSimpleMarkdown(opportunity.howToApply) }}
               />
             </div>
@@ -118,9 +143,14 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
 
           {opportunity.benefits && (
             <div className="bg-gold/5 border border-gold/20 rounded-2xl p-6">
-              <h3 className="text-base font-semibold text-ink mb-3">What you get</h3>
+              <div className="flex items-center gap-2.5 mb-3.5">
+                <span className="w-8 h-8 rounded-lg bg-gold/15 flex items-center justify-center flex-shrink-0">
+                  <Gift size={15} className="text-gold-deep" />
+                </span>
+                <h3 className="text-[15px] font-semibold text-ink">What you get</h3>
+              </div>
               <div
-                className="text-[14.5px] text-ink/70 leading-7 [&_strong]:text-ink [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-5 [&_p]:mb-3"
+                className="text-[14.5px] text-ink/70 leading-[1.85] [&_strong]:text-gold-deep [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1 [&_p]:mb-3.5"
                 dangerouslySetInnerHTML={{ __html: renderSimpleMarkdown(opportunity.benefits) }}
               />
             </div>

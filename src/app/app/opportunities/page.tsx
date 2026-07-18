@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
 import OpportunityCard from "@/components/ui/OpportunityCard";
+import LiveSearchInput from "@/components/ui/LiveSearchInput";
 
 function formatDate(d: Date | null) {
   if (!d) return "No deadline";
@@ -78,6 +80,11 @@ export default async function OpportunitiesSearchPage({
       </aside>
 
       <section>
+        <div className="mb-5">
+          <Suspense fallback={<div className="h-[46px]" />}>
+            <LiveSearchInput />
+          </Suspense>
+        </div>
         <div className="flex justify-between items-center mb-4">
           <span className="font-mono text-[13px] text-ink/60">
             {opportunities.length} opportunities {q ? `matching "${q}"` : "depart soon"}
