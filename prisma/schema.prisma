@@ -31,12 +31,14 @@ enum AdminRole {
 }
 
 model AdminUser {
-  id           String    @id @default(cuid())
-  name         String
-  email        String    @unique
-  passwordHash String
-  role         AdminRole @default(STAFF)
-  createdAt    DateTime  @default(now())
+  id                String    @id @default(cuid())
+  name              String
+  email             String    @unique
+  passwordHash      String
+  role              AdminRole @default(STAFF)
+  twoFactorSecret   String?   // base32 secret, only set once 2FA setup is confirmed
+  twoFactorEnabled  Boolean   @default(false)
+  createdAt         DateTime  @default(now())
 }
 
 enum OpportunityCategory {
@@ -407,6 +409,7 @@ model TrustedDevice {
   userId      String
   fingerprint String   // device-id cookie value — see src/lib/device-trust.ts
   lastUsedAt  DateTime @default(now())
+  lastCountry String?  // for geo-anomaly detection — a trusted device suddenly logging in from a new country is still worth a heads-up, even though the cookie itself checks out
   createdAt   DateTime @default(now())
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 

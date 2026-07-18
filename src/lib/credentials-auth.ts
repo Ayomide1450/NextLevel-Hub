@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { normalizeEmailForDuplicateCheck } from "@/lib/validate-email";
 import { sendEmail } from "@/lib/email";
+import { verifyTotpCode } from "@/lib/totp";
 
 /** Thrown when credentials are correct but the account's email isn't verified yet. */
 export class EmailNotVerified extends Error {}
@@ -15,6 +16,10 @@ export class AccountLocked extends Error {
 export class AccountSuspended extends Error {}
 /** Thrown when an admin has required this account to reset its password before logging in again. */
 export class PasswordResetRequired extends Error {}
+/** Thrown when the admin has 2FA enabled and no code was submitted yet — the client should prompt for one. */
+export class TwoFactorRequired extends Error {}
+/** Thrown when a 2FA code was submitted but doesn't match. */
+export class InvalidTwoFactorCode extends Error {}
 
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_DURATION_MS = 15 * 60 * 1000; // 15 minutes
@@ -102,12 +107,17 @@ export async function verifyUserCredentials(email: string, password: string): Pr
  * table. No email-verification concept here — admin accounts are
  * provisioned directly by a Master Admin, not self-registered.
  */
-export async function verifyAdminCredentials(email: string, password: string): Promise<VerifiedAdmin | null> {
+export async function verifyAdminCredentials(email: string, password: string, code?: string): Promise<VerifiedAdmin | null> {
   const admin = await prisma.adminUser.findUnique({ where: { email: email.toLowerCase() } });
   if (!admin) return null;
 
   const isValid = await bcrypt.compare(password, admin.passwordHash);
   if (!isValid) return null;
+
+  if (admin.twoFactorEnabled) {
+    if (!code) throw new TwoFactorRequired();
+    if (!verifyTotpCode(admin.twoFactorSecret!, code)) throw new InvalidTwoFactorCode();
+  }
 
   return { id: admin.id, email: admin.email, name: admin.name, role: admin.role };
 }

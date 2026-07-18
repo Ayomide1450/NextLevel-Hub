@@ -1,0 +1,99 @@
+"use client";
+import { useState } from "react";
+
+export default function Admin2FAPage() {
+  const [secret, setSecret] = useState("");
+  const [otpauthUri, setOtpauthUri] = useState("");
+  const [code, setCode] = useState("");
+  const [status, setStatus] = useState<"idle" | "setup" | "enabled">("idle");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  async function startSetup() {
+    setLoading(true);
+    setError("");
+    const res = await fetch("/api/admin/2fa/setup", { method: "POST" });
+    const data = await res.json();
+    setLoading(false);
+    if (!res.ok) {
+      setError(data.error || "Something went wrong.");
+      return;
+    }
+    setSecret(data.secret);
+    setOtpauthUri(data.otpauthUri);
+    setStatus("setup");
+  }
+
+  async function confirmSetup() {
+    setLoading(true);
+    setError("");
+    const res = await fetch("/api/admin/2fa/confirm", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code }),
+    });
+    const data = await res.json();
+    setLoading(false);
+    if (!res.ok) {
+      setError(data.error || "Something went wrong.");
+      return;
+    }
+    setStatus("enabled");
+  }
+
+  async function disable() {
+    setLoading(true);
+    await fetch("/api/admin/2fa/disable", { method: "POST" });
+    setLoading(false);
+    setStatus("idle");
+  }
+
+  return (
+    <div className="max-w-lg">
+      <h2 className="font-display text-2xl text-ink font-semibold mb-1">Two-Factor Authentication</h2>
+      <p className="text-sm text-ink/60 mb-6">Adds a second step at login using an authenticator app (Google Authenticator, Authy, 1Password, etc.).</p>
+
+      {error && <p className="text-xs text-coral mb-3">{error}</p>}
+
+      {status === "idle" && (
+        <button onClick={startSetup} disabled={loading} className="bg-ink text-white text-sm font-semibold px-5 py-2.5 rounded-xl disabled:opacity-60">
+          {loading ? "Starting..." : "Set up 2FA"}
+        </button>
+      )}
+
+      {status === "setup" && (
+        <div className="bg-white border border-line rounded-2xl p-5 space-y-3">
+          <p className="text-sm text-ink/70">
+            In your authenticator app, add a new account manually and enter this secret key:
+          </p>
+          <div className="bg-muted rounded-lg px-3 py-2 font-mono text-sm text-ink break-all">{secret}</div>
+          <p className="text-xs text-ink/40">
+            (Some apps also accept pasting this directly: <span className="break-all">{otpauthUri}</span>)
+          </p>
+          <p className="text-sm text-ink/70 pt-2">Then enter the 6-digit code it generates to confirm:</p>
+          <input
+            type="text"
+            inputMode="numeric"
+            maxLength={6}
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+            placeholder="123456"
+            className="w-full border border-line-2 rounded-lg px-3 py-2 text-sm text-center tracking-[0.3em]"
+          />
+          <button onClick={confirmSetup} disabled={loading || code.length !== 6} className="bg-gold text-ink text-sm font-semibold px-5 py-2.5 rounded-xl disabled:opacity-50">
+            {loading ? "Verifying..." : "Confirm and enable"}
+          </button>
+        </div>
+      )}
+
+      {status === "enabled" && (
+        <div className="bg-teal/10 border border-teal/30 rounded-2xl p-5">
+          <p className="text-sm text-ink mb-3">2FA is now enabled on your account.</p>
+          <button onClick={disable} disabled={loading} className="text-coral text-xs font-semibold">
+            Disable 2FA
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

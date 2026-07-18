@@ -3,6 +3,8 @@ import { verifyUserCredentials, EmailNotVerified, AccountLocked, AccountSuspende
 import { getDeviceIdFromCookieHeader, computeFingerprint, isDeviceTrusted, trustDevice, sendDeviceVerificationCode, verifyDeviceCode } from "@/lib/device-trust";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { sendEmail } from "@/lib/email";
+import { lookupCountry } from "@/lib/geo-ip";
+import { prisma } from "@/lib/prisma";
 
 const LOGIN_RATE_LIMIT = 10; // per IP, per window — generous, since account-level lockout is the real protection
 const LOGIN_RATE_WINDOW_MS = 5 * 60 * 1000;
@@ -64,6 +66,7 @@ export async function POST(request: Request) {
 
     if (await isDeviceTrusted(user.id, fingerprint)) {
       await trustDevice(user.id, fingerprint);
+      checkGeoAnomaly(user.id, user.email, fingerprint, ip).catch(() => {});
       return NextResponse.json({ ok: true });
     }
 
@@ -87,4 +90,29 @@ export async function POST(request: Request) {
     console.error("Device-trust precheck failed, allowing login through:", err);
     return NextResponse.json({ ok: true });
   }
+}
+
+// Notify-only, never blocks — a trusted device's cookie can still be stolen
+// or synced across a VPN, so this is a genuinely useful extra signal even
+// though the fingerprint itself checked out. Compares against the last
+// country seen for this exact device, not the user's whole history, so
+// someone who travels a lot with the same laptop won't get flagged on every
+// trip after the first one.
+async function checkGeoAnomaly(userId: string, email: string, fingerprint: string, ip: string): Promise<void> {
+  const country = await lookupCountry(ip);
+  if (!country) return;
+
+  const device = await prisma.trustedDevice.findUnique({ where: { userId_fingerprint: { userId, fingerprint } } });
+  if (!device) return;
+
+  if (device.lastCountry && device.lastCountry !== country) {
+    sendEmail(
+      email,
+      "New sign-in location detected",
+      `<p>Your account was just signed into from <strong>${country}</strong> — different from where this device usually signs in (<strong>${device.lastCountry}</strong>).</p>
+       <p>If this was you (e.g. traveling), no action needed. If it wasn't, change your password and log out of all devices from Settings.</p>`
+    ).catch(() => {});
+  }
+
+  await prisma.trustedDevice.update({ where: { userId_fingerprint: { userId, fingerprint } }, data: { lastCountry: country } });
 }

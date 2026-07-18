@@ -149,10 +149,18 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       credentials: {
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" },
+        code: { label: "2FA Code", type: "text" },
       },
       async authorize(credentials) {
         if (!credentials?.email || !credentials?.password) return null;
-        return await verifyAdminCredentials(credentials.email as string, credentials.password as string);
+        try {
+          return await verifyAdminCredentials(credentials.email as string, credentials.password as string, credentials.code as string | undefined);
+        } catch {
+          // TwoFactorRequired/InvalidTwoFactorCode both land here — the
+          // precheck-login endpoint is what gives the UI a specific reason;
+          // this is just the real enforcement backstop.
+          return null;
+        }
       },
     }),
   ],

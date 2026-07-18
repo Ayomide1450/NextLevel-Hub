@@ -1,0 +1,29 @@
+import { NextResponse } from "next/server";
+import { verifyAdminCredentials, TwoFactorRequired, InvalidTwoFactorCode } from "@/lib/credentials-auth";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+
+// POST /api/admin/precheck-login — { email, password, code? }
+// Same reasoning as the regular /api/auth/precheck-login: NextAuth's own
+// signIn() always returns the generic "CredentialsSignin" error for any
+// Credentials rejection, never a specific reason — this endpoint checks
+// everything first and returns an explicit reason so the login page can
+// show "enter your 2FA code" instead of a wrong-password-shaped error.
+export async function POST(request: Request) {
+  const ip = getClientIp(request);
+  const { allowed } = await checkRateLimit(`admin-login:${ip}`, 10, 5 * 60 * 1000);
+  if (!allowed) return NextResponse.json({ ok: false, reason: "RATE_LIMITED" });
+
+  const { email, password, code } = await request.json();
+  if (!email || !password) return NextResponse.json({ ok: false, reason: "WRONG_CREDENTIALS" });
+
+  try {
+    const admin = await verifyAdminCredentials(email, password, code);
+    if (!admin) return NextResponse.json({ ok: false, reason: "WRONG_CREDENTIALS" });
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    if (err instanceof TwoFactorRequired) return NextResponse.json({ ok: false, reason: "TWO_FACTOR_REQUIRED" });
+    if (err instanceof InvalidTwoFactorCode) return NextResponse.json({ ok: false, reason: "INVALID_TWO_FACTOR_CODE" });
+    console.error("Admin precheck-login error:", err);
+    return NextResponse.json({ ok: false, reason: "WRONG_CREDENTIALS" });
+  }
+}
