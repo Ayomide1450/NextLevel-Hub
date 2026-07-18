@@ -5,7 +5,7 @@ import { generateJson, isAiConfigured } from "@/lib/ai";
 import { logError } from "@/lib/error-log";
 
 const CATEGORIES = [
-  "SCHOLARSHIP", "REMOTE_JOB", "INTERNSHIP", "GRANT", "FELLOWSHIP", "COMPETITION", "CONFERENCE",
+  "SCHOLARSHIP", "REMOTE_JOB", "JOB", "INTERNSHIP", "GRANT", "FELLOWSHIP", "COMPETITION", "CONFERENCE",
   "FREE_TRAINING", "PAID_TRAINING", "UNITED_NATIONS", "LEADERSHIP_PROGRAM",
 ];
 

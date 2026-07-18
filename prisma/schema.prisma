@@ -41,6 +41,7 @@ model AdminUser {
 enum OpportunityCategory {
   SCHOLARSHIP
   REMOTE_JOB
+  JOB
   INTERNSHIP
   GRANT
   FELLOWSHIP

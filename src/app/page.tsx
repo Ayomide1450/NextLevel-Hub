@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { prisma } from "@/lib/prisma";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import NewsletterForm from "@/components/ui/NewsletterForm";
@@ -16,12 +17,25 @@ import {
   MessageCircle,
 } from "lucide-react";
 
-const heroRows = [
-  { dest: "Chevening Scholarship", org: "FCDO · United Kingdom", type: "Scholarship", closes: "12 days", status: "boarding" as const },
-  { dest: "Google UX Internship", org: "Google · Remote", type: "Internship", closes: "4 days", status: "final" as const },
-  { dest: "MTN Graduate Programme", org: "MTN · Lagos, NG", type: "Job", closes: "21 days", status: "open" as const },
-  { dest: "Mastercard Foundation", org: "Fellowship · Pan-Africa", type: "Fellowship", closes: "33 days", status: "open" as const },
-];
+const CATEGORY_DISPLAY: Record<string, string> = {
+  SCHOLARSHIP: "Scholarship", REMOTE_JOB: "Remote Job", JOB: "Job", INTERNSHIP: "Internship",
+  GRANT: "Grant", FELLOWSHIP: "Fellowship", COMPETITION: "Competition", CONFERENCE: "Conference",
+  FREE_TRAINING: "Training", PAID_TRAINING: "Training", UNITED_NATIONS: "UN Programme", LEADERSHIP_PROGRAM: "Leadership",
+};
+
+function boardStatus(deadline: Date | null): "boarding" | "open" | "final" {
+  if (!deadline) return "open";
+  const daysLeft = Math.ceil((deadline.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+  if (daysLeft <= 7) return "final";
+  if (daysLeft <= 30) return "boarding";
+  return "open";
+}
+
+function closesLabel(deadline: Date | null): string {
+  if (!deadline) return "Open";
+  const daysLeft = Math.ceil((deadline.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+  return daysLeft <= 0 ? "Today" : `${daysLeft} day${daysLeft === 1 ? "" : "s"}`;
+}
 
 const stats = [
   { value: "12,400+", label: "OPPORTUNITIES TRACKED" },
@@ -60,7 +74,19 @@ const postcards = [
   { quote: "I've tried three other job boards. This is the first one that actually matched things I'd apply to.", who: "Bisi", role: "Port Harcourt → Data Analyst", rating: 4, verified: true },
 ];
 
-export default function LandingPage() {
+export default async function LandingPage() {
+  const realOpportunities = await prisma.opportunity.findMany({
+    where: { status: "PUBLISHED", OR: [{ deadline: null }, { deadline: { gte: new Date() } }] },
+    orderBy: { createdAt: "desc" },
+    take: 4,
+  });
+  const heroRows = realOpportunities.map((o) => ({
+    dest: o.title,
+    org: `${o.organization} · ${o.country || (o.remote ? "Remote" : "")}`,
+    type: CATEGORY_DISPLAY[o.category] ?? o.category,
+    closes: closesLabel(o.deadline),
+    status: boardStatus(o.deadline),
+  }));
   return (
     <div>
       <Navbar />

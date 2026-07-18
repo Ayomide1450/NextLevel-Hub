@@ -2,6 +2,7 @@
 import { useState, useRef, useEffect } from "react";
 import { useSession } from "next-auth/react";
 import { MessageCircleQuestion, X, Send, UserRound } from "lucide-react";
+import { renderSimpleMarkdown } from "@/lib/simple-markdown";
 
 type Turn = { role: "user" | "assistant"; content: string };
 type LiveMessage = { id: string; senderType: string; senderName: string; content: string };
@@ -141,9 +142,17 @@ export default function HelpWidget() {
           {mode !== "live" && (
             <div className="flex-1 overflow-y-auto p-4 space-y-3">
               {turns.map((t, i) => (
-                <div key={i} className={`text-sm rounded-xl px-3.5 py-2.5 max-w-[85%] ${t.role === "user" ? "bg-ink text-white ml-auto" : "bg-muted text-ink"}`}>
-                  {t.content}
-                </div>
+                t.role === "assistant" ? (
+                  <div
+                    key={i}
+                    className="text-sm rounded-xl px-3.5 py-2.5 max-w-[85%] bg-muted text-ink [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-5 [&_p]:mb-2 last:[&_p]:mb-0"
+                    dangerouslySetInnerHTML={{ __html: renderSimpleMarkdown(t.content) }}
+                  />
+                ) : (
+                  <div key={i} className="text-sm rounded-xl px-3.5 py-2.5 max-w-[85%] bg-ink text-white ml-auto">
+                    {t.content}
+                  </div>
+                )
               ))}
               {loading && <div className="text-xs text-ink/40">Typing...</div>}
 

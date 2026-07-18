@@ -2,14 +2,29 @@ import Link from "next/link";
 import { Plane } from "lucide-react";
 import DeparturesBoard from "@/components/ui/DeparturesBoard";
 import FadeInSection from "@/components/ui/FadeInSection";
+import { prisma } from "@/lib/prisma";
 
-const rows = [
-  { dest: "Chevening Scholarship", org: "FCDO · United Kingdom", type: "Scholarship", closes: "12 days", status: "boarding" as const },
-  { dest: "DAAD Scholarship", org: "Germany · Fully Funded", type: "Scholarship", closes: "42 days", status: "open" as const },
-  { dest: "Google UX Internship", org: "Google · Remote", type: "Internship", closes: "4 days", status: "final" as const },
-];
+const CATEGORY_DISPLAY: Record<string, string> = {
+  SCHOLARSHIP: "Scholarship", REMOTE_JOB: "Remote Job", JOB: "Job", INTERNSHIP: "Internship",
+  GRANT: "Grant", FELLOWSHIP: "Fellowship", COMPETITION: "Competition", CONFERENCE: "Conference",
+  FREE_TRAINING: "Training", PAID_TRAINING: "Training", UNITED_NATIONS: "UN Programme", LEADERSHIP_PROGRAM: "Leadership",
+};
 
-export default function AuthShell({
+function boardStatus(deadline: Date | null): "boarding" | "open" | "final" {
+  if (!deadline) return "open";
+  const daysLeft = Math.ceil((deadline.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+  if (daysLeft <= 7) return "final";
+  if (daysLeft <= 30) return "boarding";
+  return "open";
+}
+
+function closesLabel(deadline: Date | null): string {
+  if (!deadline) return "Open";
+  const daysLeft = Math.ceil((deadline.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+  return daysLeft <= 0 ? "Today" : `${daysLeft} day${daysLeft === 1 ? "" : "s"}`;
+}
+
+export default async function AuthShell({
   title,
   subtitle,
   children,
@@ -18,6 +33,18 @@ export default function AuthShell({
   subtitle: string;
   children: React.ReactNode;
 }) {
+  const realOpportunities = await prisma.opportunity.findMany({
+    where: { status: "PUBLISHED", OR: [{ deadline: null }, { deadline: { gte: new Date() } }] },
+    orderBy: { createdAt: "desc" },
+    take: 3,
+  });
+  const rows = realOpportunities.map((o) => ({
+    dest: o.title,
+    org: `${o.organization} · ${o.country || (o.remote ? "Remote" : "")}`,
+    type: CATEGORY_DISPLAY[o.category] ?? o.category,
+    closes: closesLabel(o.deadline),
+    status: boardStatus(o.deadline),
+  }));
   return (
     <div className="min-h-screen grid lg:grid-cols-2">
       <div className="relative flex flex-col justify-center px-5 sm:px-10 md:px-20 py-10 sm:py-14 overflow-hidden">

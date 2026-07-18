@@ -11,6 +11,7 @@ function formatDate(d: Date | null) {
 const categoryLabels: Record<string, string> = {
   SCHOLARSHIP: "Scholarships",
   REMOTE_JOB: "Remote Jobs",
+  JOB: "Jobs",
   INTERNSHIP: "Internships",
   GRANT: "Grants",
   FELLOWSHIP: "Fellowships",

@@ -5,7 +5,7 @@ import { Sparkles } from "lucide-react";
 import FormattedTextarea from "@/components/ui/FormattedTextarea";
 
 const categories = [
-  "SCHOLARSHIP", "REMOTE_JOB", "INTERNSHIP", "GRANT", "FELLOWSHIP", "COMPETITION", "CONFERENCE",
+  "SCHOLARSHIP", "REMOTE_JOB", "JOB", "INTERNSHIP", "GRANT", "FELLOWSHIP", "COMPETITION", "CONFERENCE",
   "FREE_TRAINING", "PAID_TRAINING", "UNITED_NATIONS", "LEADERSHIP_PROGRAM",
 ];
 

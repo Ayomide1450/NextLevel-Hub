@@ -10,11 +10,12 @@ import PasswordStrengthChecklist from "@/components/ui/PasswordStrengthChecklist
 import TurnstileWidget from "@/components/ui/TurnstileWidget";
 import { isPasswordStrongEnough } from "@/lib/password-strength";
 import { COUNTRIES } from "@/lib/options";
-import { Check, Loader2, GraduationCap, Laptop, Briefcase, Landmark, Award, BookOpen } from "lucide-react";
+import { Check, Loader2, GraduationCap, Laptop, Building2, Briefcase, Landmark, Award, BookOpen } from "lucide-react";
 
 const CATEGORY_OPTIONS = [
   { value: "SCHOLARSHIP", label: "Scholarships", icon: GraduationCap },
   { value: "REMOTE_JOB", label: "Remote Jobs", icon: Laptop },
+  { value: "JOB", label: "Jobs (On-site/Hybrid)", icon: Building2 },
   { value: "INTERNSHIP", label: "Internships", icon: Briefcase },
   { value: "GRANT", label: "Grants", icon: Landmark },
   { value: "FELLOWSHIP", label: "Fellowships", icon: Award },

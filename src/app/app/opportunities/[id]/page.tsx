@@ -127,7 +127,7 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
           )}
 
           {!isClosed && (
-            <div className="pt-2">
+            <div className="pt-2 flex flex-wrap gap-3">
               <a
                 href={opportunity.applyUrl}
                 target="_blank"
@@ -136,6 +136,12 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
               >
                 Apply now →
               </a>
+              <Link
+                href={`/app/cover-letters/new?opportunityId=${opportunity.id}&title=${encodeURIComponent(opportunity.title)}&org=${encodeURIComponent(opportunity.organization)}`}
+                className="inline-flex items-center gap-2 border-[1.5px] border-line-2 text-ink font-semibold text-sm px-6 py-3 rounded-xl hover:border-ink transition-all duration-300"
+              >
+                Generate a cover letter for this
+              </Link>
             </div>
           )}
         </div>

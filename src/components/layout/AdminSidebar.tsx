@@ -1,4 +1,5 @@
 "use client";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
@@ -29,6 +30,23 @@ const ROLE_LABEL: Record<AdminRole, string> = {
 
 export default function AdminSidebar({ role, onNavigate }: { role: AdminRole; onNavigate?: () => void }) {
   const pathname = usePathname();
+  const [waitingCount, setWaitingCount] = useState(0);
+
+  useEffect(() => {
+    async function poll() {
+      try {
+        const res = await fetch("/api/admin/live-chat");
+        if (!res.ok) return;
+        const data = await res.json();
+        setWaitingCount((data.conversations ?? []).filter((c: { status: string }) => c.status === "WAITING").length);
+      } catch {
+        // non-fatal — the badge just won't update this cycle
+      }
+    }
+    poll();
+    const interval = setInterval(poll, 5000);
+    return () => clearInterval(interval);
+  }, []);
 
   const items = [
     { href: "/admin", label: "Overview", icon: LayoutGrid, exact: true, minRank: "STAFF" as AdminRole },
@@ -74,6 +92,11 @@ export default function AdminSidebar({ role, onNavigate }: { role: AdminRole; on
               >
                 <item.icon size={17} className={active ? "text-gold" : ""} />
                 {item.label}
+                {item.href === "/admin/live-chat" && waitingCount > 0 && (
+                  <span className="ml-auto bg-gold text-ink text-[10px] font-bold rounded-full w-5 h-5 flex items-center justify-center">
+                    {waitingCount}
+                  </span>
+                )}
               </Link>
             );
           })}

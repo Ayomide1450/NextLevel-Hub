@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
 import { MessageCircle, Send } from "lucide-react";
+import { renderSimpleMarkdown } from "@/lib/simple-markdown";
 
 const chips = ["Which scholarship fits me?", "How do I prepare for interviews?", "What skills should I learn?", "Help me write a personal statement"];
 
@@ -62,9 +63,16 @@ export default function AiCareerCoachPage() {
         )}
         {messages.map((m, i) => (
           <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
-            <div className={`max-w-[80%] rounded-2xl px-4 py-3 text-sm whitespace-pre-wrap ${m.role === "user" ? "bg-ink text-white" : "bg-white border border-line text-ink"}`}>
-              {m.content}
-            </div>
+            {m.role === "assistant" ? (
+              <div
+                className="max-w-[80%] rounded-2xl px-4 py-3 text-sm bg-white border border-line text-ink [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-5 [&_p]:mb-2 last:[&_p]:mb-0"
+                dangerouslySetInnerHTML={{ __html: renderSimpleMarkdown(m.content) }}
+              />
+            ) : (
+              <div className="max-w-[80%] rounded-2xl px-4 py-3 text-sm whitespace-pre-wrap bg-ink text-white">
+                {m.content}
+              </div>
+            )}
           </div>
         ))}
         {loading && (

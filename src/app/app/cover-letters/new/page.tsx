@@ -1,17 +1,27 @@
 "use client";
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useEffect, Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 
 const tones = ["Confident", "Formal", "Conversational"];
 
-export default function CoverLetterGeneratorPage() {
+function CoverLetterGeneratorForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [resumeText, setResumeText] = useState("");
   const [jobDescription, setJobDescription] = useState("");
   const [tone, setTone] = useState(tones[0]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [preview, setPreview] = useState("");
+  const opportunityId = searchParams.get("opportunityId");
+
+  useEffect(() => {
+    const title = searchParams.get("title");
+    const org = searchParams.get("org");
+    if (title && org) {
+      setJobDescription(`${title} at ${org}`);
+    }
+  }, [searchParams]);
 
   async function generate() {
     setError("");
@@ -23,7 +33,7 @@ export default function CoverLetterGeneratorPage() {
     const res = await fetch("/api/ai/cover-letter", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ resumeText, jobDescription, tone }),
+      body: JSON.stringify({ resumeText, jobDescription, tone, opportunityId }),
     });
     const data = await res.json();
     setLoading(false);
@@ -78,5 +88,16 @@ export default function CoverLetterGeneratorPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+// useSearchParams() (used above to pre-fill from an opportunity link)
+// requires a Suspense boundary during static generation — without this,
+// `next build` fails outright.
+export default function CoverLetterGeneratorPage() {
+  return (
+    <Suspense fallback={null}>
+      <CoverLetterGeneratorForm />
+    </Suspense>
   );
 }
