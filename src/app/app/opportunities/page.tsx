@@ -64,18 +64,27 @@ export default async function OpportunitiesSearchPage({
       <aside>
         <div className="mb-5">
           <h5 className="font-mono text-[11px] uppercase tracking-wide text-ink/50 mb-2.5">Category</h5>
-          <Link href="/app/opportunities" className={`block text-[13.5px] py-1 ${!category ? "font-semibold text-ink" : "text-ink/60"}`}>
-            All categories
-          </Link>
-          {Object.entries(categoryLabels).map(([value, label]) => (
+          <div className="flex flex-wrap md:flex-col gap-2 md:gap-1">
             <Link
-              key={value}
-              href={`/app/opportunities?category=${value}`}
-              className={`block text-[13.5px] py-1 ${category === value ? "font-semibold text-ink" : "text-ink/60"}`}
+              href="/app/opportunities"
+              className={`inline-block md:block w-fit text-[13px] px-3 py-1.5 md:px-0 md:py-1 rounded-full md:rounded-none border md:border-none ${
+                !category ? "font-semibold text-ink bg-muted md:bg-transparent border-ink/20" : "text-ink/60 border-line-2"
+              }`}
             >
-              {label}
+              All categories
             </Link>
-          ))}
+            {Object.entries(categoryLabels).map(([value, label]) => (
+              <Link
+                key={value}
+                href={`/app/opportunities?category=${value}`}
+                className={`inline-block md:block w-fit text-[13px] px-3 py-1.5 md:px-0 md:py-1 rounded-full md:rounded-none border md:border-none ${
+                  category === value ? "font-semibold text-ink bg-muted md:bg-transparent border-ink/20" : "text-ink/60 border-line-2"
+                }`}
+              >
+                {label}
+              </Link>
+            ))}
+          </div>
         </div>
       </aside>
 
