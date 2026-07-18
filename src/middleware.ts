@@ -20,11 +20,27 @@ const DEVICE_COOKIE_MAX_AGE = 365 * 24 * 60 * 60; // 1 year
 // actual reason Google/Facebook-style "new device" checks use one instead of
 // the IP address.
 export default auth((req) => {
+  const { pathname } = req.nextUrl;
+
+  // Maintenance mode — checked first, before anything else. Toggle with a
+  // single env var (MAINTENANCE_MODE=true) and redeploy. Admin routes are
+  // deliberately excluded so admins can still get in to turn it back off;
+  // the maintenance page itself must also be excluded or this would loop
+  // forever redirecting to itself.
+  if (
+    process.env.MAINTENANCE_MODE === "true" &&
+    pathname !== "/maintenance" &&
+    !pathname.startsWith("/admin") &&
+    !pathname.startsWith("/_next") &&
+    !pathname.startsWith("/api/health")
+  ) {
+    return NextResponse.rewrite(new URL("/maintenance", req.nextUrl.origin));
+  }
+
   const isLoggedIn = !!req.auth;
   const accountType = (req.auth?.user as { accountType?: string } | undefined)?.accountType;
   const isAdminAccount = accountType === "admin";
   const role = (req.auth?.user as { role?: string } | undefined)?.role;
-  const { pathname } = req.nextUrl;
 
   const isAdminRoute = pathname.startsWith("/admin");
   const isAdminLoginRoute = pathname === "/admin/login";

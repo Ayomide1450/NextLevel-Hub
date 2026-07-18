@@ -12,6 +12,9 @@ import "@fontsource/ibm-plex-mono/500.css";
 import "@fontsource/ibm-plex-mono/600.css";
 import SessionProviderWrapper from "@/components/SessionProviderWrapper";
 import HelpWidget from "@/components/HelpWidget";
+import OfflineBanner from "@/components/OfflineBanner";
+import SystemStatusBanner from "@/components/SystemStatusBanner";
+import ErrorBoundary from "@/components/ErrorBoundary";
 
 // Self-hosted via @fontsource instead of next/font/google. Same three fonts
 // (Space Grotesk, Inter, IBM Plex Mono) as before, but the actual font files
@@ -47,8 +50,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" style={fontStyle}>
       <body className="font-body bg-paper text-ink antialiased">
         <SessionProviderWrapper>
+          <SystemStatusBanner />
           {children}
-          <HelpWidget />
+          <ErrorBoundary fallbackTitle="Chat support is temporarily unavailable.">
+            <HelpWidget />
+          </ErrorBoundary>
+          <OfflineBanner />
         </SessionProviderWrapper>
       </body>
     </html>
