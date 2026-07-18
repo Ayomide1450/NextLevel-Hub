@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { assertValidDeletionTransition, buildDeletionUpdate, InvalidDeletionTransition } from "@/lib/deletion-workflow";
+import { logAdminAction } from "@/lib/admin-audit";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -36,8 +37,24 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
   const admin = await getVerifiedAdmin("STAFF");
   if (!admin) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
-  const existing = await prisma.opportunity.findUnique({ where: { id }, select: { status: true } });
+  const existing = await prisma.opportunity.findUnique({ where: { id }, select: { status: true, title: true } });
   if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+  // Web Master (the actual site owner) is the one deliberate exception to
+  // "no single admin can unilaterally delete" — everyone else, including
+  // Master, still goes through request -> recommend -> approve.
+  if (admin.role === "WEB_MASTER") {
+    await prisma.opportunity.delete({ where: { id } });
+    logAdminAction({
+      adminId: admin.id,
+      adminName: admin.name,
+      action: "WEB_MASTER_DIRECT_DELETE",
+      targetType: "Opportunity",
+      targetId: id,
+      details: existing.title,
+    });
+    return NextResponse.json({ deleted: true, immediate: true });
+  }
 
   try {
     assertValidDeletionTransition(existing.status, "request");

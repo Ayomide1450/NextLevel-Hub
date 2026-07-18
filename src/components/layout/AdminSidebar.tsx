@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   Trash2,
   FileClock,
+  ShieldAlert,
   LogOut,
   Sparkles,
 } from "lucide-react";
@@ -55,6 +56,7 @@ export default function AdminSidebar({ role, onNavigate }: { role: AdminRole; on
     { href: "/admin/submissions", label: "Submissions", icon: Inbox, minRank: "STAFF" as AdminRole },
     { href: "/admin/deletion-requests", label: "Deletion Requests", icon: Trash2, minRank: "MANAGER" as AdminRole },
     { href: "/admin/audit-log", label: "Audit Log", icon: FileClock, minRank: "MANAGER" as AdminRole },
+    { href: "/admin/security-requests", label: "Security Requests", icon: ShieldAlert, minRank: "MASTER" as AdminRole },
     { href: "/admin/users", label: "Customers", icon: Users, minRank: "STAFF" as AdminRole },
     { href: "/admin/admins", label: "Admins", icon: ShieldCheck, minRank: "MASTER" as AdminRole },
     { href: "/admin/announcements", label: "Announcements", icon: Megaphone, minRank: "STAFF" as AdminRole },

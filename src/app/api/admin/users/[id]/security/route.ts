@@ -1,30 +1,51 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
+import { hasAdminRank } from "@/lib/admin-roles";
 import { logAdminAction } from "@/lib/admin-audit";
 
 type Action = "suspend" | "unsuspend" | "unlock" | "force-reset" | "logout-everywhere";
 
-// POST /api/admin/users/[id]/security — { action } (STAFF+)
+// Suspend, force-reset, and logout-everywhere restrict or disrupt real
+// access — serious enough that Staff/Manager can only request them, Master+
+// must approve. Unlock/unsuspend are restorative (giving access back), so
+// those stay immediate for any Staff+ admin — no reason to gate handing
+// someone their own access back behind another admin's approval.
+const REQUIRES_APPROVAL: Action[] = ["suspend", "force-reset", "logout-everywhere"];
+
+// POST /api/admin/users/[id]/security — { action, reason? } (STAFF+, see above for what needs Master+ approval)
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const admin = await getVerifiedAdmin("STAFF");
   if (!admin) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
-  const { action }: { action: Action } = await request.json();
+  const { action, reason }: { action: Action; reason?: string } = await request.json();
 
   const dataByAction: Record<Action, object> = {
     suspend: { suspended: true },
     unsuspend: { suspended: false },
     unlock: { lockedUntil: null, failedLoginCount: 0 },
     "force-reset": { forcePasswordReset: true },
-    // Bumping sessionVersion invalidates every session currently issued for
-    // this user — see getVerifiedUserId. Distinct from "force-reset": this
-    // kicks them out right now; force-reset only takes effect next login.
     "logout-everywhere": { sessionVersion: { increment: 1 } },
   };
 
   if (!dataByAction[action]) return NextResponse.json({ error: "Invalid action" }, { status: 400 });
+
+  // Staff/Manager hitting a gated action: file a request instead of acting.
+  if (REQUIRES_APPROVAL.includes(action) && !hasAdminRank(admin.role, "MASTER")) {
+    const existingPending = await prisma.securityActionRequest.findFirst({
+      where: { targetUserId: id, action, status: "PENDING" },
+    });
+    if (existingPending) {
+      return NextResponse.json({ error: "A request for this exact action is already pending review." }, { status: 409 });
+    }
+
+    await prisma.securityActionRequest.create({
+      data: { targetUserId: id, action, reason, requestedById: admin.id, requestedByName: admin.name },
+    });
+
+    return NextResponse.json({ requested: true, message: "Sent for Master approval — this doesn't take effect until then." });
+  }
 
   const updated = await prisma.user.update({ where: { id }, data: dataByAction[action] });
 

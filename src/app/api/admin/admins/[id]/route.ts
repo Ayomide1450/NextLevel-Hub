@@ -9,7 +9,15 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   const admin = await getVerifiedAdmin("MASTER");
   if (!admin) return NextResponse.json({ error: "Forbidden — Master Admin only." }, { status: 403 });
 
+  const target = await prisma.adminUser.findUnique({ where: { id }, select: { role: true } });
+  if (target?.role === "WEB_MASTER") {
+    return NextResponse.json({ error: "Web Master accounts can't be changed through the app — this is intentional." }, { status: 403 });
+  }
+
   const { role } = await request.json();
+  // WEB_MASTER is deliberately never assignable here — it can only ever be
+  // set directly in the database by the actual site owner, never granted
+  // through the app's own admin UI by anyone, including a Master.
   if (!["STAFF", "MANAGER", "MASTER"].includes(role)) {
     return NextResponse.json({ error: "Invalid role" }, { status: 400 });
   }
@@ -38,7 +46,11 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
     return NextResponse.json({ error: "You can't remove your own account while logged in as it." }, { status: 400 });
   }
 
-  const target = await prisma.adminUser.findUnique({ where: { id }, select: { email: true } });
+  const target = await prisma.adminUser.findUnique({ where: { id }, select: { email: true, role: true } });
+  if (target?.role === "WEB_MASTER") {
+    return NextResponse.json({ error: "Web Master accounts can't be removed through the app — this is intentional." }, { status: 403 });
+  }
+
   await prisma.adminUser.delete({ where: { id } });
 
   logAdminAction({

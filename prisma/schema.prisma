@@ -27,6 +27,7 @@ enum AdminRole {
   STAFF
   MANAGER
   MASTER
+  WEB_MASTER
 }
 
 model AdminUser {
@@ -83,6 +84,7 @@ model User {
   // individually.
   sessionVersion    Int       @default(0)
   failedLoginCount  Int       @default(0)
+  lockoutCount      Int       @default(0) // total times ever locked — never resets, unlike failedLoginCount; used to auto-trigger a forced reset on a repeated pattern
   lockedUntil       DateTime? // null = not locked
   suspended         Boolean   @default(false) // admin-set — blocks login entirely, distinct from a temporary lockout
   forcePasswordReset Boolean  @default(false) // admin-set — next login must go through password reset first
@@ -497,4 +499,25 @@ model BuiltResume {
   data      String   // JSON: { fullName, email, phone, location, summary, experience[], education[], skills[] }
   updatedAt DateTime @updatedAt
   createdAt DateTime @default(now())
+}
+
+// A Staff/Manager can never directly suspend, force-reset, or log a user out
+// everywhere — those are serious enough actions against a real person's
+// account that they require Master+ sign-off, same checks-and-balances
+// reasoning as the opportunity deletion chain. Master and Web Master still
+// act immediately; this table only exists for the ranks below that.
+model SecurityActionRequest {
+  id               String   @id @default(cuid())
+  targetUserId     String
+  action           String   // "suspend" | "unsuspend" | "unlock" | "force-reset" | "logout-everywhere"
+  reason           String?
+  status           String   @default("PENDING") // PENDING | APPROVED | REJECTED
+  requestedById    String
+  requestedByName  String
+  reviewedById     String?
+  reviewedByName   String?
+  createdAt        DateTime @default(now())
+  reviewedAt       DateTime?
+
+  @@index([status])
 }

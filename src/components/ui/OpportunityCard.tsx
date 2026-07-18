@@ -66,7 +66,9 @@ export default function OpportunityCard({
         />
       )}
       <div className="flex-1 p-5 min-w-0">
-        <h4 className="text-base font-semibold text-ink mb-1.5">{title}</h4>
+        <Link href={`/app/opportunities/${id}`} className="block">
+          <h4 className="text-base font-semibold text-ink mb-1.5 hover:text-teal transition-colors">{title}</h4>
+        </Link>
         <div className="text-[12.5px] text-ink/50 mb-2.5">{org}</div>
         <div className="flex gap-1.5 flex-wrap">
           {tags.map((t) => (
@@ -85,19 +87,14 @@ export default function OpportunityCard({
           <div className="font-mono text-[10px] uppercase text-ink/50">Route</div>
           <div className="font-mono text-[13px] font-semibold text-ink mt-0.5">{route}</div>
         </div>
-        <div className="flex gap-2 mt-1">
-          <button
-            aria-label="Save opportunity"
-            onClick={toggleSave}
-            disabled={pending}
-            className="w-[30px] h-[30px] rounded-lg border-[1.5px] border-line-2 flex items-center justify-center flex-shrink-0"
-          >
-            <Bookmark size={14} className={saved ? "fill-gold stroke-gold-deep" : "stroke-ink fill-none"} />
-          </button>
-          <Link href={`/app/opportunities/${id}`} className="flex-1 text-center bg-ink text-white rounded-lg py-1.5 text-[12.5px] font-semibold whitespace-nowrap">
-            View
-          </Link>
-        </div>
+        <button
+          aria-label="Save opportunity"
+          onClick={toggleSave}
+          disabled={pending}
+          className="w-[34px] h-[34px] rounded-lg border-[1.5px] border-line-2 flex items-center justify-center flex-shrink-0 self-start sm:self-auto"
+        >
+          <Bookmark size={15} className={saved ? "fill-gold stroke-gold-deep" : "stroke-ink fill-none"} />
+        </button>
       </div>
     </article>
   );

@@ -1,6 +1,7 @@
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { normalizeEmailForDuplicateCheck } from "@/lib/validate-email";
+import { sendEmail } from "@/lib/email";
 
 /** Thrown when credentials are correct but the account's email isn't verified yet. */
 export class EmailNotVerified extends Error {}
@@ -53,13 +54,35 @@ export async function verifyUserCredentials(email: string, password: string): Pr
   if (!isValid) {
     const newCount = user.failedLoginCount + 1;
     const shouldLock = newCount >= MAX_FAILED_ATTEMPTS;
+    const newLockoutCount = shouldLock ? user.lockoutCount + 1 : user.lockoutCount;
+    // A single lockout is often just someone mistyping their password
+    // repeatedly — not alarming on its own. A SECOND (or later) lockout on
+    // the same account is a real pattern worth acting on automatically,
+    // rather than waiting for an admin to notice: could be the account
+    // owner genuinely forgetting their password often, or persistent
+    // guessing attempts — either way, forcing a fresh password is the
+    // right response without needing to distinguish which.
+    const shouldAutoForceReset = shouldLock && newLockoutCount >= 2 && !user.forcePasswordReset;
+
     await prisma.user.update({
       where: { id: user.id },
       data: {
         failedLoginCount: shouldLock ? 0 : newCount,
         lockedUntil: shouldLock ? new Date(Date.now() + LOCKOUT_DURATION_MS) : user.lockedUntil,
+        lockoutCount: newLockoutCount,
+        ...(shouldAutoForceReset ? { forcePasswordReset: true } : {}),
       },
     });
+
+    if (shouldAutoForceReset) {
+      sendEmail(
+        user.email,
+        "Your account now requires a password reset",
+        `<p>We noticed repeated failed login attempts on your account (this is the ${newLockoutCount}${newLockoutCount === 2 ? "nd" : "th"} time it's been temporarily locked).</p>
+         <p>As a precaution, you'll need to reset your password the next time you log in. If this wasn't you attempting to log in, we'd recommend resetting your password soon regardless.</p>`
+      ).catch(() => {});
+    }
+
     return null;
   }
 
