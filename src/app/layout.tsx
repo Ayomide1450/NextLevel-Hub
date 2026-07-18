@@ -22,9 +22,9 @@ import ErrorBoundary from "@/components/ErrorBoundary";
 // npm (which reaches the npm registry fine), not fetched live from
 // fonts.googleapis.com on every dev/build (which was timing out repeatedly).
 const fontStyle = {
-  "--font-display": "'Space Grotesk', sans-serif",
-  "--font-body": "'Inter', sans-serif",
-  "--font-mono": "'IBM Plex Mono', monospace",
+  "--font-display": "'Space Grotesk', -apple-system, 'Segoe UI', Roboto, Arial, sans-serif",
+  "--font-body": "'Inter', -apple-system, 'Segoe UI', Roboto, Arial, sans-serif",
+  "--font-mono": "'IBM Plex Mono', 'SF Mono', Consolas, monospace",
 } as React.CSSProperties;
 
 export const metadata = {

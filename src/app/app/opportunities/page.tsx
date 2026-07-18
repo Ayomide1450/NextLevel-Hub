@@ -64,11 +64,13 @@ export default async function OpportunitiesSearchPage({
       <aside>
         <div className="mb-5">
           <h5 className="font-mono text-[11px] uppercase tracking-wide text-ink/50 mb-2.5">Category</h5>
-          <div className="flex flex-wrap md:flex-col gap-2 md:gap-1">
+          <div className="flex flex-wrap md:flex-col gap-2 md:gap-1.5">
             <Link
               href="/app/opportunities"
-              className={`inline-block md:block w-fit text-[13px] px-3 py-1.5 md:px-0 md:py-1 rounded-full md:rounded-none border md:border-none ${
-                !category ? "font-semibold text-ink bg-muted md:bg-transparent border-ink/20" : "text-ink/60 border-line-2"
+              className={`inline-block md:block w-fit text-[13px] px-3.5 py-2 md:px-3 md:py-1.5 rounded-full transition-colors ${
+                !category
+                  ? "font-semibold text-ink bg-gold border-[1.5px] border-gold"
+                  : "text-ink/60 bg-white border-[1.5px] border-line-2 hover:border-ink/30"
               }`}
             >
               All categories
@@ -77,8 +79,10 @@ export default async function OpportunitiesSearchPage({
               <Link
                 key={value}
                 href={`/app/opportunities?category=${value}`}
-                className={`inline-block md:block w-fit text-[13px] px-3 py-1.5 md:px-0 md:py-1 rounded-full md:rounded-none border md:border-none ${
-                  category === value ? "font-semibold text-ink bg-muted md:bg-transparent border-ink/20" : "text-ink/60 border-line-2"
+                className={`inline-block md:block w-fit text-[13px] px-3.5 py-2 md:px-3 md:py-1.5 rounded-full transition-colors ${
+                  category === value
+                    ? "font-semibold text-ink bg-gold border-[1.5px] border-gold"
+                    : "text-ink/60 bg-white border-[1.5px] border-line-2 hover:border-ink/30"
                 }`}
               >
                 {label}
