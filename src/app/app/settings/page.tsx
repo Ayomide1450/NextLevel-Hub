@@ -30,6 +30,9 @@ export default async function SettingsPage() {
         country={user.profile?.country ?? ""}
         education={user.profile?.education ?? ""}
         careerInterests={user.profile?.careerInterests ?? []}
+        portfolioUrl={user.profile?.portfolioUrl ?? ""}
+        linkedinUrl={user.profile?.linkedinUrl ?? ""}
+        githubUrl={user.profile?.githubUrl ?? ""}
         resumeSignedUrl={resumeSignedUrl}
       />
     </div>

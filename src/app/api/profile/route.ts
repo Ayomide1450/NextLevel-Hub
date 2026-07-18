@@ -18,12 +18,12 @@ export async function PATCH(request: Request) {
   if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const body = await request.json();
-  const { fullName, country, education, careerInterests } = body;
+  const { fullName, gender, phone, country, education, careerInterests, portfolioUrl, linkedinUrl, githubUrl } = body;
 
   const profile = await prisma.profile.upsert({
     where: { userId: session.user.id },
-    update: { fullName, country, education, careerInterests },
-    create: { userId: session.user.id, fullName, country, education, careerInterests },
+    update: { fullName, gender, phone, country, education, careerInterests, portfolioUrl, linkedinUrl, githubUrl },
+    create: { userId: session.user.id, fullName, gender, phone, country, education, careerInterests, portfolioUrl, linkedinUrl, githubUrl },
   });
 
   return NextResponse.json(profile);

@@ -14,6 +14,9 @@ export default function SettingsForm({
   country,
   education,
   careerInterests,
+  portfolioUrl,
+  linkedinUrl,
+  githubUrl,
   resumeSignedUrl,
 }: {
   name: string;
@@ -24,10 +27,13 @@ export default function SettingsForm({
   country: string;
   education: string;
   careerInterests: string[];
+  portfolioUrl: string;
+  linkedinUrl: string;
+  githubUrl: string;
   resumeSignedUrl: string | null;
 }) {
   const { update: updateSession } = useSession();
-  const [form, setForm] = useState({ gender, phone, country, education });
+  const [form, setForm] = useState({ gender, phone, country, education, portfolioUrl, linkedinUrl, githubUrl });
   const [interests, setInterests] = useState<string[]>(careerInterests);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -302,6 +308,36 @@ export default function SettingsForm({
                 <option key={e} value={e}>{e}</option>
               ))}
             </select>
+          </div>
+          <div>
+            <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Portfolio website</label>
+            <input
+              type="url"
+              value={form.portfolioUrl}
+              onChange={(e) => setForm((f) => ({ ...f, portfolioUrl: e.target.value }))}
+              placeholder="https://yourportfolio.com"
+              className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm"
+            />
+          </div>
+          <div>
+            <label className="text-xs font-semibold text-ink/70 mb-1.5 block">LinkedIn</label>
+            <input
+              type="url"
+              value={form.linkedinUrl}
+              onChange={(e) => setForm((f) => ({ ...f, linkedinUrl: e.target.value }))}
+              placeholder="https://linkedin.com/in/you"
+              className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm"
+            />
+          </div>
+          <div>
+            <label className="text-xs font-semibold text-ink/70 mb-1.5 block">GitHub</label>
+            <input
+              type="url"
+              value={form.githubUrl}
+              onChange={(e) => setForm((f) => ({ ...f, githubUrl: e.target.value }))}
+              placeholder="https://github.com/you"
+              className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm"
+            />
           </div>
           <div>
             <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Career interests</label>
