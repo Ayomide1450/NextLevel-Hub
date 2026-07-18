@@ -550,3 +550,19 @@ model OpportunityReport {
   @@index([status])
   @@index([opportunityId])
 }
+
+// One row per periodic synthetic check run (triggered by Vercel Cron —
+// see vercel.json and /api/cron/synthetic-checks). Keeping history here
+// (rather than only checking live, like /api/status does) is what makes a
+// real uptime percentage and "when did this start failing" possible.
+model SyntheticCheckResult {
+  id           String   @id @default(cuid())
+  target       String   // e.g. "homepage", "login", "signup", "api/status"
+  success      Boolean
+  statusCode   Int?
+  responseMs   Int?
+  errorMessage String?
+  checkedAt    DateTime @default(now())
+
+  @@index([target, checkedAt])
+}
