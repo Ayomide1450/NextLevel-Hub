@@ -33,6 +33,17 @@ export default async function AdminSubmissionsPage() {
             category={s.category}
             deadline={s.deadline ? s.deadline.toISOString() : null}
             submitter={s.submittedBy ? submitterByIdMap[s.submittedBy] ?? null : null}
+            description={s.description}
+            applicationMethod={s.applicationMethod}
+            applyUrl={s.applyUrl}
+            eligibility={s.eligibility}
+            howToApply={s.howToApply}
+            documentsNeeded={s.documentsNeeded}
+            benefits={s.benefits}
+            imageUrl={s.imageUrl}
+            country={s.country}
+            remote={s.remote}
+            funding={s.funding}
           />
         ))}
       </div>

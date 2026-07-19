@@ -10,11 +10,15 @@ export default function ApplyForm({
   opportunityId,
   hasResume,
   alreadyApplied,
+  wasRejected,
+  recruiterResponse,
   questions,
 }: {
   opportunityId: string;
   hasResume: boolean;
   alreadyApplied: boolean;
+  wasRejected: boolean;
+  recruiterResponse: string | null;
   questions: Question[];
 }) {
   const router = useRouter();
@@ -22,7 +26,30 @@ export default function ApplyForm({
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(alreadyApplied);
+  const [reapplying, setReapplying] = useState(false);
   const [error, setError] = useState("");
+  const [resumeReady, setResumeReady] = useState(hasResume);
+  const [uploadingResume, setUploadingResume] = useState(false);
+
+  async function handleResumeUpload(file: File) {
+    setUploadingResume(true);
+    setError("");
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch("/api/profile/resume", { method: "POST", body: formData });
+      if (!res.ok) {
+        const data = await res.json();
+        setError(data.error || "Resume upload failed.");
+        return;
+      }
+      setResumeReady(true);
+    } catch {
+      setError("Network error uploading your resume. Please try again.");
+    } finally {
+      setUploadingResume(false);
+    }
+  }
 
   async function handleSubmit() {
     const missing = questions.find((q) => q.required && !answers[q.id]?.trim());
@@ -51,7 +78,7 @@ export default function ApplyForm({
     }
   }
 
-  if (done) {
+  if (done && !reapplying) {
     return (
       <div className="bg-gradient-to-br from-teal/10 to-teal/5 border border-teal/30 rounded-2xl p-8 text-center">
         <div className="w-12 h-12 rounded-full bg-teal/15 flex items-center justify-center mx-auto mb-4">
@@ -64,14 +91,43 @@ export default function ApplyForm({
     );
   }
 
-  if (!hasResume) {
+  if (wasRejected && !reapplying) {
+    return (
+      <div className="bg-white border border-line rounded-2xl p-6">
+        <p className="text-[15px] text-ink font-medium mb-2">This application wasn&apos;t successful this time</p>
+        {recruiterResponse ? (
+          <div className="bg-muted rounded-xl p-4 mb-4">
+            <p className="text-[11px] font-semibold text-ink/50 uppercase tracking-wide mb-1">Message from the recruiter</p>
+            <p className="text-sm text-ink/80">{recruiterResponse}</p>
+          </div>
+        ) : (
+          <p className="text-sm text-ink/60 mb-4">The recruiter didn&apos;t leave a specific note with this decision.</p>
+        )}
+        <button onClick={() => setReapplying(true)} className="text-teal font-semibold text-sm">
+          Apply again →
+        </button>
+      </div>
+    );
+  }
+
+  if (!resumeReady) {
     return (
       <div className="bg-gold/10 border border-gold/30 rounded-2xl p-6">
         <div className="flex items-center gap-2 text-ink font-semibold text-sm mb-2">
-          <FileWarning size={16} /> Add a resume first
+          <FileWarning size={16} /> Add a resume to apply
         </div>
         <p className="text-sm text-ink/60 mb-3">Recruiters reviewing internal applications expect a resume on file.</p>
-        <Link href="/app/settings" className="text-teal font-semibold text-sm">Go to Settings to upload one →</Link>
+        {error && <p className="text-xs text-coral mb-2">{error}</p>}
+        <label className="block border-2 border-dashed border-gold/40 rounded-xl p-5 cursor-pointer hover:border-gold/70 transition-colors text-center">
+          <span className="text-sm font-semibold text-ink/70">{uploadingResume ? "Uploading..." : "Click to upload your resume — PDF or Word"}</span>
+          <input
+            type="file"
+            accept=".pdf,.doc,.docx"
+            className="hidden"
+            disabled={uploadingResume}
+            onChange={(e) => e.target.files?.[0] && handleResumeUpload(e.target.files[0])}
+          />
+        </label>
       </div>
     );
   }
@@ -114,7 +170,19 @@ export default function ApplyForm({
           placeholder="Anything you'd like to add — why you're a fit, availability, etc."
           className="w-full border border-line-2 rounded-lg px-3 py-2 text-sm min-h-[100px] mb-4"
         />
-        <p className="text-xs text-ink/40 mb-4">Your saved resume and profile will be shared with the recruiter automatically.</p>
+        <div className="flex items-center justify-between mb-4">
+          <p className="text-xs text-ink/40">Your saved resume and profile will be shared with the recruiter automatically.</p>
+          <label className="text-xs font-semibold text-teal cursor-pointer whitespace-nowrap ml-3">
+            {uploadingResume ? "Uploading..." : "Use a different resume"}
+            <input
+              type="file"
+              accept=".pdf,.doc,.docx"
+              className="hidden"
+              disabled={uploadingResume}
+              onChange={(e) => e.target.files?.[0] && handleResumeUpload(e.target.files[0])}
+            />
+          </label>
+        </div>
         <button onClick={handleSubmit} disabled={submitting} className="w-full bg-gold text-ink font-semibold text-sm py-3 rounded-xl disabled:opacity-60 hover:-translate-y-0.5 transition-all duration-200">
           {submitting ? "Submitting..." : "Submit application"}
         </button>

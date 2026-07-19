@@ -5,6 +5,7 @@ import Link from "next/link";
 import ApplicationMessageThread from "@/components/ui/ApplicationMessageThread";
 
 const STATUSES = ["INTERESTED", "PREPARING", "APPLIED", "ASSESSMENT", "INTERVIEW", "OFFER", "REJECTED", "ACCEPTED"];
+const NOTIFIABLE = ["INTERVIEW", "OFFER", "REJECTED"];
 
 export default function ApplicantRow({
   id, name, email, status, recruiterNotes, interviewRound, interviewScheduledAt, interviewScore, screeningAnswers,
@@ -20,6 +21,8 @@ export default function ApplicantRow({
   const [showSchedule, setShowSchedule] = useState(false);
   const [showAnswers, setShowAnswers] = useState(false);
   const [showMessages, setShowMessages] = useState(false);
+  const [pendingStatus, setPendingStatus] = useState("");
+  const [messageDraft, setMessageDraft] = useState("");
 
   async function updateApplication(body: Record<string, unknown>) {
     setLoading(true);
@@ -68,13 +71,47 @@ export default function ApplicantRow({
         </div>
         <select
           value={status}
-          onChange={(e) => updateApplication({ status: e.target.value })}
+          onChange={(e) => {
+            if (NOTIFIABLE.includes(e.target.value) && e.target.value !== status) {
+              setPendingStatus(e.target.value);
+            } else {
+              updateApplication({ status: e.target.value });
+            }
+          }}
           disabled={loading}
           className="border border-line-2 rounded-lg px-2.5 py-1.5 text-xs bg-white"
         >
           {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
         </select>
       </div>
+
+      {pendingStatus && (
+        <div className="bg-gold/5 border border-gold/20 rounded-xl p-4 mb-3">
+          <p className="text-xs font-semibold text-ink mb-2">
+            Moving to <span className="text-gold-deep">{pendingStatus}</span> — add a message for the candidate (they&apos;ll get this by email):
+          </p>
+          <textarea
+            value={messageDraft}
+            onChange={(e) => setMessageDraft(e.target.value)}
+            placeholder={pendingStatus === "REJECTED" ? "Optional — a considerate note goes a long way" : "Optional — e.g. interview details or next steps"}
+            className="w-full border border-line-2 rounded-lg px-3 py-2 text-xs bg-white min-h-[60px] mb-2"
+          />
+          <div className="flex gap-2">
+            <button
+              onClick={() => {
+                updateApplication({ status: pendingStatus, candidateMessage: messageDraft });
+                setPendingStatus("");
+                setMessageDraft("");
+              }}
+              disabled={loading}
+              className="bg-ink text-white text-xs font-semibold px-3.5 py-2 rounded-lg disabled:opacity-60"
+            >
+              Confirm and notify
+            </button>
+            <button onClick={() => { setPendingStatus(""); setMessageDraft(""); }} className="text-xs text-ink/50">Cancel</button>
+          </div>
+        </div>
+      )}
 
       {showAnswers && screeningAnswers && screeningAnswers.length > 0 && (
         <div className="bg-teal/5 border border-teal/20 rounded-xl p-4 mb-3 space-y-3">

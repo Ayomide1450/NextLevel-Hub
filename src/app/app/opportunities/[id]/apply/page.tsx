@@ -20,6 +20,8 @@ export default async function InternalApplyPage({ params }: { params: Promise<{ 
   const existing = await prisma.application.findFirst({ where: { userId: session.user.id, opportunityId: id } });
   const questions = await prisma.screeningQuestion.findMany({ where: { opportunityId: id }, orderBy: { order: "asc" } });
 
+  const isActiveApplication = Boolean(existing && !["INTERESTED", "PREPARING", "REJECTED"].includes(existing.status));
+
   return (
     <div className="max-w-xl mx-auto">
       <Link href={`/app/opportunities/${id}`} className="font-mono text-[13px] text-ink/60 font-semibold mb-4 inline-block">← Back to listing</Link>
@@ -29,7 +31,9 @@ export default async function InternalApplyPage({ params }: { params: Promise<{ 
       <ApplyForm
         opportunityId={id}
         hasResume={Boolean(profile?.resumeUrl)}
-        alreadyApplied={Boolean(existing && existing.status !== "INTERESTED" && existing.status !== "PREPARING")}
+        alreadyApplied={isActiveApplication}
+        wasRejected={existing?.status === "REJECTED"}
+        recruiterResponse={existing?.status === "REJECTED" ? existing.candidateMessage : null}
         questions={questions.map((q) => ({ id: q.id, question: q.question, required: q.required }))}
       />
     </div>

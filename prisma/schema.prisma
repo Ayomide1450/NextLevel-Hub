@@ -236,7 +236,8 @@ model Application {
   // opportunity.submittedBy is set (an on-platform recruiter's own posting).
   // For any other opportunity, this row stays exactly the plain
   // self-tracked entry it always was — nothing here changes that.
-  recruiterNotes       String?
+  recruiterNotes       String? // private — recruiter's own scratchpad, never shown to the candidate
+  candidateMessage     String? // shown TO the candidate (e.g. a rejection note) — deliberately separate from the private notes above
   interviewRound       Int       @default(0) // 0 = none scheduled yet; 1, 2, 3... for successive rounds
   interviewScheduledAt DateTime?
   interviewRoomName    String?   // Jitsi Meet room name (public server, no API key needed — any name works)
