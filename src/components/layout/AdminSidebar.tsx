@@ -19,7 +19,6 @@ import {
   ShieldCheck,
   Trash2,
   FileClock,
-  Activity,
   ShieldAlert,
   LogOut,
   Sparkles,
