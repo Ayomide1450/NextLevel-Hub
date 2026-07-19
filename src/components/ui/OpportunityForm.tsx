@@ -190,7 +190,7 @@ export default function OpportunityForm({ initial = {} }: { initial?: Initial })
       </div>
       <div>
         <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Application method *</label>
-        <div className="flex gap-3">
+        <div className="flex flex-col sm:flex-row gap-3">
           <label className="flex items-center gap-2 text-sm text-ink/70 border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 flex-1 cursor-pointer has-[:checked]:border-ink has-[:checked]:bg-muted">
             <input type="radio" name="applicationMethod" checked={form.applicationMethod === "EXTERNAL"} onChange={() => set("applicationMethod", "EXTERNAL")} />
             External — applicants go to the official site

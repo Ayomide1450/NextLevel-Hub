@@ -76,7 +76,7 @@ export default function RecruiterPostJobPage() {
         </label>
         <div>
           <label className="text-xs font-semibold text-ink/70 mb-1.5 block">How should candidates apply? *</label>
-          <div className="flex gap-3">
+          <div className="flex flex-col sm:flex-row gap-3">
             <label className="flex items-center gap-2 text-sm text-ink/70 border border-line-2 rounded-lg px-3.5 py-2.5 flex-1 cursor-pointer has-[:checked]:border-ink has-[:checked]:bg-muted">
               <input type="radio" name="applicationMethod" checked={form.applicationMethod === "INTERNAL"} onChange={() => setForm((f) => ({ ...f, applicationMethod: "INTERNAL" }))} />
               On this platform (recommended)
