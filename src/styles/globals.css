@@ -95,3 +95,24 @@ body {
     transform: none;
   }
 }
+
+/* A real, distinctive focus language for every text input/textarea/select in
+   the product — replaces the generic browser default outline (and the
+   equally generic "border just turns a slightly darker gray" pattern) with
+   the brand's own gold accent, matching the same warm glow already used on
+   primary CTA buttons. One rule, applied everywhere, rather than patching
+   individual forms one at a time. */
+input[type="text"]:focus,
+input[type="email"]:focus,
+input[type="password"]:focus,
+input[type="tel"]:focus,
+input[type="url"]:focus,
+input[type="date"]:focus,
+input[type="number"]:focus,
+textarea:focus,
+select:focus {
+  outline: none;
+  border-color: #f0a202 !important;
+  box-shadow: 0 0 0 4px rgba(240, 162, 2, 0.12);
+  transition: box-shadow 0.15s ease, border-color 0.15s ease;
+}
