@@ -24,7 +24,7 @@ export default async function OpsDashboardPage() {
     prisma.syntheticCheckResult.findMany({ orderBy: { checkedAt: "desc" }, take: 20 }),
     prisma.syntheticCheckResult.findMany({ where: { checkedAt: { gte: since24h } } }),
     prisma.syntheticCheckResult.findMany({ where: { checkedAt: { gte: since7d } } }),
-    prisma.errorLog.findMany({ orderBy: { createdAt: "desc" }, take: 5 }),
+    prisma.errorLog.findMany({ where: { message: { not: { startsWith: "SUCCESS:" } } }, orderBy: { createdAt: "desc" }, take: 5 }),
     prisma.user.count({ where: { lockedUntil: { gt: new Date() } } }),
     prisma.rateLimitEvent.count({ where: { createdAt: { gte: since24h } } }),
     prisma.adminAuditLog.findMany({ orderBy: { createdAt: "desc" }, take: 8 }),
