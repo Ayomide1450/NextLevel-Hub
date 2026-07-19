@@ -109,7 +109,7 @@ export default function ResumeBuilderPage() {
         }
       `}</style>
 
-      <div className="flex justify-between items-start mb-6 no-print">
+      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-4 mb-6 no-print">
         <div>
           <Link href="/app/resume" className="font-mono text-[13px] text-ink/60 font-semibold mb-2 inline-block">← Back to Resume Studio</Link>
           <h2 className="font-display text-2xl text-ink font-semibold">Resume Builder</h2>

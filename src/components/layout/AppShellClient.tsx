@@ -13,7 +13,7 @@ export default function AppShellClient({ children }: { children: React.ReactNode
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
-    <div className="md:grid md:grid-cols-[236px_1fr] min-h-screen">
+    <div className="md:grid md:grid-cols-[236px_1fr] min-h-dvh">
       {mobileOpen && (
         <div
           className="fixed inset-0 bg-black/40 z-40 md:hidden"
@@ -23,7 +23,7 @@ export default function AppShellClient({ children }: { children: React.ReactNode
       )}
 
       <div
-        className={`fixed md:static inset-y-0 left-0 z-50 w-[236px] transition-transform duration-200 md:translate-x-0 ${
+        className={`fixed md:static inset-y-0 left-0 z-50 w-[236px] md:bg-ink transition-transform duration-200 md:translate-x-0 ${
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
