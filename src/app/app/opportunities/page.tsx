@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
 import OpportunityCard from "@/components/ui/OpportunityCard";
 import LiveSearchInput from "@/components/ui/LiveSearchInput";
+import SaveSearchButton from "@/components/ui/SaveSearchButton";
 
 function formatDate(d: Date | null) {
   if (!d) return "No deadline";
@@ -93,11 +94,20 @@ export default async function OpportunitiesSearchPage({
       </aside>
 
       <section>
-        <div className="mb-5">
+        <div className="mb-3">
           <Suspense fallback={<div className="h-[46px]" />}>
             <LiveSearchInput />
           </Suspense>
         </div>
+        {(q || category) && (
+          <div className="mb-3">
+            <SaveSearchButton
+              query={q}
+              category={category}
+              label={[q ? `"${q}"` : null, category ? categoryLabels[category] : null].filter(Boolean).join(" in ") || "Search"}
+            />
+          </div>
+        )}
         <div className="flex justify-between items-center mb-4">
           <span className="font-mono text-[13px] text-ink/60">
             {opportunities.length} opportunities {q ? `matching "${q}"` : "depart soon"}

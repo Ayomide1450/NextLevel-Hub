@@ -35,6 +35,10 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
 
   if (!opportunity) notFound();
 
+  // Fire-and-forget — never block rendering on this, and never let a
+  // failure here affect the page at all.
+  prisma.opportunity.update({ where: { id }, data: { views: { increment: 1 } } }).catch(() => {});
+
   const isClosed = opportunity.deadline ? opportunity.deadline < new Date() : false;
 
   return (

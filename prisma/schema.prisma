@@ -104,6 +104,7 @@ model User {
   loginVerificationCodes  LoginVerificationCode[]
   emailChangeRequests     EmailChangeRequest[]
   builtResume             BuiltResume?
+  savedSearches           SavedSearch[]
   passwordResetTokens PasswordResetToken[]
   usageEvents   UsageEvent[]
   coverLetters  CoverLetter[]
@@ -189,6 +190,7 @@ model Opportunity {
   deletedAt    DateTime? // soft-delete marker — set instead of actually removing the row, so deletion is always reversible. Existing "status: PUBLISHED" filters throughout the app already exclude these naturally once status also flips to "DELETED"
   createdAt    DateTime            @default(now())
   submittedBy  String?             // User.id of the recruiter who posted this, if any — plain string, same reasoning as the deletion-chain fields below
+  views        Int                 @default(0) // incremented once per detail-page load — powers recruiter analytics
 
   // Deletion approval chain (STAFF requests -> MANAGER recommends -> MASTER approves).
   // Plain string columns holding an AdminUser.id, not a formal relation — AdminUser
@@ -565,4 +567,20 @@ model SyntheticCheckResult {
   checkedAt    DateTime @default(now())
 
   @@index([target, checkedAt])
+}
+
+// A saved search query/filter combination — distinct from SavedOpportunity
+// (which saves one specific listing). Re-running a saved search just
+// navigates to /app/opportunities with these same params, no separate
+// search-execution logic needed.
+model SavedSearch {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  label     String   // e.g. "Remote Jobs matching 'design'" — generated from query+category at save time
+  query     String?
+  category  String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
 }

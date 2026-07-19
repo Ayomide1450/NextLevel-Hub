@@ -1,13 +1,14 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutGrid, FilePlus, ListChecks, Users, ArrowLeft, Settings } from "lucide-react";
+import { LayoutGrid, FilePlus, ListChecks, Users, ArrowLeft, Settings, BarChart3 } from "lucide-react";
 
 const items = [
   { href: "/recruiter/dashboard", label: "Dashboard", icon: LayoutGrid, exact: true },
   { href: "/recruiter/post-job", label: "Post a Job", icon: FilePlus },
   { href: "/recruiter/listings", label: "My Listings", icon: ListChecks },
   { href: "/recruiter/candidates", label: "Candidates", icon: Users },
+  { href: "/recruiter/analytics", label: "Analytics", icon: BarChart3 },
   { href: "/recruiter/settings", label: "Settings", icon: Settings },
 ];
 

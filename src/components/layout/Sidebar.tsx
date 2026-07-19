@@ -21,6 +21,7 @@ const groups = [
       { href: "/app/dashboard", label: "Dashboard", icon: LayoutGrid },
       { href: "/app/opportunities", label: "Opportunities", icon: Search },
       { href: "/app/saved", label: "Saved", icon: Bookmark },
+      { href: "/app/saved-searches", label: "Saved Searches", icon: Search },
       { href: "/app/applications", label: "Applications", icon: CheckCircle2 },
     ],
   },
