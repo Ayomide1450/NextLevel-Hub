@@ -33,7 +33,7 @@ export async function POST(request: Request) {
   }
 
   const buffer = Buffer.from(await file.arrayBuffer());
-  const reputation = await checkFileReputation(buffer);
+  const reputation = await checkFileReputation(buffer, file.name);
   if (!reputation.safe) {
     return NextResponse.json({ error: `This file couldn't be accepted: ${reputation.reason}` }, { status: 400 });
   }

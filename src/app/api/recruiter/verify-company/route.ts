@@ -30,7 +30,7 @@ export async function POST(request: Request) {
   if (file.size > MAX_SIZE) return NextResponse.json({ error: "File is too large — 5MB max." }, { status: 400 });
 
   const buffer = Buffer.from(await file.arrayBuffer());
-  const reputation = await checkFileReputation(buffer);
+  const reputation = await checkFileReputation(buffer, file.name);
   if (!reputation.safe) {
     return NextResponse.json({ error: `This file couldn't be accepted: ${reputation.reason}` }, { status: 400 });
   }
