@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { generateChatReply, isAiConfigured } from "@/lib/ai";
+import { auth } from "@/auth";
+import { prisma } from "@/lib/prisma";
 
 // Grounded in what's ACTUALLY built right now — kept deliberately narrow so
 // the assistant never invents a feature that doesn't exist. Update this list
@@ -35,8 +37,35 @@ WHAT'S SUPPORTED TODAY:
 - Notification preference checkboxes exist in Settings but don't currently save any changes — mention this
   only if directly asked.
 
+If the person is logged in, their real application data is provided below under "THIS PERSON'S ACTUAL DATA" —
+use it directly to answer questions like "what's my status," "did I get an interview," or "which jobs have I
+applied to." Never guess or make up application details; if they're not logged in, or ask about something not
+in that data, say so plainly and suggest checking their Applications page.
+
 Keep answers short (2-4 sentences), friendly, and specific to NextLevel Hub. Never give generic troubleshooting
 advice unrelated to this platform (e.g. don't discuss other companies' products).`;
+
+async function buildUserContext(): Promise<string> {
+  const session = await auth();
+  if (!session?.user?.id) return "THIS PERSON'S ACTUAL DATA: Not logged in — no application data available.";
+
+  const applications = await prisma.application.findMany({
+    where: { userId: session.user.id },
+    include: { opportunity: { select: { title: true, organization: true } } },
+    orderBy: { updatedAt: "desc" },
+    take: 10,
+  });
+
+  if (applications.length === 0) {
+    return "THIS PERSON'S ACTUAL DATA: Logged in, but hasn't applied to or tracked anything yet.";
+  }
+
+  const summary = applications
+    .map((a) => `- "${a.opportunity.title}" at ${a.opportunity.organization}: status = ${a.status}`)
+    .join("\n");
+
+  return `THIS PERSON'S ACTUAL DATA (their ${applications.length} most recent tracked applications):\n${summary}`;
+}
 
 export async function POST(request: Request) {
   if (!isAiConfigured()) {
@@ -51,8 +80,9 @@ export async function POST(request: Request) {
     : [];
 
   try {
+    const userContext = await buildUserContext();
     const reply = await generateChatReply([
-      { role: "system", content: SYSTEM_PROMPT },
+      { role: "system", content: `${SYSTEM_PROMPT}\n\n${userContext}` },
       ...priorTurns,
       { role: "user", content: message },
     ]);
