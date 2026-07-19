@@ -23,6 +23,7 @@ export async function POST() {
   }
 
   const errors = await prisma.errorLog.findMany({
+    where: { message: { not: { startsWith: "SUCCESS:" } } },
     orderBy: { createdAt: "desc" },
     take: 50,
     select: { source: true, message: true, createdAt: true },
