@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { Bookmark } from "lucide-react";
 
 type Tag = { label: string; tone: "gold" | "teal" | "coral" };
@@ -56,8 +57,9 @@ export default function OpportunityCard({
   return (
     <article className="flex flex-col sm:flex-row bg-white border border-line rounded-2xl mb-3.5 overflow-hidden">
       {imageUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={imageUrl} alt="" loading="lazy" className="w-full h-36 sm:h-auto sm:w-32 object-cover flex-shrink-0" />
+        <div className="relative w-full h-36 sm:h-auto sm:w-32 flex-shrink-0">
+          <Image src={imageUrl} alt="" fill sizes="(max-width: 640px) 100vw, 128px" className="object-cover" />
+        </div>
       ) : (
         <div
           aria-hidden="true"

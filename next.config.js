@@ -1,8 +1,21 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   images: {
-    remotePatterns: [{ protocol: "https", hostname: "**.supabase.co" }],
+    remotePatterns: [
+      { protocol: "https", hostname: "**.supabase.co" },
+      // Opportunity images can be pasted from anywhere (admins/recruiters
+      // provide arbitrary URLs) — broad on purpose, unlike the Supabase
+      // pattern above which is scoped narrowly because it's our own storage.
+      { protocol: "https", hostname: "**" },
+    ],
   },
+  // CORS: deliberately not configured. No Access-Control-Allow-Origin header
+  // is added anywhere, which means browsers already block cross-origin
+  // reads of this site's API by default — exactly the desired behavior,
+  // since there's no public API meant to be called from another origin.
+  // If that ever changes (e.g. a public API for partners), add explicit
+  // CORS headers scoped to only the routes that actually need it, not a
+  // blanket allow.
   async headers() {
     return [
       {

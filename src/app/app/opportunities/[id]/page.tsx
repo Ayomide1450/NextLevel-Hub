@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { renderSimpleMarkdown } from "@/lib/simple-markdown";
@@ -43,8 +44,9 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
       </Link>
 
       {opportunity.imageUrl && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={opportunity.imageUrl} alt="" loading="lazy" className="w-full h-48 sm:h-64 object-cover rounded-[20px] mb-6" />
+        <div className="relative w-full h-48 sm:h-64 rounded-[20px] overflow-hidden mb-6">
+          <Image src={opportunity.imageUrl} alt="" fill sizes="(max-width: 1024px) 100vw, 800px" className="object-cover" priority />
+        </div>
       )}
       <div className="flex flex-col sm:flex-row bg-white border border-line rounded-[20px] overflow-hidden mb-8">
         <div className="flex-1 p-8">

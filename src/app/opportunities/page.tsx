@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import { prisma } from "@/lib/prisma";
@@ -37,8 +38,9 @@ export default async function PublicOpportunitiesPage() {
             {opportunities.map((o) => (
               <Link key={o.id} href="/signup" className="bg-white border border-line rounded-2xl overflow-hidden hover:border-ink transition block">
                 {o.imageUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={o.imageUrl} alt="" loading="lazy" className="w-full h-32 object-cover" />
+                  <div className="relative w-full h-32">
+                    <Image src={o.imageUrl} alt="" fill sizes="(max-width: 768px) 100vw, 50vw" className="object-cover" />
+                  </div>
                 ) : (
                   <div aria-hidden="true" className="w-full h-16" style={{ background: "linear-gradient(135deg, #12203B, #1a2d52)" }} />
                 )}
