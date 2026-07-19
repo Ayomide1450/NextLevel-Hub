@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { logAdminAction } from "@/lib/admin-audit";
-import { sendEmail } from "@/lib/email";
+import { sendCompanyVerificationEmail } from "@/lib/email";
 
 export async function POST(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -14,12 +14,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
 
   await prisma.profile.update({ where: { userId: id }, data: { verificationStatus: "APPROVED", companyVerified: true } });
 
-  sendEmail(
-    user.email,
-    "Your company has been verified",
-    `<p>Good news — your company registration has been reviewed and approved.</p>
-     <p>You can now log in and start posting jobs.</p>`
-  ).catch(() => {});
+  sendCompanyVerificationEmail(user.email, user.name || "there", true).catch(() => {});
 
   logAdminAction({ adminId: admin.id, adminName: admin.name, action: "APPROVE_COMPANY_VERIFICATION", targetType: "User", targetId: id, details: user.email });
   return NextResponse.json({ approved: true });

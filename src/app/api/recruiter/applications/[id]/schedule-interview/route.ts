@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
-import { sendEmail } from "@/lib/email";
+import { sendInterviewScheduledEmail } from "@/lib/email";
 
 // POST /api/recruiter/applications/[id]/schedule-interview — { scheduledAt }
 // Generates a Jitsi Meet room — no API key or external call needed, the
@@ -40,14 +40,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   });
 
   const appUrl = process.env.NEXTAUTH_URL || "http://localhost:3000";
-  sendEmail(
+  const dateTimeLabel = `${nextRound > 1 ? `Round ${nextRound} — ` : ""}${new Date(scheduledAt).toLocaleString()}`;
+  sendInterviewScheduledEmail(
     application.user.email,
-    `Interview scheduled: ${application.opportunity.title}`,
-    `<p>Hi ${application.user.name ?? ""},</p>
-     <p>${application.opportunity.organization} has scheduled ${nextRound > 1 ? `round ${nextRound} of your` : "your"} interview for
-     <strong>${application.opportunity.title}</strong>.</p>
-     <p><strong>When:</strong> ${new Date(scheduledAt).toLocaleString()}</p>
-     <p>Join from your Applications page at the scheduled time, or directly here: <a href="${appUrl}/interview/${id}">${appUrl}/interview/${id}</a></p>`
+    application.user.name || "there",
+    application.opportunity.title,
+    application.opportunity.organization,
+    dateTimeLabel,
+    `${appUrl}/interview/${id}`
   ).catch(() => {});
 
   return NextResponse.json(updated);

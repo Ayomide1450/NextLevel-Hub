@@ -139,6 +139,129 @@ export async function sendEmailChangeConfirmation(to: string, confirmUrl: string
   );
 }
 
+const APP_URL = process.env.NEXTAUTH_URL || "http://localhost:3000";
+
+/**
+ * Application status change — the tone here matters most for REJECTED, since
+ * that's the one a real person reads while disappointed. Genuinely warm, not
+ * a form-letter brush-off, and never implies something was wrong with them —
+ * competitive processes have more strong candidates than open positions,
+ * which is simply true and doesn't require flattery to say honestly.
+ */
+export async function sendApplicationStatusEmail(
+  to: string,
+  candidateName: string,
+  jobTitle: string,
+  orgName: string,
+  status: "INTERVIEW" | "OFFER" | "REJECTED",
+  recruiterMessage?: string | null
+) {
+  const firstName = candidateName?.split(" ")[0] || "there";
+
+  if (status === "INTERVIEW") {
+    await sendBranded(
+      to,
+      `You've been moved to interview stage — ${jobTitle}`,
+      `${orgName} would like to speak with you.`,
+      `<h1 style="font-size:20px;color:#12203B;margin:0 0 12px;">Good news, ${firstName} 🎉</h1>
+       <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">
+         <strong style="color:#12203B;">${orgName}</strong> has moved your application for
+         <strong style="color:#12203B;">${jobTitle}</strong> to the interview stage.
+       </p>
+       ${recruiterMessage ? `<p style="font-size:14px;color:#4a4a48;line-height:1.6;background:#faf7ee;border-radius:10px;padding:14px 16px;margin:0 0 16px;">${recruiterMessage}</p>` : ""}
+       <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 20px;">
+         Keep an eye on your dashboard — scheduling details will appear there once the recruiter sets a time.
+       </p>
+       ${ctaButton(`${APP_URL}/app/applications`, "View my applications")}`
+    );
+    return;
+  }
+
+  if (status === "OFFER") {
+    await sendBranded(
+      to,
+      `You have an offer — ${jobTitle}`,
+      `${orgName} would like to offer you the role.`,
+      `<h1 style="font-size:20px;color:#12203B;margin:0 0 12px;">Congratulations, ${firstName} 🎊</h1>
+       <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">
+         <strong style="color:#12203B;">${orgName}</strong> has extended you an offer for
+         <strong style="color:#12203B;">${jobTitle}</strong>.
+       </p>
+       ${recruiterMessage ? `<p style="font-size:14px;color:#4a4a48;line-height:1.6;background:#faf7ee;border-radius:10px;padding:14px 16px;margin:0 0 16px;">${recruiterMessage}</p>` : ""}
+       ${ctaButton(`${APP_URL}/app/applications`, "View details")}`
+    );
+    return;
+  }
+
+  // REJECTED
+  await sendBranded(
+    to,
+    `An update on your application — ${jobTitle}`,
+    `A decision has been made on your application.`,
+    `<h1 style="font-size:20px;color:#12203B;margin:0 0 12px;">Hi ${firstName},</h1>
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">
+       Thank you for taking the time to apply to <strong style="color:#12203B;">${jobTitle}</strong> at
+       <strong style="color:#12203B;">${orgName}</strong>. After careful review, they've decided to move
+       forward with other candidates for this particular role.
+     </p>
+     ${recruiterMessage ? `<p style="font-size:14px;color:#4a4a48;line-height:1.6;background:#f7f7f5;border-radius:10px;padding:14px 16px;margin:0 0 16px;font-style:italic;">${recruiterMessage}</p>` : ""}
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 20px;">
+       This isn't a reflection of your potential — hiring decisions come down to fit for one specific role
+       at one specific moment, and that's genuinely outside anyone's control on either side. We'd encourage
+       you to keep exploring; there are new opportunities on NextLevel Hub regularly.
+     </p>
+     ${ctaButton(`${APP_URL}/app/opportunities`, "Browse opportunities")}`
+  );
+}
+
+export async function sendInterviewScheduledEmail(to: string, candidateName: string, jobTitle: string, orgName: string, dateTimeLabel: string, roomUrl: string) {
+  const firstName = candidateName?.split(" ")[0] || "there";
+  await sendBranded(
+    to,
+    `Interview scheduled — ${jobTitle}`,
+    `Your interview with ${orgName} is confirmed.`,
+    `<h1 style="font-size:20px;color:#12203B;margin:0 0 12px;">Your interview is set, ${firstName}</h1>
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">
+       <strong style="color:#12203B;">${orgName}</strong> has scheduled your interview for
+       <strong style="color:#12203B;">${jobTitle}</strong>.
+     </p>
+     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#faf7ee;border-radius:10px;margin:0 0 20px;">
+       <tr><td style="padding:14px 16px;font-size:14px;color:#12203B;font-weight:600;">${dateTimeLabel}</td></tr>
+     </table>
+     ${ctaButton(roomUrl, "Join the interview")}
+     <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:0;">This link becomes active at your scheduled time — no account or download needed.</p>`
+  );
+}
+
+export async function sendCompanyVerificationEmail(to: string, recruiterName: string, approved: boolean) {
+  const firstName = recruiterName?.split(" ")[0] || "there";
+  if (approved) {
+    await sendBranded(
+      to,
+      "Your company has been verified",
+      "You can now post jobs and manage applicants.",
+      `<h1 style="font-size:20px;color:#12203B;margin:0 0 12px;">You're all set, ${firstName} ✓</h1>
+       <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 20px;">
+         Your company registration has been reviewed and approved. You can now log in, post jobs, and
+         start managing applicants on NextLevel Hub.
+       </p>
+       ${ctaButton(`${APP_URL}/recruiter/login`, "Log in to your account")}`
+    );
+  } else {
+    await sendBranded(
+      to,
+      "We couldn't verify your company yet",
+      "Please upload a clearer copy of your registration document.",
+      `<h1 style="font-size:20px;color:#12203B;margin:0 0 12px;">Hi ${firstName},</h1>
+       <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 20px;">
+         We reviewed the document you submitted but weren't able to confirm your company from it. Please
+         log in and upload a clearer copy of your CAC registration document to try again.
+       </p>
+       ${ctaButton(`${APP_URL}/recruiter/login`, "Log in to try again")}`
+    );
+  }
+}
+
 export async function sendAlertEmail(subject: string, bodyHtml: string) {
   const to = process.env.ALERT_EMAIL;
   if (!to) {

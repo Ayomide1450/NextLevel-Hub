@@ -34,11 +34,17 @@ export function wrapEmailTemplate({
       <td align="center">
         <table role="presentation" width="100%" style="max-width:520px;" cellpadding="0" cellspacing="0">
           <tr>
-            <td style="padding-bottom:24px;text-align:center;">
-              <div style="display:inline-flex;align-items:center;gap:8px;">
-                <span style="display:inline-block;width:28px;height:28px;background:${BRAND_INK};border-radius:8px;line-height:28px;text-align:center;color:#fff;font-size:14px;">✈</span>
-                <span style="font-weight:700;font-size:17px;color:${BRAND_INK};vertical-align:middle;">NextLevel Hub</span>
-              </div>
+            <td style="padding-bottom:28px;text-align:center;">
+              <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto;">
+                <tr>
+                  <td style="padding-right:9px;vertical-align:middle;">
+                    <div style="width:32px;height:32px;background:linear-gradient(135deg,${BRAND_INK},#1a2d52);border-radius:9px;line-height:32px;text-align:center;color:${BRAND_GOLD};font-size:15px;">✈</div>
+                  </td>
+                  <td style="vertical-align:middle;">
+                    <span style="font-weight:700;font-size:18px;color:${BRAND_INK};letter-spacing:-0.01em;">NextLevel Hub</span>
+                  </td>
+                </tr>
+              </table>
             </td>
           </tr>
           <tr>

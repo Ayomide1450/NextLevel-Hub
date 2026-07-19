@@ -1,24 +1,10 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
-import { sendEmail } from "@/lib/email";
+import { sendApplicationStatusEmail } from "@/lib/email";
 
 const VALID_STATUSES = ["INTERESTED", "PREPARING", "APPLIED", "ASSESSMENT", "INTERVIEW", "OFFER", "REJECTED", "ACCEPTED"];
-
-const STATUS_EMAIL_COPY: Record<string, { subject: string; body: (title: string, org: string, message?: string | null) => string }> = {
-  INTERVIEW: {
-    subject: "You've been moved to interview stage",
-    body: (title, org) => `<p>Good news — <strong>${org}</strong> would like to move your application for <strong>${title}</strong> to the interview stage.</p><p>Check your dashboard for scheduling details once they're set.</p>`,
-  },
-  OFFER: {
-    subject: "You have an offer!",
-    body: (title, org) => `<p>Congratulations — <strong>${org}</strong> has extended you an offer for <strong>${title}</strong>.</p><p>Log in to your dashboard for next steps.</p>`,
-  },
-  REJECTED: {
-    subject: "An update on your application",
-    body: (title, org, message) => `<p>Thank you for applying to <strong>${title}</strong> at <strong>${org}</strong>. After careful consideration, they've decided not to move forward with your application at this time.</p>${message ? `<p><em>${message}</em></p>` : ""}<p>We know this isn't the news you were hoping for — please don't let it discourage you. There are many more opportunities waiting on NextLevel Hub.</p>`,
-  },
-};
+const NOTIFIABLE_STATUSES = ["INTERVIEW", "OFFER", "REJECTED"] as const;
 
 // POST /api/recruiter/applications/[id]/update — { status?, recruiterNotes?, candidateMessage?, interviewScore? }
 // Only the recruiter who actually posted the opportunity this application is
@@ -28,7 +14,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const session = await auth();
   if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const application = await prisma.application.findUnique({ where: { id }, include: { opportunity: true, user: { select: { email: true } } } });
+  const application = await prisma.application.findUnique({ where: { id }, include: { opportunity: true, user: { select: { name: true, email: true } } } });
   if (!application) return NextResponse.json({ error: "Not found" }, { status: 404 });
   if (application.opportunity.submittedBy !== session.user.id) {
     return NextResponse.json({ error: "Forbidden — you can only manage applicants for your own postings." }, { status: 403 });
@@ -52,12 +38,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   // Notify the candidate on a real status transition — not on every save
   // (e.g. just editing recruiterNotes shouldn't email anyone).
-  if (status && status !== application.status && STATUS_EMAIL_COPY[status]) {
-    const copy = STATUS_EMAIL_COPY[status];
-    sendEmail(
+  if (status && status !== application.status && (NOTIFIABLE_STATUSES as readonly string[]).includes(status)) {
+    sendApplicationStatusEmail(
       application.user.email,
-      copy.subject,
-      copy.body(application.opportunity.title, application.opportunity.organization, candidateMessage ?? application.candidateMessage)
+      application.user.name || "there",
+      application.opportunity.title,
+      application.opportunity.organization,
+      status as "INTERVIEW" | "OFFER" | "REJECTED",
+      candidateMessage ?? application.candidateMessage
     ).catch(() => {});
   }
 
