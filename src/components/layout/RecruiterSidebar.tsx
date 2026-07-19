@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutGrid, FilePlus, ListChecks, Users, ArrowLeft, Settings, BarChart3 } from "lucide-react";
+import { signOut } from "next-auth/react";
+import { LayoutGrid, FilePlus, ListChecks, Users, ArrowLeft, Settings, BarChart3, LogOut } from "lucide-react";
 
 const items = [
   { href: "/recruiter/dashboard", label: "Dashboard", icon: LayoutGrid, exact: true },
@@ -44,6 +45,13 @@ export default function RecruiterSidebar({ onNavigate }: { onNavigate?: () => vo
         <ArrowLeft size={16} />
         Back to app
       </Link>
+      <button
+        onClick={() => signOut({ callbackUrl: "/recruiter/login" })}
+        className="flex items-center gap-2.5 px-3 py-2.5 text-sm text-white/50 hover:text-coral w-full"
+      >
+        <LogOut size={16} />
+        Log out
+      </button>
     </aside>
   );
 }
