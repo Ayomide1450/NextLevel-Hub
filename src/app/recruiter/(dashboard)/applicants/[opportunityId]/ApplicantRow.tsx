@@ -16,7 +16,6 @@ export default function ApplicantRow({
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [notes, setNotes] = useState(recruiterNotes || "");
-  const [score, setScore] = useState(interviewScore?.toString() || "");
   const [scheduleDate, setScheduleDate] = useState("");
   const [showSchedule, setShowSchedule] = useState(false);
   const [showAnswers, setShowAnswers] = useState(false);
@@ -123,25 +122,13 @@ export default function ApplicantRow({
         )}
       </div>
 
-      <div className="grid sm:grid-cols-[1fr_100px] gap-2">
-        <input
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-          onBlur={() => updateApplication({ recruiterNotes: notes })}
-          placeholder="Your notes on this candidate"
-          className="border border-line-2 rounded-lg px-3 py-2 text-xs"
-        />
-        <input
-          type="number"
-          min={1}
-          max={10}
-          value={score}
-          onChange={(e) => setScore(e.target.value)}
-          onBlur={() => score && updateApplication({ interviewScore: score })}
-          placeholder="Score /10"
-          className="border border-line-2 rounded-lg px-3 py-2 text-xs"
-        />
-      </div>
+      <input
+        value={notes}
+        onChange={(e) => setNotes(e.target.value)}
+        onBlur={() => updateApplication({ recruiterNotes: notes })}
+        placeholder="Your notes on this candidate"
+        className="w-full border border-line-2 rounded-lg px-3 py-2 text-xs"
+      />
     </div>
   );
 }
