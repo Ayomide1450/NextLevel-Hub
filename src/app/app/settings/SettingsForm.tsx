@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import Image from "next/image";
 import { signOut, useSession } from "next-auth/react";
 import PhoneInput from "react-phone-number-input";
 import "react-phone-number-input/style.css";
@@ -172,8 +173,9 @@ export default function SettingsForm({
         <h3 className="text-base font-semibold text-ink mb-4">Profile photo</h3>
         <div className="flex items-center gap-4">
           {currentAvatar ? (
-            // eslint-disable-next-line @next/next/no-img-element -- external Supabase Storage URL
-            <img src={currentAvatar} alt="" className="w-16 h-16 rounded-full object-cover border border-line" />
+            <div className="relative w-16 h-16 rounded-full overflow-hidden border border-line">
+              <Image src={currentAvatar} alt="" fill sizes="64px" className="object-cover" />
+            </div>
           ) : (
             <div className="w-16 h-16 rounded-full bg-gold flex items-center justify-center font-display font-bold text-lg text-ink">
               {name.split(" ").map((n) => n[0]).slice(0, 2).join("").toUpperCase() || "?"}

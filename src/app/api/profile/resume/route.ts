@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { uploadResume, getResumeSignedUrl, isStorageConfigured } from "@/lib/supabase";
+import { checkFileReputation } from "@/lib/virus-scan";
 
 const MAX_SIZE = 5 * 1024 * 1024; // 5MB
 const ALLOWED_TYPES = ["application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"];
@@ -29,6 +30,12 @@ export async function POST(request: Request) {
   }
   if (file.size > MAX_SIZE) {
     return NextResponse.json({ error: "File is too large — 5MB max." }, { status: 400 });
+  }
+
+  const buffer = Buffer.from(await file.arrayBuffer());
+  const reputation = await checkFileReputation(buffer);
+  if (!reputation.safe) {
+    return NextResponse.json({ error: `This file couldn't be accepted: ${reputation.reason}` }, { status: 400 });
   }
 
   try {

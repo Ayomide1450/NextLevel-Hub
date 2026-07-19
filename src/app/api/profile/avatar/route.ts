@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { uploadAvatar, isStorageConfigured } from "@/lib/supabase";
+import { checkFileReputation } from "@/lib/virus-scan";
 
 const MAX_SIZE = 3 * 1024 * 1024; // 3MB
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -29,6 +30,12 @@ export async function POST(request: Request) {
   }
   if (file.size > MAX_SIZE) {
     return NextResponse.json({ error: "Image is too large — 3MB max." }, { status: 400 });
+  }
+
+  const buffer = Buffer.from(await file.arrayBuffer());
+  const reputation = await checkFileReputation(buffer);
+  if (!reputation.safe) {
+    return NextResponse.json({ error: `This file couldn't be accepted: ${reputation.reason}` }, { status: 400 });
   }
 
   try {

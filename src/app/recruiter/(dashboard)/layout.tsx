@@ -11,8 +11,13 @@ export default async function RecruiterLayout({ children }: { children: React.Re
   const session = await auth();
   if (!session?.user?.id) redirect("/login?callbackUrl=/recruiter/dashboard");
 
-  const user = await prisma.user.findUnique({ where: { id: session.user.id }, select: { role: true } });
+  const user = await prisma.user.findUnique({
+    where: { id: session.user.id },
+    select: { role: true, profile: { select: { verificationStatus: true, companyRegDocUrl: true } } },
+  });
   if (!user || user.role !== "RECRUITER") redirect("/app/dashboard");
+
+  if (user.profile?.verificationStatus !== "APPROVED") redirect("/recruiter/verify-company");
 
   return <RecruiterShellClient>{children}</RecruiterShellClient>;
 }

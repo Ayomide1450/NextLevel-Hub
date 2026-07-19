@@ -54,7 +54,7 @@ export async function registerUser({
       // Pre-seeded from the signup wizard's "what are you looking for" /
       // "where are you based" steps, if provided — so /app/onboarding can
       // skip questions already answered instead of asking twice.
-      profile: { create: { fullName: name, country: country || undefined, careerInterests: careerInterests ?? [], company: company || undefined } },
+      profile: { create: { fullName: name, country: country || undefined, careerInterests: careerInterests ?? [], company: company || undefined, verificationStatus: role === "RECRUITER" ? "PENDING" : "APPROVED" } },
     },
   });
 
