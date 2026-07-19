@@ -10,6 +10,7 @@ export default async function RecruiterApplicantsPage({ params }: { params: Prom
 
   const opportunity = await prisma.opportunity.findUnique({ where: { id: opportunityId } });
   if (!opportunity || opportunity.submittedBy !== session.user.id) notFound();
+  if (opportunity.applicationMethod !== "INTERNAL") redirect("/recruiter/listings");
 
   const applications = await prisma.application.findMany({
     where: { opportunityId },

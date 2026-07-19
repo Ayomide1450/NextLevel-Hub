@@ -19,6 +19,7 @@ type Initial = {
   remote?: boolean;
   funding?: string;
   deadline?: string;
+  applicationMethod?: string;
   applyUrl?: string;
   imageUrl?: string;
   eligibility?: string;
@@ -38,6 +39,7 @@ export default function OpportunityForm({ initial = {} }: { initial?: Initial })
     remote: initial.remote || false,
     funding: initial.funding || "",
     deadline: initial.deadline ? initial.deadline.slice(0, 10) : "",
+    applicationMethod: initial.applicationMethod || "EXTERNAL",
     applyUrl: initial.applyUrl || "",
     imageUrl: initial.imageUrl || "",
     eligibility: initial.eligibility || "",
@@ -78,8 +80,12 @@ export default function OpportunityForm({ initial = {} }: { initial?: Initial })
 
   async function submit() {
     setError("");
-    if (!form.title || !form.organization || !form.description || !form.applyUrl) {
+    if (!form.title || !form.organization || !form.description) {
       setError("Please fill in all required fields.");
+      return;
+    }
+    if (form.applicationMethod === "EXTERNAL" && !form.applyUrl) {
+      setError("An official application link is required for External opportunities.");
       return;
     }
     setSaving(true);
@@ -183,9 +189,24 @@ export default function OpportunityForm({ initial = {} }: { initial?: Initial })
         <input value={form.imageUrl} onChange={(e) => set("imageUrl", e.target.value)} placeholder="https://..." className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
       </div>
       <div>
-        <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Apply URL *</label>
-        <input value={form.applyUrl} onChange={(e) => set("applyUrl", e.target.value)} placeholder="https://..." className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
+        <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Application method *</label>
+        <div className="flex gap-3">
+          <label className="flex items-center gap-2 text-sm text-ink/70 border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 flex-1 cursor-pointer has-[:checked]:border-ink has-[:checked]:bg-muted">
+            <input type="radio" name="applicationMethod" checked={form.applicationMethod === "EXTERNAL"} onChange={() => set("applicationMethod", "EXTERNAL")} />
+            External — applicants go to the official site
+          </label>
+          <label className="flex items-center gap-2 text-sm text-ink/70 border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 flex-1 cursor-pointer has-[:checked]:border-ink has-[:checked]:bg-muted">
+            <input type="radio" name="applicationMethod" checked={form.applicationMethod === "INTERNAL"} onChange={() => set("applicationMethod", "INTERNAL")} />
+            Internal — applicants apply on this platform
+          </label>
+        </div>
       </div>
+      {form.applicationMethod === "EXTERNAL" && (
+        <div>
+          <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Apply URL *</label>
+          <input value={form.applyUrl} onChange={(e) => set("applyUrl", e.target.value)} placeholder="https://..." className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
+        </div>
+      )}
 
       <button onClick={submit} disabled={saving} className="bg-gold text-ink font-semibold text-sm px-6 py-3 rounded-xl disabled:opacity-60">
         {saving ? "Saving..." : initial.id ? "Save changes" : "Create opportunity"}

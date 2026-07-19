@@ -40,10 +40,13 @@ export default async function RecruiterListingsPage() {
               <p className="text-xs text-ink/50">{l.organization} · {l.deadline ? `Deadline ${new Date(l.deadline).toLocaleDateString()}` : "No deadline"}</p>
             </div>
             <div className="flex items-center gap-3">
-              {l.status === "PUBLISHED" && (
+              {l.status === "PUBLISHED" && l.applicationMethod === "INTERNAL" && (
                 <Link href={`/recruiter/applicants/${l.id}`} className="text-teal text-xs font-semibold">
                   {l._count.applications} applicant{l._count.applications === 1 ? "" : "s"} →
                 </Link>
+              )}
+              {l.status === "PUBLISHED" && l.applicationMethod === "EXTERNAL" && (
+                <span className="text-xs text-ink/40">{l.outboundClicks} outbound click{l.outboundClicks === 1 ? "" : "s"}</span>
               )}
               <span className={`font-mono text-[10px] font-semibold px-2.5 py-1 rounded-md ${STATUS_STYLE[l.status] ?? "bg-muted text-ink/50"}`}>
                 {l.status}

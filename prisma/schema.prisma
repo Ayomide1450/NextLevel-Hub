@@ -179,7 +179,10 @@ model Opportunity {
   remote       Boolean             @default(false)
   funding      String?
   deadline     DateTime?
-  applyUrl     String
+  applicationMethod String @default("EXTERNAL") // "INTERNAL" | "EXTERNAL" — the one field that determines the whole apply workflow; independent of category
+  applyUrl     String? // required only when applicationMethod is EXTERNAL — enforced in application code, not the schema, since Prisma can't do conditional-required fields
+  outboundClicks Int    @default(0) // EXTERNAL only — how many times "Visit Official Website" was actually clicked, distinct from page views
+  shares       Int      @default(0)
   imageUrl        String? // shown on cards and the detail page — a real photo/graphic reads much better than text alone
   eligibility     String? // who can apply — countries, education level, age, etc.
   howToApply      String? // the actual application steps/process

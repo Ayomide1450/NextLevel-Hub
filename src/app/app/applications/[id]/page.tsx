@@ -60,7 +60,9 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
             <div className="space-y-3.5 text-sm">
               <div><div className="text-ink/50 text-xs font-mono uppercase">Deadline</div><div className="font-medium text-ink mt-0.5">{formatDate(application.opportunity.deadline)}</div></div>
               <div><div className="text-ink/50 text-xs font-mono uppercase">Last updated</div><div className="font-medium text-ink mt-0.5">{formatDate(application.updatedAt)}</div></div>
-              <div><div className="text-ink/50 text-xs font-mono uppercase">Official link</div><a href={application.opportunity.applyUrl} target="_blank" className="font-medium text-teal mt-0.5 block truncate">{application.opportunity.applyUrl}</a></div>
+              {application.opportunity.applyUrl && (
+                <div><div className="text-ink/50 text-xs font-mono uppercase">Official link</div><a href={application.opportunity.applyUrl} target="_blank" className="font-medium text-teal mt-0.5 block truncate">{application.opportunity.applyUrl}</a></div>
+              )}
             </div>
           </div>
         </div>

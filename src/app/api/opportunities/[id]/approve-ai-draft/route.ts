@@ -14,7 +14,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
   if (!existing || existing.status !== "AI_DRAFT") {
     return NextResponse.json({ error: "This isn't an AI draft awaiting review." }, { status: 400 });
   }
-  if (existing.applyUrl.includes("REPLACE-ME-verify-this-url")) {
+  if (!existing.applyUrl || existing.applyUrl.includes("REPLACE-ME-verify-this-url")) {
     return NextResponse.json(
       { error: "The apply URL is still the AI placeholder — edit and confirm a real URL before approving." },
       { status: 400 }

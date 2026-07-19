@@ -12,7 +12,7 @@ export default function RecruiterPostJobPage() {
   const router = useRouter();
   const [form, setForm] = useState({
     title: "", organization: "", description: "", category: "REMOTE_JOB",
-    country: "", remote: false, funding: "", deadline: "", applyUrl: "", imageUrl: "",
+    country: "", remote: false, funding: "", deadline: "", applicationMethod: "INTERNAL", applyUrl: "", imageUrl: "",
     eligibility: "", howToApply: "", documentsNeeded: "", benefits: "",
   });
   const [error, setError] = useState("");
@@ -73,9 +73,24 @@ export default function RecruiterPostJobPage() {
           <input type="checkbox" checked={form.remote} onChange={(e) => setForm((f) => ({ ...f, remote: e.target.checked }))} />
           This is a remote position
         </label>
+        <div>
+          <label className="text-xs font-semibold text-ink/70 mb-1.5 block">How should candidates apply? *</label>
+          <div className="flex gap-3">
+            <label className="flex items-center gap-2 text-sm text-ink/70 border border-line-2 rounded-lg px-3.5 py-2.5 flex-1 cursor-pointer has-[:checked]:border-ink has-[:checked]:bg-muted">
+              <input type="radio" name="applicationMethod" checked={form.applicationMethod === "INTERNAL"} onChange={() => setForm((f) => ({ ...f, applicationMethod: "INTERNAL" }))} />
+              On this platform (recommended)
+            </label>
+            <label className="flex items-center gap-2 text-sm text-ink/70 border border-line-2 rounded-lg px-3.5 py-2.5 flex-1 cursor-pointer has-[:checked]:border-ink has-[:checked]:bg-muted">
+              <input type="radio" name="applicationMethod" checked={form.applicationMethod === "EXTERNAL"} onChange={() => setForm((f) => ({ ...f, applicationMethod: "EXTERNAL" }))} />
+              On our own careers site
+            </label>
+          </div>
+        </div>
         <div className="grid grid-cols-2 gap-3">
           <input type="date" value={form.deadline} onChange={(e) => setForm((f) => ({ ...f, deadline: e.target.value }))} placeholder="Deadline (optional)" className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
-          <input type="url" placeholder="Application URL" required value={form.applyUrl} onChange={(e) => setForm((f) => ({ ...f, applyUrl: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
+          {form.applicationMethod === "EXTERNAL" && (
+            <input type="url" placeholder="Application URL" required value={form.applyUrl} onChange={(e) => setForm((f) => ({ ...f, applyUrl: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
+          )}
           <input type="url" placeholder="Image URL (optional)" value={form.imageUrl} onChange={(e) => setForm((f) => ({ ...f, imageUrl: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
         </div>
         <div>

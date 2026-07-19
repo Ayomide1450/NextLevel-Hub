@@ -83,7 +83,7 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
           </div>
           <div className="w-full h-[42px]" style={{ background: "repeating-linear-gradient(90deg, #fff 0 2px, transparent 2px 5px)" }} />
           {!isClosed && (
-            <OpportunityActions opportunityId={opportunity.id} applyUrl={opportunity.applyUrl} savedDefault={!!savedRow} />
+            <OpportunityActions opportunityId={opportunity.id} applyUrl={opportunity.applyUrl} applicationMethod={opportunity.applicationMethod} savedDefault={!!savedRow} />
           )}
         </div>
       </div>
@@ -165,14 +165,25 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
 
           {!isClosed && (
             <div className="pt-2 flex flex-wrap gap-3">
-              <a
-                href={opportunity.applyUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-2 bg-gold text-ink font-semibold text-sm px-6 py-3 rounded-xl hover:-translate-y-0.5 transition-all duration-300"
-              >
-                Apply now →
-              </a>
+              {opportunity.applicationMethod === "INTERNAL" ? (
+                <Link
+                  href={`/app/opportunities/${opportunity.id}/apply`}
+                  className="inline-flex items-center gap-2 bg-gold text-ink font-semibold text-sm px-6 py-3 rounded-xl hover:-translate-y-0.5 transition-all duration-300"
+                >
+                  Apply on Platform →
+                </Link>
+              ) : (
+                opportunity.applyUrl && (
+                  <a
+                    href={opportunity.applyUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-2 bg-gold text-ink font-semibold text-sm px-6 py-3 rounded-xl hover:-translate-y-0.5 transition-all duration-300"
+                  >
+                    Visit Official Website →
+                  </a>
+                )
+              )}
               <Link
                 href={`/app/cover-letters/new?opportunityId=${opportunity.id}&title=${encodeURIComponent(opportunity.title)}&org=${encodeURIComponent(opportunity.organization)}`}
                 className="inline-flex items-center gap-2 border-[1.5px] border-line-2 text-ink font-semibold text-sm px-6 py-3 rounded-xl hover:border-ink transition-all duration-300"

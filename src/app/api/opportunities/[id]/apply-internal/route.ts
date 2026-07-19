@@ -1,0 +1,29 @@
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { getVerifiedUserId } from "@/lib/auth-helpers";
+
+// POST /api/opportunities/[id]/apply-internal — { note? }
+// The real INTERNAL application submission — creates or updates the
+// Application row directly to APPLIED, no external redirect involved at
+// all. This is what makes an INTERNAL opportunity's apply flow genuinely
+// different from an EXTERNAL one, not just a relabeled button.
+export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const userId = await getVerifiedUserId();
+  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const opportunity = await prisma.opportunity.findUnique({ where: { id } });
+  if (!opportunity) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (opportunity.applicationMethod !== "INTERNAL") {
+    return NextResponse.json({ error: "This opportunity isn't set up for on-platform applications." }, { status: 400 });
+  }
+
+  const { note } = await request.json();
+
+  const existing = await prisma.application.findFirst({ where: { userId, opportunityId: id } });
+  const application = existing
+    ? await prisma.application.update({ where: { id: existing.id }, data: { status: "APPLIED", notes: note || undefined } })
+    : await prisma.application.create({ data: { userId, opportunityId: id, status: "APPLIED", notes: note || undefined } });
+
+  return NextResponse.json({ application });
+}

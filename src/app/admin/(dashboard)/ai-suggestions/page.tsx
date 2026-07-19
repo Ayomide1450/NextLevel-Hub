@@ -26,7 +26,7 @@ export default async function AdminAiSuggestionsPage() {
           title: d.title,
           organization: d.organization,
           category: d.category,
-          applyUrl: d.applyUrl,
+          applyUrl: d.applyUrl || "",
         }))}
       />
     </div>

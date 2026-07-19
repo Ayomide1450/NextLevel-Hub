@@ -21,7 +21,8 @@ export default async function AdminEditOpportunityPage({ params }: { params: Pro
           remote: opportunity.remote,
           funding: opportunity.funding || "",
           deadline: opportunity.deadline ? opportunity.deadline.toISOString() : "",
-          applyUrl: opportunity.applyUrl,
+          applicationMethod: opportunity.applicationMethod,
+          applyUrl: opportunity.applyUrl || "",
         }}
       />
     </div>

@@ -5,16 +5,19 @@ import { useRouter } from "next/navigation";
 export default function OpportunityActions({
   opportunityId,
   applyUrl,
+  applicationMethod,
   savedDefault,
 }: {
   opportunityId: string;
-  applyUrl: string;
+  applyUrl: string | null;
+  applicationMethod: string;
   savedDefault: boolean;
 }) {
   const router = useRouter();
   const [saved, setSaved] = useState(savedDefault);
   const [tracking, setTracking] = useState(false);
   const [message, setMessage] = useState("");
+  const isInternal = applicationMethod === "INTERNAL";
 
   async function toggleSave() {
     const res = await fetch("/api/saved", {
@@ -31,6 +34,15 @@ export default function OpportunityActions({
   }
 
   async function startApplication() {
+    // INTERNAL — no redirect anywhere. Sends the candidate to a real
+    // on-platform application flow (resume, note, submit).
+    if (isInternal) {
+      router.push(`/app/opportunities/${opportunityId}/apply`);
+      return;
+    }
+
+    // EXTERNAL — unchanged tracking behavior, now also counting this
+    // specifically as an outbound click (distinct from a page view).
     setTracking(true);
     const res = await fetch("/api/applications", {
       method: "POST",
@@ -41,11 +53,13 @@ export default function OpportunityActions({
       router.push("/login");
       return;
     }
+    fetch(`/api/opportunities/${opportunityId}/outbound-click`, { method: "POST" }).catch(() => {});
     if (res.ok) {
       setMessage("Added to your tracker");
-      window.open(applyUrl, "_blank");
+      if (applyUrl) window.open(applyUrl, "_blank");
     } else {
       setMessage("Already in your tracker");
+      if (applyUrl) window.open(applyUrl, "_blank");
     }
     setTracking(false);
   }
@@ -53,7 +67,7 @@ export default function OpportunityActions({
   return (
     <>
       <button onClick={startApplication} disabled={tracking} className="w-full justify-center bg-gold text-ink font-semibold text-sm py-2.5 rounded-lg disabled:opacity-60">
-        {tracking ? "Opening..." : "Apply now"}
+        {tracking ? "Opening..." : isInternal ? "Apply on Platform" : "Visit Official Website"}
       </button>
       <button onClick={toggleSave} className="w-full justify-center border-[1.5px] border-white/30 text-white font-semibold text-sm py-2.5 rounded-lg">
         {saved ? "Saved ✓" : "Save"}

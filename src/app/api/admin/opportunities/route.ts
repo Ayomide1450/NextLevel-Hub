@@ -8,10 +8,14 @@ export async function POST(request: Request) {
   if (!admin) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const body = await request.json();
-  const { title, organization, description, category, country, remote, funding, deadline, applyUrl, eligibility, howToApply, documentsNeeded, benefits, imageUrl } = body;
+  const { title, organization, description, category, country, remote, funding, deadline, applicationMethod, applyUrl, eligibility, howToApply, documentsNeeded, benefits, imageUrl } = body;
 
-  if (!title || !organization || !description || !category || !applyUrl) {
+  if (!title || !organization || !description || !category) {
     return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+  }
+  const method = applicationMethod === "INTERNAL" ? "INTERNAL" : "EXTERNAL";
+  if (method === "EXTERNAL" && !applyUrl) {
+    return NextResponse.json({ error: "An official application link is required for External opportunities." }, { status: 400 });
   }
 
   const opportunity = await prisma.opportunity.create({
@@ -24,7 +28,8 @@ export async function POST(request: Request) {
       remote: !!remote,
       funding: funding || null,
       deadline: deadline ? new Date(deadline) : null,
-      applyUrl,
+      applicationMethod: method,
+      applyUrl: method === "EXTERNAL" ? applyUrl : null,
       eligibility: eligibility || null,
       howToApply: howToApply || null,
       documentsNeeded: documentsNeeded || null,
