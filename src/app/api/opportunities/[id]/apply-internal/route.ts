@@ -18,12 +18,22 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: "This opportunity isn't set up for on-platform applications." }, { status: 400 });
   }
 
-  const { note } = await request.json();
+  const { note, answers } = await request.json();
 
   const existing = await prisma.application.findFirst({ where: { userId, opportunityId: id } });
   const application = existing
     ? await prisma.application.update({ where: { id: existing.id }, data: { status: "APPLIED", notes: note || undefined } })
     : await prisma.application.create({ data: { userId, opportunityId: id, status: "APPLIED", notes: note || undefined } });
+
+  if (Array.isArray(answers) && answers.length > 0) {
+    // Clear any previous answers first (covers the re-apply/update case) then insert fresh.
+    await prisma.screeningAnswer.deleteMany({ where: { applicationId: application.id } });
+    await prisma.screeningAnswer.createMany({
+      data: answers
+        .filter((a: { questionId: string; answer: string }) => a.answer?.trim())
+        .map((a: { questionId: string; answer: string }) => ({ applicationId: application.id, questionId: a.questionId, answer: a.answer })),
+    });
+  }
 
   return NextResponse.json({ application });
 }

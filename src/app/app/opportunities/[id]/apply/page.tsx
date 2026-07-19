@@ -18,6 +18,7 @@ export default async function InternalApplyPage({ params }: { params: Promise<{ 
 
   const profile = await prisma.profile.findUnique({ where: { userId: session.user.id } });
   const existing = await prisma.application.findFirst({ where: { userId: session.user.id, opportunityId: id } });
+  const questions = await prisma.screeningQuestion.findMany({ where: { opportunityId: id }, orderBy: { order: "asc" } });
 
   return (
     <div className="max-w-xl mx-auto">
@@ -29,6 +30,7 @@ export default async function InternalApplyPage({ params }: { params: Promise<{ 
         opportunityId={id}
         hasResume={Boolean(profile?.resumeUrl)}
         alreadyApplied={Boolean(existing && existing.status !== "INTERESTED" && existing.status !== "PREPARING")}
+        questions={questions.map((q) => ({ id: q.id, question: q.question, required: q.required }))}
       />
     </div>
   );

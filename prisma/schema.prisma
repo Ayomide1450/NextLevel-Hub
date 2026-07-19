@@ -587,3 +587,42 @@ model SavedSearch {
 
   @@index([userId])
 }
+
+// Screening questions — Internal opportunities only, set by the recruiter
+// when posting. A candidate answers each one on the apply page; answers are
+// stored per-application so a recruiter reviewing applicants sees exactly
+// what each candidate said.
+model ScreeningQuestion {
+  id            String   @id @default(cuid())
+  opportunityId String
+  question      String
+  order         Int      @default(0)
+  required      Boolean  @default(true)
+  answers       ScreeningAnswer[]
+
+  @@index([opportunityId, order])
+}
+
+model ScreeningAnswer {
+  id            String            @id @default(cuid())
+  applicationId String
+  questionId    String
+  question      ScreeningQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  answer        String
+
+  @@index([applicationId])
+}
+
+// A message thread scoped to one specific application — recruiter and
+// candidate discussing THAT application, not general-purpose chat. Same
+// polling pattern as the existing SupportMessage/live-chat system.
+model ApplicationMessage {
+  id            String   @id @default(cuid())
+  applicationId String
+  senderType    String   // "RECRUITER" | "CANDIDATE"
+  senderName    String
+  content       String
+  createdAt     DateTime @default(now())
+
+  @@index([applicationId, createdAt])
+}

@@ -15,6 +15,7 @@ export default function RecruiterPostJobPage() {
     country: "", remote: false, funding: "", deadline: "", applicationMethod: "INTERNAL", applyUrl: "", imageUrl: "",
     eligibility: "", howToApply: "", documentsNeeded: "", benefits: "",
   });
+  const [screeningQuestions, setScreeningQuestions] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
@@ -26,7 +27,7 @@ export default function RecruiterPostJobPage() {
     const res = await fetch("/api/recruiter/opportunities", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(form),
+      body: JSON.stringify({ ...form, screeningQuestions: screeningQuestions.map((q) => q.trim()).filter(Boolean) }),
     });
     const data = await res.json();
     setLoading(false);
@@ -86,6 +87,42 @@ export default function RecruiterPostJobPage() {
             </label>
           </div>
         </div>
+
+        {form.applicationMethod === "INTERNAL" && (
+          <div className="bg-muted/50 border border-line-2 rounded-2xl p-5">
+            <label className="text-xs font-semibold text-ink/70 mb-1 block">Screening questions (optional)</label>
+            <p className="text-xs text-ink/50 mb-3">Every applicant answers these before their application is submitted.</p>
+            <div className="space-y-2 mb-3">
+              {screeningQuestions.map((q, i) => (
+                <div key={i} className="flex items-center gap-2">
+                  <span className="w-6 h-6 rounded-full bg-ink text-white text-[11px] font-semibold flex items-center justify-center flex-shrink-0">{i + 1}</span>
+                  <input
+                    value={q}
+                    onChange={(e) => setScreeningQuestions((qs) => qs.map((prev, idx) => (idx === i ? e.target.value : prev)))}
+                    placeholder="e.g. How many years of experience do you have?"
+                    className="flex-1 border border-line-2 rounded-lg px-3 py-2 text-sm bg-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setScreeningQuestions((qs) => qs.filter((_, idx) => idx !== i))}
+                    className="w-8 h-8 flex items-center justify-center rounded-lg text-ink/30 hover:text-coral hover:bg-coral/10 flex-shrink-0"
+                    aria-label="Remove question"
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => setScreeningQuestions((qs) => [...qs, ""])}
+              className="text-xs font-semibold text-teal flex items-center gap-1"
+            >
+              + Add a question
+            </button>
+          </div>
+        )}
+
         <div className="grid grid-cols-2 gap-3">
           <input type="date" value={form.deadline} onChange={(e) => setForm((f) => ({ ...f, deadline: e.target.value }))} placeholder="Deadline (optional)" className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
           {form.applicationMethod === "EXTERNAL" && (

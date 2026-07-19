@@ -28,7 +28,7 @@ export async function POST(request: Request) {
   }
 
   const body = await request.json();
-  const { title, organization, description, category, country, remote, funding, deadline, applicationMethod, applyUrl, eligibility, howToApply, documentsNeeded, benefits, imageUrl } = body;
+  const { title, organization, description, category, country, remote, funding, deadline, applicationMethod, applyUrl, eligibility, howToApply, documentsNeeded, benefits, imageUrl, screeningQuestions } = body;
 
   if (!title || !organization || !description || !category) {
     return NextResponse.json({ error: "Missing required fields." }, { status: 400 });
@@ -59,6 +59,12 @@ export async function POST(request: Request) {
       imageUrl: imageUrl || null,
     },
   });
+
+  if (Array.isArray(screeningQuestions) && screeningQuestions.length > 0) {
+    await prisma.screeningQuestion.createMany({
+      data: screeningQuestions.map((question: string, order: number) => ({ opportunityId: opportunity.id, question, order })),
+    });
+  }
 
   notifyAllAdmins(
     "New recruiter submission awaiting review",

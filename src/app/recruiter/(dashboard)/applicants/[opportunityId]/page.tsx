@@ -18,6 +18,18 @@ export default async function RecruiterApplicantsPage({ params }: { params: Prom
     orderBy: { updatedAt: "desc" },
   });
 
+  const questions = await prisma.screeningQuestion.findMany({ where: { opportunityId }, orderBy: { order: "asc" } });
+  const questionMap = new Map(questions.map((q) => [q.id, q.question]));
+  const allAnswers = await prisma.screeningAnswer.findMany({
+    where: { applicationId: { in: applications.map((a) => a.id) } },
+  });
+  const answersByApplication = new Map<string, { question: string; answer: string }[]>();
+  for (const ans of allAnswers) {
+    const list = answersByApplication.get(ans.applicationId) || [];
+    list.push({ question: questionMap.get(ans.questionId) || "Question", answer: ans.answer });
+    answersByApplication.set(ans.applicationId, list);
+  }
+
   return (
     <div>
       <h2 className="font-display text-2xl text-ink font-semibold mb-1">{opportunity.title}</h2>
@@ -39,6 +51,7 @@ export default async function RecruiterApplicantsPage({ params }: { params: Prom
             interviewRound={a.interviewRound}
             interviewScheduledAt={a.interviewScheduledAt?.toISOString() ?? null}
             interviewScore={a.interviewScore}
+            screeningAnswers={answersByApplication.get(a.id) || []}
           />
         ))}
       </div>

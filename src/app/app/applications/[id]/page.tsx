@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
+import ApplicationMessageThread from "@/components/ui/ApplicationMessageThread";
 
 function formatDate(d: Date | null) {
   if (!d) return "—";
@@ -41,6 +42,13 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
           <h3 className="text-base font-semibold text-ink mb-3">Notes</h3>
           <p className="text-sm text-ink/60">{application.notes || "No notes yet."}</p>
         </div>
+
+        {application.opportunity.applicationMethod === "INTERNAL" && (
+          <div className="bg-white border border-line rounded-2xl p-5 mt-6 lg:mt-0 lg:col-start-1">
+            <h3 className="text-base font-semibold text-ink mb-3">Messages with the recruiter</h3>
+            <ApplicationMessageThread applicationId={application.id} myRole="CANDIDATE" />
+          </div>
+        )}
 
         <div className="space-y-4">
           {application.interviewRound > 0 && (

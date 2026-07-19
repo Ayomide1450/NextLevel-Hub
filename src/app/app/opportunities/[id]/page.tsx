@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { renderSimpleMarkdown } from "@/lib/simple-markdown";
 import { FileText, Users, ClipboardList, ListChecks, Gift } from "lucide-react";
 import ReportOpportunityButton from "@/components/ui/ReportOpportunityButton";
+import ShareButton from "@/components/ui/ShareButton";
 import { auth } from "@/auth";
 import OpportunityActions from "@/components/ui/OpportunityActions";
 
@@ -192,7 +193,8 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
               </Link>
             </div>
           )}
-          <div className="pt-3">
+          <div className="pt-3 flex items-center justify-between">
+            <ShareButton opportunityId={opportunity.id} title={opportunity.title} />
             <ReportOpportunityButton opportunityId={opportunity.id} />
           </div>
         </div>

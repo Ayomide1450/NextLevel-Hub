@@ -2,14 +2,16 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import ApplicationMessageThread from "@/components/ui/ApplicationMessageThread";
 
 const STATUSES = ["INTERESTED", "PREPARING", "APPLIED", "ASSESSMENT", "INTERVIEW", "OFFER", "REJECTED", "ACCEPTED"];
 
 export default function ApplicantRow({
-  id, name, email, status, recruiterNotes, interviewRound, interviewScheduledAt, interviewScore,
+  id, name, email, status, recruiterNotes, interviewRound, interviewScheduledAt, interviewScore, screeningAnswers,
 }: {
   id: string; name: string; email: string; status: string; recruiterNotes: string | null;
   interviewRound: number; interviewScheduledAt: string | null; interviewScore: number | null;
+  screeningAnswers?: { question: string; answer: string }[];
 }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -17,6 +19,8 @@ export default function ApplicantRow({
   const [score, setScore] = useState(interviewScore?.toString() || "");
   const [scheduleDate, setScheduleDate] = useState("");
   const [showSchedule, setShowSchedule] = useState(false);
+  const [showAnswers, setShowAnswers] = useState(false);
+  const [showMessages, setShowMessages] = useState(false);
 
   async function updateApplication(body: Record<string, unknown>) {
     setLoading(true);
@@ -48,6 +52,20 @@ export default function ApplicantRow({
         <div>
           <h3 className="font-semibold text-ink text-sm">{name}</h3>
           <p className="text-xs text-ink/50">{email}</p>
+          {screeningAnswers && screeningAnswers.length > 0 && (
+            <button
+              onClick={() => setShowAnswers((v) => !v)}
+              className="text-[11px] font-semibold text-teal mt-1.5 flex items-center gap-1"
+            >
+              {showAnswers ? "Hide" : "View"} screening answers ({screeningAnswers.length})
+            </button>
+          )}
+          <button
+            onClick={() => setShowMessages((v) => !v)}
+            className="text-[11px] font-semibold text-ink/50 hover:text-ink mt-1.5 ml-3 inline-flex items-center gap-1"
+          >
+            {showMessages ? "Hide" : "Message candidate"}
+          </button>
         </div>
         <select
           value={status}
@@ -58,6 +76,23 @@ export default function ApplicantRow({
           {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
         </select>
       </div>
+
+      {showAnswers && screeningAnswers && screeningAnswers.length > 0 && (
+        <div className="bg-teal/5 border border-teal/20 rounded-xl p-4 mb-3 space-y-3">
+          {screeningAnswers.map((qa, i) => (
+            <div key={i}>
+              <p className="text-[11px] font-semibold text-ink/50 uppercase tracking-wide mb-0.5">{qa.question}</p>
+              <p className="text-sm text-ink">{qa.answer}</p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {showMessages && (
+        <div className="mb-3">
+          <ApplicationMessageThread applicationId={id} myRole="RECRUITER" />
+        </div>
+      )}
 
       {interviewRound > 0 && (
         <div className="bg-muted rounded-lg p-3 mb-3 text-xs text-ink/70">
