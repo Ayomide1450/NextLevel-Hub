@@ -54,51 +54,65 @@ export default async function OpsDashboardPage() {
 
   return (
     <div>
+      <div className="flex items-center gap-2.5 mb-1">
+        <span className="w-1.5 h-1.5 rounded-full bg-gold" />
+        <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink/40">Live Operations</span>
+      </div>
       <h2 className="font-display text-2xl text-ink font-semibold mb-1">Operations Dashboard</h2>
       <p className="text-sm text-ink/60 mb-6">
         Synthetic checks run hourly (see <code className="font-mono bg-muted px-1 rounded">vercel.json</code>). AI analysis is generated on-demand for recent errors, not stored permanently.
       </p>
 
-      <div className={`rounded-2xl p-5 mb-6 ${anyFailing24h ? "bg-coral/10 border border-coral/30" : "bg-teal/10 border border-teal/30"}`}>
-        <div className="font-semibold text-sm text-ink">
-          {anyFailing24h ? "⚠ One or more checks failing in the last 24h" : "✓ All monitored targets healthy in the last 24h"}
+      <div className="bg-ink rounded-[20px] p-6 text-white shadow-[0_30px_60px_-30px_rgba(18,32,59,0.55)] mb-8">
+        <div className="flex items-center justify-between pb-4 border-b border-white/10 mb-5">
+          <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold">System Status</span>
+          <span className={`flex items-center gap-2 font-mono text-[11px] font-semibold ${anyFailing24h ? "text-coral" : "text-teal-light"}`}>
+            <span className={`w-1.5 h-1.5 rounded-full ${anyFailing24h ? "bg-coral animate-pulse2" : "bg-teal-light"}`} />
+            {anyFailing24h ? "Degraded — check failing targets below" : "All systems healthy"}
+          </span>
         </div>
-      </div>
 
-      <h3 className="text-sm font-semibold text-ink mb-3">Uptime (7 days)</h3>
-      <div className="grid sm:grid-cols-2 md:grid-cols-3 gap-3 mb-8">
-        {uptimeByTarget.length === 0 && (
-          <div className="col-span-full bg-muted rounded-xl p-6 text-center text-sm text-ink/40">
-            No check history yet — the first cron run will populate this.
+        <div className="font-mono text-[10px] uppercase tracking-[0.1em] text-white/40 mb-3">7-Day Uptime</div>
+        {uptimeByTarget.length === 0 ? (
+          <p className="text-sm text-white/40 py-4">No check history yet — the first cron run will populate this.</p>
+        ) : (
+          <div className="grid sm:grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-4">
+            {uptimeByTarget.map((t) => (
+              <div key={t.target} className="border-b border-white/[0.07] pb-3 last:border-none">
+                <div className="flex items-center gap-1.5 mb-1">
+                  <span className={`w-[5px] h-[5px] rounded-full ${t.failing24h ? "bg-coral" : "bg-teal-light"}`} />
+                  <span className="font-mono text-[10.5px] uppercase tracking-wide text-white/50">{t.target}</span>
+                </div>
+                <div className={`font-display text-[26px] font-semibold leading-tight ${t.uptimePct !== null && t.uptimePct < 99 ? "text-coral" : "text-white"}`}>
+                  {t.uptimePct !== null ? `${t.uptimePct}%` : "—"}
+                </div>
+                <div className="text-[11px] text-white/35 mt-0.5">{t.totalChecks} checks recorded</div>
+              </div>
+            ))}
           </div>
         )}
-        {uptimeByTarget.map((t) => (
-          <div key={t.target} className={`bg-white border rounded-xl p-4 ${t.failing24h ? "border-coral/40" : "border-line"}`}>
-            <div className="text-xs font-mono text-ink/50 uppercase">{t.target}</div>
-            <div className={`text-2xl font-semibold mt-1 ${t.uptimePct !== null && t.uptimePct < 99 ? "text-coral" : "text-ink"}`}>
-              {t.uptimePct !== null ? `${t.uptimePct}%` : "—"}
-            </div>
-            <div className="text-[11px] text-ink/40 mt-0.5">{t.totalChecks} checks / 7d</div>
-          </div>
-        ))}
       </div>
 
-      <h3 className="text-sm font-semibold text-ink mb-3">Recent errors + AI analysis</h3>
+      <div className="flex items-center gap-2 mb-3">
+        <span className="w-1 h-1 rounded-full bg-ink/30" />
+        <h3 className="text-sm font-semibold text-ink">Recent errors + AI analysis</h3>
+      </div>
       {analyzedErrors.length === 0 && (
         <div className="bg-muted rounded-xl p-6 text-center text-sm text-ink/40 mb-8">No recent errors logged.</div>
       )}
       <div className="space-y-3 mb-8">
         {analyzedErrors.map((e) => (
-          <div key={e.id} className="bg-white border border-line rounded-2xl p-5">
+          <div key={e.id} className="bg-white border border-line rounded-2xl p-5 hover:border-line-2 transition-colors">
             <div className="flex justify-between items-start mb-2">
               <div>
                 <span className="font-mono text-xs bg-muted px-2 py-1 rounded-md text-ink/60">{e.source}</span>
                 <span className="text-xs text-ink/40 ml-2">{e.createdAt.toLocaleString()}</span>
               </div>
               {e.analysis && (
-                <span className={`text-[11px] font-semibold px-2 py-1 rounded-md ${
+                <span className={`flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full ${
                   e.analysis.priority === "Critical" || e.analysis.priority === "High" ? "bg-coral/10 text-coral" : "bg-gold/10 text-gold-deep"
                 }`}>
+                  <span className={`w-1.5 h-1.5 rounded-full ${e.analysis.priority === "Critical" || e.analysis.priority === "High" ? "bg-coral" : "bg-gold"}`} />
                   {e.analysis.priority} priority
                 </span>
               )}
@@ -120,15 +134,18 @@ export default async function OpsDashboardPage() {
       <div className="grid sm:grid-cols-2 gap-4 mb-8">
         <div className="bg-white border border-line rounded-2xl p-5">
           <div className="font-mono text-[11px] uppercase text-ink/50">Locked accounts right now</div>
-          <div className="text-2xl font-semibold text-ink mt-1">{lockedAccountsCount}</div>
+          <div className="font-display text-[28px] font-semibold text-ink mt-1">{lockedAccountsCount}</div>
         </div>
         <div className="bg-white border border-line rounded-2xl p-5">
           <div className="font-mono text-[11px] uppercase text-ink/50">Rate-limit hits (24h)</div>
-          <div className="text-2xl font-semibold text-ink mt-1">{rateLimitEvents24h}</div>
+          <div className="font-display text-[28px] font-semibold text-ink mt-1">{rateLimitEvents24h}</div>
         </div>
       </div>
 
-      <h3 className="text-sm font-semibold text-ink mb-3">Recent admin actions</h3>
+      <div className="flex items-center gap-2 mb-3">
+        <span className="w-1 h-1 rounded-full bg-ink/30" />
+        <h3 className="text-sm font-semibold text-ink">Recent admin actions</h3>
+      </div>
       <div className="bg-white border border-line rounded-2xl overflow-hidden mb-8">
         {recentAuditLog.length === 0 && <p className="p-5 text-sm text-ink/40 text-center">No actions logged yet.</p>}
         {recentAuditLog.map((a, i) => (
@@ -138,7 +155,10 @@ export default async function OpsDashboardPage() {
         ))}
       </div>
 
-      <h3 className="text-sm font-semibold text-ink mb-3">Recent check runs</h3>
+      <div className="flex items-center gap-2 mb-3">
+        <span className="w-1 h-1 rounded-full bg-ink/30" />
+        <h3 className="text-sm font-semibold text-ink">Recent check runs</h3>
+      </div>
       <div className="bg-white border border-line rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
         <table className="w-full text-xs">
