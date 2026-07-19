@@ -2,6 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import UserRoleSelect from "@/components/ui/UserRoleSelect";
 import UserSecurityActions from "@/components/ui/UserSecurityActions";
+import CompanyVerifyBadge from "@/components/ui/CompanyVerifyBadge";
 
 export default async function AdminUsersPage({
   searchParams,
@@ -14,7 +15,7 @@ export default async function AdminUsersPage({
   const users = await prisma.user.findMany({
     where: roleFilter ? { role: roleFilter as never } : {},
     orderBy: { createdAt: "desc" },
-    include: { profile: { select: { company: true } } },
+    include: { profile: { select: { company: true, companyVerified: true } } },
   });
 
   const filters = [
@@ -62,7 +63,13 @@ export default async function AdminUsersPage({
               return (
                 <tr key={u.id} className="border-t border-line">
                   <td className="px-5 py-3 font-medium text-ink">{u.name || "—"}</td>
-                  <td className="px-5 py-3 text-ink/60">{u.profile?.company || "—"}</td>
+                  <td className="px-5 py-3 text-ink/60">
+                    {u.profile?.company ? (
+                      <CompanyVerifyBadge userId={u.id} company={u.profile.company} verified={u.profile.companyVerified ?? false} />
+                    ) : (
+                      "—"
+                    )}
+                  </td>
                   <td className="px-5 py-3 text-ink/60">{u.email}</td>
                   <td className="px-5 py-3 text-ink/60 font-mono text-xs">{u.createdAt.toLocaleDateString()}</td>
                   <td className="px-5 py-3"><UserRoleSelect id={u.id} role={u.role} /></td>

@@ -14,13 +14,13 @@ const items = [
 export default function RecruiterSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   return (
-    <aside className="bg-ink text-white p-5 flex flex-col h-screen sticky top-0">
+    <aside className="bg-ink text-white p-5 flex flex-col h-dvh sticky top-0 overflow-hidden">
       <Link href="/recruiter/dashboard" onClick={onNavigate} className="flex items-center gap-2.5 font-display font-bold text-lg mb-1 px-2">
         NextLevel
       </Link>
       <div className="font-mono text-[11px] uppercase tracking-wide text-gold px-2 mb-7">Recruiter</div>
 
-      <nav className="flex-1">
+      <nav className="flex-1 overflow-y-auto min-h-0">
         {items.map((item) => {
           const active = item.exact ? pathname === item.href : pathname?.startsWith(item.href);
           return (

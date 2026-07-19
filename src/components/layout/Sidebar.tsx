@@ -67,7 +67,7 @@ export default function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const isFree = usage ? !usage.isPremium : false;
 
   return (
-    <aside className="bg-ink text-white p-5 flex flex-col h-screen sticky top-0 overflow-y-auto">
+    <aside className="bg-ink text-white p-5 flex flex-col h-dvh sticky top-0 overflow-y-auto">
       <Link href="/app/dashboard" onClick={onNavigate} className="flex items-center gap-2.5 font-display font-bold text-lg mb-9 px-2">
         <span className="w-[30px] h-[30px] rounded-lg bg-gold flex items-center justify-center">
           <Plane size={16} className="text-ink" />

@@ -74,7 +74,7 @@ export default function AdminSidebar({ role, onNavigate }: { role: AdminRole; on
   ];
 
   return (
-    <aside className="bg-ink text-white p-5 flex flex-col h-screen sticky top-0 overflow-hidden">
+    <aside className="bg-ink text-white p-5 flex flex-col h-dvh sticky top-0 overflow-hidden">
       <div className="flex items-center gap-2.5 font-display font-bold text-lg mb-1 px-2">
         NextLevel
       </div>
