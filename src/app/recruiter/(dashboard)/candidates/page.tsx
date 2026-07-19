@@ -1,74 +1,65 @@
+import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
-import { CAREER_INTERESTS, COUNTRIES } from "@/lib/options";
+import Link from "next/link";
 
-export default async function RecruiterCandidatesPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ interest?: string; country?: string; q?: string }>;
-}) {
-  const { interest, country, q } = await searchParams;
+const STATUS_STYLE: Record<string, string> = {
+  APPLIED: "bg-muted text-ink/60",
+  SCREENING: "bg-gold/10 text-gold-deep",
+  INTERVIEW: "bg-teal/10 text-teal",
+  OFFER: "bg-teal/15 text-teal",
+  REJECTED: "bg-coral/10 text-coral",
+};
 
-  const candidates = await prisma.profile.findMany({
-    where: {
-      fullName: { not: null },
-      ...(interest ? { careerInterests: { has: interest } } : {}),
-      ...(country ? { country } : {}),
-      ...(q ? { fullName: { contains: q, mode: "insensitive" } } : {}),
-    },
-    take: 30,
-    orderBy: { id: "desc" },
-  });
+export default async function RecruiterCandidatesPage() {
+  const session = await auth();
+  const applications = session?.user?.id
+    ? await prisma.application.findMany({
+        where: { opportunity: { submittedBy: session.user.id, applicationMethod: "INTERNAL" } },
+        include: { user: { select: { name: true, email: true } }, opportunity: { select: { id: true, title: true } } },
+        orderBy: { updatedAt: "desc" },
+      })
+    : [];
+
+  const grouped = new Map<string, { title: string; rows: typeof applications }>();
+  for (const app of applications) {
+    const key = app.opportunity.id;
+    if (!grouped.has(key)) grouped.set(key, { title: app.opportunity.title, rows: [] });
+    grouped.get(key)!.rows.push(app);
+  }
 
   return (
     <div>
       <h2 className="font-display text-2xl text-ink font-semibold mb-1">Candidates</h2>
-      <p className="text-sm text-ink/60 mb-6">
-        {candidates.length} match{candidates.length === 1 ? "" : "es"} — showing profile info candidates have
-        shared for discovery. Contact details aren&apos;t shown directly; reach out through the platform.
-      </p>
+      <p className="text-sm text-ink/60 mb-6">Everyone who&apos;s applied to your listings, grouped by job.</p>
 
-      <form className="flex flex-wrap gap-2.5 mb-6">
-        <input
-          name="q"
-          defaultValue={q}
-          placeholder="Search by name"
-          className="border border-line-2 rounded-lg px-3.5 py-2 text-sm"
-        />
-        <select name="interest" defaultValue={interest || ""} className="border border-line-2 rounded-lg px-3.5 py-2 text-sm bg-white">
-          <option value="">Any interest</option>
-          {CAREER_INTERESTS.map((i) => <option key={i} value={i}>{i}</option>)}
-        </select>
-        <select name="country" defaultValue={country || ""} className="border border-line-2 rounded-lg px-3.5 py-2 text-sm bg-white">
-          <option value="">Any country</option>
-          {COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
-        </select>
-        <button type="submit" className="bg-ink text-white text-sm font-semibold px-4 py-2 rounded-lg">Filter</button>
-      </form>
-
-      {candidates.length === 0 && (
-        <div className="bg-muted rounded-2xl p-10 text-center text-sm text-ink/40">No candidates match those filters yet.</div>
+      {grouped.size === 0 && (
+        <div className="bg-muted rounded-2xl p-10 text-center text-sm text-ink/40">
+          No applicants yet across your Internal listings.
+        </div>
       )}
 
-      <div className="grid sm:grid-cols-2 gap-4">
-        {candidates.map((c) => (
-          <div key={c.id} className="bg-white border border-line rounded-2xl p-5">
-            <div className="flex items-center gap-3 mb-3">
-              <div className="w-10 h-10 rounded-full bg-ink text-white flex items-center justify-center font-mono text-xs font-semibold shrink-0">
-                {(c.fullName ?? "?").split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase()}
-              </div>
-              <div className="min-w-0">
-                <div className="font-semibold text-ink text-sm truncate">{c.fullName}</div>
-                <div className="text-xs text-ink/50 truncate">{c.country || "Location not set"}</div>
-              </div>
+      <div className="space-y-6">
+        {[...grouped.entries()].map(([opportunityId, group]) => (
+          <div key={opportunityId}>
+            <div className="flex items-center justify-between mb-2.5">
+              <h3 className="text-sm font-semibold text-ink">{group.title}</h3>
+              <Link href={`/recruiter/applicants/${opportunityId}`} className="text-xs font-semibold text-teal">
+                Manage this listing →
+              </Link>
             </div>
-            {c.education && <div className="text-xs text-ink/60 mb-2">{c.education}</div>}
-            {c.careerInterests.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
-                {c.careerInterests.slice(0, 4).map((i) => (
-                  <span key={i} className="bg-muted text-ink/60 text-[11px] px-2 py-1 rounded-md">{i}</span>
-                ))}
-              </div>
-            )}
+            <div className="bg-white border border-line rounded-2xl overflow-hidden">
+              {group.rows.map((app, i) => (
+                <div key={app.id} className={`flex items-center justify-between px-5 py-3 ${i !== group.rows.length - 1 ? "border-b border-line" : ""}`}>
+                  <div>
+                    <div className="text-sm font-medium text-ink">{app.user.name || app.user.email}</div>
+                    <div className="text-xs text-ink/40">{app.user.email}</div>
+                  </div>
+                  <span className={`font-mono text-[10.5px] font-semibold px-2.5 py-1 rounded-full ${STATUS_STYLE[app.status] || "bg-muted text-ink/50"}`}>
+                    {app.status}
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
         ))}
       </div>

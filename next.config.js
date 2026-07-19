@@ -7,6 +7,7 @@ const nextConfig = {
       // provide arbitrary URLs) — broad on purpose, unlike the Supabase
       // pattern above which is scoped narrowly because it's our own storage.
       { protocol: "https", hostname: "**" },
+      { protocol: "http", hostname: "**" },
     ],
   },
   // CORS: deliberately not configured. No Access-Control-Allow-Origin header
