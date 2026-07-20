@@ -32,7 +32,7 @@ export default function ErrorAnalyzer() {
           className="flex items-center gap-1.5 bg-ink text-white text-xs font-semibold px-3.5 py-2 rounded-lg disabled:opacity-60"
         >
           <Sparkles size={13} />
-          {loading ? "Analyzing..." : "Analyze last 50 errors"}
+          {loading ? "Analyzing..." : "Analyze unresolved (last 7 days)"}
         </button>
       </div>
       {error && <p className="text-coral text-sm">{error}</p>}

@@ -23,14 +23,18 @@ export async function POST() {
   }
 
   const errors = await prisma.errorLog.findMany({
-    where: { message: { not: { startsWith: "SUCCESS:" } } },
+    where: {
+      message: { not: { startsWith: "SUCCESS:" } },
+      resolved: false,
+      createdAt: { gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) }, // last 7 days only — older unresolved errors are shown in the raw list below, but don't need repeating in every fresh analysis
+    },
     orderBy: { createdAt: "desc" },
     take: 50,
     select: { source: true, message: true, createdAt: true },
   });
 
   if (errors.length === 0) {
-    return NextResponse.json({ analysis: "No errors logged — nothing to analyze." });
+    return NextResponse.json({ analysis: "No unresolved errors in the last 7 days — nothing to analyze." });
   }
 
   const errorText = errors

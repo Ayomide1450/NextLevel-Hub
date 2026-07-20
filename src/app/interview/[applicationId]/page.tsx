@@ -41,6 +41,11 @@ export default async function InterviewRoomPage({ params }: { params: Promise<{ 
         allow="camera; microphone; fullscreen; display-capture; autoplay"
         className="flex-1 w-full border-0"
       />
+      <div className="px-4 sm:px-6 py-2.5 text-center bg-ink border-t border-white/10">
+        <p className="text-white/40 text-xs">
+          Trouble joining? <a href="/contact" className="text-white/70 underline">Contact support</a>
+        </p>
+      </div>
     </div>
   );
 }

@@ -316,11 +316,13 @@ model UsageEvent {
 // anonymous/unauthenticated requests too, and we don't want a failed error-log
 // write to cascade-delete or block on a user relation).
 model ErrorLog {
-  id        String   @id @default(cuid())
-  source    String   // e.g. "api/ai/resume", "api/auth/register"
-  message   String
-  stack     String?
-  createdAt DateTime @default(now())
+  id         String    @id @default(cuid())
+  source     String    // e.g. "api/ai/resume", "api/auth/register"
+  message    String
+  stack      String?
+  resolved   Boolean   @default(false)
+  resolvedAt DateTime?
+  createdAt  DateTime  @default(now())
 
   @@index([createdAt])
   @@index([source])

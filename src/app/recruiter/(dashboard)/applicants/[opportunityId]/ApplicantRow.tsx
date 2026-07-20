@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, CalendarClock } from "lucide-react";
 import ApplicationMessageThread from "@/components/ui/ApplicationMessageThread";
 
 const STATUSES = ["INTERESTED", "PREPARING", "APPLIED", "ASSESSMENT", "INTERVIEW", "OFFER", "REJECTED", "ACCEPTED"];
@@ -170,18 +170,23 @@ export default function ApplicantRow({
                 Schedule {interviewRound > 0 ? "next round" : "interview"}
               </button>
             ) : (
-              <>
+              <div className="w-full">
+                <label className="text-[11px] font-semibold text-ink/60 mb-1.5 flex items-center gap-1.5">
+                  <CalendarClock size={13} className="text-ink/40" /> Interview date &amp; time
+                </label>
                 <input
                   type="datetime-local"
                   value={scheduleDate}
                   onChange={(e) => setScheduleDate(e.target.value)}
-                  className="border border-line-2 rounded-lg px-2 py-1.5 text-xs"
+                  className="w-full border-[1.5px] border-line-2 rounded-lg px-3 py-2.5 text-sm mb-2"
                 />
-                <button onClick={handleSchedule} disabled={loading || !scheduleDate} className="bg-ink text-white text-xs font-semibold px-3 py-1.5 rounded-lg disabled:opacity-60">
-                  Confirm
-                </button>
-                <button onClick={() => setShowSchedule(false)} className="text-xs text-ink/50">Cancel</button>
-              </>
+                <div className="flex gap-2">
+                  <button onClick={handleSchedule} disabled={loading || !scheduleDate} className="bg-ink text-white text-xs font-semibold px-3.5 py-2 rounded-lg disabled:opacity-60">
+                    Confirm
+                  </button>
+                  <button onClick={() => setShowSchedule(false)} className="text-xs text-ink/50">Cancel</button>
+                </div>
+              </div>
             )}
           </div>
 

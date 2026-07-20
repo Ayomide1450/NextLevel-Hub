@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { CheckCircle2, XCircle, AlertTriangle } from "lucide-react";
 import ErrorAnalyzer from "./ErrorAnalyzer";
+import ResolveErrorButton from "./ResolveErrorButton";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { redirect } from "next/navigation";
 
@@ -37,7 +38,7 @@ export default async function AdminHealthPage() {
   const admin = await getVerifiedAdmin("MASTER");
   if (!admin) redirect("/admin"); // hidden from nav for lower ranks, but also hard-blocked if visited directly
 
-  const NOT_SUCCESS = { message: { not: { startsWith: "SUCCESS:" } } };
+  const NOT_SUCCESS = { message: { not: { startsWith: "SUCCESS:" } }, resolved: false };
 
   const [dbOk, recentErrors, errorCountsBySource24h, errorCountsBySource7d] = await Promise.all([
     checkDb(),
@@ -140,7 +141,10 @@ export default async function AdminHealthPage() {
                   <details key={e.id} className={`px-5 py-4 ${i < errors.length - 1 ? "border-b border-line" : ""}`}>
                     <summary className="cursor-pointer flex flex-col sm:flex-row sm:justify-between sm:items-center gap-1 text-sm">
                       <span className="text-ink break-words min-w-0">{e.message}</span>
-                      <span className="text-ink/40 text-xs shrink-0 sm:ml-3">{new Date(e.createdAt).toLocaleString()}</span>
+                      <span className="flex items-center gap-3 shrink-0 sm:ml-3">
+                        <span className="text-ink/40 text-xs">{new Date(e.createdAt).toLocaleString()}</span>
+                        <ResolveErrorButton id={e.id} />
+                      </span>
                     </summary>
                     {e.stack && (
                       <pre className="text-xs text-ink/50 bg-muted rounded-lg p-3 mt-2 overflow-x-auto whitespace-pre-wrap break-all">
