@@ -104,7 +104,7 @@ export default function AiSuggestionsClient({ drafts }: { drafts: Draft[] }) {
             <input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="e.g. remote UX internships 2026"
+              placeholder="e.g. scholarships open to Nigerian students 2026"
               className="flex-1 border border-line-2 rounded-lg px-3 py-2 text-sm"
             />
             <button

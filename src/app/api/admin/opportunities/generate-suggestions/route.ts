@@ -15,19 +15,34 @@ you have no way to confirm current deadlines, URLs, or even whether a program is
 programs are a reasonable starting point, but every field you produce should be treated by the reviewer as
 "needs verification," not as fact.
 
+AUDIENCE: This platform serves a global audience but is anchored in Nigeria first. Unless the admin's request
+clearly asks for something else, prioritize opportunities that are genuinely open to Nigerian applicants —
+either Nigeria-specific programs, or international/global programs that explicitly include Nigeria or "all
+countries"/"all nationalities" in their eligibility. Do not suggest a program that excludes Nigerians (e.g.
+"EU citizens only," "US residents only") unless the admin's request specifically asked for that region.
+
+FRESHNESS: Prefer programs that run on a recurring annual/biennial cycle and are broadly known to still be
+active in recent years, over one-off programs you're unsure have continued. If you are not reasonably confident
+a program is still running, say so plainly in the description (e.g. "Note: confirm this program is still active
+before publishing") rather than presenting it as current with confidence you don't have.
+
+EVERY FIELD BELOW IS MANDATORY — do not leave eligibility, howToApply, documentsNeeded, or benefits thin,
+vague, or generic. A reviewer should be able to publish your draft with only minor edits, not have to write
+these sections themselves from scratch. If you genuinely don't know specifics for one of these fields for a
+given program, choose a different, better-known program instead of submitting a thin draft.
+
 Write COMPLETE, DETAILED content for each field below — this platform is meant to be the definitive source a
 visitor needs, not a teaser that sends them elsewhere to actually learn what the opportunity is. Someone reading
 only this listing should understand everything they need before deciding whether to apply.
 
 Return ONLY a JSON object of exactly this shape — a bare array is not valid here, it must be wrapped:
 { "items": [ {
-  "title": string,
-  "organization": string,
+  "title": string, "organization": string,
   "description": string (3-5 sentences: what this opportunity IS, its purpose, and why it matters — not just a restated title),
-  "eligibility": string (who can apply — countries/regions, education level, age, field of study, any other real qualifying criteria),
-  "howToApply": string (the actual application process/steps, as concretely as you can),
-  "documentsNeeded": string (e.g. transcript, passport copy, recommendation letters, personal statement — use "- " bullet points),
-  "benefits": string (what winning/being accepted actually includes — stipend amount, travel, mentorship, certificate, etc.),
+  "eligibility": string (REQUIRED, specific — who can apply: countries/regions including whether Nigeria qualifies, education level, age, field of study),
+  "howToApply": string (REQUIRED, specific — the actual application process/steps),
+  "documentsNeeded": string (REQUIRED — e.g. transcript, passport copy, recommendation letters; use "- " bullet points),
+  "benefits": string (REQUIRED, specific — stipend amount, travel, mentorship, certificate, whatever is actually included),
   "category": one of ${CATEGORIES.join("|")}, "country": string or null, "remote": boolean, "funding": string or null (e.g. "Fully funded", "Partial funding", "Unpaid")
 }, ... ] }
 Do not include a deadline or applyUrl in any item — a human will look those up and confirm them; do not guess.`;
@@ -69,6 +84,10 @@ export async function POST(request: Request) {
       { role: "user", content: `Generate ${requestedCount} draft opportunities.` },
     ]);
     drafts = Array.isArray(result?.items) ? result.items : [];
+    // Enforce what the prompt asked for — drop any draft that's still
+    // missing a field we explicitly told the AI was mandatory, rather than
+    // silently letting it through as null and shipping a thin listing.
+    drafts = drafts.filter((d) => d.title && d.organization && d.description && d.eligibility && d.howToApply && d.documentsNeeded && d.benefits);
     if (drafts.length === 0) {
       throw new Error("AI response didn't include a valid items array.");
     }
@@ -106,5 +125,8 @@ export async function POST(request: Request) {
     )
   );
 
-  return NextResponse.json({ created: created.length });
+  return NextResponse.json({
+    created: created.length,
+    note: created.length < requestedCount ? `Requested ${requestedCount}, but only ${created.length} had every required field filled in properly.` : undefined,
+  });
 }

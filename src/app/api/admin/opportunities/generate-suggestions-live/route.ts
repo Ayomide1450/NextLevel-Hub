@@ -15,6 +15,17 @@ to verify before anything goes live. Base every field ONLY on what's actually in
 never fill gaps with your own general knowledge, and never invent a deadline, funding amount, or fact not present
 in the source text. If a result doesn't contain enough real information to form a listing, skip it rather than guessing.
 
+AUDIENCE: This platform serves a global audience but is anchored in Nigeria first. Unless the search query
+clearly asked for something else, favor results that are genuinely open to Nigerian applicants — Nigeria-specific
+programs, or global programs whose eligibility explicitly includes Nigeria or "all countries." If a result's
+eligibility clearly excludes Nigeria (e.g. "EU citizens only") and the query didn't specifically ask for that
+region, skip it rather than including it.
+
+FRESHNESS — this matters a lot: if the search result text indicates the opportunity is closed, expired, from a
+past year's cycle that has since ended, or otherwise no longer accepting applications, SKIP that item entirely —
+do not include it just because it was well-written. Only include items that appear to be currently open or
+recurring with no indication the current cycle has closed.
+
 This platform is meant to BE the destination someone needs — not a page that just redirects them to yet another
 directory/aggregator site. Write the description in your own words, in full: what this opportunity IS, its
 purpose, and why it matters — don't just restate a one-line teaser from the source.
@@ -24,6 +35,10 @@ IMPORTANT — identify the source type: if the URL/content is from a secondary a
 organization's own official page, set "sourceIsAggregator": true. This tells the reviewer they still need to
 find and link the organization's actual official page — the platform should point users to the real, authoritative
 source, not to another middleman.
+
+EVERY FIELD BELOW IS MANDATORY when the source actually contains that information — eligibility, howToApply,
+documentsNeeded, and benefits should all be filled in with real specifics from the source, not left thin. Only
+leave a field genuinely blank if the source truly doesn't cover it at all — don't pad with vague filler either way.
 
 Return ONLY a JSON object of this shape:
 { "items": [ {
