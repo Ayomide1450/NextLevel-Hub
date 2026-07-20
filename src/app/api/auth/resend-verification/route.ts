@@ -25,14 +25,15 @@ export async function POST(request: Request) {
   const user = await prisma.user.findUnique({ where: { email: email.toLowerCase() } });
 
   if (user && !user.emailVerified) {
-    // Clear any previous unused tokens for this email so old links stop working.
+    // Clear any previous unused tokens for this email so old links/codes stop working.
     await prisma.verificationToken.deleteMany({ where: { identifier: user.email } });
 
     const token = crypto.randomBytes(32).toString("hex");
+    const code = crypto.randomInt(100000, 999999).toString();
     await prisma.verificationToken.create({
-      data: { identifier: user.email, token, expires: new Date(Date.now() + 24 * 60 * 60 * 1000) },
+      data: { identifier: user.email, token, code, expires: new Date(Date.now() + 24 * 60 * 60 * 1000) },
     });
-    await sendVerificationEmail(user.email, `${APP_URL}/verify-email/${token}`);
+    await sendVerificationEmail(user.email, `${APP_URL}/verify-email/${token}`, code);
   }
 
   return NextResponse.json({ message: "If that email needs verifying, a new link is on its way." });

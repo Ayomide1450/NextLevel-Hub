@@ -26,7 +26,7 @@ async function sendBranded(to: string, subject: string, preheader: string, bodyH
   await send(to, subject, wrapEmailTemplate({ preheader, bodyHtml }));
 }
 
-export async function sendVerificationEmail(to: string, verifyUrl: string) {
+export async function sendVerificationEmail(to: string, verifyUrl: string, code: string) {
   await sendBranded(
     to,
     "Verify your NextLevel Hub email",
@@ -35,10 +35,16 @@ export async function sendVerificationEmail(to: string, verifyUrl: string) {
      <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 8px;">
        You're one step from finding scholarships, jobs, grants, and fellowships matched to you.
      </p>
-     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0;">Confirm your email to get started:</p>
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">Confirm your email to get started:</p>
      ${ctaButton(verifyUrl, "Verify my email")}
+     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#faf7ee;border-radius:10px;margin:20px 0;">
+       <tr><td style="padding:14px 16px;text-align:center;">
+         <p style="font-size:12px;color:#8a8a85;margin:0 0 4px;">Prefer to type a code instead of clicking a link?</p>
+         <p style="font-size:26px;font-weight:700;color:#12203B;letter-spacing:0.15em;margin:0;">${code}</p>
+       </td></tr>
+     </table>
      <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:0;">
-       This link expires in 24 hours. If you didn't create this account, you can safely ignore this email.
+       Both expire in 24 hours. If you didn't create this account, you can safely ignore this email.
        Don't see this in your main inbox next time? Check your spam or junk folder — it happens.
      </p>`
   );

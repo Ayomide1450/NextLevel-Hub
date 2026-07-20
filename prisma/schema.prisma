@@ -146,6 +146,7 @@ model Session {
 model VerificationToken {
   identifier String
   token      String   @unique
+  code       String?  // optional 6-digit code shown alongside the link, for people who prefer typing a code over switching to their email app
   expires    DateTime
 
   @@unique([identifier, token])

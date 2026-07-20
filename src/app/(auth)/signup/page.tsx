@@ -42,6 +42,9 @@ function SignupForm() {
   const [loading, setLoading] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [resending, setResending] = useState(false);
+  const [codeInput, setCodeInput] = useState("");
+  const [codeError, setCodeError] = useState("");
+  const [verifyingCode, setVerifyingCode] = useState(false);
 
   function toggleCategory(value: string) {
     setCategories((prev) => (prev.includes(value) ? prev.filter((c) => c !== value) : [...prev, value]));
@@ -109,6 +112,28 @@ function SignupForm() {
     }
   }
 
+  async function handleVerifyCode() {
+    setVerifyingCode(true);
+    setCodeError("");
+    try {
+      const res = await fetch("/api/auth/verify-email-code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: sentTo, code: codeInput }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setCodeError(data.error || "Something went wrong.");
+        return;
+      }
+      window.location.href = "/login?verified=1";
+    } catch {
+      setCodeError("Network error. Please try again.");
+    } finally {
+      setVerifyingCode(false);
+    }
+  }
+
   if (sentTo) {
     return (
       <AuthShell title="Check your email" subtitle={`We sent a verification link to ${sentTo}.`}>
@@ -118,6 +143,30 @@ function SignupForm() {
         <p className="text-sm text-ink/60 mb-5">
           Click the link in that email to activate your account, then log in. Don&apos;t see it? Check your spam or junk folder.
         </p>
+
+        <div className="bg-muted rounded-xl p-4 mb-5">
+          <p className="text-xs font-semibold text-ink/70 mb-2">Or type the 6-digit code from that same email:</p>
+          {codeError && <p className="text-xs text-coral mb-2">{codeError}</p>}
+          <div className="flex gap-2">
+            <input
+              type="text"
+              inputMode="numeric"
+              maxLength={6}
+              value={codeInput}
+              onChange={(e) => setCodeInput(e.target.value.replace(/\D/g, ""))}
+              placeholder="123456"
+              className="flex-1 border-[1.5px] border-line-2 rounded-lg px-3 py-2 text-sm text-center tracking-[0.3em]"
+            />
+            <button
+              onClick={handleVerifyCode}
+              disabled={codeInput.length !== 6 || verifyingCode}
+              className="bg-ink text-white text-xs font-semibold px-4 py-2 rounded-lg disabled:opacity-50"
+            >
+              {verifyingCode ? "..." : "Verify"}
+            </button>
+          </div>
+        </div>
+
         <button onClick={handleResend} disabled={resending} className="text-sm font-semibold text-teal disabled:opacity-60">
           {resending ? "Sending..." : "Didn't get it? Resend the link"}
         </button>

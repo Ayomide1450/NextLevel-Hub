@@ -59,10 +59,11 @@ export async function registerUser({
   });
 
   const token = crypto.randomBytes(32).toString("hex");
+  const code = crypto.randomInt(100000, 999999).toString();
   await prisma.verificationToken.create({
-    data: { identifier: user.email, token, expires: new Date(Date.now() + VERIFICATION_WINDOW_MS) },
+    data: { identifier: user.email, token, code, expires: new Date(Date.now() + VERIFICATION_WINDOW_MS) },
   });
-  await sendVerificationEmail(user.email, `${APP_URL}/verify-email/${token}`);
+  await sendVerificationEmail(user.email, `${APP_URL}/verify-email/${token}`, code);
 
   return { id: user.id, email: user.email };
 }
