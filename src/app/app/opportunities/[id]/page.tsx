@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { renderSimpleMarkdown } from "@/lib/simple-markdown";
 import { FileText, Users, ClipboardList, ListChecks, Gift } from "lucide-react";
 import ReportOpportunityButton from "@/components/ui/ReportOpportunityButton";
+import { findSimilarOpportunities } from "@/lib/vector-search";
 import ShareButton from "@/components/ui/ShareButton";
 import { auth } from "@/auth";
 import OpportunityActions from "@/components/ui/OpportunityActions";
@@ -22,19 +23,27 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
   const { id } = await params;
   const session = await auth();
 
-  const [opportunity, savedRow, similar] = await Promise.all([
+  const [opportunity, savedRow, vectorSimilar] = await Promise.all([
     prisma.opportunity.findUnique({ where: { id } }),
     session?.user?.id
       ? prisma.savedOpportunity.findUnique({ where: { userId_opportunityId: { userId: session.user.id, opportunityId: id } } })
       : Promise.resolve(null),
-    prisma.opportunity.findMany({
-      where: { status: "PUBLISHED", NOT: { id }, OR: [{ deadline: null }, { deadline: { gte: new Date() } }] },
-      take: 3,
-      orderBy: { deadline: "asc" },
-    }),
+    findSimilarOpportunities(id, 3).catch(() => []),
   ]);
 
   if (!opportunity) notFound();
+
+  // Real semantic similarity when available; falls back to "closing soon"
+  // if this opportunity (or the catalog generally) doesn't have embeddings
+  // yet — e.g. before the backfill has run. Never an empty section.
+  const similar =
+    vectorSimilar.length > 0
+      ? await prisma.opportunity.findMany({ where: { id: { in: vectorSimilar.map((s) => s.id) } } })
+      : await prisma.opportunity.findMany({
+          where: { status: "PUBLISHED", NOT: { id }, OR: [{ deadline: null }, { deadline: { gte: new Date() } }] },
+          take: 3,
+          orderBy: { deadline: "asc" },
+        });
 
   // Fire-and-forget — never block rendering on this, and never let a
   // failure here affect the page at all.

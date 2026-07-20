@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { assertValidDeletionTransition, buildDeletionUpdate, InvalidDeletionTransition } from "@/lib/deletion-workflow";
 import { logAdminAction } from "@/lib/admin-audit";
+import { updateOpportunityEmbedding } from "@/lib/vector-search";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -25,6 +26,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     where: { id },
     data: { ...rest, deadline: deadline ? new Date(deadline) : null },
   });
+  updateOpportunityEmbedding(id).catch(() => {});
   return NextResponse.json(updated);
 }
 

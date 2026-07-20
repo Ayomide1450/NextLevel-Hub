@@ -2,13 +2,15 @@
 // Account / Session / VerificationToken models are required by the Auth.js Prisma adapter.
 
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
 }
 
 datasource db {
-  provider  = "postgresql"
-  url       = env("DATABASE_URL")
-  directUrl = env("DIRECT_URL")
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  directUrl  = env("DIRECT_URL")
+  extensions = [vector]
 }
 
 enum Role {
@@ -185,6 +187,11 @@ model Opportunity {
   applyUrl     String? // required only when applicationMethod is EXTERNAL — enforced in application code, not the schema, since Prisma can't do conditional-required fields
   outboundClicks Int    @default(0) // EXTERNAL only — how many times "Visit Official Website" was actually clicked, distinct from page views
   shares       Int      @default(0)
+  // 768-dim to match Gemini's gemini-embedding-001 configured at that output
+  // size (free tier, no other embedding provider in the existing AI fallback
+  // chain offers embeddings). Prisma has no native vector scalar, so this
+  // column is written/read via $executeRaw/$queryRaw only — see lib/embeddings.ts.
+  embedding    Unsupported("vector(768)")?
   imageUrl        String? // shown on cards and the detail page — a real photo/graphic reads much better than text alone
   eligibility     String? // who can apply — countries, education level, age, etc.
   howToApply      String? // the actual application steps/process
