@@ -21,23 +21,23 @@ export default async function InterviewRoomPage({ params }: { params: Promise<{ 
   if (!isCandidate && !isOwningRecruiter) redirect("/app/dashboard");
 
   const displayName = encodeURIComponent(session.user.name || session.user.email || "Guest");
-  // Public Jitsi server — no API key or account needed, the room is created
-  // the moment the first person joins it. Room names are random (see
-  // schedule-interview route), so this isn't guessable by anyone else.
-  const jitsiUrl = `https://meet.jit.si/${application.interviewRoomName}#userInfo.displayName=%22${displayName}%22`;
+  // interviewRoomName now stores the full Daily.co room URL (see
+  // schedule-interview route) — Daily's hosted "Prebuilt" UI works as a
+  // plain iframe embed at that URL, no client-side SDK required.
+  const roomUrl = `${application.interviewRoomName}?userName=${displayName}`;
 
   return (
     <div className="min-h-screen bg-ink flex flex-col">
-      <div className="px-6 py-4 flex justify-between items-center text-white">
-        <div>
-          <h1 className="font-display text-lg font-semibold">{application.opportunity.title}</h1>
+      <div className="px-4 sm:px-6 py-3 sm:py-4 flex justify-between items-center text-white">
+        <div className="min-w-0">
+          <h1 className="font-display text-base sm:text-lg font-semibold truncate">{application.opportunity.title}</h1>
           <p className="text-white/50 text-xs">
             Interview — Round {application.interviewRound} · {application.opportunity.organization}
           </p>
         </div>
       </div>
       <iframe
-        src={jitsiUrl}
+        src={roomUrl}
         allow="camera; microphone; fullscreen; display-capture; autoplay"
         className="flex-1 w-full border-0"
       />

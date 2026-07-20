@@ -50,7 +50,7 @@ const nextConfig = {
               "img-src 'self' https: data:",
               "font-src 'self' data:",
               "connect-src 'self'",
-              "frame-src https://meet.jit.si https://challenges.cloudflare.com",
+              "frame-src https://*.daily.co https://meet.jit.si https://challenges.cloudflare.com",
               "object-src 'none'",
               "base-uri 'self'",
               "form-action 'self'",

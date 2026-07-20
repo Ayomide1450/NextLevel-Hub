@@ -1,14 +1,10 @@
 import { NextResponse } from "next/server";
-import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
 import { sendInterviewScheduledEmail } from "@/lib/email";
+import { createInterviewRoom } from "@/lib/daily";
 
 // POST /api/recruiter/applications/[id]/schedule-interview — { scheduledAt }
-// Generates a Jitsi Meet room — no API key or external call needed, the
-// public Jitsi server (meet.jit.si) creates any room on-the-fly the moment
-// someone joins it, so a random, hard-to-guess room name is all that's
-// actually required here.
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const session = await auth();
@@ -26,8 +22,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { scheduledAt } = await request.json();
   if (!scheduledAt) return NextResponse.json({ error: "scheduledAt is required." }, { status: 400 });
 
+  const roomUrl = await createInterviewRoom(new Date(scheduledAt));
+  if (!roomUrl) {
+    return NextResponse.json(
+      { error: "Couldn't create the video room right now — check that DAILY_API_KEY is set correctly, then try again." },
+      { status: 502 }
+    );
+  }
+
   const nextRound = application.interviewRound + 1;
-  const roomName = `nlh-${crypto.randomBytes(8).toString("hex")}`;
 
   const updated = await prisma.application.update({
     where: { id },
@@ -35,7 +38,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       status: "INTERVIEW",
       interviewRound: nextRound,
       interviewScheduledAt: new Date(scheduledAt),
-      interviewRoomName: roomName,
+      interviewRoomName: roomUrl, // now stores the full Daily.co room URL, not a bare Jitsi room name
     },
   });
 
