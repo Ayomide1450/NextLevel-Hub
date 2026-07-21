@@ -5,12 +5,13 @@ import Link from "next/link";
 import { ChevronDown, CalendarClock } from "lucide-react";
 import ApplicationMessageThread from "@/components/ui/ApplicationMessageThread";
 
-const STATUSES = ["INTERESTED", "PREPARING", "APPLIED", "ASSESSMENT", "INTERVIEW", "OFFER", "REJECTED", "ACCEPTED"];
-const NOTIFIABLE = ["INTERVIEW", "OFFER", "REJECTED"];
+const STATUSES = ["APPLIED", "UNDER_REVIEW", "SHORTLISTED", "ASSESSMENT", "INTERVIEW", "FINAL_INTERVIEW", "OFFER", "ACCEPTED", "REJECTED"];
+const NOTIFIABLE = ["INTERVIEW", "FINAL_INTERVIEW", "OFFER", "REJECTED"];
 
 const STATUS_DOT: Record<string, string> = {
-  INTERESTED: "bg-ink/30", PREPARING: "bg-ink/30", APPLIED: "bg-ink/40",
-  ASSESSMENT: "bg-gold", INTERVIEW: "bg-teal", OFFER: "bg-teal", ACCEPTED: "bg-teal",
+  APPLIED: "bg-ink/40", UNDER_REVIEW: "bg-ink/50", SHORTLISTED: "bg-gold/70",
+  ASSESSMENT: "bg-gold", INTERVIEW: "bg-teal", FINAL_INTERVIEW: "bg-teal",
+  OFFER: "bg-teal", ACCEPTED: "bg-teal",
   REJECTED: "bg-coral",
 };
 

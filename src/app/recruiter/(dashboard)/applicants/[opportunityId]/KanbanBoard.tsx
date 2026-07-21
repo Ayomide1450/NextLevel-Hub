@@ -11,9 +11,13 @@ type Application = {
 
 const PIPELINE_COLUMNS = [
   { key: "APPLIED", label: "Applied", statuses: ["INTERESTED", "PREPARING", "APPLIED"], dropStatus: "APPLIED" },
-  { key: "SCREENING", label: "Screening", statuses: ["ASSESSMENT"], dropStatus: "ASSESSMENT" },
+  { key: "UNDER_REVIEW", label: "Under Review", statuses: ["UNDER_REVIEW"], dropStatus: "UNDER_REVIEW" },
+  { key: "SHORTLISTED", label: "Shortlisted", statuses: ["SHORTLISTED"], dropStatus: "SHORTLISTED" },
+  { key: "ASSESSMENT", label: "Assessment", statuses: ["ASSESSMENT"], dropStatus: "ASSESSMENT" },
   { key: "INTERVIEW", label: "Interview", statuses: ["INTERVIEW"], dropStatus: "INTERVIEW" },
-  { key: "OFFER", label: "Offer", statuses: ["OFFER", "ACCEPTED"], dropStatus: "OFFER" },
+  { key: "FINAL_INTERVIEW", label: "Final Interview", statuses: ["FINAL_INTERVIEW"], dropStatus: "FINAL_INTERVIEW" },
+  { key: "OFFER", label: "Offer", statuses: ["OFFER"], dropStatus: "OFFER" },
+  { key: "ACCEPTED", label: "Accepted", statuses: ["ACCEPTED"], dropStatus: "ACCEPTED" },
   { key: "REJECTED", label: "Rejected", statuses: ["REJECTED"], dropStatus: "REJECTED" },
 ];
 
@@ -28,6 +32,28 @@ export default function KanbanBoard({ applications }: { applications: Applicatio
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOverColumn, setDragOverColumn] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [bulkPending, setBulkPending] = useState(false);
+
+  async function handleBulkReject(applicationIds: string[], columnLabel: string) {
+    if (applicationIds.length === 0) return;
+    const confirmed = window.confirm(
+      `Reject all ${applicationIds.length} candidate${applicationIds.length === 1 ? "" : "s"} in "${columnLabel}"? Each will get the same rejection email — this can't be undone in bulk.`
+    );
+    if (!confirmed) return;
+
+    setBulkPending(true);
+    await Promise.all(
+      applicationIds.map((id) =>
+        fetch(`/api/recruiter/applications/${id}/update`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: "REJECTED" }),
+        })
+      )
+    );
+    setBulkPending(false);
+    router.refresh();
+  }
 
   async function handleDrop(newStatus: string) {
     setDragOverColumn(null);
@@ -69,9 +95,21 @@ export default function KanbanBoard({ applications }: { applications: Applicatio
           >
             <div className="flex items-center justify-between mb-3 px-1">
               <h3 className="font-mono text-[11px] uppercase tracking-[0.1em] text-ink/50">{col.label}</h3>
-              <span className="font-mono text-[11px] font-semibold bg-muted text-ink/60 w-5 h-5 rounded-full flex items-center justify-center">
-                {colApplications.length}
-              </span>
+              <div className="flex items-center gap-2">
+                {colApplications.length > 0 && col.key !== "REJECTED" && col.key !== "ACCEPTED" && (
+                  <button
+                    onClick={() => handleBulkReject(colApplications.map((a) => a.id), col.label)}
+                    disabled={bulkPending}
+                    className="text-[10px] font-semibold text-ink/30 hover:text-coral disabled:opacity-40"
+                    title={`Reject everyone in ${col.label}`}
+                  >
+                    Reject all
+                  </button>
+                )}
+                <span className="font-mono text-[11px] font-semibold bg-muted text-ink/60 w-5 h-5 rounded-full flex items-center justify-center">
+                  {colApplications.length}
+                </span>
+              </div>
             </div>
             <div className={`space-y-3 min-h-[80px] rounded-2xl transition-colors ${isDragOver ? "bg-teal/5 ring-2 ring-teal/30" : ""}`}>
               {colApplications.length === 0 && (

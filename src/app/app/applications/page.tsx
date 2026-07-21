@@ -45,7 +45,7 @@ export default async function ApplicationTrackerPage() {
                   {col.title} <span className="text-ink/30">· {items.length}</span>
                 </div>
                 {items.map((a) => (
-                  <ApplicationCard key={a.id} id={a.id} name={a.opportunity.title} org={a.opportunity.organization} status={a.status} />
+                  <ApplicationCard key={a.id} id={a.id} name={a.opportunity.title} org={a.opportunity.organization} status={a.status} applicationMethod={a.opportunity.applicationMethod} />
                 ))}
               </div>
             );

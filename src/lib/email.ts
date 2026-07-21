@@ -159,20 +159,21 @@ export async function sendApplicationStatusEmail(
   candidateName: string,
   jobTitle: string,
   orgName: string,
-  status: "INTERVIEW" | "OFFER" | "REJECTED",
+  status: "INTERVIEW" | "FINAL_INTERVIEW" | "OFFER" | "REJECTED",
   recruiterMessage?: string | null
 ) {
   const firstName = candidateName?.split(" ")[0] || "there";
 
-  if (status === "INTERVIEW") {
+  if (status === "INTERVIEW" || status === "FINAL_INTERVIEW") {
+    const isFinal = status === "FINAL_INTERVIEW";
     await sendBranded(
       to,
-      `You've been moved to interview stage — ${jobTitle}`,
+      `You've been moved to ${isFinal ? "the final interview" : "interview"} stage — ${jobTitle}`,
       `${orgName} would like to speak with you.`,
       `<h1 style="font-size:20px;color:#12203B;margin:0 0 12px;">Good news, ${firstName} 🎉</h1>
        <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">
          <strong style="color:#12203B;">${orgName}</strong> has moved your application for
-         <strong style="color:#12203B;">${jobTitle}</strong> to the interview stage.
+         <strong style="color:#12203B;">${jobTitle}</strong> to ${isFinal ? "the <strong>final</strong> interview stage" : "the interview stage"}.
        </p>
        ${recruiterMessage ? `<p style="font-size:14px;color:#4a4a48;line-height:1.6;background:#faf7ee;border-radius:10px;padding:14px 16px;margin:0 0 16px;">${recruiterMessage}</p>` : ""}
        <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 20px;">

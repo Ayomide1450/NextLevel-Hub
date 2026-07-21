@@ -3,8 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
 import { sendApplicationStatusEmail } from "@/lib/email";
 
-const VALID_STATUSES = ["INTERESTED", "PREPARING", "APPLIED", "ASSESSMENT", "INTERVIEW", "OFFER", "REJECTED", "ACCEPTED"];
-const NOTIFIABLE_STATUSES = ["INTERVIEW", "OFFER", "REJECTED"] as const;
+const VALID_STATUSES = ["INTERESTED", "PREPARING", "APPLIED", "UNDER_REVIEW", "SHORTLISTED", "ASSESSMENT", "INTERVIEW", "FINAL_INTERVIEW", "OFFER", "REJECTED", "ACCEPTED"];
+const NOTIFIABLE_STATUSES = ["INTERVIEW", "FINAL_INTERVIEW", "OFFER", "REJECTED"] as const;
 
 // POST /api/recruiter/applications/[id]/update — { status?, recruiterNotes?, candidateMessage?, interviewScore? }
 // Only the recruiter who actually posted the opportunity this application is
@@ -44,7 +44,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       application.user.name || "there",
       application.opportunity.title,
       application.opportunity.organization,
-      status as "INTERVIEW" | "OFFER" | "REJECTED",
+      status as "INTERVIEW" | "FINAL_INTERVIEW" | "OFFER" | "REJECTED",
       candidateMessage ?? application.candidateMessage
     ).catch(() => {});
   }
