@@ -5,6 +5,7 @@ import { auth } from "@/auth";
 import OpportunityCard from "@/components/ui/OpportunityCard";
 import LiveSearchInput from "@/components/ui/LiveSearchInput";
 import SaveSearchButton from "@/components/ui/SaveSearchButton";
+import { semanticSearchOpportunities } from "@/lib/vector-search";
 
 function formatDate(d: Date | null) {
   if (!d) return "No deadline";
@@ -34,14 +35,23 @@ export default async function OpportunitiesSearchPage({
   const { category, q } = await searchParams;
   const session = await auth();
 
-  const [opportunities, savedRows] = await Promise.all([
+  // Semantic search runs first when there's a query — falls back to the
+  // original keyword `contains` matching if pgvector search isn't
+  // configured, errors, or genuinely finds nothing close enough. This means
+  // search can never silently break even if the AI provider is down.
+  const semanticIds = q ? (await semanticSearchOpportunities(q, 30).catch(() => [])).map((r) => r.id) : [];
+  const useSemanticResults = semanticIds.length > 0;
+
+  const [opportunitiesRaw, savedRows] = await Promise.all([
     prisma.opportunity.findMany({
       where: {
         status: "PUBLISHED",
         AND: [
           { OR: [{ deadline: null }, { deadline: { gte: new Date() } }] },
           ...(category ? [{ category: category as never }] : []),
-          ...(q
+          ...(useSemanticResults
+            ? [{ id: { in: semanticIds } }]
+            : q
             ? [{
                 OR: [
                   { title: { contains: q, mode: "insensitive" as const } },
@@ -51,12 +61,16 @@ export default async function OpportunitiesSearchPage({
             : []),
         ],
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: useSemanticResults ? undefined : { createdAt: "desc" },
     }),
     session?.user?.id
       ? prisma.savedOpportunity.findMany({ where: { userId: session.user.id }, select: { opportunityId: true } })
       : Promise.resolve([]),
   ]);
+
+  const opportunities = useSemanticResults
+    ? semanticIds.map((id) => opportunitiesRaw.find((o) => o.id === id)).filter((o): o is NonNullable<typeof o> => Boolean(o))
+    : opportunitiesRaw;
 
   const savedIds = new Set(savedRows.map((s) => s.opportunityId));
 
