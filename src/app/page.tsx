@@ -110,7 +110,7 @@ export default async function LandingPage() {
         <div className="relative grid md:grid-cols-2 gap-8 sm:gap-14 items-center">
           <div>
             <FadeInSection>
-              <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">Departures · Your Future</div>
+              <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">Scholarships · Jobs · Internships · Grants</div>
             </FadeInSection>
             <FadeInSection delayMs={80}>
               <h1 className="font-display text-[32px] sm:text-[42px] md:text-[56px] lg:text-[64px] leading-[1.1] sm:leading-[1.03] mt-4 mb-5 max-w-[600px] text-ink font-semibold">

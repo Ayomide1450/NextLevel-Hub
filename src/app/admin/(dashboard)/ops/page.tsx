@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
-import BackfillEmbeddingsButton from "./BackfillEmbeddingsButton";
 import { analyzeIssue } from "@/lib/ops-ai-analysis";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -63,8 +62,6 @@ export default async function OpsDashboardPage() {
       <p className="text-sm text-ink/60 mb-6">
         Synthetic checks run hourly (see <code className="font-mono bg-muted px-1 rounded">vercel.json</code>). AI analysis is generated on-demand for recent errors, not stored permanently.
       </p>
-
-      <BackfillEmbeddingsButton />
 
       <div className="bg-ink rounded-[20px] p-6 text-white shadow-[0_30px_60px_-30px_rgba(18,32,59,0.55)] mb-8">
         <div className="flex items-center justify-between pb-4 border-b border-white/10 mb-5">
