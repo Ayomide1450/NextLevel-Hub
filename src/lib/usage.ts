@@ -7,6 +7,7 @@ import type { UsageType } from "@prisma/client";
 export const LIMITS: Record<UsageType, number> = {
   RESUME_ANALYSIS: 3,
   COACH_MESSAGE: 10,
+  COVER_LETTER: 5,
 };
 
 const WINDOW_MS = 24 * 60 * 60 * 1000;

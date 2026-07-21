@@ -304,6 +304,7 @@ model PasswordResetToken {
 enum UsageType {
   RESUME_ANALYSIS
   COACH_MESSAGE
+  COVER_LETTER
 }
 
 // One row per billable AI action. Rate limits are computed by counting rows

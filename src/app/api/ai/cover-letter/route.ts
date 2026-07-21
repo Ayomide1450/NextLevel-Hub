@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { generateChatReply, isAiConfigured } from "@/lib/ai";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
+import { getUsageStatus, recordUsage } from "@/lib/usage";
 
 // POST /api/ai/cover-letter — { resumeText, jobDescription, tone, opportunityId? }
 export async function POST(request: Request) {
@@ -10,6 +11,17 @@ export async function POST(request: Request) {
 
   if (!isAiConfigured()) {
     return NextResponse.json({ error: "GROQ_API_KEY is not set. Add it to your .env file." }, { status: 501 });
+  }
+
+  const usage = await getUsageStatus(userId, "COVER_LETTER");
+  if (!usage.allowed) {
+    return NextResponse.json(
+      {
+        error: `You've used all ${usage.limit} free cover letters for today. Upgrade to Premium for unlimited access, or try again after ${usage.resetsAt?.toLocaleString()}.`,
+        resetsAt: usage.resetsAt,
+      },
+      { status: 429 }
+    );
   }
 
   const { resumeText, jobDescription, tone = "Confident", opportunityId } = await request.json();
@@ -27,6 +39,8 @@ export async function POST(request: Request) {
       content: `Job description / opportunity:\n${jobDescription}\n\nApplicant background:\n${resumeText || "No resume provided — write a strong general letter based on the job description alone."}`,
     },
   ]);
+
+  await recordUsage(userId, "COVER_LETTER");
 
   const coverLetter = await prisma.coverLetter.create({
     data: { userId, opportunityId: opportunityId || null, content, tone },
