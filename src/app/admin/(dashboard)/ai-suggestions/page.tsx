@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import AiSuggestionsClient from "./AiSuggestionsClient";
 import BackfillEmbeddingsButton from "./BackfillEmbeddingsButton";
+import ProcessCrawlQueueButton from "./ProcessCrawlQueueButton";
 
 export default async function AdminAiSuggestionsPage() {
   const drafts = await prisma.opportunity.findMany({
@@ -17,6 +18,7 @@ export default async function AdminAiSuggestionsPage() {
       </p>
 
       <BackfillEmbeddingsButton />
+      <ProcessCrawlQueueButton />
       <div className="bg-coral/10 border border-coral/30 rounded-xl p-4 text-sm text-ink/70 mb-6">
         <strong>Before approving any draft:</strong> verify the organization is real and currently running this
         program, confirm the actual deadline, and replace the placeholder apply URL with the real application

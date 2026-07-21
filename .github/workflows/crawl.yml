@@ -1,0 +1,31 @@
+name: Nightly opportunity crawl
+
+# Scheduled crawl using Crawl4AI — runs entirely on GitHub's free CI minutes
+# (2,000/month on private repos, unlimited on public). No VPS, no server,
+# no recurring cost. A single run of ~5-15 sources takes a few minutes,
+# nowhere close to that limit.
+on:
+  schedule:
+    - cron: "0 3 * * *" # 3:00 AM UTC daily — adjust as needed
+  workflow_dispatch: {} # lets you also trigger a run manually from the Actions tab
+
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          pip install -r scripts/requirements.txt
+          python -m playwright install --with-deps chromium
+
+      - name: Run crawl
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: python scripts/crawl.py

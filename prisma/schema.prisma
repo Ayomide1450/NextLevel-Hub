@@ -639,3 +639,19 @@ model ApplicationMessage {
 
   @@index([applicationId, createdAt])
 }
+
+// Written directly by the GitHub Actions Crawl4AI script (via a plain
+// Postgres connection, not through this Prisma Client — that script runs
+// completely outside the Next.js app). Read by the Next.js AI-extraction
+// route, which turns unprocessed rows into AI_DRAFT opportunities the same
+// way the Tavily live-search pipeline already does.
+model RawCrawlResult {
+  id         String   @id @default(cuid())
+  sourceName String   // e.g. "Chevening Scholarships" — from scripts/sources.json
+  sourceUrl  String
+  markdown   String   // clean extracted content from Crawl4AI
+  processed  Boolean  @default(false)
+  crawledAt  DateTime @default(now())
+
+  @@index([processed, crawledAt])
+}
