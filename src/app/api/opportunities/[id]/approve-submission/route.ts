@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { logAdminAction } from "@/lib/admin-audit";
 import { updateOpportunityEmbedding } from "@/lib/vector-search";
+import { notifyInstantSubscribers } from "@/lib/notification-engine";
+import { sendOpportunityApprovedEmail } from "@/lib/email";
 
 // POST — STAFF+ approves a recruiter-submitted opportunity, publishing it.
 // Single-step (not the 3-tier chain) — publishing new content is lower-risk
@@ -14,6 +16,13 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
 
   const updated = await prisma.opportunity.update({ where: { id }, data: { status: "PUBLISHED" } });
   updateOpportunityEmbedding(id).catch(() => {}); // fire-and-forget — search just won't include this one until it completes
+  notifyInstantSubscribers(updated).catch((err) => console.error("Instant subscriber notification failed:", err));
+
+  if (updated.submittedBy) {
+    const recruiter = await prisma.user.findUnique({ where: { id: updated.submittedBy }, select: { email: true, name: true } });
+    if (recruiter) sendOpportunityApprovedEmail(recruiter.email, recruiter.name || "there", updated.title).catch(() => {});
+  }
+
   logAdminAction({ adminId: admin.id, adminName: admin.name, action: "APPROVE_SUBMISSION", targetType: "Opportunity", targetId: id, details: updated.title });
   return NextResponse.json({ opportunity: updated });
 }

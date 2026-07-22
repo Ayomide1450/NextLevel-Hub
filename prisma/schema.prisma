@@ -100,6 +100,7 @@ model User {
   accounts      Account[]
   sessions      Session[]
   profile       Profile?
+  notificationSubscription NotificationSubscription?
   applications  Application[]
   savedOpps     SavedOpportunity[]
   resumes       Resume[]
@@ -682,4 +683,15 @@ model CareerApplication {
   githubUrl       String?
   personalWebsite String?
   createdAt       DateTime @default(now())
+}
+
+model NotificationSubscription {
+  id         String   @id @default(cuid())
+  userId     String   @unique
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  categories String[] // OpportunityCategory values, as strings — a user can pick multiple
+  frequency  String   @default("WEEKLY") // "DAILY" | "WEEKLY" | "INSTANT" — defaults to WEEKLY deliberately, given the Resend free-tier 100/day cap; daily/instant are opt-in, not the default
+  enabled    Boolean  @default(false) // opt-in — no one gets subscribed just by having a row exist
+  lastSentAt DateTime @default(now()) // cursor: only opportunities created after this are "new" for the next send
+  createdAt  DateTime @default(now())
 }

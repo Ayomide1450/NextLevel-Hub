@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { updateOpportunityEmbedding } from "@/lib/vector-search";
+import { notifyInstantSubscribers } from "@/lib/notification-engine";
 
 // POST /api/admin/opportunities — create a new opportunity (STAFF+)
 export async function POST(request: Request) {
@@ -40,5 +41,6 @@ export async function POST(request: Request) {
   });
 
   updateOpportunityEmbedding(opportunity.id).catch(() => {});
+  notifyInstantSubscribers(opportunity).catch((err) => console.error("Instant subscriber notification failed:", err));
   return NextResponse.json(opportunity, { status: 201 });
 }

@@ -414,6 +414,46 @@ export async function sendPaymentReceiptEmail(to: string, name: string, amount: 
   );
 }
 
+type DigestOpportunity = { id: string; title: string; organization: string; category: string; deadline: Date | null };
+
+export async function sendOpportunityDigestEmail(
+  to: string,
+  name: string,
+  opportunities: DigestOpportunity[],
+  frequency: "DAILY" | "WEEKLY" | "INSTANT"
+) {
+  const appUrl = process.env.NEXTAUTH_URL || "http://localhost:3000";
+  const firstName = name?.split(" ")[0] || "there";
+  const isInstant = frequency === "INSTANT";
+  const heading = isInstant
+    ? `New match: ${opportunities[0]?.title}`
+    : `${opportunities.length} new ${opportunities.length === 1 ? "opportunity" : "opportunities"} for you`;
+
+  const rows = opportunities
+    .map(
+      (o) => `
+      <tr>
+        <td style="padding:14px 0;border-bottom:1px solid #eee;">
+          <a href="${appUrl}/opportunities/${o.id}" style="font-size:14px;font-weight:600;color:#12203B;text-decoration:none;">${o.title}</a>
+          <div style="font-size:12.5px;color:#8a8a85;margin-top:2px;">${o.organization} · ${o.category.replace("_", " ")}${o.deadline ? ` · Deadline ${o.deadline.toLocaleDateString()}` : ""}</div>
+        </td>
+      </tr>`
+    )
+    .join("");
+
+  await sendBranded(
+    to,
+    heading,
+    isInstant ? "A new opportunity matching your interests just went live." : `Your ${frequency.toLowerCase()} digest from NextLevel Hub.`,
+    `<h1 style="font-size:20px;color:#12203B;margin:0 0 12px;">${isInstant ? "New match for you 🎯" : `Hi ${firstName}, here's what's new`}</h1>
+     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;">${rows}</table>
+     ${ctaButton(`${appUrl}/opportunities`, "Browse all opportunities")}
+     <p style="font-size:12px;color:#8a8a85;margin:20px 0 0;">
+       Manage what you're subscribed to, or unsubscribe, from your account Settings.
+     </p>`
+  );
+}
+
 export async function sendAlertEmail(subject: string, bodyHtml: string) {
   const to = NOTIFY_ADMIN;
   await send(to, `[NextLevel Hub Alert] ${subject}`, bodyHtml);

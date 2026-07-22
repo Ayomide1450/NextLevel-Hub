@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getResumeSignedUrl } from "@/lib/supabase";
 import SettingsForm from "./SettingsForm";
 import TwoFactorSettings from "@/components/ui/TwoFactorSettings";
+import NotificationSettings from "@/components/ui/NotificationSettings";
 
 export default async function SettingsPage() {
   const session = await auth();
@@ -37,6 +38,7 @@ export default async function SettingsPage() {
         resumeSignedUrl={resumeSignedUrl}
       />
       <TwoFactorSettings initialEnabled={user.twoFactorEnabled} />
+      <NotificationSettings />
     </div>
   );
 }
