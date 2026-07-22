@@ -42,7 +42,7 @@ export type VerifiedAdmin = { id: string; email: string; name: string; role: str
  * blocked is worth the very small enumeration cost of confirming the account
  * exists (the same trade-off GitHub/Google make).
  */
-export async function verifyUserCredentials(email: string, password: string): Promise<VerifiedUser | null> {
+export async function verifyUserCredentials(email: string, password: string, code?: string): Promise<VerifiedUser | null> {
   const user = await prisma.user.findUnique({ where: { email: normalizeEmailForDuplicateCheck(email) } });
 
   // No account, or an OAuth-only account with no password set.
@@ -98,6 +98,11 @@ export async function verifyUserCredentials(email: string, password: string): Pr
 
   if (user.forcePasswordReset) throw new PasswordResetRequired();
   if (!user.emailVerified) throw new EmailNotVerified();
+
+  if (user.twoFactorEnabled) {
+    if (!code) throw new TwoFactorRequired();
+    if (!verifyTotpCode(user.twoFactorSecret!, code)) throw new InvalidTwoFactorCode();
+  }
 
   return { id: user.id, email: user.email, name: user.name, image: user.image, role: user.role, sessionVersion: user.sessionVersion };
 }

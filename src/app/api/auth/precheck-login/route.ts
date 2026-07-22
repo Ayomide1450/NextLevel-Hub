@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { verifyUserCredentials, EmailNotVerified, AccountLocked, AccountSuspended, PasswordResetRequired } from "@/lib/credentials-auth";
+import { verifyUserCredentials, EmailNotVerified, AccountLocked, AccountSuspended, PasswordResetRequired, TwoFactorRequired, InvalidTwoFactorCode } from "@/lib/credentials-auth";
 import { getDeviceIdFromCookieHeader, computeFingerprint, isDeviceTrusted, trustDevice, sendDeviceVerificationCode, verifyDeviceCode } from "@/lib/device-trust";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { sendLoginAlertEmail } from "@/lib/email";
@@ -28,7 +28,7 @@ const LOGIN_RATE_WINDOW_MS = 5 * 60 * 1000;
 // precheck. authorize() keeps its own full logic too (unchanged) as a
 // defense-in-depth safety net for anyone calling signIn directly.
 export async function POST(request: Request) {
-  const { email, password, code } = await request.json();
+  const { email, password, code, twoFactorCode } = await request.json();
   if (!email || !password) {
     return NextResponse.json({ ok: false, reason: "MISSING_FIELDS" }, { status: 400 });
   }
@@ -44,11 +44,13 @@ export async function POST(request: Request) {
 
   let user;
   try {
-    user = await verifyUserCredentials(email, password);
+    user = await verifyUserCredentials(email, password, twoFactorCode);
   } catch (err) {
     if (err instanceof EmailNotVerified) return NextResponse.json({ ok: false, reason: "EMAIL_NOT_VERIFIED" });
     if (err instanceof AccountSuspended) return NextResponse.json({ ok: false, reason: "ACCOUNT_SUSPENDED" });
     if (err instanceof PasswordResetRequired) return NextResponse.json({ ok: false, reason: "PASSWORD_RESET_REQUIRED" });
+    if (err instanceof TwoFactorRequired) return NextResponse.json({ ok: false, reason: "TWO_FACTOR_REQUIRED" });
+    if (err instanceof InvalidTwoFactorCode) return NextResponse.json({ ok: false, reason: "INVALID_TWO_FACTOR_CODE" });
     if (err instanceof AccountLocked) {
       return NextResponse.json({ ok: false, reason: "ACCOUNT_LOCKED", retryAfterMs: err.retryAfterMs });
     }

@@ -76,13 +76,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" },
         code: { label: "Verification code", type: "text" },
+        twoFactorCode: { label: "2FA code", type: "text" },
       },
       async authorize(credentials, request) {
         if (!credentials?.email || !credentials?.password) return null;
 
         let user;
         try {
-          user = await verifyUserCredentials(credentials.email as string, credentials.password as string);
+          user = await verifyUserCredentials(credentials.email as string, credentials.password as string, credentials.twoFactorCode as string | undefined);
         } catch (err) {
           if (err instanceof EmailNotVerified) throw new EmailNotVerifiedError();
           throw err;

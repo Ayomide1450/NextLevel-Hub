@@ -93,6 +93,8 @@ model User {
   suspended         Boolean   @default(false) // admin-set — blocks login entirely, distinct from a temporary lockout
   forcePasswordReset Boolean  @default(false) // admin-set — next login must go through password reset first
   premiumUntil  DateTime? // set/extended by a successful Paystack payment; null or past = not premium via payment
+  twoFactorSecret  String?   // base32 secret, only set once 2FA setup is confirmed — mirrors AdminUser's field
+  twoFactorEnabled Boolean   @default(false)
   createdAt     DateTime  @default(now())
 
   accounts      Account[]
