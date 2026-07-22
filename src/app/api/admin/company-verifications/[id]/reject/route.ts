@@ -6,7 +6,7 @@ import { sendCompanyVerificationEmail } from "@/lib/email";
 
 export async function POST(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const admin = await getVerifiedAdmin("STAFF");
+  const admin = await getVerifiedAdmin("MANAGER");
   if (!admin) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const user = await prisma.user.findUnique({ where: { id }, select: { email: true, name: true } });

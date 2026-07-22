@@ -1,6 +1,11 @@
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { getVerifiedAdmin } from "@/lib/admin-session";
 
 export default async function AdminReportsPage() {
+  const admin = await getVerifiedAdmin("MANAGER");
+  if (!admin) redirect("/admin");
+
   const [
     userCount,
     premiumCount,

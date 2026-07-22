@@ -1,14 +1,27 @@
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
+import AuditLogSearch from "./AuditLogSearch";
 
 // MANAGER+ only — Staff can act, but reviewing everyone's actions (including
 // other Staff and Managers) is oversight-level visibility.
-export default async function AdminAuditLogPage() {
+export default async function AdminAuditLogPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const admin = await getVerifiedAdmin("MANAGER");
   if (!admin) redirect("/admin");
 
+  const { q } = await searchParams;
+
   const entries = await prisma.adminAuditLog.findMany({
+    where: q
+      ? {
+          OR: [
+            { adminName: { contains: q, mode: "insensitive" } },
+            { action: { contains: q, mode: "insensitive" } },
+            { targetType: { contains: q, mode: "insensitive" } },
+            { details: { contains: q, mode: "insensitive" } },
+          ],
+        }
+      : undefined,
     orderBy: { createdAt: "desc" },
     take: 200,
   });
@@ -16,10 +29,13 @@ export default async function AdminAuditLogPage() {
   return (
     <div>
       <h2 className="font-display text-2xl text-ink font-semibold mb-1">Admin Audit Log</h2>
-      <p className="text-sm text-ink/60 mb-6">
+      <p className="text-sm text-ink/60 mb-4">
         Who did what, when — covers account security actions, opportunity deletions, and admin account changes.
-        Most recent 200 entries.
+        Most recent 200 entries{q ? " matching your search" : ""}.
       </p>
+
+      <AuditLogSearch />
+
 
       {entries.length === 0 && (
         <div className="bg-muted rounded-2xl p-10 text-center text-sm text-ink/40">Nothing logged yet.</div>

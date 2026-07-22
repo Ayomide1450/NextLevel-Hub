@@ -6,7 +6,7 @@ import { logAdminAction } from "@/lib/admin-audit";
 // POST /api/admin/users/[id]/verify-company — { verified: boolean } (STAFF+)
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const admin = await getVerifiedAdmin("STAFF");
+  const admin = await getVerifiedAdmin("MANAGER");
   if (!admin) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const { verified } = await request.json();

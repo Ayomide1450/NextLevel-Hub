@@ -7,7 +7,7 @@ import { getVerifiedAdmin } from "@/lib/admin-session";
 // live entirely on AdminUser now — see /admin/admins for managing those.
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const admin = await getVerifiedAdmin("STAFF");
+  const admin = await getVerifiedAdmin("MANAGER");
   if (!admin) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const { role } = await request.json();

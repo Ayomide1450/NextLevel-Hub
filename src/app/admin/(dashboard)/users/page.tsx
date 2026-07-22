@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { getVerifiedAdmin } from "@/lib/admin-session";
 import UserRoleSelect from "@/components/ui/UserRoleSelect";
 import UserSecurityActions from "@/components/ui/UserSecurityActions";
 import CompanyVerifyBadge from "@/components/ui/CompanyVerifyBadge";
@@ -9,6 +11,9 @@ export default async function AdminUsersPage({
 }: {
   searchParams: Promise<{ role?: string }>;
 }) {
+  const admin = await getVerifiedAdmin("MANAGER");
+  if (!admin) redirect("/admin");
+
   const { role } = await searchParams;
   const roleFilter = role && ["USER", "PREMIUM", "RECRUITER"].includes(role) ? role : undefined;
 

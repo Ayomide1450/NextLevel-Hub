@@ -16,7 +16,7 @@ const REQUIRES_APPROVAL: Action[] = ["suspend", "force-reset", "logout-everywher
 // POST /api/admin/users/[id]/security — { action, reason? } (STAFF+, see above for what needs Master+ approval)
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const admin = await getVerifiedAdmin("STAFF");
+  const admin = await getVerifiedAdmin("MANAGER");
   if (!admin) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const { action, reason }: { action: Action; reason?: string } = await request.json();

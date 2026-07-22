@@ -5,7 +5,7 @@ import { getResumeSignedUrl } from "@/lib/supabase";
 import VerificationRow from "./VerificationRow";
 
 export default async function CompanyVerificationsPage() {
-  const admin = await getVerifiedAdmin("STAFF");
+  const admin = await getVerifiedAdmin("MANAGER");
   if (!admin) redirect("/admin");
 
   const pending = await prisma.user.findMany({
