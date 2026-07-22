@@ -1,14 +1,16 @@
 import { prisma } from "@/lib/prisma";
+import ContactMessageRow from "./ContactMessageRow";
 
 export default async function AdminContactMessagesPage() {
   const messages = await prisma.contactMessage.findMany({ orderBy: { createdAt: "desc" } });
+  const unreplied = messages.filter((m) => !m.repliedAt).length;
 
   return (
     <div>
       <h2 className="font-display text-2xl text-ink font-semibold mb-1">Contact Messages</h2>
       <p className="text-sm text-ink/60 mb-6">
-        {messages.length} message{messages.length === 1 ? "" : "s"} — includes both the Contact page form and
-        escalated Help Assistant conversations.
+        {messages.length} message{messages.length === 1 ? "" : "s"}
+        {unreplied > 0 && <span className="text-gold-deep font-semibold"> · {unreplied} awaiting reply</span>}
       </p>
 
       {messages.length === 0 && (
@@ -17,19 +19,17 @@ export default async function AdminContactMessagesPage() {
 
       <div className="space-y-3">
         {messages.map((m) => (
-          <details key={m.id} className="bg-white border border-line rounded-2xl p-5">
-            <summary className="cursor-pointer flex justify-between items-center">
-              <div>
-                <span className="font-semibold text-ink text-sm">{m.name}</span>
-                <span className="text-ink/50 text-xs ml-2">{m.email}</span>
-              </div>
-              <span className="text-ink/40 text-xs font-mono">{m.createdAt.toLocaleString()}</span>
-            </summary>
-            <p className="text-sm text-ink whitespace-pre-wrap mt-3 pt-3 border-t border-line">{m.message}</p>
-            <a href={`mailto:${m.email}`} className="inline-block mt-3 text-teal text-xs font-semibold">
-              Reply by email →
-            </a>
-          </details>
+          <ContactMessageRow
+            key={m.id}
+            id={m.id}
+            name={m.name}
+            email={m.email}
+            message={m.message}
+            createdAt={m.createdAt.toISOString()}
+            adminReply={m.adminReply}
+            repliedAt={m.repliedAt?.toISOString() ?? null}
+            repliedBy={m.repliedBy}
+          />
         ))}
       </div>
     </div>

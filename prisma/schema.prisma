@@ -401,11 +401,14 @@ model RateLimitEvent {
 // Backs the public /contact form. Not tied to a User — anyone can reach out,
 // logged in or not.
 model ContactMessage {
-  id        String   @id @default(cuid())
-  name      String
-  email     String
-  message   String
-  createdAt DateTime @default(now())
+  id         String    @id @default(cuid())
+  name       String
+  email      String
+  message    String
+  adminReply String?
+  repliedAt  DateTime?
+  repliedBy  String? // admin's display name, for accountability
+  createdAt  DateTime  @default(now())
 }
 
 // Scoped to credentials (email/password) login only — Google/LinkedIn already

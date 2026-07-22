@@ -2,7 +2,14 @@ import { Resend } from "resend";
 import { wrapEmailTemplate, toPlainText, ctaButton } from "@/lib/email-template";
 
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
-const FROM = process.env.EMAIL_FROM || "NextLevel Hub <onboarding@resend.dev>";
+
+// Distinct addresses for distinct purposes — matches how real inboxes are
+// usually organized (noreply for automated mail nobody should reply to,
+// support/contact for anything expecting a human reply). Each falls back to
+// EMAIL_FROM (or Resend's sandbox address) if its specific env var isn't
+// set yet, so nothing breaks before the custom domain is verified.
+const FROM_NOREPLY = process.env.EMAIL_FROM_NOREPLY || process.env.EMAIL_FROM || "NextLevel Hub <onboarding@resend.dev>";
+const FROM_SUPPORT = process.env.EMAIL_FROM_SUPPORT || process.env.EMAIL_FROM || "NextLevel Hub Support <onboarding@resend.dev>";
 
 export function isEmailConfigured() {
   return resend !== null;
@@ -10,20 +17,20 @@ export function isEmailConfigured() {
 
 /** Sends a plain (unbranded) email — used for admin alerts where the raw content matters more than design. */
 export async function sendEmail(to: string, subject: string, html: string) {
-  await send(to, subject, html);
+  await send(to, subject, html, FROM_NOREPLY);
 }
 
-async function send(to: string, subject: string, html: string) {
+async function send(to: string, subject: string, html: string, from: string = FROM_NOREPLY) {
   if (!resend) {
     console.warn(`[email] RESEND_API_KEY not set — would have sent "${subject}" to ${to}`);
     return;
   }
-  await resend.emails.send({ from: FROM, to, subject, html, text: toPlainText(html) });
+  await resend.emails.send({ from, to, subject, html, text: toPlainText(html) });
 }
 
 /** Sends a branded, templated email — used for every user-facing message (verification, reset, welcome, etc.). */
-async function sendBranded(to: string, subject: string, preheader: string, bodyHtml: string) {
-  await send(to, subject, wrapEmailTemplate({ preheader, bodyHtml }));
+async function sendBranded(to: string, subject: string, preheader: string, bodyHtml: string, from: string = FROM_NOREPLY) {
+  await send(to, subject, wrapEmailTemplate({ preheader, bodyHtml }), from);
 }
 
 export async function sendVerificationEmail(to: string, verifyUrl: string, code: string) {
@@ -267,6 +274,23 @@ export async function sendCompanyVerificationEmail(to: string, recruiterName: st
        ${ctaButton(`${APP_URL}/recruiter/login`, "Log in to try again")}`
     );
   }
+}
+
+export async function sendContactReplyEmail(to: string, name: string, originalMessage: string, reply: string) {
+  const firstName = name?.split(" ")[0] || "there";
+  await sendBranded(
+    to,
+    "Re: your message to NextLevel Hub",
+    "We've replied to your message.",
+    `<h1 style="font-size:20px;color:#12203B;margin:0 0 12px;">Hi ${firstName},</h1>
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">Thanks for reaching out. Here's our reply:</p>
+     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#faf7ee;border-radius:10px;margin:0 0 20px;">
+       <tr><td style="padding:16px;font-size:14px;color:#12203B;white-space:pre-wrap;">${reply}</td></tr>
+     </table>
+     <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:0 0 4px;">Your original message:</p>
+     <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:0;font-style:italic;">${originalMessage}</p>`,
+    FROM_SUPPORT
+  );
 }
 
 export async function sendAlertEmail(subject: string, bodyHtml: string) {
