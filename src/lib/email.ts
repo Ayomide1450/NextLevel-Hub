@@ -269,6 +269,27 @@ export async function sendCompanyVerificationEmail(to: string, recruiterName: st
   }
 }
 
+export async function sendLoginAlertEmail(to: string, reason: "NEW_DEVICE" | "NEW_LOCATION", detail: string) {
+  const heading = reason === "NEW_DEVICE" ? "New device added to your account" : "New sign-in location detected";
+  const body =
+    reason === "NEW_DEVICE"
+      ? `A new device/browser was just verified and added to your trusted devices.<br/><br/><strong>Device:</strong> ${detail}`
+      : `Your account was just signed into from <strong>${detail}</strong> — different from where this device usually signs in.`;
+
+  await sendBranded(
+    to,
+    heading,
+    "A security-relevant sign-in event on your account.",
+    `<h1 style="font-size:20px;color:#12203B;margin:0 0 12px;">🔒 ${heading}</h1>
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">${body}</p>
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 20px;">
+       If this was you, no action needed. If it wasn't, change your password immediately and log out of all
+       devices from your account Settings.
+     </p>
+     ${ctaButton(`${process.env.NEXTAUTH_URL || "http://localhost:3000"}/app/settings`, "Review account security")}`
+  );
+}
+
 export async function sendContactFormConfirmation(to: string, name: string) {
   const firstName = name?.split(" ")[0] || "there";
   await sendBranded(

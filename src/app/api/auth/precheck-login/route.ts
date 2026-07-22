@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { verifyUserCredentials, EmailNotVerified, AccountLocked, AccountSuspended, PasswordResetRequired } from "@/lib/credentials-auth";
 import { getDeviceIdFromCookieHeader, computeFingerprint, isDeviceTrusted, trustDevice, sendDeviceVerificationCode, verifyDeviceCode } from "@/lib/device-trust";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
-import { sendEmail } from "@/lib/email";
+import { sendLoginAlertEmail } from "@/lib/email";
 import { lookupCountry } from "@/lib/geo-ip";
 import { prisma } from "@/lib/prisma";
 
@@ -74,13 +74,7 @@ export async function POST(request: Request) {
       const valid = await verifyDeviceCode(user.id, fingerprint, code);
       if (!valid) return NextResponse.json({ ok: false, reason: "INVALID_DEVICE_CODE" });
       await trustDevice(user.id, fingerprint);
-      sendEmail(
-        user.email,
-        "New device added to your account",
-        `<p>A new device/browser was just verified and added to your trusted devices.</p>
-         <p><strong>User agent:</strong> ${userAgent}</p>
-         <p>If this wasn't you, change your password immediately and contact support.</p>`
-      ).catch(() => {});
+      sendLoginAlertEmail(user.email, "NEW_DEVICE", userAgent).catch(() => {});
       return NextResponse.json({ ok: true });
     }
 
@@ -106,12 +100,7 @@ async function checkGeoAnomaly(userId: string, email: string, fingerprint: strin
   if (!device) return;
 
   if (device.lastCountry && device.lastCountry !== country) {
-    sendEmail(
-      email,
-      "New sign-in location detected",
-      `<p>Your account was just signed into from <strong>${country}</strong> — different from where this device usually signs in (<strong>${device.lastCountry}</strong>).</p>
-       <p>If this was you (e.g. traveling), no action needed. If it wasn't, change your password and log out of all devices from Settings.</p>`
-    ).catch(() => {});
+    sendLoginAlertEmail(email, "NEW_LOCATION", country).catch(() => {});
   }
 
   await prisma.trustedDevice.update({ where: { userId_fingerprint: { userId, fingerprint } }, data: { lastCountry: country } });
