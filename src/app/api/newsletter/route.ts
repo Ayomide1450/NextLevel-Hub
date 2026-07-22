@@ -19,7 +19,7 @@ export async function POST(request: Request) {
   const normalizedEmail = email.toLowerCase();
   const existing = await prisma.newsletterSignup.findUnique({ where: { email: normalizedEmail } });
 
-  await prisma.newsletterSignup.upsert({
+  const signup = await prisma.newsletterSignup.upsert({
     where: { email: normalizedEmail },
     update: {}, // already signed up — treat as a harmless no-op, not an error
     create: { email: normalizedEmail },
@@ -28,7 +28,7 @@ export async function POST(request: Request) {
   // Only confirm genuine first-time signups — resubmitting an already-
   // subscribed email shouldn't trigger a repeat "you're in!" email.
   if (!existing) {
-    sendNewsletterConfirmationEmail(normalizedEmail).catch((err) => console.error("Newsletter confirmation failed:", err));
+    sendNewsletterConfirmationEmail(normalizedEmail, signup.id).catch((err) => console.error("Newsletter confirmation failed:", err));
   }
 
   return NextResponse.json({ message: "You're on the list." });

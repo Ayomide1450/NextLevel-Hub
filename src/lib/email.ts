@@ -378,15 +378,19 @@ export async function sendSubscriptionConfirmationEmail(to: string, name: string
   );
 }
 
-export async function sendNewsletterConfirmationEmail(to: string) {
+export async function sendNewsletterConfirmationEmail(to: string, unsubscribeId: string) {
+  const appUrl = process.env.NEXTAUTH_URL || "http://localhost:3000";
+  const unsubscribeUrl = `${appUrl}/api/newsletter/unsubscribe?id=${unsubscribeId}`;
   await sendBranded(
     to,
     "You're subscribed to NextLevel Hub",
     "Thanks for subscribing.",
     `<h1 style="font-size:20px;color:#12203B;margin:0 0 12px;">You're in 🎉</h1>
-     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0;">
-       You'll now hear from us about new scholarships, jobs, grants, and fellowships as they're added. You can
-       unsubscribe at any time from the link in any newsletter email.
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 20px;">
+       You'll now hear from us about new scholarships, jobs, grants, and fellowships as they're added.
+     </p>
+     <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:0;">
+       Didn't mean to sign up, or want to stop? <a href="${unsubscribeUrl}" style="color:#8a8a85;">Unsubscribe here</a>.
      </p>`
   );
 }
