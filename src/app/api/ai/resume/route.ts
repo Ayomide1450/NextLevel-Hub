@@ -15,12 +15,16 @@ and respond with ONLY valid JSON (no markdown fences, no commentary) in exactly 
     { "title": "Skills", "status": "good" | "warn", "note": "..." },
     { "title": "Formatting", "status": "good" | "warn", "note": "..." },
     { "title": "Education", "status": "good" | "warn", "note": "..." }
-  ]
+  ],
+  "skills": [<array of specific skill strings actually found or clearly implied in the resume — e.g. "Python",
+             "Project Management", "Figma", "Public Speaking". Real, specific skills only, not vague categories
+             like "Technical Skills" — extract the actual named skills themselves. Empty array if none are clear.>]
 }`;
 
 type ResumeFeedback = {
   score?: number;
   sections?: { title: string; status: "good" | "warn"; note: string }[];
+  skills?: string[];
 };
 
 // POST /api/ai/resume — { resumeText: string }
@@ -75,6 +79,16 @@ export async function POST(request: Request) {
       feedback: parsed,
     },
   });
+
+  if (Array.isArray(parsed.skills) && parsed.skills.length > 0) {
+    prisma.profile.upsert({
+      where: { userId },
+      update: { skills: parsed.skills },
+      create: { userId, skills: parsed.skills },
+    }).catch((err) => {
+      console.error("Failed to save extracted skills to profile:", err);
+    });
+  }
 
   return NextResponse.json({ id: resume.id, ...parsed });
 }

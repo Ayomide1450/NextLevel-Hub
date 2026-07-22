@@ -166,6 +166,7 @@ model Profile {
   country         String?
   education       String?
   careerInterests String[]
+  skills          String[] // extracted from resume analysis (see api/ai/resume) — not manually editable yet, refreshed each time a resume is analyzed
   resumeUrl       String?
   company         String? // recruiter accounts only — was previously (wrongly) crammed into User.name as "Name (Company)"
   companyVerified Boolean  @default(false) // admin manually confirms this is a real, legitimate company

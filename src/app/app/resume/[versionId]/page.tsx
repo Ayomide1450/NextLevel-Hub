@@ -14,8 +14,9 @@ export default async function ResumeAnalysisReportPage({ params }: { params: Pro
   const resume = await prisma.resume.findUnique({ where: { id: versionId } });
   if (!resume || resume.userId !== session.user.id) notFound();
 
-  const feedback = resume.feedback as { sections?: Section[] } | null;
+  const feedback = resume.feedback as { sections?: Section[]; skills?: string[] } | null;
   const sections = feedback?.sections || [];
+  const skills = feedback?.skills || [];
   const score = resume.atsScore ?? 0;
 
   return (
@@ -55,6 +56,20 @@ export default async function ResumeAnalysisReportPage({ params }: { params: Pro
             ))}
           </div>
         </>
+      )}
+
+      {skills.length > 0 && (
+        <div className="mt-6">
+          <h3 className="text-base font-semibold text-ink mb-3">Skills we found in your resume</h3>
+          <div className="bg-white border border-line rounded-2xl p-5 flex flex-wrap gap-2">
+            {skills.map((skill) => (
+              <span key={skill} className="font-mono text-[12px] font-semibold px-3 py-1.5 rounded-full bg-teal/10 text-teal">
+                {skill}
+              </span>
+            ))}
+          </div>
+          <p className="text-xs text-ink/40 mt-2">These now help power better opportunity recommendations for you.</p>
+        </div>
       )}
     </div>
   );
