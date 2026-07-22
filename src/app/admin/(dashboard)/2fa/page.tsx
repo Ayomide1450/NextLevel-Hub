@@ -63,13 +63,18 @@ export default function Admin2FAPage() {
 
       {status === "setup" && (
         <div className="bg-white border border-line rounded-2xl p-5 space-y-3">
-          <p className="text-sm text-ink/70">
-            In your authenticator app, add a new account manually and enter this secret key:
-          </p>
+          <p className="text-sm text-ink/70">Scan this with your authenticator app:</p>
+          <div className="bg-muted rounded-lg p-3 w-fit mx-auto">
+            {/* eslint-disable-next-line @next/next/no-img-element -- external QR image API */}
+            <img
+              src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(otpauthUri)}`}
+              alt="Scan this QR code with your authenticator app"
+              width={200}
+              height={200}
+            />
+          </div>
+          <p className="text-xs text-ink/40 text-center">Or enter this key manually if you&apos;d rather not use the QR image:</p>
           <div className="bg-muted rounded-lg px-3 py-2 font-mono text-sm text-ink break-all">{secret}</div>
-          <p className="text-xs text-ink/40">
-            (Some apps also accept pasting this directly: <span className="break-all">{otpauthUri}</span>)
-          </p>
           <p className="text-sm text-ink/70 pt-2">Then enter the 6-digit code it generates to confirm:</p>
           <input
             type="text"
