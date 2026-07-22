@@ -326,11 +326,87 @@ export async function sendContactReplyEmail(to: string, name: string, originalMe
     `<h1 style="font-size:20px;color:#12203B;margin:0 0 12px;">Hi ${firstName},</h1>
      <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">Thanks for reaching out. Here's our reply:</p>
      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#faf7ee;border-radius:10px;margin:0 0 20px;">
-       <tr><td style="padding:16px;font-size:14px;color:#12203B;white-space:pre-wrap;">${reply}</td></tr>
+       <tr><td style="padding:16px;font-size:14px;color:#12203B;">${reply}</td></tr>
      </table>
      <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:0 0 4px;">Your original message:</p>
      <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:0;font-style:italic;">${originalMessage}</p>`,
     FROM_SUPPORT
+  );
+}
+
+export async function sendOpportunityApprovedEmail(to: string, recruiterName: string, title: string) {
+  const firstName = recruiterName?.split(" ")[0] || "there";
+  await sendBranded(
+    to,
+    `Your listing is live — ${title}`,
+    "Your job posting has been approved and published.",
+    `<h1 style="font-size:20px;color:#12203B;margin:0 0 12px;">You're live, ${firstName} ✓</h1>
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 20px;">
+       Your listing <strong style="color:#12203B;">${title}</strong> has been reviewed and approved — it's now
+       visible to candidates on NextLevel Hub.
+     </p>
+     ${ctaButton(`${process.env.NEXTAUTH_URL || "http://localhost:3000"}/recruiter/listings`, "View my listings")}`
+  );
+}
+
+export async function sendOpportunityRejectedEmail(to: string, recruiterName: string, title: string) {
+  const firstName = recruiterName?.split(" ")[0] || "there";
+  await sendBranded(
+    to,
+    `An update on your listing — ${title}`,
+    "Your submitted listing wasn't approved.",
+    `<h1 style="font-size:20px;color:#12203B;margin:0 0 12px;">Hi ${firstName},</h1>
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 20px;">
+       Your submitted listing <strong style="color:#12203B;">${title}</strong> wasn't approved for publishing.
+       This is often due to missing details or eligibility that doesn't fit our current guidelines — feel free to
+       revise and resubmit, or reach out to support if you have questions.
+     </p>
+     ${ctaButton(`${process.env.NEXTAUTH_URL || "http://localhost:3000"}/recruiter/post-job`, "Post a new listing")}`
+  );
+}
+
+export async function sendSubscriptionConfirmationEmail(to: string, name: string, planName: string) {
+  const firstName = name?.split(" ")[0] || "there";
+  await sendBranded(
+    to,
+    `You're now on ${planName}`,
+    "Your subscription is active.",
+    `<h1 style="font-size:20px;color:#12203B;margin:0 0 12px;">Welcome to ${planName}, ${firstName} 🎉</h1>
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0;">
+       Your subscription is now active — enjoy unlimited access to AI resume analysis, cover letters, and more.
+     </p>`
+  );
+}
+
+export async function sendNewsletterConfirmationEmail(to: string) {
+  await sendBranded(
+    to,
+    "You're subscribed to NextLevel Hub",
+    "Thanks for subscribing.",
+    `<h1 style="font-size:20px;color:#12203B;margin:0 0 12px;">You're in 🎉</h1>
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0;">
+       You'll now hear from us about new scholarships, jobs, grants, and fellowships as they're added. You can
+       unsubscribe at any time from the link in any newsletter email.
+     </p>`
+  );
+}
+
+/** Future — not called anywhere yet until real payments are wired in. Ready to use once that's built. */
+export async function sendPaymentReceiptEmail(to: string, name: string, amount: string, description: string, receiptUrl?: string) {
+  const firstName = name?.split(" ")[0] || "there";
+  await sendBranded(
+    to,
+    "Your NextLevel Hub receipt",
+    `Payment confirmed — ${amount}.`,
+    `<h1 style="font-size:20px;color:#12203B;margin:0 0 12px;">Thanks, ${firstName}</h1>
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">This confirms your payment:</p>
+     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#faf7ee;border-radius:10px;margin:0 0 20px;">
+       <tr><td style="padding:16px;">
+         <p style="font-size:14px;color:#12203B;font-weight:600;margin:0 0 4px;">${description}</p>
+         <p style="font-size:20px;color:#12203B;font-weight:700;margin:0;">${amount}</p>
+       </td></tr>
+     </table>
+     ${receiptUrl ? ctaButton(receiptUrl, "View full receipt") : ""}`
   );
 }
 

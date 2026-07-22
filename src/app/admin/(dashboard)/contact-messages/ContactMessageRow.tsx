@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Archive, Trash2 } from "lucide-react";
+import RichTextEditor from "@/components/ui/RichTextEditor";
 
 const STATUS_STYLE: Record<string, string> = {
   OPEN: "bg-gold/10 text-gold-deep",
@@ -84,7 +85,7 @@ export default function ContactMessageRow({
           <p className="text-[11px] font-semibold text-teal uppercase tracking-wide mb-1">
             Your reply {repliedBy && `— ${repliedBy}`} {repliedAt && `· ${new Date(repliedAt).toLocaleString()}`}
           </p>
-          <p className="text-sm text-ink/80 whitespace-pre-wrap">{adminReply}</p>
+          <div className="text-sm text-ink/80 prose-sm" dangerouslySetInnerHTML={{ __html: adminReply }} />
         </div>
       )}
 
@@ -109,12 +110,9 @@ export default function ContactMessageRow({
 
       <div className="mt-3">
         {error && <p className="text-xs text-coral mb-2">{error}</p>}
-        <textarea
-          value={replyDraft}
-          onChange={(e) => setReplyDraft(e.target.value)}
-          placeholder={adminReply ? "Send another reply..." : `Write your reply — sent by email to ${email}`}
-          className="w-full border border-line-2 rounded-lg px-3 py-2 text-sm min-h-[80px] mb-2"
-        />
+        <div className="mb-2">
+          <RichTextEditor value={replyDraft} onChange={setReplyDraft} placeholder={`Write your reply — sent by email to ${email}`} />
+        </div>
         <button
           onClick={handleSend}
           disabled={sending || !replyDraft.trim()}
