@@ -1,0 +1,37 @@
+name: Build check
+
+# Runs on every push and pull request — this is the test gate that was
+# missing before: right now Vercel deploys whatever gets pushed, with no
+# automated check first. This would have caught several of the build
+# errors found manually earlier in this project's history automatically,
+# before they ever reached a push.
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+        continue-on-error: true # style/lint issues shouldn't block a deploy on their own — only the build itself is the hard gate
+
+      - name: Build
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DIRECT_URL: ${{ secrets.DATABASE_URL }}
+          NEXTAUTH_SECRET: ci-build-only-placeholder-not-used-in-production
+          NEXTAUTH_URL: https://www.nextlevelhub.xyz
+        run: npm run build

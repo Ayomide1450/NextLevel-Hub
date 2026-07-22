@@ -1,8 +1,14 @@
 import Link from "next/link";
 import Image from "next/image";
+import type { Metadata } from "next";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import { prisma } from "@/lib/prisma";
+
+export const metadata: Metadata = {
+  title: "Browse Opportunities — Scholarships, Jobs, Grants & Fellowships | NextLevel Hub",
+  description: "Find open scholarships, remote jobs, internships, grants, and fellowships — updated daily. Nigeria-first, open to the world.",
+};
 
 function formatDate(d: Date | null) {
   if (!d) return "No deadline";
@@ -27,7 +33,7 @@ export default async function PublicOpportunitiesPage() {
         <h1 className="font-display text-[36px] text-ink font-semibold mt-3 mb-2">
           {opportunities.length}+ open right now.
         </h1>
-        <p className="text-ink/60 text-[15px] mb-8">Create a free account to unlock full details, save opportunities, and get AI-matched recommendations.</p>
+        <p className="text-ink/60 text-[15px] mb-8">Create a free account to apply, save opportunities, and get AI-matched recommendations.</p>
 
         {opportunities.length === 0 ? (
           <div className="bg-muted rounded-2xl p-10 text-center text-ink/50 text-sm">
@@ -36,7 +42,7 @@ export default async function PublicOpportunitiesPage() {
         ) : (
           <div className="grid md:grid-cols-2 gap-4">
             {opportunities.map((o) => (
-              <Link key={o.id} href="/signup" className="bg-white border border-line rounded-2xl overflow-hidden hover:border-ink transition block">
+              <Link key={o.id} href={`/opportunities/${o.id}`} className="bg-white border border-line rounded-2xl overflow-hidden hover:border-ink transition block">
                 {o.imageUrl ? (
                   <div className="relative w-full h-32">
                     <Image src={o.imageUrl} alt="" fill sizes="(max-width: 768px) 100vw, 50vw" className="object-cover" />
