@@ -2,6 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
 import DeparturesBoard from "@/components/ui/DeparturesBoard";
+import { semanticSearchOpportunities } from "@/lib/vector-search";
 import StatCard from "@/components/ui/StatCard";
 import { MessageCircle } from "lucide-react";
 
@@ -26,16 +27,34 @@ export default async function DashboardPage() {
   const userId = session.user.id;
   const firstName = session.user.name?.split(" ")[0] || "there";
 
-  const [applications, savedCount, recommended, profile] = await Promise.all([
+  const [applications, savedCount, profile] = await Promise.all([
     prisma.application.findMany({ where: { userId }, include: { opportunity: true }, orderBy: { updatedAt: "desc" }, take: 3 }),
     prisma.savedOpportunity.count({ where: { userId } }),
-    prisma.opportunity.findMany({
-      where: { status: "PUBLISHED", OR: [{ deadline: null }, { deadline: { gte: new Date() } }] },
-      orderBy: { deadline: "asc" },
-      take: 3,
-    }),
     prisma.profile.findUnique({ where: { userId } }),
   ]);
+
+  // Real skill-based recommendations when we have them — reuses the same
+  // pgvector semantic search already built for the main search bar, just
+  // fed the person's own extracted skills as the query instead of typed
+  // text. Falls back to soonest-deadline (the original behavior) if they
+  // haven't run a resume analysis yet, so this never shows an empty section.
+  const skillMatchIds = profile?.skills?.length
+    ? (await semanticSearchOpportunities(profile.skills.join(", "), 3).catch(() => [])).map((r) => r.id)
+    : [];
+
+  const recommendedRaw =
+    skillMatchIds.length > 0
+      ? await prisma.opportunity.findMany({ where: { id: { in: skillMatchIds } } })
+      : await prisma.opportunity.findMany({
+          where: { status: "PUBLISHED", OR: [{ deadline: null }, { deadline: { gte: new Date() } }] },
+          orderBy: { deadline: "asc" },
+          take: 3,
+        });
+
+  const recommended =
+    skillMatchIds.length > 0
+      ? skillMatchIds.map((id) => recommendedRaw.find((o) => o.id === id)).filter((o): o is NonNullable<typeof o> => Boolean(o))
+      : recommendedRaw;
 
   const totalApplications = await prisma.application.count({ where: { userId } });
   const upcomingDeadlines = await prisma.application.findMany({
@@ -97,7 +116,7 @@ export default async function DashboardPage() {
       <div className="grid lg:grid-cols-[1.5fr_1fr] gap-5">
         <div>
           <div className="mb-5">
-            <DeparturesBoard title="Recommended for you" clock="LIVE" rows={recommendedRows} />
+            <DeparturesBoard title={skillMatchIds.length > 0 ? "Matched to your skills" : "Recommended for you"} clock="LIVE" rows={recommendedRows} />
           </div>
 
           <div className="bg-white border border-line rounded-2xl p-5">

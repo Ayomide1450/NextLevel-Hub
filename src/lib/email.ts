@@ -351,6 +351,36 @@ export async function sendContactFormConfirmation(to: string, name: string) {
   );
 }
 
+/**
+ * Distinct from the general Contact Confirmation above — used specifically
+ * for support-flavored categories (account issues, bugs, payment problems),
+ * where the person is more likely anxious/blocked and benefits from a ticket
+ * reference number and clearer expectations than a generic "we got it."
+ */
+export async function sendSupportTicketReceivedEmail(to: string, name: string, ticketId: string, subject: string) {
+  const firstName = name?.split(" ")[0] || "there";
+  const shortRef = ticketId.slice(0, 8).toUpperCase();
+  await sendBranded(
+    to,
+    `Support ticket received — ${subject}`,
+    "Your support request has been logged.",
+    `<h1 style="font-size:20px;color:#12203B;margin:0 0 12px;">We've got it, ${firstName}</h1>
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">
+       Your support request <strong>"${subject}"</strong> has been logged and someone from our team will follow up soon —
+       usually within one business day.
+     </p>
+     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#faf7ee;border-radius:10px;margin:0 0 16px;">
+       <tr><td style="padding:14px 16px;">
+         <p style="font-size:11px;color:#8a8a85;text-transform:uppercase;letter-spacing:0.05em;margin:0 0 2px;">Reference</p>
+         <p style="font-size:16px;color:#12203B;font-weight:700;font-family:monospace;margin:0;">${shortRef}</p>
+       </td></tr>
+     </table>
+     <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:0;">
+       Keep this reference handy if you follow up on this issue.
+     </p>`
+  );
+}
+
 export async function sendCareerApplicationConfirmation(to: string, name: string, roleType: string) {
   const firstName = name?.split(" ")[0] || "there";
   await sendBranded(
