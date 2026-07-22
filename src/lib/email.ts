@@ -5,7 +5,7 @@ import { FROM_NOREPLY, FROM_SUPPORT, NOTIFY_ADMIN } from "@/lib/email-addresses"
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 
 export function isEmailConfigured() {
-  return resend !== null;
+  return resend !== null || Boolean(process.env.BREVO_API_KEY);
 }
 
 /** Sends a plain (unbranded) email — used for admin alerts where the raw content matters more than design. */
@@ -13,12 +13,60 @@ export async function sendEmail(to: string, subject: string, html: string) {
   await send(to, subject, html, FROM_NOREPLY);
 }
 
-async function send(to: string, subject: string, html: string, from: string = FROM_NOREPLY) {
-  if (!resend) {
-    console.warn(`[email] RESEND_API_KEY not set — would have sent "${subject}" to ${to}`);
-    return;
+async function sendViaBrevo(to: string, subject: string, html: string, from: string): Promise<boolean> {
+  const apiKey = process.env.BREVO_API_KEY;
+  if (!apiKey) return false;
+
+  // "Name <email>" -> split into Brevo's separate sender fields
+  const match = from.match(/^(.*?)\s*<(.+)>$/);
+  const senderEmail = match ? match[2] : from;
+  const senderName = match ? match[1].trim() : "NextLevel Hub";
+
+  try {
+    const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "api-key": apiKey },
+      body: JSON.stringify({
+        sender: { email: senderEmail, name: senderName },
+        to: [{ email: to }],
+        subject,
+        htmlContent: html,
+      }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) {
+      console.error("Brevo send failed:", await res.text());
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error("Brevo send error:", err);
+    return false;
   }
-  await resend.emails.send({ from, to, subject, html, text: toPlainText(html) });
+}
+
+/**
+ * Resend is tried first; Brevo is the fallback if Resend isn't configured or
+ * the send fails (e.g. daily quota exhausted). Same reasoning as the AI
+ * provider fallback chain — two free tiers together (100/day + 300/day)
+ * give real headroom neither offers alone, at zero cost.
+ */
+async function send(to: string, subject: string, html: string, from: string = FROM_NOREPLY) {
+  if (resend) {
+    try {
+      await resend.emails.send({ from, to, subject, html, text: toPlainText(html) });
+      return;
+    } catch (err) {
+      console.error("Resend send failed, falling back to Brevo:", err);
+    }
+  } else {
+    console.warn(`[email] RESEND_API_KEY not set — trying Brevo fallback for "${subject}" to ${to}`);
+  }
+
+  const brevoSucceeded = await sendViaBrevo(to, subject, html, from);
+  if (!brevoSucceeded) {
+    console.error(`[email] Both Resend and Brevo failed (or neither configured) — "${subject}" to ${to} was NOT sent.`);
+  }
 }
 
 /** Sends a branded, templated email — used for every user-facing message (verification, reset, welcome, etc.). */
