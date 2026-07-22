@@ -1,15 +1,8 @@
 import { Resend } from "resend";
 import { wrapEmailTemplate, toPlainText, ctaButton } from "@/lib/email-template";
+import { FROM_NOREPLY, FROM_SUPPORT, NOTIFY_ADMIN } from "@/lib/email-addresses";
 
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
-
-// Distinct addresses for distinct purposes — matches how real inboxes are
-// usually organized (noreply for automated mail nobody should reply to,
-// support/contact for anything expecting a human reply). Each falls back to
-// EMAIL_FROM (or Resend's sandbox address) if its specific env var isn't
-// set yet, so nothing breaks before the custom domain is verified.
-const FROM_NOREPLY = process.env.EMAIL_FROM_NOREPLY || process.env.EMAIL_FROM || "NextLevel Hub <onboarding@resend.dev>";
-const FROM_SUPPORT = process.env.EMAIL_FROM_SUPPORT || process.env.EMAIL_FROM || "NextLevel Hub Support <onboarding@resend.dev>";
 
 export function isEmailConfigured() {
   return resend !== null;
@@ -276,6 +269,33 @@ export async function sendCompanyVerificationEmail(to: string, recruiterName: st
   }
 }
 
+export async function sendContactFormConfirmation(to: string, name: string) {
+  const firstName = name?.split(" ")[0] || "there";
+  await sendBranded(
+    to,
+    "We've received your message",
+    "Thanks for reaching out to NextLevel Hub.",
+    `<h1 style="font-size:20px;color:#12203B;margin:0 0 12px;">Thanks, ${firstName} 👋</h1>
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0;">
+       We've received your message and someone from our team will get back to you soon.
+     </p>`
+  );
+}
+
+export async function sendCareerApplicationConfirmation(to: string, name: string, roleType: string) {
+  const firstName = name?.split(" ")[0] || "there";
+  await sendBranded(
+    to,
+    "We've received your application",
+    "Thanks for your interest in NextLevel Hub.",
+    `<h1 style="font-size:20px;color:#12203B;margin:0 0 12px;">Thanks for reaching out, ${firstName}</h1>
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0;">
+       We've received your ${roleType.toLowerCase()} application. We review these personally — if there's a fit,
+       we'll be in touch. We genuinely appreciate you thinking of us.
+     </p>`
+  );
+}
+
 export async function sendContactReplyEmail(to: string, name: string, originalMessage: string, reply: string) {
   const firstName = name?.split(" ")[0] || "there";
   await sendBranded(
@@ -294,10 +314,6 @@ export async function sendContactReplyEmail(to: string, name: string, originalMe
 }
 
 export async function sendAlertEmail(subject: string, bodyHtml: string) {
-  const to = process.env.ALERT_EMAIL;
-  if (!to) {
-    console.warn(`[alert] ALERT_EMAIL not set — would have sent alert "${subject}"`);
-    return;
-  }
+  const to = NOTIFY_ADMIN;
   await send(to, `[NextLevel Hub Alert] ${subject}`, bodyHtml);
 }

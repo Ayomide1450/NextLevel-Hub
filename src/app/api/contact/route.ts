@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { notifyAllAdmins } from "@/lib/admin-notify";
+import { sendEmail, sendContactFormConfirmation } from "@/lib/email";
+import { NOTIFY_SUPPORT } from "@/lib/email-addresses";
 import { isValidEmail } from "@/lib/validate-email";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
@@ -20,10 +22,12 @@ export async function POST(request: Request) {
 
   await prisma.contactMessage.create({ data: { name, email, message } });
 
-  notifyAllAdmins(
-    "New contact form message",
-    `<p><strong>${name}</strong> (${email}) sent a message:</p><p>${message}</p>`
-  ).catch((err) => console.error("Contact notification email failed:", err));
+  const notifyHtml = `<p><strong>${name}</strong> (${email}) sent a message:</p><p>${message}</p>`;
+  // Real inbox notification per the email architecture, plus keeping every
+  // admin account notified so it also surfaces in-app on the admin dashboard.
+  sendEmail(NOTIFY_SUPPORT, "New contact form message", notifyHtml).catch((err) => console.error("Support inbox notification failed:", err));
+  notifyAllAdmins("New contact form message", notifyHtml).catch((err) => console.error("Admin notification failed:", err));
+  sendContactFormConfirmation(email, name).catch((err) => console.error("Contact confirmation failed:", err));
 
   return NextResponse.json({ message: "Sent." });
 }

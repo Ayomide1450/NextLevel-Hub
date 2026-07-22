@@ -659,3 +659,13 @@ model RawCrawlResult {
 
   @@index([processed, crawledAt])
 }
+
+model CareerApplication {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  roleType  String   // "JOB" | "INTERNSHIP" | "VOLUNTEER" — free text, not an enum, since this list may grow informally
+  message   String
+  resumeUrl String?  // optional — same private-bucket storage pattern as candidate resumes
+  createdAt DateTime @default(now())
+}
