@@ -404,11 +404,17 @@ model ContactMessage {
   id         String    @id @default(cuid())
   name       String
   email      String
+  subject    String    @default("General inquiry")
+  category   String    @default("GENERAL") // GENERAL | ACCOUNT | BUG | PAYMENT | PARTNERSHIP
   message    String
+  status     String    @default("OPEN") // OPEN | PENDING | RESOLVED | ARCHIVED
+  assignedTo String?   // admin's display name — informational only, doesn't restrict who CAN reply
   adminReply String?
   repliedAt  DateTime?
-  repliedBy  String? // admin's display name, for accountability
+  repliedBy  String?
   createdAt  DateTime  @default(now())
+
+  @@index([status, createdAt])
 }
 
 // Scoped to credentials (email/password) login only — Google/LinkedIn already
@@ -661,11 +667,16 @@ model RawCrawlResult {
 }
 
 model CareerApplication {
-  id        String   @id @default(cuid())
-  name      String
-  email     String
-  roleType  String   // "JOB" | "INTERNSHIP" | "VOLUNTEER" — free text, not an enum, since this list may grow informally
-  message   String
-  resumeUrl String?  // optional — same private-bucket storage pattern as candidate resumes
-  createdAt DateTime @default(now())
+  id              String   @id @default(cuid())
+  name            String
+  email           String
+  roleType        String   // "JOB" | "INTERNSHIP" | "VOLUNTEER"
+  message         String
+  resumeUrl       String?
+  coverLetter     String?
+  portfolioUrl    String?
+  linkedinUrl     String?
+  githubUrl       String?
+  personalWebsite String?
+  createdAt       DateTime @default(now())
 }

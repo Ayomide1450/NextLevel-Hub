@@ -12,7 +12,7 @@ export async function POST(request: Request) {
   const { allowed } = await checkRateLimit(`contact:${ip}`, 5, 60 * 60 * 1000);
   if (!allowed) return NextResponse.json({ error: "Too many messages sent — please try again later." }, { status: 429 });
 
-  const { name, email, message } = await request.json();
+  const { name, email, subject, category, message } = await request.json();
   if (!name || !email || !message) {
     return NextResponse.json({ error: "Name, email, and message are all required." }, { status: 400 });
   }
@@ -20,9 +20,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Please enter a valid email address." }, { status: 400 });
   }
 
-  await prisma.contactMessage.create({ data: { name, email, message } });
+  await prisma.contactMessage.create({
+    data: { name, email, subject: subject || "General inquiry", category: category || "GENERAL", message },
+  });
 
-  const notifyHtml = `<p><strong>${name}</strong> (${email}) sent a message:</p><p>${message}</p>`;
+  const notifyHtml = `<p><strong>${name}</strong> (${email}) — ${category || "GENERAL"}: <strong>${subject || "General inquiry"}</strong></p><p>${message}</p>`;
   // Real inbox notification per the email architecture, plus keeping every
   // admin account notified so it also surfaces in-app on the admin dashboard.
   sendEmail(NOTIFY_SUPPORT, "New contact form message", notifyHtml).catch((err) => console.error("Support inbox notification failed:", err));

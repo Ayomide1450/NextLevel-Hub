@@ -7,6 +7,11 @@ export default function CareerApplyForm() {
   const [roleType, setRoleType] = useState("JOB");
   const [message, setMessage] = useState("");
   const [resumeUrl, setResumeUrl] = useState("");
+  const [coverLetter, setCoverLetter] = useState("");
+  const [portfolioUrl, setPortfolioUrl] = useState("");
+  const [linkedinUrl, setLinkedinUrl] = useState("");
+  const [githubUrl, setGithubUrl] = useState("");
+  const [personalWebsite, setPersonalWebsite] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
@@ -19,7 +24,15 @@ export default function CareerApplyForm() {
       const res = await fetch("/api/careers/apply", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, email, roleType, message, resumeUrl: resumeUrl || undefined }),
+        body: JSON.stringify({
+          name, email, roleType, message,
+          resumeUrl: resumeUrl || undefined,
+          coverLetter: coverLetter || undefined,
+          portfolioUrl: portfolioUrl || undefined,
+          linkedinUrl: linkedinUrl || undefined,
+          githubUrl: githubUrl || undefined,
+          personalWebsite: personalWebsite || undefined,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -53,8 +66,17 @@ export default function CareerApplyForm() {
         <option value="INTERNSHIP">Internship</option>
         <option value="VOLUNTEER">Volunteer</option>
       </select>
-      <textarea required value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Tell us why you'd be a good fit" className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm min-h-[100px]" />
-      <input type="url" value={resumeUrl} onChange={(e) => setResumeUrl(e.target.value)} placeholder="Link to your resume/portfolio (optional)" className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
+      <textarea required value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Tell us why you'd be a good fit" className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm min-h-[90px]" />
+      <textarea value={coverLetter} onChange={(e) => setCoverLetter(e.target.value)} placeholder="Cover letter (optional)" className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm min-h-[90px]" />
+
+      <div className="grid sm:grid-cols-2 gap-3">
+        <input type="url" value={resumeUrl} onChange={(e) => setResumeUrl(e.target.value)} placeholder="Resume link" className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
+        <input type="url" value={portfolioUrl} onChange={(e) => setPortfolioUrl(e.target.value)} placeholder="Portfolio link" className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
+        <input type="url" value={linkedinUrl} onChange={(e) => setLinkedinUrl(e.target.value)} placeholder="LinkedIn URL" className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
+        <input type="url" value={githubUrl} onChange={(e) => setGithubUrl(e.target.value)} placeholder="GitHub URL" className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
+      </div>
+      <input type="url" value={personalWebsite} onChange={(e) => setPersonalWebsite(e.target.value)} placeholder="Personal website (optional)" className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
+
       <button
         type="submit"
         disabled={submitting}

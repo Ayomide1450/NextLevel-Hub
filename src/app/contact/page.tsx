@@ -12,7 +12,7 @@ const SOCIALS = [
 ];
 
 export default function ContactPage() {
-  const [form, setForm] = useState({ name: "", email: "", message: "" });
+  const [form, setForm] = useState({ name: "", email: "", subject: "", category: "GENERAL", message: "" });
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
@@ -77,6 +77,26 @@ export default function ContactPage() {
               className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm"
             />
             <EmailField id="contact-email" name="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} placeholder="Email" />
+            <div className="grid sm:grid-cols-2 gap-3">
+              <input
+                placeholder="Subject"
+                required
+                value={form.subject}
+                onChange={(e) => setForm((f) => ({ ...f, subject: e.target.value }))}
+                className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm"
+              />
+              <select
+                value={form.category}
+                onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
+                className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm bg-white"
+              >
+                <option value="GENERAL">General inquiry</option>
+                <option value="ACCOUNT">Account / login issue</option>
+                <option value="BUG">Report a bug</option>
+                <option value="PAYMENT">Payment support</option>
+                <option value="PARTNERSHIP">Partnership / business</option>
+              </select>
+            </div>
             <textarea
               placeholder="Message"
               required
