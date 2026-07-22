@@ -3,6 +3,7 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { getResumeSignedUrl } from "@/lib/supabase";
 import SettingsForm from "./SettingsForm";
+import TwoFactorSettings from "@/components/ui/TwoFactorSettings";
 
 export default async function SettingsPage() {
   const session = await auth();
@@ -35,6 +36,7 @@ export default async function SettingsPage() {
         githubUrl={user.profile?.githubUrl ?? ""}
         resumeSignedUrl={resumeSignedUrl}
       />
+      <TwoFactorSettings initialEnabled={user.twoFactorEnabled} />
     </div>
   );
 }

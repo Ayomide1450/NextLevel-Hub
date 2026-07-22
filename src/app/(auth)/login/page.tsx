@@ -11,6 +11,8 @@ function reasonMessage(reason: string | undefined, retryAfterMs?: number): strin
   if (reason === "EMAIL_NOT_VERIFIED") return "Please verify your email before logging in.";
   if (reason === "NEW_DEVICE_CODE_SENT") return "We sent a verification code to your email — enter it below.";
   if (reason === "INVALID_DEVICE_CODE") return "That code is wrong or has expired. Check your email for the latest one.";
+  if (reason === "TWO_FACTOR_REQUIRED") return "Enter the 6-digit code from your authenticator app.";
+  if (reason === "INVALID_TWO_FACTOR_CODE") return "That code is wrong — check your authenticator app and try again.";
   if (reason === "WRONG_CREDENTIALS") return "Incorrect email or password.";
   if (reason === "ACCOUNT_SUSPENDED") return "This account has been suspended. Contact support if you think this is a mistake.";
   if (reason === "PASSWORD_RESET_REQUIRED") return "For security, you need to reset your password before logging in again.";
@@ -39,6 +41,8 @@ function LoginForm() {
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [awaitingCode, setAwaitingCode] = useState(false);
+  const [twoFactorCode, setTwoFactorCode] = useState("");
+  const [awaitingTwoFactor, setAwaitingTwoFactor] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState(oauthErrorMessage(urlError ?? undefined));
   const [loading, setLoading] = useState(false);
@@ -93,7 +97,12 @@ function LoginForm() {
     const precheckRes = await fetch("/api/auth/precheck-login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password, code: awaitingCode ? code : undefined }),
+      body: JSON.stringify({
+        email,
+        password,
+        code: awaitingCode ? code : undefined,
+        twoFactorCode: awaitingTwoFactor ? twoFactorCode : undefined,
+      }),
     });
     // If a newer submission has started since this one began, this response
     // is stale — drop it entirely rather than let it clobber a more recent,
@@ -105,13 +114,22 @@ function LoginForm() {
       setLoading(false);
       setError(reasonMessage(precheck.reason, precheck.retryAfterMs));
       setAwaitingCode(precheck.reason === "NEW_DEVICE_CODE_SENT" || precheck.reason === "INVALID_DEVICE_CODE");
+      setAwaitingTwoFactor(precheck.reason === "TWO_FACTOR_REQUIRED" || precheck.reason === "INVALID_TWO_FACTOR_CODE");
       return;
     }
 
     // Step 2: credentials + device are already confirmed good — this call
     // will simply succeed (authorize() re-checks the same things and finds
-    // them fine, since nothing changed in between).
-    const result = await signIn("credentials", { email, password, redirect: false });
+    // them fine, since nothing changed in between). twoFactorCode must still
+    // be passed here explicitly — unlike device-trust (which persists once
+    // trusted in the DB), a 2FA code has to be re-validated on every single
+    // signIn call, so omitting it here would fail even after a successful precheck.
+    const result = await signIn("credentials", {
+      email,
+      password,
+      twoFactorCode: awaitingTwoFactor ? twoFactorCode : undefined,
+      redirect: false,
+    });
 
     if (result?.error) {
       // Shouldn't normally happen given the precheck just passed, but if it
@@ -164,8 +182,11 @@ function LoginForm() {
   }
 
   return (
-    <AuthShell title={awaitingCode ? "Confirm it's you" : "Welcome back"} subtitle={awaitingCode ? `Enter the code we sent to ${email}.` : "Log in to pick up where you left off."}>
-      {!awaitingCode && (
+    <AuthShell
+      title={awaitingTwoFactor ? "Two-factor authentication" : awaitingCode ? "Confirm it's you" : "Welcome back"}
+      subtitle={awaitingTwoFactor ? "Enter the code from your authenticator app." : awaitingCode ? `Enter the code we sent to ${email}.` : "Log in to pick up where you left off."}
+    >
+      {!awaitingCode && !awaitingTwoFactor && (
         <>
           <div className="flex gap-3 mb-5">
             <button
@@ -210,7 +231,24 @@ function LoginForm() {
           </div>
         )}
 
-        {awaitingCode ? (
+        {awaitingTwoFactor ? (
+          <div>
+            <label htmlFor="login-2fa-code" className="text-xs font-semibold text-ink/70 mb-1.5 block">Authenticator app code</label>
+            <input
+              id="login-2fa-code"
+              name="twoFactorCode"
+              type="text"
+              inputMode="numeric"
+              maxLength={6}
+              required
+              autoFocus
+              value={twoFactorCode}
+              onChange={(e) => setTwoFactorCode(e.target.value.replace(/\D/g, ""))}
+              placeholder="6-digit code"
+              className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm tracking-widest"
+            />
+          </div>
+        ) : awaitingCode ? (
           <div>
             <label htmlFor="login-code" className="text-xs font-semibold text-ink/70 mb-1.5 block">Verification code</label>
             <input
@@ -281,7 +319,7 @@ function LoginForm() {
           </button>
         )}
       </form>
-      {!awaitingCode && (
+      {!awaitingCode && !awaitingTwoFactor && (
         <p className="text-xs text-ink/50 mt-5">
           New here? <Link href="/signup" className="text-ink font-semibold">Create an account</Link>
         </p>
