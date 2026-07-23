@@ -62,6 +62,7 @@ const nextConfig = {
           // once actually served over HTTPS (Vercel does this by default).
           { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains; preload" },
           { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+          { key: "Access-Control-Allow-Origin", value: "https://www.nextlevelhub.xyz" },
         ],
       },
     ];
