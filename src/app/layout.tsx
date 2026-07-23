@@ -13,6 +13,8 @@ import "@fontsource/ibm-plex-mono/600.css";
 import SessionProviderWrapper from "@/components/SessionProviderWrapper";
 import HelpWidget from "@/components/HelpWidget";
 import OfflineBanner from "@/components/OfflineBanner";
+import { Suspense } from "react";
+import PostHogPageView from "@/components/PostHogPageView";
 import SystemStatusBanner from "@/components/SystemStatusBanner";
 import CookieConsent from "@/components/CookieConsent";
 import ErrorBoundary from "@/components/ErrorBoundary";
@@ -50,6 +52,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" style={fontStyle}>
       <body className="font-body bg-paper text-ink antialiased">
+        <Suspense fallback={null}>
+          <PostHogPageView />
+        </Suspense>
         <SessionProviderWrapper>
           <SystemStatusBanner />
           {children}

@@ -1,0 +1,18 @@
+import posthog from "posthog-js";
+
+// Runs once, client-side, before the app renders — Next.js 15.3+'s
+// dedicated file for this, simpler than the old provider-wrapper pattern.
+// Requires `npm install posthog-js` (a new dependency this environment
+// can't install directly) plus NEXT_PUBLIC_POSTHOG_KEY and
+// NEXT_PUBLIC_POSTHOG_HOST in your environment variables.
+if (process.env.NEXT_PUBLIC_POSTHOG_KEY) {
+  posthog.init(process.env.NEXT_PUBLIC_POSTHOG_KEY, {
+    api_host: process.env.NEXT_PUBLIC_POSTHOG_HOST || "https://us.i.posthog.com",
+    defaults: "2026-01-30",
+    // App Router is a client-side SPA after first load — the default
+    // pageview capture only fires once, on init. A dedicated tracker
+    // component (below) handles subsequent route changes instead.
+    capture_pageview: false,
+    person_profiles: "identified_only", // don't create anonymous profiles for every visitor — only for people who actually sign up
+  });
+}
