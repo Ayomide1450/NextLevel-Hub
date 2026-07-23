@@ -17,6 +17,7 @@ const nextConfig = {
   // If that ever changes (e.g. a public API for partners), add explicit
   // CORS headers scoped to only the routes that actually need it, not a
   // blanket allow.
+  poweredByHeader: false,
   async headers() {
     return [
       {
@@ -54,6 +55,7 @@ const nextConfig = {
               "object-src 'none'",
               "base-uri 'self'",
               "form-action 'self'",
+              "frame-ancestors 'none'",
             ].join("; "),
           },
           // Forces HTTPS for a year, including subdomains — only meaningful
