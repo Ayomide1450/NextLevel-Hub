@@ -28,6 +28,7 @@ export default async function PublicOpportunitiesPage() {
   return (
     <div>
       <Navbar />
+      <main>
       <section className="max-w-[1320px] mx-auto px-8 py-14">
         <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">Opportunities</div>
         <h1 className="font-display text-[36px] text-ink font-semibold mt-3 mb-2">
@@ -51,15 +52,15 @@ export default async function PublicOpportunitiesPage() {
                   <div aria-hidden="true" className="w-full h-16" style={{ background: "linear-gradient(135deg, #12203B, #1a2d52)" }} />
                 )}
                 <div className="p-5">
-                <h4 className="text-base font-semibold text-ink mb-1.5">{o.title}</h4>
-                <div className="text-[12.5px] text-ink/50 mb-3">{o.organization}{o.country ? ` · ${o.country}` : ""}</div>
+                <h3 className="text-base font-semibold text-ink mb-1.5">{o.title}</h3>
+                <div className="text-[12.5px] text-ink/65 mb-3">{o.organization}{o.country ? ` · ${o.country}` : ""}</div>
                 <div className="flex gap-1.5 flex-wrap mb-3">
                   <span className="font-mono text-[11px] font-semibold px-2.5 py-1 rounded-md bg-muted text-ink/65">
                     {o.category.replace("_", " ")}
                   </span>
                   {o.funding && <span className="font-mono text-[11px] font-semibold px-2.5 py-1 rounded-md bg-muted text-ink/65">{o.funding}</span>}
                 </div>
-                <div className="font-mono text-xs text-ink/50">Closes {formatDate(o.deadline)}</div>
+                <div className="font-mono text-xs text-ink/65">Closes {formatDate(o.deadline)}</div>
                 </div>
               </Link>
             ))}
@@ -72,6 +73,8 @@ export default async function PublicOpportunitiesPage() {
           <Link href="/signup" className="inline-block bg-gold text-ink font-semibold text-sm px-6 py-3 rounded-xl">Create free account</Link>
         </div>
       </section>
+
+      </main>
       <Footer />
     </div>
   );
