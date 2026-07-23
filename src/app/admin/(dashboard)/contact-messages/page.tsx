@@ -44,7 +44,7 @@ export default async function AdminContactMessagesPage({
   return (
     <div>
       <h2 className="font-display text-2xl text-ink font-semibold mb-1">Support Dashboard</h2>
-      <p className="text-sm text-ink/60 mb-6">
+      <p className="text-sm text-ink/65 mb-6">
         {total} message{total === 1 ? "" : "s"}
         {openCount > 0 && <span className="text-gold-deep font-semibold"> · {openCount} open</span>}
       </p>

@@ -59,7 +59,7 @@ export default async function OpsDashboardPage() {
         <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink/40">Live Operations</span>
       </div>
       <h2 className="font-display text-2xl text-ink font-semibold mb-1">Operations Dashboard</h2>
-      <p className="text-sm text-ink/60 mb-6">
+      <p className="text-sm text-ink/65 mb-6">
         Synthetic checks run hourly (see <code className="font-mono bg-muted px-1 rounded">vercel.json</code>). AI analysis is generated on-demand for recent errors, not stored permanently.
       </p>
 
@@ -105,7 +105,7 @@ export default async function OpsDashboardPage() {
           <div key={e.id} className="bg-white border border-line rounded-2xl p-5 hover:border-line-2 transition-colors">
             <div className="flex justify-between items-start mb-2">
               <div>
-                <span className="font-mono text-xs bg-muted px-2 py-1 rounded-md text-ink/60">{e.source}</span>
+                <span className="font-mono text-xs bg-muted px-2 py-1 rounded-md text-ink/65">{e.source}</span>
                 <span className="text-xs text-ink/40 ml-2">{e.createdAt.toLocaleString()}</span>
               </div>
               {e.analysis && (

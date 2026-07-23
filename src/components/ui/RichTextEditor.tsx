@@ -36,19 +36,19 @@ export default function RichTextEditor({
   return (
     <div className="border border-line-2 rounded-lg overflow-hidden">
       <div className="flex items-center gap-1 border-b border-line bg-muted px-2 py-1.5 flex-wrap">
-        <button type="button" onClick={() => exec("bold")} className="p-1.5 rounded hover:bg-white text-ink/60" title="Bold">
+        <button type="button" onClick={() => exec("bold")} className="p-1.5 rounded hover:bg-white text-ink/65" title="Bold">
           <Bold size={14} />
         </button>
-        <button type="button" onClick={() => exec("italic")} className="p-1.5 rounded hover:bg-white text-ink/60" title="Italic">
+        <button type="button" onClick={() => exec("italic")} className="p-1.5 rounded hover:bg-white text-ink/65" title="Italic">
           <Italic size={14} />
         </button>
-        <button type="button" onClick={() => exec("underline")} className="p-1.5 rounded hover:bg-white text-ink/60" title="Underline">
+        <button type="button" onClick={() => exec("underline")} className="p-1.5 rounded hover:bg-white text-ink/65" title="Underline">
           <Underline size={14} />
         </button>
-        <button type="button" onClick={() => exec("insertUnorderedList")} className="p-1.5 rounded hover:bg-white text-ink/60" title="Bullet list">
+        <button type="button" onClick={() => exec("insertUnorderedList")} className="p-1.5 rounded hover:bg-white text-ink/65" title="Bullet list">
           <List size={14} />
         </button>
-        <button type="button" onClick={handleLink} className="p-1.5 rounded hover:bg-white text-ink/60" title="Add link">
+        <button type="button" onClick={handleLink} className="p-1.5 rounded hover:bg-white text-ink/65" title="Add link">
           <LinkIcon size={14} />
         </button>
       </div>

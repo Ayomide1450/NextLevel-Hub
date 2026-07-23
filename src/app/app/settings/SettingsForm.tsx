@@ -350,7 +350,7 @@ export default function SettingsForm({
                   type="button"
                   onClick={() => toggleInterest(i)}
                   className={`text-sm px-3.5 py-1.5 rounded-full border-[1.5px] ${
-                    interests.includes(i) ? "bg-ink text-white border-ink" : "border-line-2 text-ink/60"
+                    interests.includes(i) ? "bg-ink text-white border-ink" : "border-line-2 text-ink/65"
                   }`}
                 >
                   {i}

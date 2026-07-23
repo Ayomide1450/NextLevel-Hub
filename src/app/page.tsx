@@ -90,6 +90,7 @@ export default async function LandingPage() {
   return (
     <div>
       <Navbar />
+      <main>
 
       {/* ---------------- HERO ---------------- */}
       <section className="relative pt-8 sm:pt-14 pb-16 sm:pb-24 max-w-[1320px] mx-auto px-4 sm:px-8 overflow-hidden">
@@ -118,7 +119,7 @@ export default async function LandingPage() {
               </h1>
             </FadeInSection>
             <FadeInSection delayMs={160}>
-              <p className="text-[15px] sm:text-[17px] lg:text-[18.5px] text-ink/60 max-w-[500px] mb-8">
+              <p className="text-[15px] sm:text-[17px] lg:text-[18.5px] text-ink/65 max-w-[500px] mb-8">
                 NextLevel Hub finds the scholarships, jobs, grants and fellowships that actually match you — then helps you prepare a winning application.
               </p>
             </FadeInSection>
@@ -133,7 +134,7 @@ export default async function LandingPage() {
               </div>
             </FadeInSection>
             <FadeInSection delayMs={320}>
-              <div className="font-mono text-xs text-ink/60">No credit card · 3-minute setup · 12,400+ opportunities tracked</div>
+              <div className="font-mono text-xs text-ink/65">No credit card · 3-minute setup · 12,400+ opportunities tracked</div>
             </FadeInSection>
           </div>
 
@@ -149,7 +150,7 @@ export default async function LandingPage() {
           {stats.map((s) => (
             <div key={s.label} className="font-mono">
               <b className="block font-display text-[26px] text-ink font-semibold">{s.value}</b>
-              <span className="text-[11.5px] text-ink/60 tracking-wide">{s.label}</span>
+              <span className="text-[11.5px] text-ink/65 tracking-wide">{s.label}</span>
             </div>
           ))}
         </div>
@@ -160,14 +161,14 @@ export default async function LandingPage() {
         <FadeInSection className="max-w-[640px] mb-12">
           <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">How it works</div>
           <h2 className="font-display text-[36px] mt-3 text-ink font-semibold">Four gates to your next level.</h2>
-          <p className="text-ink/60 mt-3 text-[15.5px]">Most sites stop at listing opportunities. We stay with you from discovery through arrival.</p>
+          <p className="text-ink/65 mt-3 text-[15.5px]">Most sites stop at listing opportunities. We stay with you from discovery through arrival.</p>
         </FadeInSection>
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 border-t-[1.5px] border-b-[1.5px] border-ink">
           {gates.map((g, i) => (
             <div key={g.title} className={`p-6 ${i < gates.length - 1 ? "md:border-r-[1.5px] border-ink" : ""}`}>
               <div className="font-mono text-xs text-gold-deep font-semibold">{g.num}</div>
               <h3 className="font-display text-lg mt-2.5 mb-2 text-ink font-semibold">{g.title}</h3>
-              <p className="text-[13.5px] text-ink/60">{g.desc}</p>
+              <p className="text-[13.5px] text-ink/65">{g.desc}</p>
             </div>
           ))}
         </div>
@@ -186,8 +187,8 @@ export default async function LandingPage() {
                 <c.icon size={20} className="text-ink" />
               </span>
               <div>
-                <h4 className="text-[15.5px] font-semibold text-ink">{c.name}</h4>
-                <span className="font-mono text-xs text-ink/60">{c.count}</span>
+                <h3 className="text-[15.5px] font-semibold text-ink">{c.name}</h3>
+                <span className="font-mono text-xs text-ink/65">{c.count}</span>
               </div>
             </div>
           ))}
@@ -208,7 +209,7 @@ export default async function LandingPage() {
                 <span className="w-9 h-9 rounded-lg bg-gold flex items-center justify-center mb-4">
                   <f.icon size={18} className="text-ink" />
                 </span>
-                <h4 className="text-white text-base font-semibold mb-2">{f.title}</h4>
+                <h3 className="text-white text-base font-semibold mb-2">{f.title}</h3>
                 <p className="text-white/55 text-[13.5px]">{f.desc}</p>
               </div>
             ))}
@@ -238,6 +239,7 @@ export default async function LandingPage() {
         </div>
       </section>
 
+      </main>
       <Footer />
     </div>
   );

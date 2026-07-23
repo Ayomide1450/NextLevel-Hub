@@ -30,7 +30,7 @@ export default function SavedSearchesPage() {
   return (
     <div className="max-w-2xl">
       <h2 className="font-display text-2xl text-ink font-semibold mb-1">Saved Searches</h2>
-      <p className="text-sm text-ink/60 mb-6">Quickly re-run a search or filter you&apos;ve saved before.</p>
+      <p className="text-sm text-ink/65 mb-6">Quickly re-run a search or filter you&apos;ve saved before.</p>
 
       {searches === null && <p className="text-sm text-ink/40">Loading...</p>}
       {searches?.length === 0 && (

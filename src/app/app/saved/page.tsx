@@ -28,7 +28,7 @@ export default async function SavedOpportunitiesPage() {
   return (
     <div>
       <h2 className="font-display text-2xl text-ink font-semibold mb-1">Saved opportunities</h2>
-      <p className="text-ink/60 text-sm mb-6">{saved.length} saved</p>
+      <p className="text-ink/65 text-sm mb-6">{saved.length} saved</p>
 
       {saved.length === 0 ? (
         <div className="bg-muted rounded-2xl p-10 text-center text-ink/50 text-sm">

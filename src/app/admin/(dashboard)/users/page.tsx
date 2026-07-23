@@ -41,7 +41,7 @@ export default async function AdminUsersPage({
             key={f.label}
             href={f.value ? `/admin/users?role=${f.value}` : "/admin/users"}
             className={`text-xs font-semibold px-3 py-1.5 rounded-lg ${
-              roleFilter === f.value ? "bg-ink text-white" : "bg-muted text-ink/60"
+              roleFilter === f.value ? "bg-ink text-white" : "bg-muted text-ink/65"
             }`}
           >
             {f.label}
@@ -68,15 +68,15 @@ export default async function AdminUsersPage({
               return (
                 <tr key={u.id} className="border-t border-line">
                   <td className="px-5 py-3 font-medium text-ink">{u.name || "—"}</td>
-                  <td className="px-5 py-3 text-ink/60">
+                  <td className="px-5 py-3 text-ink/65">
                     {u.profile?.company ? (
                       <CompanyVerifyBadge userId={u.id} company={u.profile.company} verified={u.profile.companyVerified ?? false} />
                     ) : (
                       "—"
                     )}
                   </td>
-                  <td className="px-5 py-3 text-ink/60">{u.email}</td>
-                  <td className="px-5 py-3 text-ink/60 font-mono text-xs">{u.createdAt.toLocaleDateString()}</td>
+                  <td className="px-5 py-3 text-ink/65">{u.email}</td>
+                  <td className="px-5 py-3 text-ink/65 font-mono text-xs">{u.createdAt.toLocaleDateString()}</td>
                   <td className="px-5 py-3"><UserRoleSelect id={u.id} role={u.role} /></td>
                   <td className="px-5 py-3 text-xs">
                     {u.suspended && <span className="text-coral font-semibold">Suspended</span>}

@@ -12,7 +12,7 @@ export default function MaintenancePage() {
           <Plane size={16} /> NextLevel Hub
         </div>
         <h1 className="font-display text-[26px] text-ink font-semibold mb-2">We&apos;ll be right back</h1>
-        <p className="text-ink/60 text-[15px]">
+        <p className="text-ink/65 text-[15px]">
           We&apos;re making some improvements behind the scenes. The platform is temporarily unavailable —
           check back shortly. Thanks for your patience.
         </p>

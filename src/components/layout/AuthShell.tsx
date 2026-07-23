@@ -53,7 +53,7 @@ export default function AuthShell({
           </Link>
           <div className="max-w-[440px] w-full">
             <h1 className="font-display text-[30px] lg:text-[34px] text-ink font-semibold mb-2">{title}</h1>
-            <p className="text-ink/60 text-sm lg:text-base mb-8">{subtitle}</p>
+            <p className="text-ink/65 text-sm lg:text-base mb-8">{subtitle}</p>
             {children}
           </div>
         </FadeInSection>

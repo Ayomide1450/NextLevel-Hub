@@ -41,17 +41,17 @@ export default function Footer() {
             </span>
             NextLevel Hub
           </div>
-          <p className="text-sm text-ink/60 mt-3.5 max-w-[220px]">
+          <p className="text-sm text-ink/65 mt-3.5 max-w-[220px]">
             Discover, prepare for, and win the opportunity that moves you forward.
           </p>
         </div>
         {columns.map((col) => (
           <div key={col.title}>
-            <h5 className="font-mono text-[11px] uppercase tracking-wider text-ink/50 mb-3.5">{col.title}</h5>
+            <h3 className="font-mono text-[11px] uppercase tracking-wider text-ink/65 mb-3.5">{col.title}</h3>
             <ul className="space-y-2.5">
               {col.links.map((l) => (
                 <li key={l.label}>
-                  <Link href={l.href} className="text-sm text-ink/60 hover:text-ink">
+                  <Link href={l.href} className="text-sm text-ink/65 hover:text-ink">
                     {l.label}
                   </Link>
                 </li>
@@ -60,7 +60,7 @@ export default function Footer() {
           </div>
         ))}
       </div>
-      <div className="flex flex-col sm:flex-row gap-2 sm:justify-between font-mono text-[11px] sm:text-xs text-ink/50 text-center sm:text-left">
+      <div className="flex flex-col sm:flex-row gap-2 sm:justify-between font-mono text-[11px] sm:text-xs text-ink/65 text-center sm:text-left">
         <span>© 2026 NEXTLEVEL HUB</span>
         <span>MADE FOR THOSE GOING SOMEWHERE</span>
       </div>

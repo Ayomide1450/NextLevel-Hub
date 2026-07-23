@@ -13,7 +13,7 @@ export default {
         line: "#DEDBD0",
         "line-2": "#C9C6B8",
         gold: "#F0A202",
-        "gold-deep": "#B87500",
+        "gold-deep": "#8F5C00",
         teal: "#0F766E",
         "teal-light": "#5FD3B5",
         coral: "#D6483F",

@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import Link from "next/link";
 
 const STATUS_STYLE: Record<string, string> = {
-  APPLIED: "bg-muted text-ink/60",
+  APPLIED: "bg-muted text-ink/65",
   SCREENING: "bg-gold/10 text-gold-deep",
   INTERVIEW: "bg-teal/10 text-teal",
   OFFER: "bg-teal/15 text-teal",
@@ -30,7 +30,7 @@ export default async function RecruiterCandidatesPage() {
   return (
     <div>
       <h2 className="font-display text-2xl text-ink font-semibold mb-1">Candidates</h2>
-      <p className="text-sm text-ink/60 mb-6">Everyone who&apos;s applied to your listings, grouped by job.</p>
+      <p className="text-sm text-ink/65 mb-6">Everyone who&apos;s applied to your listings, grouped by job.</p>
 
       {grouped.size === 0 && (
         <div className="bg-muted rounded-2xl p-10 text-center text-sm text-ink/40">

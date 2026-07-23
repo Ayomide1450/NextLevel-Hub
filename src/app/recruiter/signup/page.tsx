@@ -59,7 +59,7 @@ export default function RecruiterSignupPage() {
   if (sentTo) {
     return (
       <AuthShell title="Check your email" subtitle={`We sent a verification link to ${sentTo}.`}>
-        <p className="text-sm text-ink/60 mb-5">
+        <p className="text-sm text-ink/65 mb-5">
           Verify your email, then log in at the regular login page — your recruiter dashboard will be there waiting.
         </p>
         <Link href="/login" className="text-ink font-semibold text-sm">← Back to log in</Link>

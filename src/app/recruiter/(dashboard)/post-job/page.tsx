@@ -43,7 +43,7 @@ export default function RecruiterPostJobPage() {
     return (
       <div className="max-w-xl bg-white border border-line rounded-2xl p-8 text-center">
         <h2 className="font-display text-xl font-semibold text-ink mb-2">Submitted for review</h2>
-        <p className="text-sm text-ink/60">
+        <p className="text-sm text-ink/65">
           Our team reviews every listing before it goes live — you&apos;ll be able to track its status on My Listings.
         </p>
       </div>
@@ -53,7 +53,7 @@ export default function RecruiterPostJobPage() {
   return (
     <div className="max-w-2xl">
       <h2 className="font-display text-2xl text-ink font-semibold mb-1">Post a job</h2>
-      <p className="text-sm text-ink/60 mb-6">Every listing is reviewed by our team before it goes live.</p>
+      <p className="text-sm text-ink/65 mb-6">Every listing is reviewed by our team before it goes live.</p>
 
       <form onSubmit={handleSubmit} className="bg-white border border-line rounded-2xl p-6 grid gap-3.5">
         {error && <div className="bg-coral/10 border border-coral/30 text-coral text-sm rounded-lg px-3.5 py-2.5">{error}</div>}

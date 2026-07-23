@@ -28,7 +28,7 @@ export default function Error({ error, reset }: { error: Error & { digest?: stri
         </div>
         <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-coral mb-2">Error 500</div>
         <h1 className="font-display text-[28px] text-ink font-semibold mb-2">Something went wrong on our end</h1>
-        <p className="text-ink/60 text-[15px] mb-8">
+        <p className="text-ink/65 text-[15px] mb-8">
           This wasn&apos;t caused by anything you did. Our team has been notified — try again, or head back home.
         </p>
         <div className="flex flex-col sm:flex-row gap-3 justify-center">

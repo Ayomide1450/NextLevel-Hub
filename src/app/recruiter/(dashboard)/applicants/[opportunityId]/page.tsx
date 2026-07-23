@@ -1,6 +1,7 @@
 import { redirect, notFound } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { computeSkillMatch } from "@/lib/skill-match";
 import KanbanBoard from "./KanbanBoard";
 
 export default async function RecruiterApplicantsPage({ params }: { params: Promise<{ opportunityId: string }> }) {
@@ -14,7 +15,7 @@ export default async function RecruiterApplicantsPage({ params }: { params: Prom
 
   const applications = await prisma.application.findMany({
     where: { opportunityId },
-    include: { user: { select: { name: true, email: true } } },
+    include: { user: { select: { name: true, email: true, profile: { select: { skills: true } } } } },
     orderBy: { updatedAt: "desc" },
   });
 
@@ -30,22 +31,30 @@ export default async function RecruiterApplicantsPage({ params }: { params: Prom
     answersByApplication.set(ans.applicationId, list);
   }
 
-  const serialized = applications.map((a) => ({
-    id: a.id,
-    name: a.user.name || a.user.email,
-    email: a.user.email,
-    status: a.status,
-    recruiterNotes: a.recruiterNotes,
-    interviewRound: a.interviewRound,
-    interviewScheduledAt: a.interviewScheduledAt?.toISOString() ?? null,
-    interviewScore: a.interviewScore,
-    screeningAnswers: answersByApplication.get(a.id) || [],
-  }));
+  // Matched against the opportunity's own text — title carries more
+  // relevance than the long description, so it's included plainly too.
+  const opportunityText = [opportunity.title, opportunity.description, opportunity.eligibility].filter(Boolean).join(" ");
+
+  const serialized = applications.map((a) => {
+    const skillMatch = computeSkillMatch(a.user.profile?.skills || [], opportunityText);
+    return {
+      id: a.id,
+      name: a.user.name || a.user.email,
+      email: a.user.email,
+      status: a.status,
+      recruiterNotes: a.recruiterNotes,
+      interviewRound: a.interviewRound,
+      interviewScheduledAt: a.interviewScheduledAt?.toISOString() ?? null,
+      interviewScore: a.interviewScore,
+      screeningAnswers: answersByApplication.get(a.id) || [],
+      skillMatch,
+    };
+  });
 
   return (
     <div>
       <h2 className="font-display text-2xl text-ink font-semibold mb-1">{opportunity.title}</h2>
-      <p className="text-sm text-ink/60 mb-6">
+      <p className="text-sm text-ink/65 mb-6">
         {applications.length} applicant{applications.length === 1 ? "" : "s"} across the pipeline
         <span className="hidden sm:inline"> — drag a card between columns, or use the status dropdown</span>
       </p>

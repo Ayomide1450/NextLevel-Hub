@@ -50,7 +50,7 @@ export default function AiCareerCoachPage() {
     <div className="max-w-[760px] mx-auto flex flex-col h-[calc(100vh-140px)]">
       <div className="mb-5">
         <h2 className="font-display text-2xl text-ink font-semibold">AI Career Coach</h2>
-        <p className="text-ink/60 text-sm mt-1">Ask anything about your career, applications, or interviews.</p>
+        <p className="text-ink/65 text-sm mt-1">Ask anything about your career, applications, or interviews.</p>
       </div>
 
       <div className="flex-1 overflow-y-auto space-y-4 mb-5">
@@ -86,7 +86,7 @@ export default function AiCareerCoachPage() {
 
       <div className="flex flex-wrap gap-2 mb-3">
         {chips.map((c) => (
-          <button key={c} onClick={() => send(c)} className="text-xs px-3 py-1.5 rounded-full bg-white border border-line text-ink/60 hover:border-ink hover:text-ink">
+          <button key={c} onClick={() => send(c)} className="text-xs px-3 py-1.5 rounded-full bg-white border border-line text-ink/65 hover:border-ink hover:text-ink">
             {c}
           </button>
         ))}

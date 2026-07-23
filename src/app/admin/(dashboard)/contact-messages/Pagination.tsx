@@ -18,7 +18,7 @@ export default function Pagination({ currentPage, totalPages }: { currentPage: n
       <button
         onClick={() => goTo(currentPage - 1)}
         disabled={currentPage <= 1}
-        className="text-xs font-semibold text-ink/60 disabled:opacity-30 px-3 py-1.5 border border-line-2 rounded-lg"
+        className="text-xs font-semibold text-ink/65 disabled:opacity-30 px-3 py-1.5 border border-line-2 rounded-lg"
       >
         Previous
       </button>
@@ -26,7 +26,7 @@ export default function Pagination({ currentPage, totalPages }: { currentPage: n
       <button
         onClick={() => goTo(currentPage + 1)}
         disabled={currentPage >= totalPages}
-        className="text-xs font-semibold text-ink/60 disabled:opacity-30 px-3 py-1.5 border border-line-2 rounded-lg"
+        className="text-xs font-semibold text-ink/65 disabled:opacity-30 px-3 py-1.5 border border-line-2 rounded-lg"
       >
         Next
       </button>

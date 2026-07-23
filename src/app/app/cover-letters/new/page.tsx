@@ -49,7 +49,7 @@ function CoverLetterGeneratorForm() {
   return (
     <div>
       <h2 className="font-display text-2xl text-ink font-semibold mb-1">New cover letter</h2>
-      <p className="text-ink/60 text-sm mb-6">Paste a job description — AI drafts the rest.</p>
+      <p className="text-ink/65 text-sm mb-6">Paste a job description — AI drafts the rest.</p>
 
       <div className="grid lg:grid-cols-2 gap-6">
         <div className="bg-white border border-line rounded-2xl p-5 space-y-4">
@@ -65,7 +65,7 @@ function CoverLetterGeneratorForm() {
             <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Tone</label>
             <div className="flex gap-2">
               {tones.map((t) => (
-                <button key={t} onClick={() => setTone(t)} className={`text-sm px-3.5 py-1.5 rounded-full border ${tone === t ? "bg-ink text-white border-ink" : "border-line-2 text-ink/60"}`}>
+                <button key={t} onClick={() => setTone(t)} className={`text-sm px-3.5 py-1.5 rounded-full border ${tone === t ? "bg-ink text-white border-ink" : "border-line-2 text-ink/65"}`}>
                   {t}
                 </button>
               ))}

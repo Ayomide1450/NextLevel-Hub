@@ -33,7 +33,7 @@ export default async function PublicOpportunitiesPage() {
         <h1 className="font-display text-[36px] text-ink font-semibold mt-3 mb-2">
           {opportunities.length}+ open right now.
         </h1>
-        <p className="text-ink/60 text-[15px] mb-8">Create a free account to apply, save opportunities, and get AI-matched recommendations.</p>
+        <p className="text-ink/65 text-[15px] mb-8">Create a free account to apply, save opportunities, and get AI-matched recommendations.</p>
 
         {opportunities.length === 0 ? (
           <div className="bg-muted rounded-2xl p-10 text-center text-ink/50 text-sm">
@@ -54,10 +54,10 @@ export default async function PublicOpportunitiesPage() {
                 <h4 className="text-base font-semibold text-ink mb-1.5">{o.title}</h4>
                 <div className="text-[12.5px] text-ink/50 mb-3">{o.organization}{o.country ? ` · ${o.country}` : ""}</div>
                 <div className="flex gap-1.5 flex-wrap mb-3">
-                  <span className="font-mono text-[11px] font-semibold px-2.5 py-1 rounded-md bg-muted text-ink/60">
+                  <span className="font-mono text-[11px] font-semibold px-2.5 py-1 rounded-md bg-muted text-ink/65">
                     {o.category.replace("_", " ")}
                   </span>
-                  {o.funding && <span className="font-mono text-[11px] font-semibold px-2.5 py-1 rounded-md bg-muted text-ink/60">{o.funding}</span>}
+                  {o.funding && <span className="font-mono text-[11px] font-semibold px-2.5 py-1 rounded-md bg-muted text-ink/65">{o.funding}</span>}
                 </div>
                 <div className="font-mono text-xs text-ink/50">Closes {formatDate(o.deadline)}</div>
                 </div>

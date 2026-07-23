@@ -12,11 +12,11 @@ export default async function CareerRoadmapPage({ params }: { params: Promise<{ 
   const fieldName = field.replace(/-/g, " ");
   return (
     <div>
-      <Link href="/app/learning" className="font-mono text-[13px] text-ink/60 font-semibold mb-6 inline-block">
+      <Link href="/app/learning" className="font-mono text-[13px] text-ink/65 font-semibold mb-6 inline-block">
         ← Back to Learning Hub
       </Link>
       <h2 className="font-display text-2xl text-ink font-semibold mb-1 capitalize">{fieldName} Roadmap</h2>
-      <p className="text-ink/60 text-sm mb-8">A suggested path from where you are now to your first role.</p>
+      <p className="text-ink/65 text-sm mb-8">A suggested path from where you are now to your first role.</p>
 
       <ul className="space-y-6">
         {milestones.map((m, i) => (

@@ -18,7 +18,7 @@ export default async function CoverLettersListPage() {
       <div className="flex justify-between items-center mb-6">
         <div>
           <h2 className="font-display text-2xl text-ink font-semibold mb-1">Cover letters</h2>
-          <p className="text-ink/60 text-sm">{letters.length} generated</p>
+          <p className="text-ink/65 text-sm">{letters.length} generated</p>
         </div>
         <Link href="/app/cover-letters/new" className="bg-gold text-ink font-semibold text-sm px-5 py-2.5 rounded-xl">
           + New cover letter

@@ -95,12 +95,12 @@ export default function ContactMessageRow({
             key={s}
             onClick={() => updateStatus(s)}
             disabled={statusLoading || status === s}
-            className={`text-[10.5px] font-semibold px-2.5 py-1 rounded-md border ${status === s ? "bg-ink text-white border-ink" : "border-line-2 text-ink/60"} disabled:opacity-100`}
+            className={`text-[10.5px] font-semibold px-2.5 py-1 rounded-md border ${status === s ? "bg-ink text-white border-ink" : "border-line-2 text-ink/65"} disabled:opacity-100`}
           >
             Mark {s.charAt(0) + s.slice(1).toLowerCase()}
           </button>
         ))}
-        <button onClick={() => updateStatus("ARCHIVED")} disabled={statusLoading} className="flex items-center gap-1 text-[10.5px] font-semibold px-2.5 py-1 rounded-md border border-line-2 text-ink/60">
+        <button onClick={() => updateStatus("ARCHIVED")} disabled={statusLoading} className="flex items-center gap-1 text-[10.5px] font-semibold px-2.5 py-1 rounded-md border border-line-2 text-ink/65">
           <Archive size={11} /> Archive
         </button>
         <button onClick={handleDelete} className="flex items-center gap-1 text-[10.5px] font-semibold px-2.5 py-1 rounded-md border border-coral/30 text-coral">

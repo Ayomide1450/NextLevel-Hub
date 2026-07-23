@@ -57,7 +57,7 @@ export default function NotificationSettings() {
         <h3 className="text-base font-semibold text-ink">Opportunity Alerts</h3>
         <label className="flex items-center gap-2 cursor-pointer">
           <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} className="rounded border-line-2" />
-          <span className="text-xs font-semibold text-ink/60">{enabled ? "On" : "Off"}</span>
+          <span className="text-xs font-semibold text-ink/65">{enabled ? "On" : "Off"}</span>
         </label>
       </div>
       <p className="text-sm text-ink/50 mb-4">
@@ -71,7 +71,7 @@ export default function NotificationSettings() {
             type="button"
             onClick={() => toggleCategory(c.value)}
             className={`text-xs font-semibold px-3 py-2 rounded-lg border text-left ${
-              categories.includes(c.value) ? "bg-ink text-white border-ink" : "border-line-2 text-ink/60"
+              categories.includes(c.value) ? "bg-ink text-white border-ink" : "border-line-2 text-ink/65"
             }`}
           >
             {c.label}
@@ -80,7 +80,7 @@ export default function NotificationSettings() {
       </div>
 
       <div className="mb-4">
-        <label className="text-xs font-semibold text-ink/60 mb-1.5 block">How often</label>
+        <label className="text-xs font-semibold text-ink/65 mb-1.5 block">How often</label>
         <select value={frequency} onChange={(e) => setFrequency(e.target.value)} className="w-full sm:w-auto border-[1.5px] border-line-2 rounded-xl px-3 py-2 text-sm bg-white">
           <option value="WEEKLY">Weekly digest</option>
           <option value="DAILY">Daily digest</option>

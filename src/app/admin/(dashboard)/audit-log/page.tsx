@@ -29,7 +29,7 @@ export default async function AdminAuditLogPage({ searchParams }: { searchParams
   return (
     <div>
       <h2 className="font-display text-2xl text-ink font-semibold mb-1">Admin Audit Log</h2>
-      <p className="text-sm text-ink/60 mb-4">
+      <p className="text-sm text-ink/65 mb-4">
         Who did what, when — covers account security actions, opportunity deletions, and admin account changes.
         Most recent 200 entries{q ? " matching your search" : ""}.
       </p>
@@ -59,8 +59,8 @@ export default async function AdminAuditLogPage({ searchParams }: { searchParams
                 <td className="px-5 py-3 text-ink/50 font-mono text-xs whitespace-nowrap">{e.createdAt.toLocaleString()}</td>
                 <td className="px-5 py-3 text-ink font-medium">{e.adminName}</td>
                 <td className="px-5 py-3"><span className="font-mono text-xs bg-muted px-2 py-1 rounded-md">{e.action}</span></td>
-                <td className="px-5 py-3 text-ink/60 text-xs">{e.targetType}</td>
-                <td className="px-5 py-3 text-ink/60 text-xs">{e.details || "—"}</td>
+                <td className="px-5 py-3 text-ink/65 text-xs">{e.targetType}</td>
+                <td className="px-5 py-3 text-ink/65 text-xs">{e.details || "—"}</td>
               </tr>
             ))}
           </tbody>

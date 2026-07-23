@@ -43,7 +43,7 @@ export default function ReportRow({
           <h3 className="font-semibold text-ink text-sm">{opportunityTitle}</h3>
           <p className="text-xs text-ink/50">{organization}</p>
           <p className="text-xs text-coral font-semibold mt-1">{REASON_LABEL[reason] || reason}</p>
-          {details && <p className="text-xs text-ink/60 mt-1 italic">&quot;{details}&quot;</p>}
+          {details && <p className="text-xs text-ink/65 mt-1 italic">&quot;{details}&quot;</p>}
           <p className="text-xs text-ink/40 mt-1">Reported by {reporterName} · {new Date(createdAt).toLocaleString()}</p>
         </div>
       </div>
@@ -56,7 +56,7 @@ export default function ReportRow({
             Remove + suspend recruiter
           </button>
         )}
-        <button onClick={handleDismiss} disabled={loading} className="border border-line-2 text-ink/60 text-xs font-semibold px-3.5 py-2 rounded-lg disabled:opacity-60">
+        <button onClick={handleDismiss} disabled={loading} className="border border-line-2 text-ink/65 text-xs font-semibold px-3.5 py-2 rounded-lg disabled:opacity-60">
           Dismiss (not a real issue)
         </button>
       </div>

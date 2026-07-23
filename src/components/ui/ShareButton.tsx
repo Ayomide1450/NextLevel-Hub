@@ -25,7 +25,7 @@ export default function ShareButton({ opportunityId, title }: { opportunityId: s
   return (
     <button
       onClick={handleShare}
-      className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink/60 hover:text-ink border border-line-2 rounded-lg px-3 py-2 transition-colors"
+      className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink/65 hover:text-ink border border-line-2 rounded-lg px-3 py-2 transition-colors"
     >
       {copied ? <Check size={13} className="text-teal" /> : <Share2 size={13} />}
       {copied ? "Link copied" : "Share"}

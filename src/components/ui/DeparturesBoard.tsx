@@ -38,7 +38,7 @@ export default function DeparturesBoard({
           <div key={i} className="grid grid-cols-[2.2fr_1.1fr_.9fr_1fr] gap-2.5 py-3 px-1 items-center border-b border-white/[0.07] last:border-none">
             <span className="font-mono text-[13px] font-medium min-w-0 leading-snug">
               <span className="block line-clamp-2" title={row.dest}>{row.dest}</span>
-              <span className="block font-body text-[11px] text-white/45 mt-1 truncate" title={row.org}>{row.org}</span>
+              <span className="block font-body text-[11px] text-white/50 mt-1 truncate" title={row.org}>{row.org}</span>
             </span>
             <span className="font-mono text-xs text-white/75 truncate">{row.type}</span>
             <span className="font-mono text-xs text-white/75 truncate">{row.closes}</span>

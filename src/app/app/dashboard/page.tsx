@@ -90,7 +90,7 @@ export default async function DashboardPage() {
     <div>
       <div className="mb-6">
         <h2 className="font-display text-2xl text-ink font-semibold">Good to see you, {firstName} ✈</h2>
-        <p className="text-ink/60 text-sm mt-1">{upcomingDeadlines.length} tracked application{upcomingDeadlines.length !== 1 ? "s" : ""} closing soon.</p>
+        <p className="text-ink/65 text-sm mt-1">{upcomingDeadlines.length} tracked application{upcomingDeadlines.length !== 1 ? "s" : ""} closing soon.</p>
       </div>
 
       <div className="bg-ink text-white rounded-2xl px-5 sm:px-6 py-5 mb-7 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-6">

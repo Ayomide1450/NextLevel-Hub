@@ -13,7 +13,7 @@ export default async function ConfirmEmailChangePage({ params }: { params: Promi
   if (!record || record.expiresAt < new Date()) {
     return (
       <AuthShell title="Link expired" subtitle="Email-change links expire after 1 hour.">
-        <p className="text-sm text-ink/60 mb-5">
+        <p className="text-sm text-ink/65 mb-5">
           Go back to Settings and request the change again.
         </p>
         <Link href="/login" className="text-ink font-semibold text-sm">← Back to log in</Link>

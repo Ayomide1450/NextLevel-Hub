@@ -293,7 +293,7 @@ function LoginForm() {
                 placeholder="••••••••"
               />
             </div>
-            <label className="flex items-center gap-2 text-xs text-ink/60 cursor-pointer select-none">
+            <label className="flex items-center gap-2 text-xs text-ink/65 cursor-pointer select-none">
               <input
                 type="checkbox"
                 checked={rememberMe}

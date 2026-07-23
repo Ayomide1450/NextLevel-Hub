@@ -51,7 +51,7 @@ export default function CareerApplyForm() {
     return (
       <div className="bg-teal/5 border border-teal/20 rounded-2xl p-6 text-center">
         <p className="text-ink font-semibold text-sm mb-1">Thanks — we&apos;ve got it.</p>
-        <p className="text-ink/60 text-sm">Check your email for confirmation. We review these personally.</p>
+        <p className="text-ink/65 text-sm">Check your email for confirmation. We review these personally.</p>
       </div>
     );
   }

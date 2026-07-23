@@ -14,7 +14,7 @@ export default function LearningHubPage() {
   return (
     <div>
       <h2 className="font-display text-2xl text-ink font-semibold mb-1">Learning Hub</h2>
-      <p className="text-ink/60 text-sm mb-6">Curated resources based on your career interests.</p>
+      <p className="text-ink/65 text-sm mb-6">Curated resources based on your career interests.</p>
 
       <h3 className="text-base font-semibold text-ink mb-3">Career roadmaps</h3>
       <div className="flex flex-wrap gap-2.5 mb-8">

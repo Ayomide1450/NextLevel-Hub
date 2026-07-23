@@ -43,7 +43,7 @@ export default function ContactPage() {
       <section className="max-w-[560px] mx-auto px-4 sm:px-8 py-12 sm:py-16">
         <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">Contact</div>
         <h1 className="font-display text-[28px] sm:text-[36px] text-ink font-semibold mt-3 mb-3">Get in touch.</h1>
-        <p className="text-ink/60 text-sm mb-8">
+        <p className="text-ink/65 text-sm mb-8">
           Prefer social? Find us here — or use the form below and our team will get back to you.
         </p>
 
@@ -55,7 +55,7 @@ export default function ContactPage() {
               target="_blank"
               rel="noreferrer"
               aria-label={s.label}
-              className="w-10 h-10 rounded-xl border border-line flex items-center justify-center text-ink/60 hover:text-ink hover:border-ink transition"
+              className="w-10 h-10 rounded-xl border border-line flex items-center justify-center text-ink/65 hover:text-ink hover:border-ink transition"
             >
               <s.icon size={18} />
             </a>

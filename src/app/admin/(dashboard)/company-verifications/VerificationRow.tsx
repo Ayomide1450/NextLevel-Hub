@@ -32,7 +32,7 @@ export default function VerificationRow({ id, name, email, company, docUrl }: { 
           <button onClick={() => handle("approve")} disabled={loading} className="bg-ink text-white text-xs font-semibold px-3.5 py-2 rounded-lg disabled:opacity-60">
             Approve
           </button>
-          <button onClick={() => handle("reject")} disabled={loading} className="border border-line-2 text-ink/60 text-xs font-semibold px-3.5 py-2 rounded-lg disabled:opacity-60">
+          <button onClick={() => handle("reject")} disabled={loading} className="border border-line-2 text-ink/65 text-xs font-semibold px-3.5 py-2 rounded-lg disabled:opacity-60">
             Reject
           </button>
         </div>

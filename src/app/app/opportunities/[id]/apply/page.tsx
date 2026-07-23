@@ -24,9 +24,9 @@ export default async function InternalApplyPage({ params }: { params: Promise<{ 
 
   return (
     <div className="max-w-xl mx-auto">
-      <Link href={`/app/opportunities/${id}`} className="font-mono text-[13px] text-ink/60 font-semibold mb-4 inline-block">← Back to listing</Link>
+      <Link href={`/app/opportunities/${id}`} className="font-mono text-[13px] text-ink/65 font-semibold mb-4 inline-block">← Back to listing</Link>
       <h2 className="font-display text-2xl text-ink font-semibold mb-1">Apply — {opportunity.title}</h2>
-      <p className="text-sm text-ink/60 mb-6">{opportunity.organization}</p>
+      <p className="text-sm text-ink/65 mb-6">{opportunity.organization}</p>
 
       <ApplyForm
         opportunityId={id}

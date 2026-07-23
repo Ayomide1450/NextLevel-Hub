@@ -16,12 +16,12 @@ export default async function VerifyEmailPage({ params }: { params: Promise<{ to
         {record ? (
           <ResendFromExpired email={record.identifier} />
         ) : (
-          <p className="text-sm text-ink/60 mb-5">
+          <p className="text-sm text-ink/65 mb-5">
             Request a new one from the login page, or try signing up again with the same email.
           </p>
         )}
         <p className="text-xs text-ink/40 mt-4">
-          <Link href="/login" className="font-semibold text-ink/60">← Back to log in</Link>
+          <Link href="/login" className="font-semibold text-ink/65">← Back to log in</Link>
         </p>
       </AuthShell>
     );

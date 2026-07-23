@@ -68,7 +68,7 @@ export default function FormattedTextarea({
             onClick={b.onClick}
             aria-label={b.label}
             title={b.label}
-            className="w-7 h-7 rounded-md flex items-center justify-center text-ink/60 hover:bg-white hover:text-ink transition-colors"
+            className="w-7 h-7 rounded-md flex items-center justify-center text-ink/65 hover:bg-white hover:text-ink transition-colors"
           >
             <b.icon size={14} />
           </button>

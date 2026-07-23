@@ -7,6 +7,7 @@ type Application = {
   id: string; name: string; email: string; status: string; recruiterNotes: string | null;
   interviewRound: number; interviewScheduledAt: string | null; interviewScore: number | null;
   screeningAnswers: { question: string; answer: string }[];
+  skillMatch: { matchedSkills: string[]; totalSkills: number; percentage: number };
 };
 
 const PIPELINE_COLUMNS = [
@@ -106,7 +107,7 @@ export default function KanbanBoard({ applications }: { applications: Applicatio
                     Reject all
                   </button>
                 )}
-                <span className="font-mono text-[11px] font-semibold bg-muted text-ink/60 w-5 h-5 rounded-full flex items-center justify-center">
+                <span className="font-mono text-[11px] font-semibold bg-muted text-ink/65 w-5 h-5 rounded-full flex items-center justify-center">
                   {colApplications.length}
                 </span>
               </div>
@@ -135,6 +136,7 @@ export default function KanbanBoard({ applications }: { applications: Applicatio
                     interviewScheduledAt={a.interviewScheduledAt}
                     interviewScore={a.interviewScore}
                     screeningAnswers={a.screeningAnswers}
+                    skillMatch={a.skillMatch}
                   />
                 </div>
               ))}

@@ -34,7 +34,7 @@ export default function PricingPage() {
               <div className={`font-display text-3xl font-semibold mt-2 mb-6 ${p.highlight ? "text-gold" : "text-ink"}`}>{p.price}</div>
               <ul className="space-y-3 mb-8">
                 {p.features.map((f) => (
-                  <li key={f} className={`flex gap-2.5 text-sm items-start ${p.highlight ? "text-white/70" : "text-ink/60"}`}>
+                  <li key={f} className={`flex gap-2.5 text-sm items-start ${p.highlight ? "text-white/70" : "text-ink/65"}`}>
                     <Check size={16} className={p.highlight ? "text-gold flex-shrink-0 mt-0.5" : "text-teal flex-shrink-0 mt-0.5"} />
                     {f}
                   </li>

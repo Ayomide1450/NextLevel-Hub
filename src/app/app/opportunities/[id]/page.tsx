@@ -53,7 +53,7 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
 
   return (
     <div>
-      <Link href="/app/opportunities" className="font-mono text-[13px] text-ink/60 font-semibold mb-6 inline-block">
+      <Link href="/app/opportunities" className="font-mono text-[13px] text-ink/65 font-semibold mb-6 inline-block">
         ← Back to Opportunities
       </Link>
 
@@ -69,7 +69,7 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
             <span>Ref: {opportunity.id.slice(0, 8).toUpperCase()}</span>
           </div>
           <h1 className="font-display text-[34px] text-ink font-semibold mb-1.5">{opportunity.title}</h1>
-          <div className="text-ink/60 text-[14.5px] mb-6">{opportunity.organization} — {stripMarkdownForPreview(opportunity.description).slice(0, 90)}...</div>
+          <div className="text-ink/65 text-[14.5px] mb-6">{opportunity.organization} — {stripMarkdownForPreview(opportunity.description).slice(0, 90)}...</div>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-5 border-t border-dashed border-line-2">
             {[
               { label: "Gate (Country)", value: opportunity.country || (opportunity.remote ? "Remote" : "—") },

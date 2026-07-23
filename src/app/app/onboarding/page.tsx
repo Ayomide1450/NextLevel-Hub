@@ -102,7 +102,7 @@ export default function OnboardingPage() {
           {step === 0 && (
             <>
               <h2 className="font-display text-xl text-ink font-semibold mb-1">Tell us about you</h2>
-              <p className="text-ink/60 text-sm mb-5">This helps us find opportunities that actually fit.</p>
+              <p className="text-ink/65 text-sm mb-5">This helps us find opportunities that actually fit.</p>
               <div className="space-y-3.5">
                 <input
                   placeholder="Full name"
@@ -142,7 +142,7 @@ export default function OnboardingPage() {
           {step === 1 && (
             <>
               <h2 className="font-display text-xl text-ink font-semibold mb-1">What are you interested in?</h2>
-              <p className="text-ink/60 text-sm mb-5">Pick as many as apply.</p>
+              <p className="text-ink/65 text-sm mb-5">Pick as many as apply.</p>
               <div className="flex flex-wrap gap-2">
                 {CAREER_INTERESTS.map((i) => (
                   <button
@@ -150,7 +150,7 @@ export default function OnboardingPage() {
                     type="button"
                     onClick={() => toggle(i)}
                     className={`text-sm px-3.5 py-1.5 rounded-full border-[1.5px] ${
-                      selected.includes(i) ? "bg-ink text-white border-ink" : "border-line-2 text-ink/60"
+                      selected.includes(i) ? "bg-ink text-white border-ink" : "border-line-2 text-ink/65"
                     }`}
                   >
                     {i}
@@ -163,7 +163,7 @@ export default function OnboardingPage() {
           {step === 2 && (
             <>
               <h2 className="font-display text-xl text-ink font-semibold mb-1">Upload your resume</h2>
-              <p className="text-ink/60 text-sm mb-5">Optional — you can add this later from your profile.</p>
+              <p className="text-ink/65 text-sm mb-5">Optional — you can add this later from your profile.</p>
               <label className="block border-2 border-dashed border-line-2 rounded-xl p-8 text-center text-sm text-ink/50 cursor-pointer hover:border-ink/30">
                 <input type="file" accept=".pdf,.doc,.docx" onChange={handleResumeChange} className="hidden" />
                 {uploadingResume
@@ -182,7 +182,7 @@ export default function OnboardingPage() {
 
           <div className="flex justify-between mt-7">
             {step > 0 ? (
-              <button type="button" onClick={() => setStep(step - 1)} className="text-sm font-semibold text-ink/60">Back</button>
+              <button type="button" onClick={() => setStep(step - 1)} className="text-sm font-semibold text-ink/65">Back</button>
             ) : <span />}
             {step < steps.length - 1 ? (
               <button

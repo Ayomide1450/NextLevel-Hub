@@ -19,7 +19,7 @@ export default async function SecurityRequestsPage() {
   return (
     <div>
       <h2 className="font-display text-2xl text-ink font-semibold mb-1">Security Action Requests</h2>
-      <p className="text-sm text-ink/60 mb-6">
+      <p className="text-sm text-ink/65 mb-6">
         Suspend, force-reset, and logout-everywhere requests from Staff/Manager — these don&apos;t take effect until approved here.
       </p>
 

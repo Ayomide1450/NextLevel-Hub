@@ -18,7 +18,7 @@ export default async function RecruiterAnalyticsPage() {
   return (
     <div>
       <h2 className="font-display text-2xl text-ink font-semibold mb-1">Analytics</h2>
-      <p className="text-sm text-ink/60 mb-6">Views and applicant conversion across your listings.</p>
+      <p className="text-sm text-ink/65 mb-6">Views and applicant conversion across your listings.</p>
 
       <div className="grid sm:grid-cols-3 gap-4 mb-8">
         <div className="bg-white border border-line rounded-2xl p-5">
@@ -57,9 +57,9 @@ export default async function RecruiterAnalyticsPage() {
               return (
                 <tr key={l.id} className="border-t border-line">
                   <td className="px-5 py-3 font-medium text-ink">{l.title}</td>
-                  <td className="px-5 py-3 text-ink/60">{l.views}</td>
-                  <td className="px-5 py-3 text-ink/60">{l._count.applications}</td>
-                  <td className="px-5 py-3 text-ink/60">{conversion}%</td>
+                  <td className="px-5 py-3 text-ink/65">{l.views}</td>
+                  <td className="px-5 py-3 text-ink/65">{l._count.applications}</td>
+                  <td className="px-5 py-3 text-ink/65">{conversion}%</td>
                   <td className="px-5 py-3 text-xs">
                     <span className={`font-mono px-2 py-1 rounded-md ${l.status === "PUBLISHED" ? "bg-teal/10 text-teal" : "bg-muted text-ink/50"}`}>
                       {l.status}

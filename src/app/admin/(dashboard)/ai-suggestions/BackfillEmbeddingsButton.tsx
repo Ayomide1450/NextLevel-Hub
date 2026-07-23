@@ -29,7 +29,7 @@ export default function BackfillEmbeddingsButton() {
       <button onClick={run} disabled={loading} className="bg-ink text-white text-xs font-semibold px-4 py-2 rounded-lg disabled:opacity-60">
         {loading ? "Working..." : "Run backfill batch"}
       </button>
-      {status && <p className="text-xs text-ink/60 mt-2">{status}</p>}
+      {status && <p className="text-xs text-ink/65 mt-2">{status}</p>}
     </div>
   );
 }

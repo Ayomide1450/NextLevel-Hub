@@ -33,7 +33,7 @@ export default async function AdminReportsPage() {
   return (
     <div>
       <h1 className="font-display text-2xl text-ink mb-1">Reports</h1>
-      <p className="text-sm text-ink/60 mb-6">Snapshot as of now — live data, not cached.</p>
+      <p className="text-sm text-ink/65 mb-6">Snapshot as of now — live data, not cached.</p>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
         {[

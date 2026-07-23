@@ -20,11 +20,12 @@ function initials(name: string) {
 }
 
 export default function ApplicantRow({
-  id, name, email, status, recruiterNotes, interviewRound, interviewScheduledAt, interviewScore, screeningAnswers,
+  id, name, email, status, recruiterNotes, interviewRound, interviewScheduledAt, interviewScore, screeningAnswers, skillMatch,
 }: {
   id: string; name: string; email: string; status: string; recruiterNotes: string | null;
   interviewRound: number; interviewScheduledAt: string | null; interviewScore: number | null;
   screeningAnswers?: { question: string; answer: string }[];
+  skillMatch?: { matchedSkills: string[]; totalSkills: number; percentage: number };
 }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -79,12 +80,36 @@ export default function ApplicantRow({
             {interviewRound > 0 && <span className="text-[11px] text-ink/30">· Round {interviewRound}</span>}
           </div>
         </div>
+        {skillMatch && skillMatch.totalSkills > 0 && (
+          <span
+            className={`font-mono text-[10.5px] font-semibold px-2 py-1 rounded-md flex-shrink-0 ${
+              skillMatch.percentage >= 60 ? "bg-teal/10 text-teal" : skillMatch.percentage >= 30 ? "bg-gold/10 text-gold-deep" : "bg-muted text-ink/40"
+            }`}
+            title={skillMatch.matchedSkills.length > 0 ? `Matched: ${skillMatch.matchedSkills.join(", ")}` : "No skill overlap found"}
+          >
+            {skillMatch.percentage}% match
+          </span>
+        )}
         <ChevronDown size={15} className={`text-ink/30 flex-shrink-0 transition-transform ${expanded ? "rotate-180" : ""}`} />
       </button>
 
       {expanded && (
         <div className="px-4 pb-4 border-t border-line pt-3">
           <p className="text-xs text-ink/50 mb-3">{email}</p>
+
+          {skillMatch && skillMatch.totalSkills > 0 && (
+            <div className="flex flex-wrap gap-1.5 mb-3">
+              {skillMatch.matchedSkills.length > 0 ? (
+                skillMatch.matchedSkills.map((skill) => (
+                  <span key={skill} className="font-mono text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-teal/10 text-teal">
+                    {skill}
+                  </span>
+                ))
+              ) : (
+                <span className="text-[11px] text-ink/40">No overlap between this candidate&apos;s skills and this listing.</span>
+              )}
+            </div>
+          )}
 
           <div className="flex flex-wrap gap-3 mb-3">
             {screeningAnswers && screeningAnswers.length > 0 && (
@@ -172,7 +197,7 @@ export default function ApplicantRow({
               </button>
             ) : (
               <div className="w-full">
-                <label className="text-[11px] font-semibold text-ink/60 mb-1.5 flex items-center gap-1.5">
+                <label className="text-[11px] font-semibold text-ink/65 mb-1.5 flex items-center gap-1.5">
                   <CalendarClock size={13} className="text-ink/40" /> Interview date &amp; time
                 </label>
                 <input

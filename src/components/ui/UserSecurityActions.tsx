@@ -40,9 +40,9 @@ export default function UserSecurityActions({
         <button onClick={() => act("unlock")} disabled={loading} className="text-teal text-xs font-semibold">Unlock</button>
       )}
       {!forcePasswordReset && (
-        <button onClick={() => act("force-reset")} disabled={loading} className="text-ink/60 text-xs font-semibold">Force reset</button>
+        <button onClick={() => act("force-reset")} disabled={loading} className="text-ink/65 text-xs font-semibold">Force reset</button>
       )}
-      <button onClick={() => act("logout-everywhere", "Log this user out of all their active sessions?")} disabled={loading} className="text-ink/60 text-xs font-semibold">
+      <button onClick={() => act("logout-everywhere", "Log this user out of all their active sessions?")} disabled={loading} className="text-ink/65 text-xs font-semibold">
         Log out everywhere
       </button>
     </div>

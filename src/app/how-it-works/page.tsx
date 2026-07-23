@@ -20,7 +20,7 @@ export default function HowItWorksPage() {
             <div key={g.title} className="border-t border-line pt-6">
               <div className="font-mono text-xs text-gold-deep font-semibold mb-2">{g.num}</div>
               <h2 className="font-display text-2xl text-ink font-semibold mb-2">{g.title}</h2>
-              <p className="text-ink/60 text-[15px] max-w-[600px]">{g.desc}</p>
+              <p className="text-ink/65 text-[15px] max-w-[600px]">{g.desc}</p>
             </div>
           ))}
         </div>

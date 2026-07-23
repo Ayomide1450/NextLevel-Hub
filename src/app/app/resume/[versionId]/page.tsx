@@ -21,7 +21,7 @@ export default async function ResumeAnalysisReportPage({ params }: { params: Pro
 
   return (
     <div>
-      <Link href="/app/resume" className="font-mono text-[13px] text-ink/60 font-semibold mb-6 inline-block">
+      <Link href="/app/resume" className="font-mono text-[13px] text-ink/65 font-semibold mb-6 inline-block">
         ← Back to Resume Studio
       </Link>
 

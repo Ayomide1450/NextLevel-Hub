@@ -17,7 +17,7 @@ export default async function AdminSubmissionsPage() {
   return (
     <div>
       <h2 className="font-display text-2xl text-ink font-semibold mb-1">Submissions</h2>
-      <p className="text-sm text-ink/60 mb-6">Recruiter-submitted opportunities awaiting review before they go live.</p>
+      <p className="text-sm text-ink/65 mb-6">Recruiter-submitted opportunities awaiting review before they go live.</p>
 
       {submissions.length === 0 && (
         <div className="bg-muted rounded-2xl p-10 text-center text-sm text-ink/40">Nothing pending review.</div>

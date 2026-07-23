@@ -51,7 +51,7 @@ export default function Admin2FAPage() {
   return (
     <div className="max-w-lg">
       <h2 className="font-display text-2xl text-ink font-semibold mb-1">Two-Factor Authentication</h2>
-      <p className="text-sm text-ink/60 mb-6">Adds a second step at login using an authenticator app (Google Authenticator, Authy, 1Password, etc.).</p>
+      <p className="text-sm text-ink/65 mb-6">Adds a second step at login using an authenticator app (Google Authenticator, Authy, 1Password, etc.).</p>
 
       {error && <p className="text-xs text-coral mb-3">{error}</p>}
 

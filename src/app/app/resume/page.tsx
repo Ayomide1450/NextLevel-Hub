@@ -97,7 +97,7 @@ export default function ResumeStudioPage() {
       <div className="flex items-start justify-between mb-1">
         <div>
           <h2 className="font-display text-2xl text-ink font-semibold">Resume Studio</h2>
-          <p className="text-ink/60 text-sm mt-1">
+          <p className="text-ink/65 text-sm mt-1">
             Upload or paste your resume — AI scores it and flags exactly what to fix.
           </p>
           <Link href="/app/resume/build" className="inline-flex items-center gap-1.5 text-teal font-semibold text-sm mt-2">

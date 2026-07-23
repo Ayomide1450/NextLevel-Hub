@@ -31,7 +31,7 @@ export default function ForgotPasswordPage() {
           <div className="w-12 h-12 rounded-full bg-teal/10 flex items-center justify-center mb-5 fade-scale-in-anim">
             <Check size={22} className="text-teal" />
           </div>
-          <p className="text-sm text-ink/60">
+          <p className="text-sm text-ink/65">
             If <strong>{email}</strong> has an account, a reset link is on its way — check your inbox.
           </p>
         </>

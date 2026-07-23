@@ -85,7 +85,7 @@ export default function ApplyForm({
           <CheckCircle2 size={22} className="text-teal" />
         </div>
         <p className="text-[15px] text-ink font-medium mb-1">Application submitted</p>
-        <p className="text-sm text-ink/60 mb-4">The recruiter can now review it, along with your resume and answers.</p>
+        <p className="text-sm text-ink/65 mb-4">The recruiter can now review it, along with your resume and answers.</p>
         <Link href="/app/dashboard" className="text-teal font-semibold text-sm">Go to your dashboard →</Link>
       </div>
     );
@@ -101,7 +101,7 @@ export default function ApplyForm({
             <p className="text-sm text-ink/80">{recruiterResponse}</p>
           </div>
         ) : (
-          <p className="text-sm text-ink/60 mb-4">The recruiter didn&apos;t leave a specific note with this decision.</p>
+          <p className="text-sm text-ink/65 mb-4">The recruiter didn&apos;t leave a specific note with this decision.</p>
         )}
         <button onClick={() => setReapplying(true)} className="text-teal font-semibold text-sm">
           Apply again →
@@ -116,7 +116,7 @@ export default function ApplyForm({
         <div className="flex items-center gap-2 text-ink font-semibold text-sm mb-2">
           <FileWarning size={16} /> Add a resume to apply
         </div>
-        <p className="text-sm text-ink/60 mb-3">Recruiters reviewing internal applications expect a resume on file.</p>
+        <p className="text-sm text-ink/65 mb-3">Recruiters reviewing internal applications expect a resume on file.</p>
         {error && <p className="text-xs text-coral mb-2">{error}</p>}
         <label className="block border-2 border-dashed border-gold/40 rounded-xl p-5 cursor-pointer hover:border-gold/70 transition-colors text-center">
           <span className="text-sm font-semibold text-ink/70">{uploadingResume ? "Uploading..." : "Click to upload your resume — PDF or Word"}</span>

@@ -169,12 +169,12 @@ export default function HelpWidget() {
                 </div>
               )}
               {mode === "escalated" && (
-                <div className="text-sm text-ink/60 bg-muted rounded-xl px-3.5 py-2.5">
+                <div className="text-sm text-ink/65 bg-muted rounded-xl px-3.5 py-2.5">
                   No agent is available right now — our support team will reach out to you by email shortly.
                 </div>
               )}
               {mode === "ended" && (
-                <div className="text-sm text-ink/60 bg-muted rounded-xl px-3.5 py-2.5">
+                <div className="text-sm text-ink/65 bg-muted rounded-xl px-3.5 py-2.5">
                   This conversation has ended. Need more help?{" "}
                   {process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ? (
                     <a

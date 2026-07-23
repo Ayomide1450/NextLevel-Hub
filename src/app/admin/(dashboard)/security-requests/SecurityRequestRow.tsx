@@ -34,13 +34,13 @@ export default function SecurityRequestRow({
           <h3 className="font-semibold text-ink text-sm">{ACTION_LABEL[action] || action}</h3>
           <p className="text-xs text-ink/50">Target: {targetName} ({targetEmail})</p>
           <p className="text-xs text-ink/50">Requested by {requestedByName} · {new Date(createdAt).toLocaleString()}</p>
-          {reason && <p className="text-xs text-ink/60 mt-1.5 italic">&quot;{reason}&quot;</p>}
+          {reason && <p className="text-xs text-ink/65 mt-1.5 italic">&quot;{reason}&quot;</p>}
         </div>
         <div className="flex gap-2">
           <button onClick={() => handle("approve")} disabled={loading} className="bg-ink text-white text-xs font-semibold px-3.5 py-2 rounded-lg disabled:opacity-60">
             Approve
           </button>
-          <button onClick={() => handle("reject")} disabled={loading} className="border border-line-2 text-ink/60 text-xs font-semibold px-3.5 py-2 rounded-lg disabled:opacity-60">
+          <button onClick={() => handle("reject")} disabled={loading} className="border border-line-2 text-ink/65 text-xs font-semibold px-3.5 py-2 rounded-lg disabled:opacity-60">
             Reject
           </button>
         </div>

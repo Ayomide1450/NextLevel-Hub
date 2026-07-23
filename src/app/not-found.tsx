@@ -12,7 +12,7 @@ export default function NotFound() {
         </div>
         <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep mb-2">Error 404</div>
         <h1 className="font-display text-[28px] text-ink font-semibold mb-2">This gate doesn&apos;t exist</h1>
-        <p className="text-ink/60 text-[15px] mb-8">
+        <p className="text-ink/65 text-[15px] mb-8">
           The page you&apos;re looking for may have moved, been renamed, or never existed. Let&apos;s get you back on track.
         </p>
         <div className="flex flex-col sm:flex-row gap-3 justify-center">

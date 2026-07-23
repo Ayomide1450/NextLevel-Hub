@@ -85,7 +85,7 @@ export default async function OpportunitiesSearchPage({
               className={`inline-block md:block w-fit text-[13px] px-3.5 py-2 md:px-3 md:py-1.5 rounded-full transition-colors ${
                 !category
                   ? "font-semibold text-ink bg-gold border-[1.5px] border-gold"
-                  : "text-ink/60 bg-white border-[1.5px] border-line-2 hover:border-ink/30"
+                  : "text-ink/65 bg-white border-[1.5px] border-line-2 hover:border-ink/30"
               }`}
             >
               All categories
@@ -97,7 +97,7 @@ export default async function OpportunitiesSearchPage({
                 className={`inline-block md:block w-fit text-[13px] px-3.5 py-2 md:px-3 md:py-1.5 rounded-full transition-colors ${
                   category === value
                     ? "font-semibold text-ink bg-gold border-[1.5px] border-gold"
-                    : "text-ink/60 bg-white border-[1.5px] border-line-2 hover:border-ink/30"
+                    : "text-ink/65 bg-white border-[1.5px] border-line-2 hover:border-ink/30"
                 }`}
               >
                 {label}
@@ -123,7 +123,7 @@ export default async function OpportunitiesSearchPage({
           </div>
         )}
         <div className="flex justify-between items-center mb-4">
-          <span className="font-mono text-[13px] text-ink/60">
+          <span className="font-mono text-[13px] text-ink/65">
             {opportunities.length} opportunities {q ? `matching "${q}"` : "depart soon"}
           </span>
         </div>

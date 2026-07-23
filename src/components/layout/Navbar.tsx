@@ -12,7 +12,7 @@ export default function Navbar() {
           </span>
           <span className="hidden sm:inline">NextLevel Hub</span>
         </Link>
-        <div className="hidden md:flex gap-9 text-sm font-medium text-ink/60">
+        <div className="hidden md:flex gap-9 text-sm font-medium text-ink/65">
           <Link href="/opportunities" className="hover:text-ink">Opportunities</Link>
           <Link href="/how-it-works" className="hover:text-ink">How it works</Link>
           <Link href="/for-recruiters" className="hover:text-ink">For Recruiters</Link>

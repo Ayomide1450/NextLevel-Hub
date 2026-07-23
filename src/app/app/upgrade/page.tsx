@@ -32,7 +32,7 @@ export default async function UpgradePage() {
       <h2 className="font-display text-2xl text-ink font-semibold mb-2">
         {isPremium ? "You're on Premium" : "Go unlimited"}
       </h2>
-      <p className="text-ink/60 text-sm mb-8">
+      <p className="text-ink/65 text-sm mb-8">
         {isPremium
           ? user?.premiumUntil
             ? `Active until ${user.premiumUntil.toLocaleDateString()}.`

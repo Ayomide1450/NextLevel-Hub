@@ -11,7 +11,7 @@ export default async function ProfilePage() {
   return (
     <div>
       <h2 className="font-display text-2xl text-ink font-semibold mb-1">Your profile</h2>
-      <p className="text-ink/60 text-sm mb-6">Used by the AI to match and recommend opportunities.</p>
+      <p className="text-ink/65 text-sm mb-6">Used by the AI to match and recommend opportunities.</p>
       <ProfileForm
         initial={{
           fullName: profile?.fullName || session.user.name || "",

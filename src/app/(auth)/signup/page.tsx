@@ -140,7 +140,7 @@ function SignupForm() {
         <div className="w-12 h-12 rounded-full bg-teal/10 flex items-center justify-center mb-5 fade-scale-in-anim">
           <Check size={22} className="text-teal" />
         </div>
-        <p className="text-sm text-ink/60 mb-5">
+        <p className="text-sm text-ink/65 mb-5">
           Click the link in that email to activate your account, then log in. Don&apos;t see it? Check your spam or junk folder.
         </p>
 
@@ -256,7 +256,7 @@ function SignupForm() {
               {COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
             <div className="flex gap-2.5">
-              <button type="button" onClick={() => setStep(1)} className="px-5 py-3 rounded-xl border-[1.5px] border-line-2 text-ink/60 text-sm font-semibold">
+              <button type="button" onClick={() => setStep(1)} className="px-5 py-3 rounded-xl border-[1.5px] border-line-2 text-ink/65 text-sm font-semibold">
                 Back
               </button>
               <button
@@ -279,7 +279,7 @@ function SignupForm() {
               ) : (
                 <>
                   <div className="font-display text-[40px] font-semibold text-ink">{matchCount ?? "12,400+"}</div>
-                  <p className="text-ink/60 text-sm mt-1">
+                  <p className="text-ink/65 text-sm mt-1">
                     opportunities matching what you picked{country ? ` in ${country}` : ""}
                   </p>
                 </>

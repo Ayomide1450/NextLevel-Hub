@@ -34,7 +34,7 @@ export default class ErrorBoundary extends Component<
       return (
         <div className="bg-muted rounded-2xl p-6 text-center">
           <AlertTriangle size={20} className="text-coral mx-auto mb-2" />
-          <p className="text-sm text-ink/60">{this.props.fallbackTitle || "This section couldn't load. The rest of the page is unaffected."}</p>
+          <p className="text-sm text-ink/65">{this.props.fallbackTitle || "This section couldn't load. The rest of the page is unaffected."}</p>
         </div>
       );
     }

@@ -29,7 +29,7 @@ export default async function RecruiterDashboardPage() {
         <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink/40">Recruiter Console</span>
       </div>
       <h2 className="font-display text-2xl text-ink font-semibold mb-1">Welcome back</h2>
-      <p className="text-sm text-ink/60 mb-6">Here&apos;s how your listings are doing.</p>
+      <p className="text-sm text-ink/65 mb-6">Here&apos;s how your listings are doing.</p>
 
       <div className="bg-ink rounded-[20px] p-6 text-white shadow-[0_30px_60px_-30px_rgba(18,32,59,0.55)] mb-8">
         <div className="flex items-center justify-between pb-4 border-b border-white/10 mb-1.5">

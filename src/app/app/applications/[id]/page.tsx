@@ -23,14 +23,14 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
 
   return (
     <div>
-      <Link href="/app/applications" className="font-mono text-[13px] text-ink/60 font-semibold mb-6 inline-block">
+      <Link href="/app/applications" className="font-mono text-[13px] text-ink/65 font-semibold mb-6 inline-block">
         ← Back to Applications
       </Link>
 
       <div className="flex justify-between items-start mb-8">
         <div>
           <h1 className="font-display text-[26px] text-ink font-semibold">{application.opportunity.title}</h1>
-          <p className="text-ink/60 text-sm mt-1">{application.opportunity.organization}</p>
+          <p className="text-ink/65 text-sm mt-1">{application.opportunity.organization}</p>
         </div>
         <span className="font-mono text-xs font-semibold px-3 py-1.5 rounded-md bg-gold/15 text-gold-deep">
           {application.status.charAt(0) + application.status.slice(1).toLowerCase()}
@@ -40,7 +40,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
       <div className="grid lg:grid-cols-[1.6fr_1fr] gap-6">
         <div className="bg-white border border-line rounded-2xl p-5">
           <h3 className="text-base font-semibold text-ink mb-3">Notes</h3>
-          <p className="text-sm text-ink/60">{application.notes || "No notes yet."}</p>
+          <p className="text-sm text-ink/65">{application.notes || "No notes yet."}</p>
         </div>
 
         {application.opportunity.applicationMethod === "INTERNAL" && (

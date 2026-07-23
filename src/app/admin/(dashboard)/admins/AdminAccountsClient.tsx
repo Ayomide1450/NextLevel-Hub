@@ -112,7 +112,7 @@ export default function AdminAccountsClient({
                 <td className="px-5 py-3 font-medium text-ink">
                   {a.name} {a.id === currentAdminId && <span className="text-ink/40 font-normal">(you)</span>}
                 </td>
-                <td className="px-5 py-3 text-ink/60">{a.email}</td>
+                <td className="px-5 py-3 text-ink/65">{a.email}</td>
                 <td className="px-5 py-3">
                   <select
                     defaultValue={a.role}

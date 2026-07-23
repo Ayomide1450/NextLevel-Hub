@@ -89,7 +89,7 @@ export default function DeletionRequestRow({ item, viewerRole }: { item: Item; v
           <button
             onClick={() => act("reject-deletion")}
             disabled={loading}
-            className="border border-line-2 text-ink/60 text-xs font-semibold px-3.5 py-2 rounded-lg disabled:opacity-60"
+            className="border border-line-2 text-ink/65 text-xs font-semibold px-3.5 py-2 rounded-lg disabled:opacity-60"
           >
             Reject — keep published
           </button>

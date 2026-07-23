@@ -150,7 +150,7 @@ export default function AiSuggestionsClient({ drafts }: { drafts: Draft[] }) {
                 <button
                   onClick={() => handleDiscard(d.id)}
                   disabled={actingId === d.id}
-                  className="border border-line-2 text-ink/60 text-xs font-semibold px-3.5 py-2 rounded-lg disabled:opacity-60"
+                  className="border border-line-2 text-ink/65 text-xs font-semibold px-3.5 py-2 rounded-lg disabled:opacity-60"
                 >
                   Discard
                 </button>

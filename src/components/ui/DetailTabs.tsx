@@ -29,7 +29,7 @@ export default function DetailTabs() {
       </div>
 
       {active === "overview" && (
-        <div className="text-[14.5px] text-ink/60 leading-7 space-y-3.5">
+        <div className="text-[14.5px] text-ink/65 leading-7 space-y-3.5">
           <p>Chevening is the UK government&apos;s international scholarships programme, funding a one-year master&apos;s degree at any UK university for outstanding emerging leaders from around the world.</p>
           <p>Scholars join a global network of over 50,000 Chevening alumni across 160+ countries, many now in senior positions across government, business, and civil society.</p>
         </div>

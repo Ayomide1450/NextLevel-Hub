@@ -80,7 +80,7 @@ export default async function AdminHealthPage() {
   return (
     <div>
       <h1 className="font-display text-2xl text-ink mb-1">System Health</h1>
-      <p className="text-sm text-ink/60 mb-8">Live checks — not cached.</p>
+      <p className="text-sm text-ink/65 mb-8">Live checks — not cached.</p>
 
       <div className="grid md:grid-cols-2 gap-5 mb-8">
         <div className="bg-white border border-line rounded-2xl p-6">

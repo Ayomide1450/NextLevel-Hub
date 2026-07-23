@@ -25,7 +25,7 @@ export default function SaveSearchButton({ query, category, label }: { query?: s
   }
 
   return (
-    <button onClick={handleSave} disabled={saving} className="flex items-center gap-1.5 text-xs font-semibold text-ink/60 hover:text-ink disabled:opacity-50">
+    <button onClick={handleSave} disabled={saving} className="flex items-center gap-1.5 text-xs font-semibold text-ink/65 hover:text-ink disabled:opacity-50">
       <Bookmark size={13} /> {saving ? "Saving..." : "Save this search"}
     </button>
   );

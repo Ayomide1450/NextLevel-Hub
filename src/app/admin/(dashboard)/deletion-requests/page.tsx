@@ -22,7 +22,7 @@ export default async function DeletionRequestsPage() {
   return (
     <div>
       <h2 className="font-display text-2xl text-ink font-semibold mb-1">Deletion requests</h2>
-      <p className="text-sm text-ink/60 mb-6">
+      <p className="text-sm text-ink/65 mb-6">
         Three-step approval: Staff requests → Manager recommends → Master approves.
       </p>
 

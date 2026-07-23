@@ -111,9 +111,9 @@ export default function ResumeBuilderPage() {
 
       <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-4 mb-6 no-print">
         <div>
-          <Link href="/app/resume" className="font-mono text-[13px] text-ink/60 font-semibold mb-2 inline-block">← Back to Resume Studio</Link>
+          <Link href="/app/resume" className="font-mono text-[13px] text-ink/65 font-semibold mb-2 inline-block">← Back to Resume Studio</Link>
           <h2 className="font-display text-2xl text-ink font-semibold">Resume Builder</h2>
-          <p className="text-sm text-ink/60">Build a resume from scratch, pick a template, and download it as a PDF.</p>
+          <p className="text-sm text-ink/65">Build a resume from scratch, pick a template, and download it as a PDF.</p>
         </div>
         <div className="flex gap-2">
           <button onClick={handleSave} disabled={saving} className="border-[1.5px] border-line-2 text-ink font-semibold text-sm px-4 py-2.5 rounded-xl disabled:opacity-60">
@@ -131,7 +131,7 @@ export default function ResumeBuilderPage() {
             key={t.id}
             onClick={() => setTemplate(t.id)}
             className={`text-sm font-semibold px-4 py-2 rounded-lg border-[1.5px] ${
-              template === t.id ? "border-ink bg-ink text-white" : "border-line-2 text-ink/60"
+              template === t.id ? "border-ink bg-ink text-white" : "border-line-2 text-ink/65"
             }`}
           >
             {t.label}

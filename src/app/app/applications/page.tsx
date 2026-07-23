@@ -26,7 +26,7 @@ export default async function ApplicationTrackerPage() {
       <div className="flex justify-between items-center mb-6">
         <div>
           <h2 className="font-display text-2xl text-ink font-semibold mb-1">Application tracker</h2>
-          <p className="text-ink/60 text-sm">{applications.length} tracked application{applications.length !== 1 ? "s" : ""}</p>
+          <p className="text-ink/65 text-sm">{applications.length} tracked application{applications.length !== 1 ? "s" : ""}</p>
         </div>
         <Link href="/app/opportunities" className="bg-ink text-white text-sm font-semibold px-5 py-2.5 rounded-xl">Browse opportunities</Link>
       </div>

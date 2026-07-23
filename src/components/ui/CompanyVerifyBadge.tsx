@@ -26,7 +26,7 @@ export default function CompanyVerifyBadge({ userId, company, verified }: { user
         disabled={loading}
         title={verified ? "Verified — click to unverify" : "Click to mark as a verified company"}
         className={`inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-md ${
-          verified ? "bg-teal/10 text-teal" : "bg-muted text-ink/40 hover:text-ink/60"
+          verified ? "bg-teal/10 text-teal" : "bg-muted text-ink/40 hover:text-ink/65"
         }`}
       >
         <BadgeCheck size={11} /> {verified ? "Verified" : "Unverified"}
