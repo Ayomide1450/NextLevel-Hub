@@ -8,7 +8,7 @@ type Row = {
 
 const statusStyles: Record<Row["status"], { label: string; className: string }> = {
   boarding: { label: "Boarding", className: "text-gold" },
-  final: { label: "Final Call", className: "text-coral animate-pulse2" },
+  final: { label: "Final Call", className: "text-[#FF6B61] font-semibold" },
   open: { label: "Open", className: "text-teal-light" },
 };
 
@@ -28,7 +28,7 @@ export default function DeparturesBoard({
         <span className="font-mono text-xs text-white/50">{clock}</span>
       </div>
 
-      <div className="grid grid-cols-[2.2fr_1.1fr_.9fr_1fr] gap-2.5 py-2 px-1 font-mono text-[10px] uppercase tracking-[0.1em] text-white/40">
+      <div className="grid grid-cols-[2.2fr_1.1fr_.9fr_1fr] gap-2.5 py-2 px-1 font-mono text-[10px] uppercase tracking-[0.1em] text-white/55">
         <span>Destination</span><span>Type</span><span>Closes</span><span>Status</span>
       </div>
 

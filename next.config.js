@@ -45,11 +45,11 @@ const nextConfig = {
             key: "Content-Security-Policy",
             value: [
               "default-src 'self'",
-              "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://challenges.cloudflare.com",
+              "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://challenges.cloudflare.com https://static.cloudflareinsights.com",
               "style-src 'self' 'unsafe-inline'",
               "img-src 'self' https: data:",
               "font-src 'self' data:",
-              "connect-src 'self'",
+              "connect-src 'self' https://static.cloudflareinsights.com https://cloudflareinsights.com",
               "frame-src https://*.daily.co https://meet.jit.si https://challenges.cloudflare.com",
               "object-src 'none'",
               "base-uri 'self'",
@@ -58,7 +58,8 @@ const nextConfig = {
           },
           // Forces HTTPS for a year, including subdomains — only meaningful
           // once actually served over HTTPS (Vercel does this by default).
-          { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
+          { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains; preload" },
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
         ],
       },
     ];
