@@ -40,6 +40,7 @@ export default function ContactPage() {
   return (
     <div>
       <Navbar />
+      <main>
       <section className="max-w-[560px] mx-auto px-4 sm:px-8 py-12 sm:py-16">
         <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">Contact</div>
         <h1 className="font-display text-[28px] sm:text-[36px] text-ink font-semibold mt-3 mb-3">Get in touch.</h1>
@@ -110,6 +111,7 @@ export default function ContactPage() {
           </form>
         )}
       </section>
+      </main>
       <Footer />
     </div>
   );

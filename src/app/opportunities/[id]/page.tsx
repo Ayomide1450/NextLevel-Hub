@@ -87,6 +87,7 @@ export default async function PublicOpportunityDetailPage({ params }: { params: 
   return (
     <div>
       <Navbar />
+      <main>
       <div className="max-w-5xl mx-auto px-4 sm:px-8 py-10">
         <Link href="/opportunities" className="font-mono text-[13px] text-ink/65 font-semibold mb-6 inline-block">
           ← Back to Opportunities
@@ -99,7 +100,7 @@ export default async function PublicOpportunityDetailPage({ params }: { params: 
         )}
         <div className="flex flex-col sm:flex-row bg-white border border-line rounded-[20px] overflow-hidden mb-8">
           <div className="flex-1 p-8">
-            <div className="flex justify-between items-center font-mono text-[11px] uppercase tracking-[0.1em] text-ink/50 mb-5">
+            <div className="flex justify-between items-center font-mono text-[11px] uppercase tracking-[0.1em] text-ink/65 mb-5">
               <span>NextLevel Air · {opportunity.category.replace("_", " ")}</span>
               <span>Ref: {opportunity.id.slice(0, 8).toUpperCase()}</span>
             </div>
@@ -113,7 +114,7 @@ export default async function PublicOpportunityDetailPage({ params }: { params: 
                 { label: "Status", value: isClosed ? "Closed" : "Open" },
               ].map((f) => (
                 <div key={f.label}>
-                  <div className="font-mono text-[10px] uppercase tracking-wide text-ink/50">{f.label}</div>
+                  <div className="font-mono text-[10px] uppercase tracking-wide text-ink/65">{f.label}</div>
                   <div className="font-mono text-[15px] font-semibold text-ink mt-1">{f.value}</div>
                 </div>
               ))}
@@ -146,7 +147,7 @@ export default async function PublicOpportunityDetailPage({ params }: { params: 
                 <span className="w-8 h-8 rounded-lg bg-ink/5 flex items-center justify-center flex-shrink-0">
                   <FileText size={15} className="text-ink/70" />
                 </span>
-                <h3 className="text-[15px] font-semibold text-ink">Overview</h3>
+                <h2 className="text-[15px] font-semibold text-ink">Overview</h2>
               </div>
               <div
                 className="text-[14.5px] text-ink/70 leading-[1.85] [&_strong]:text-ink [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1 [&_p]:mb-3.5"
@@ -160,7 +161,7 @@ export default async function PublicOpportunityDetailPage({ params }: { params: 
                   <span className="w-8 h-8 rounded-lg bg-teal/10 flex items-center justify-center flex-shrink-0">
                     <Users size={15} className="text-teal" />
                   </span>
-                  <h3 className="text-[15px] font-semibold text-ink">Who can apply</h3>
+                  <h2 className="text-[15px] font-semibold text-ink">Who can apply</h2>
                 </div>
                 <div
                   className="text-[14.5px] text-ink/70 leading-[1.85] [&_strong]:text-ink [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1 [&_p]:mb-3.5"
@@ -175,7 +176,7 @@ export default async function PublicOpportunityDetailPage({ params }: { params: 
                   <span className="w-8 h-8 rounded-lg bg-coral/10 flex items-center justify-center flex-shrink-0">
                     <ClipboardList size={15} className="text-coral" />
                   </span>
-                  <h3 className="text-[15px] font-semibold text-ink">Documents you&apos;ll need</h3>
+                  <h2 className="text-[15px] font-semibold text-ink">Documents you&apos;ll need</h2>
                 </div>
                 <div
                   className="text-[14.5px] text-ink/70 leading-[1.85] [&_strong]:text-ink [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1 [&_p]:mb-3.5"
@@ -190,7 +191,7 @@ export default async function PublicOpportunityDetailPage({ params }: { params: 
                   <span className="w-8 h-8 rounded-lg bg-ink/5 flex items-center justify-center flex-shrink-0">
                     <ListChecks size={15} className="text-ink/70" />
                   </span>
-                  <h3 className="text-[15px] font-semibold text-ink">How to apply</h3>
+                  <h2 className="text-[15px] font-semibold text-ink">How to apply</h2>
                 </div>
                 <div
                   className="text-[14.5px] text-ink/70 leading-[1.85] [&_strong]:text-ink [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1 [&_p]:mb-3.5"
@@ -205,7 +206,7 @@ export default async function PublicOpportunityDetailPage({ params }: { params: 
                   <span className="w-8 h-8 rounded-lg bg-gold/15 flex items-center justify-center flex-shrink-0">
                     <Gift size={15} className="text-gold-deep" />
                   </span>
-                  <h3 className="text-[15px] font-semibold text-ink">What you get</h3>
+                  <h2 className="text-[15px] font-semibold text-ink">What you get</h2>
                 </div>
                 <div
                   className="text-[14.5px] text-ink/70 leading-[1.85] [&_strong]:text-gold-deep [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1 [&_p]:mb-3.5"
@@ -254,12 +255,12 @@ export default async function PublicOpportunityDetailPage({ params }: { params: 
 
           <div>
             <div className="bg-white border border-line rounded-2xl p-5">
-              <h3 className="text-base font-semibold text-ink mb-4">Similar destinations</h3>
+              <h2 className="text-base font-semibold text-ink mb-4">Similar destinations</h2>
               {similar.map((s) => (
                 <Link key={s.id} href={`/opportunities/${s.id}`} className="flex justify-between items-center py-3 border-b border-line last:border-none">
                   <div>
                     <div className="text-[13.5px] font-semibold text-ink">{s.title}</div>
-                    <div className="text-[11.5px] text-ink/50">{s.organization}</div>
+                    <div className="text-[11.5px] text-ink/65">{s.organization}</div>
                   </div>
                   <span className="font-mono text-[11px] font-semibold px-2.5 py-1 rounded-md bg-teal/10 text-teal">{formatDate(s.deadline)}</span>
                 </Link>
@@ -268,6 +269,7 @@ export default async function PublicOpportunityDetailPage({ params }: { params: 
           </div>
         </div>
       </div>
+      </main>
       <Footer />
     </div>
   );

@@ -5,6 +5,7 @@ export default function ForRecruitersPage() {
   return (
     <div>
       <Navbar />
+      <main>
       <section className="max-w-[900px] mx-auto px-8 py-16">
         <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">For Recruiters</div>
         <h1 className="font-display text-[40px] text-ink font-semibold mt-3 mb-5 max-w-[600px]">Reach candidates who are already prepared.</h1>
@@ -18,13 +19,14 @@ export default function ForRecruitersPage() {
             { title: "Featured placement", desc: "Get priority visibility in search results and category pages." },
           ].map((f) => (
             <div key={f.title} className="bg-white border border-line rounded-2xl p-6">
-              <h3 className="font-display text-lg text-ink font-semibold mb-2">{f.title}</h3>
+              <h2 className="font-display text-lg text-ink font-semibold mb-2">{f.title}</h2>
               <p className="text-[13.5px] text-ink/65">{f.desc}</p>
             </div>
           ))}
         </div>
         <a href="/recruiter/signup" className="inline-block mt-10 bg-gold text-ink font-semibold text-sm px-6 py-3 rounded-xl">Create a recruiter account</a>
       </section>
+      </main>
       <Footer />
     </div>
   );

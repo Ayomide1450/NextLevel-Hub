@@ -41,12 +41,13 @@ export default function StatusPage() {
   return (
     <div>
       <Navbar />
+      <main>
       <section className="max-w-[720px] mx-auto px-4 sm:px-8 py-12 sm:py-16">
         <h1 className="font-display text-[28px] sm:text-[32px] text-ink font-semibold mb-2">System Status</h1>
-        <p className="text-ink/50 text-sm mb-8">Live status, refreshed automatically every 30 seconds.</p>
+        <p className="text-ink/65 text-sm mb-8">Live status, refreshed automatically every 30 seconds.</p>
 
         {services === null ? (
-          <div className="flex items-center gap-2 text-ink/40 text-sm py-10 justify-center">
+          <div className="flex items-center gap-2 text-ink/65 text-sm py-10 justify-center">
             <Loader2 size={16} className="animate-spin" /> Checking systems...
           </div>
         ) : (
@@ -57,7 +58,7 @@ export default function StatusPage() {
                 <div className="font-semibold text-ink">
                   {overall === "operational" ? "All systems operational" : overallDisplay.label}
                 </div>
-                {checkedAt && <div className="text-xs text-ink/40">Last checked {new Date(checkedAt).toLocaleTimeString()}</div>}
+                {checkedAt && <div className="text-xs text-ink/65">Last checked {new Date(checkedAt).toLocaleTimeString()}</div>}
               </div>
             </div>
 
@@ -77,6 +78,7 @@ export default function StatusPage() {
           </>
         )}
       </section>
+      </main>
       <Footer />
     </div>
   );

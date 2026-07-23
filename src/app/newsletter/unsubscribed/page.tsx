@@ -8,6 +8,7 @@ export default function NewsletterUnsubscribedPage() {
   return (
     <div>
       <Navbar />
+      <main>
       <section className="max-w-[480px] mx-auto px-8 py-24 text-center">
         <h1 className="font-display text-2xl text-ink font-semibold mb-3">You&apos;re unsubscribed</h1>
         <p className="text-ink/65 text-[15px] mb-6">
@@ -18,6 +19,7 @@ export default function NewsletterUnsubscribedPage() {
           Back to homepage
         </Link>
       </section>
+      </main>
       <Footer />
     </div>
   );

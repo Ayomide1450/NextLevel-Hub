@@ -6,6 +6,7 @@ export default function CareersPage() {
   return (
     <div>
       <Navbar />
+      <main>
       <section className="max-w-[720px] mx-auto px-8 py-16">
         <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">Careers</div>
         <h1 className="font-display text-[40px] text-ink font-semibold mt-3 mb-6">Help build the departures board.</h1>
@@ -14,6 +15,7 @@ export default function CareersPage() {
         </p>
         <CareerApplyForm />
       </section>
+      </main>
       <Footer />
     </div>
   );

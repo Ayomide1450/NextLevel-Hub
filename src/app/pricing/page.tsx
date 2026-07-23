@@ -24,13 +24,14 @@ export default function PricingPage() {
   return (
     <div>
       <Navbar />
+      <main>
       <section className="max-w-[900px] mx-auto px-8 py-16 text-center">
         <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">Pricing</div>
         <h1 className="font-display text-[40px] text-ink font-semibold mt-3 mb-12">Simple, honest pricing.</h1>
         <div className="grid md:grid-cols-2 gap-6 text-left">
           {plans.map((p) => (
             <div key={p.name} className={`rounded-2xl p-8 border ${p.highlight ? "bg-ink text-white border-ink" : "bg-white border-line"}`}>
-              <h3 className={`font-display text-xl font-semibold ${p.highlight ? "text-white" : "text-ink"}`}>{p.name}</h3>
+              <h2 className={`font-display text-xl font-semibold ${p.highlight ? "text-white" : "text-ink"}`}>{p.name}</h2>
               <div className={`font-display text-3xl font-semibold mt-2 mb-6 ${p.highlight ? "text-gold" : "text-ink"}`}>{p.price}</div>
               <ul className="space-y-3 mb-8">
                 {p.features.map((f) => (
@@ -47,6 +48,7 @@ export default function PricingPage() {
           ))}
         </div>
       </section>
+      </main>
       <Footer />
     </div>
   );

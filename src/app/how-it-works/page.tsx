@@ -12,6 +12,7 @@ export default function HowItWorksPage() {
   return (
     <div>
       <Navbar />
+      <main>
       <section className="max-w-[900px] mx-auto px-8 py-16">
         <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">How it works</div>
         <h1 className="font-display text-[40px] text-ink font-semibold mt-3 mb-10">Four gates to your next level.</h1>
@@ -25,6 +26,7 @@ export default function HowItWorksPage() {
           ))}
         </div>
       </section>
+      </main>
       <Footer />
     </div>
   );

@@ -5,9 +5,10 @@ export default function PrivacyPolicyPage() {
   return (
     <div>
       <Navbar />
+      <main>
       <section className="max-w-[720px] mx-auto px-4 sm:px-8 py-12 sm:py-16">
         <h1 className="font-display text-[28px] sm:text-[32px] text-ink font-semibold mb-2">Privacy Policy</h1>
-        <p className="text-ink/50 text-sm mb-8">Last updated: July 2026</p>
+        <p className="text-ink/65 text-sm mb-8">Last updated: July 2026</p>
 
         <div className="bg-gold/10 border border-gold/30 rounded-xl p-4 text-sm text-ink/70 mb-8">
           This policy describes, in plain language, what NextLevel Hub actually collects and why. NextLevel
@@ -69,6 +70,7 @@ export default function PrivacyPolicyPage() {
           Questions about this policy or your data? Reach us through the <a href="/contact" className="text-teal font-semibold">contact page</a>.
         </p>
       </section>
+      </main>
       <Footer />
     </div>
   );
