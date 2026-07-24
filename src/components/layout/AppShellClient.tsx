@@ -32,7 +32,7 @@ export default function AppShellClient({ children }: { children: React.ReactNode
 
       <div className="min-w-0">
         <Topbar onMenuClick={() => setMobileOpen(true)} />
-        <main className="p-4 sm:p-9">{children}</main>
+        <main className="px-4 pb-4 pt-2 sm:px-9 sm:pb-9 sm:pt-3">{children}</main>
       </div>
     </div>
   );
