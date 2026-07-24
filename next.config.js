@@ -78,11 +78,12 @@ module.exports = withSentryConfig(nextConfig, {
   // set — it simply skips uploading source maps rather than failing the build.
   webpack: { treeshake: { removeDebugLogging: true } }, // replaces the deprecated disableLogger option
   // Source map generation is the slow part of the build (minutes, not
-  // seconds) and is pointless without SENTRY_AUTH_TOKEN to actually upload
-  // them — so this ties directly to whether the token is present, instead
-  // of a manual switch you'd have to remember to flip. Set
-  // SENTRY_AUTH_TOKEN once (e.g. in Vercel's env vars) and this turns
-  // itself on automatically; leave it unset locally and builds stay fast.
-  sourcemaps: { disable: !process.env.SENTRY_AUTH_TOKEN },
+  // seconds). Gated on actually running on Vercel's build infrastructure
+  // (VERCEL=1, a Vercel-only build-time variable — see
+  // https://vercel.com/docs/environment-variables/system-environment-variables),
+  // not just on SENTRY_AUTH_TOKEN being present. Without this, having the
+  // token in a LOCAL .env file (e.g. for testing) would slow down every
+  // local `npm run build` too, which is exactly what was happening here.
+  sourcemaps: { disable: !(process.env.SENTRY_AUTH_TOKEN && process.env.VERCEL) },
   authToken: process.env.SENTRY_AUTH_TOKEN,
 });

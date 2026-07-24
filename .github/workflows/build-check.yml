@@ -1,18 +1,63 @@
 name: Build check
 
-# Runs on every push and pull request — this is the test gate that was
-# missing before: right now Vercel deploys whatever gets pushed, with no
-# automated check first. This would have caught several of the build
-# errors found manually earlier in this project's history automatically,
-# before they ever reached a push.
+# Runs on every push and pull request. Structured as separate, parallel
+# jobs rather than one long sequential job — lint/typecheck/test fail fast
+# (seconds, not minutes) and run concurrently, so a real problem surfaces
+# quickly instead of waiting behind a 15-minute build first. All four are
+# genuine gates now: a failure in any one fails the whole workflow, not
+# just a swallowed continue-on-error step.
 on:
   push:
   pull_request:
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+      - run: npm ci
+      - run: npm run lint
+
+  typecheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+      - run: npm ci
+      - run: npm run typecheck
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+      - run: npm ci
+      - name: Test
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DIRECT_URL: ${{ secrets.DATABASE_URL }}
+        run: npm run test
+
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Only runs once the three fast checks above have already passed —
+    # no point spending a full build's worth of CI minutes on code that
+    # already fails a much quicker check.
+    needs: [lint, typecheck, test]
     steps:
       - uses: actions/checkout@v4
 
@@ -23,10 +68,6 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
-
-      - name: Lint
-        run: npm run lint
-        continue-on-error: true # style/lint issues shouldn't block a deploy on their own — only the build itself is the hard gate
 
       - name: Build
         env:

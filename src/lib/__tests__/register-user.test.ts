@@ -70,7 +70,11 @@ describe("registerUser", () => {
     const result = await registerUser({ name: "New", email: "new@example.com", password: "Str0ng!Pass" });
 
     expect(mockedTokenCreate).toHaveBeenCalledTimes(1);
-    expect(sendVerificationEmail).toHaveBeenCalledWith("new@example.com", expect.stringContaining("/verify-email/"));
+    expect(sendVerificationEmail).toHaveBeenCalledWith(
+      "new@example.com",
+      expect.stringContaining("/verify-email/"),
+      expect.stringMatching(/^\d{6}$/)
+    );
     expect(result).toEqual({ id: "u1", email: "new@example.com" });
   });
 
