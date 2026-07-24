@@ -5,11 +5,11 @@ import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { createNowPayment, isNowPaymentsConfigured } from "@/lib/nowpayments";
 
 const APP_URL = process.env.NEXTAUTH_URL || "http://localhost:3000";
-const PREMIUM_PRICE_USD = 5; // keep in sync with the Paystack/Dodo premium price — consider centralizing if a fourth provider is ever added
+const PREMIUM_PRICE_USD = 5; // keep in sync with the Paystack premium price — consider centralizing if a second USD-based provider is ever added
 
 // POST /api/payments/nowpayments/initialize — crypto checkout option.
 // Returns a deposit address + exact crypto amount for the user to pay,
-// distinct from Paystack/Dodo's hosted-checkout-page pattern.
+// distinct from Paystack's hosted-checkout-page pattern.
 export async function POST() {
   const userId = await getVerifiedUserId();
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

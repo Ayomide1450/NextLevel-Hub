@@ -1,6 +1,6 @@
 // Direct REST calls to NOWPayments' API — no SDK installed, confirmed
 // current shape as of their docs: POST /v1/payment with x-api-key header.
-// Crypto-specific payment option, alongside Paystack (NGN) and Dodo (USD/international).
+// Crypto-specific payment option, alongside Paystack (NGN).
 const NOWPAYMENTS_API = "https://api.nowpayments.io/v1";
 
 export function isNowPaymentsConfigured() {

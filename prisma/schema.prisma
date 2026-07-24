@@ -350,9 +350,9 @@ enum PaymentStatus {
 model Payment {
   id          String        @id @default(cuid())
   userId      String
-  provider    String        @default("PAYSTACK") // "PAYSTACK" | "DODO" | "NOWPAYMENTS"
-  reference   String        @unique // Paystack transaction reference, Dodo session_id, or NOWPayments payment_id
-  amountKobo  Int           // Paystack: NGN x100. Dodo/NOWPayments: USD cents x100 — same integer shape, different currency; avoids float rounding for all three
+  provider    String        @default("PAYSTACK") // "PAYSTACK" | "NOWPAYMENTS"
+  reference   String        @unique // Paystack transaction reference, or NOWPayments payment_id
+  amountKobo  Int           // Paystack: NGN x100. NOWPayments: USD cents x100 — same integer shape, different currency; avoids float rounding for both
   status      PaymentStatus @default(PENDING)
   createdAt   DateTime      @default(now())
   verifiedAt  DateTime?
