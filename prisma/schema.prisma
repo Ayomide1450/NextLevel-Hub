@@ -351,6 +351,7 @@ model Payment {
   id          String        @id @default(cuid())
   userId      String
   provider    String        @default("PAYSTACK") // "PAYSTACK" | "NOWPAYMENTS"
+  tier        String        @default("MONTHLY") // "MONTHLY" | "QUARTERLY" | "YEARLY" — see src/lib/pricing.ts
   reference   String        @unique // Paystack transaction reference, or NOWPayments payment_id
   amountKobo  Int           // Paystack: NGN x100. NOWPayments: USD cents x100 — same integer shape, different currency; avoids float rounding for both
   status      PaymentStatus @default(PENDING)

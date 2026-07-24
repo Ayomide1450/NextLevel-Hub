@@ -14,10 +14,9 @@ export function verifyWebhookSignature(rawBody: string, signature: string | null
   return crypto.timingSafeEqual(sigBuffer, expectedBuffer);
 }
 
-// Pricing config — one place to change it. NGN 2,000/month as a starting price;
-// adjust freely, nothing else needs to change.
-export const PREMIUM_PRICE_KOBO = 200_000; // NGN 2,000.00 (Paystack amounts are in kobo)
-export const PREMIUM_DURATION_DAYS = 30;
+// Pricing lives in src/lib/pricing.ts now (PREMIUM_TIERS) — it was
+// duplicated here before, which is exactly how the pricing page, billing
+// page, and actual payment route ended up showing three different prices.
 
 // Thin wrapper around Paystack's REST API. Uses plain fetch — no SDK needed,
 // Paystack's API is simple enough that a dependency isn't worth it.

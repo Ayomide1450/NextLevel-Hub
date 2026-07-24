@@ -3,14 +3,15 @@ import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { createNowPayment, isNowPaymentsConfigured } from "@/lib/nowpayments";
+import { PREMIUM_TIERS, PremiumTier } from "@/lib/pricing";
 
 const APP_URL = process.env.NEXTAUTH_URL || "http://localhost:3000";
-const PREMIUM_PRICE_USD = 5; // keep in sync with the Paystack premium price — consider centralizing if a second USD-based provider is ever added
 
-// POST /api/payments/nowpayments/initialize — crypto checkout option.
-// Returns a deposit address + exact crypto amount for the user to pay,
-// distinct from Paystack's hosted-checkout-page pattern.
-export async function POST() {
+// POST /api/payments/nowpayments/initialize — { tier?: "MONTHLY"|"QUARTERLY"|"YEARLY" }
+// Crypto checkout option, alongside Paystack (NGN). Returns a deposit
+// address + exact crypto amount for the user to pay, distinct from
+// Paystack's hosted-checkout-page pattern.
+export async function POST(request: Request) {
   const userId = await getVerifiedUserId();
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -18,17 +19,21 @@ export async function POST() {
     return NextResponse.json({ error: "Crypto payments aren't configured yet (missing NOWPAYMENTS_API_KEY)." }, { status: 503 });
   }
 
+  const body = await request.json().catch(() => ({}));
+  const tier: PremiumTier = body.tier in PREMIUM_TIERS ? body.tier : "MONTHLY";
+  const { priceUsdCents } = PREMIUM_TIERS[tier];
+
   const reference = `nlh_crypto_${crypto.randomBytes(12).toString("hex")}`;
 
   await prisma.payment.create({
-    data: { userId, provider: "NOWPAYMENTS", reference, amountKobo: PREMIUM_PRICE_USD * 100, status: "PENDING" },
+    data: { userId, provider: "NOWPAYMENTS", reference, amountKobo: priceUsdCents, tier, status: "PENDING" },
   });
 
   try {
     const payment = await createNowPayment({
-      priceUsd: PREMIUM_PRICE_USD,
+      priceUsd: priceUsdCents / 100,
       orderId: reference,
-      orderDescription: "NextLevel Hub Premium",
+      orderDescription: `NextLevel Hub Premium (${PREMIUM_TIERS[tier].label})`,
       ipnCallbackUrl: `${APP_URL}/api/webhooks/nowpayments`,
     });
     return NextResponse.json({

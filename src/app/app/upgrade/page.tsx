@@ -2,7 +2,6 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { Check, Sparkles } from "lucide-react";
-import { PREMIUM_PRICE_KOBO } from "@/lib/paystack";
 import SubscribeButton from "./SubscribeButton";
 
 const FEATURES = [
@@ -21,7 +20,6 @@ export default async function UpgradePage() {
     select: { role: true, premiumUntil: true },
   });
   const isPremium = user?.role === "PREMIUM" || (user?.premiumUntil && user.premiumUntil > new Date());
-  const priceNaira = (PREMIUM_PRICE_KOBO / 100).toLocaleString();
 
   return (
     <div className="max-w-2xl">
@@ -42,10 +40,6 @@ export default async function UpgradePage() {
 
       {!isPremium && (
         <div className="bg-white border border-line rounded-2xl p-8 mb-6">
-          <div className="flex items-baseline gap-1 mb-6">
-            <span className="font-display text-3xl font-bold text-ink">₦{priceNaira}</span>
-            <span className="text-ink/50 text-sm">/month</span>
-          </div>
           <ul className="space-y-3 mb-8">
             {FEATURES.map((f) => (
               <li key={f} className="flex items-center gap-3 text-sm text-ink">
@@ -56,7 +50,7 @@ export default async function UpgradePage() {
           </ul>
           <SubscribeButton />
           <p className="text-xs text-ink/40 mt-3 text-center">
-            Secure checkout via Paystack. Cancel anytime — this is a one-time charge per month, not an auto-renewing subscription.
+            Secure checkout via Paystack. This is a one-time charge for the period you pick — not an auto-renewing subscription.
           </p>
         </div>
       )}
