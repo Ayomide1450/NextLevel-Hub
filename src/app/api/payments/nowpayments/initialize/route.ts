@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { createNowPayment, isNowPaymentsConfigured } from "@/lib/nowpayments";
 import { PREMIUM_TIERS, PremiumTier } from "@/lib/pricing";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 const APP_URL = process.env.NEXTAUTH_URL || "http://localhost:3000";
 
@@ -14,6 +15,10 @@ const APP_URL = process.env.NEXTAUTH_URL || "http://localhost:3000";
 export async function POST(request: Request) {
   const userId = await getVerifiedUserId();
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const ip = getClientIp(request);
+  const { allowed } = await checkRateLimit(`payment-init-crypto:${ip}`, 10, 60 * 60 * 1000);
+  if (!allowed) return NextResponse.json({ error: "Too many checkout attempts — please try again later." }, { status: 429 });
 
   if (!isNowPaymentsConfigured()) {
     return NextResponse.json({ error: "Crypto payments aren't configured yet (missing NOWPAYMENTS_API_KEY)." }, { status: 503 });
