@@ -10,8 +10,23 @@ export default function SubscribeButton() {
     setError("");
     try {
       const res = await fetch("/api/payments/initialize", { method: "POST" });
+
+      if (!res.ok) {
+        // The server may have returned an HTML error page (500, or a
+        // platform-level error) rather than JSON — try to read it as JSON
+        // first for a real error message, but don't let a parse failure
+        // on non-JSON content mask what actually went wrong.
+        let message = `Checkout failed (${res.status}).`;
+        try {
+          const data = await res.json();
+          if (data.error) message = data.error;
+        } catch {
+          // response wasn't JSON at all — the generic status-based message above stands
+        }
+        throw new Error(message);
+      }
+
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Couldn't start checkout.");
       window.location.href = data.authorizationUrl; // send them to Paystack's hosted checkout
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
