@@ -30,11 +30,9 @@ const errorRate = new Rate("errors");
 const SAMPLE_OPPORTUNITY_ID = __ENV.SAMPLE_OPPORTUNITY_ID || "";
 
 export const options = {
-  vus: Number(__ENV.VUS) || 50,
-  duration: __ENV.DURATION || "2m",
-  // Ramps up over the first 20% of the run and down over the last 10% —
-  // a flat "everyone arrives at once" spike is unrealistic even for
-  // stress-testing purposes; ramping better reflects how traffic actually builds.
+  // stages alone define both the ramp shape and the total duration —
+  // setting a separate top-level `duration` (or `vus`) alongside stages is
+  // not allowed by k6 and was the exact cause of the error you just hit.
   stages: [
     { duration: "20%", target: Number(__ENV.VUS) || 50 },
     { duration: "70%", target: Number(__ENV.VUS) || 50 },
