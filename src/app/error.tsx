@@ -2,6 +2,7 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { Plane, AlertTriangle } from "lucide-react";
+import * as Sentry from "@sentry/nextjs";
 
 // Next.js convention: automatically wraps every route below the root layout
 // as an error boundary. MUST be a Client Component ("use client") and MUST
@@ -10,6 +11,7 @@ import { Plane, AlertTriangle } from "lucide-react";
 // outside this boundary keeps working.
 export default function Error({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
+    Sentry.captureException(error);
     // Send this to the same error log the admin Health page reads, so a
     // crash a real visitor hits actually shows up somewhere, not just their
     // own browser console.

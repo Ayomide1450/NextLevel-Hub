@@ -24,6 +24,7 @@
     "@fontsource/inter": "^5.1.0",
     "@fontsource/space-grotesk": "^5.1.0",
     "@prisma/client": "^5.20.0",
+    "@sentry/nextjs": "^10.68.0",
     "@supabase/supabase-js": "^2.45.0",
     "bcryptjs": "^2.4.3",
     "clsx": "^2.1.1",

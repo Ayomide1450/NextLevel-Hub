@@ -1,4 +1,18 @@
 import posthog from "posthog-js";
+import * as Sentry from "@sentry/nextjs";
+
+// Sentry client-side init — requires `npm install @sentry/nextjs` and
+// NEXT_PUBLIC_SENTRY_DSN. Silently does nothing without it (enabled: false),
+// same pattern as the PostHog init below.
+Sentry.init({
+  dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+  tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
+  enabled: Boolean(process.env.NEXT_PUBLIC_SENTRY_DSN),
+});
+
+// Required for the SDK to instrument App Router client-side navigations —
+// without this export, Sentry warns on every build.
+export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;
 
 // Runs once, client-side, before the app renders — Next.js 15.3+'s
 // dedicated file for this, simpler than the old provider-wrapper pattern.

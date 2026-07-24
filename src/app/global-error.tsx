@@ -1,5 +1,6 @@
 "use client";
 import { useEffect } from "react";
+import * as Sentry from "@sentry/nextjs";
 
 // Next.js convention: catches a crash in the ROOT layout itself (rare —
 // error.tsx handles everything else). Because this replaces the root layout
@@ -7,6 +8,7 @@ import { useEffect } from "react";
 // other layout left to provide them.
 export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
+    Sentry.captureException(error);
     fetch("/api/log-client-error", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

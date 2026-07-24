@@ -1,3 +1,5 @@
+const { withSentryConfig } = require("@sentry/nextjs");
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   images: {
@@ -68,4 +70,11 @@ const nextConfig = {
     ];
   },
 };
-module.exports = nextConfig;
+module.exports = withSentryConfig(nextConfig, {
+  org: process.env.SENTRY_ORG,
+  project: process.env.SENTRY_PROJECT,
+  silent: !process.env.CI, // only print Sentry's build-time logs in CI, not on every local npm run build
+  // This wrapper always applies, but is harmless without SENTRY_AUTH_TOKEN
+  // set — it simply skips uploading source maps rather than failing the build.
+  webpack: { treeshake: { removeDebugLogging: true } }, // replaces the deprecated disableLogger option
+});
