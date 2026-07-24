@@ -7,6 +7,15 @@ export function isNowPaymentsConfigured() {
   return Boolean(process.env.NOWPAYMENTS_API_KEY);
 }
 
+export async function getNowPaymentStatus(paymentId: string): Promise<{ payment_status: string }> {
+  const res = await fetch(`${NOWPAYMENTS_API}/payment/${paymentId}`, {
+    headers: { "x-api-key": process.env.NOWPAYMENTS_API_KEY! },
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!res.ok) throw new Error(`NOWPayments status check failed: ${res.status}`);
+  return res.json();
+}
+
 export async function createNowPayment({
   priceUsd,
   orderId,

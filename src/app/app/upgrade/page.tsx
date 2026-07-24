@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { Check, Sparkles } from "lucide-react";
-import SubscribeButton from "./SubscribeButton";
+import PaymentPanel from "./PaymentPanel";
 
 const FEATURES = [
   "Unlimited AI Coach messages",
@@ -48,9 +48,9 @@ export default async function UpgradePage() {
               </li>
             ))}
           </ul>
-          <SubscribeButton />
+          <PaymentPanel />
           <p className="text-xs text-ink/40 mt-3 text-center">
-            Secure checkout via Paystack. This is a one-time charge for the period you pick — not an auto-renewing subscription.
+            This is a one-time charge for the period you pick — not an auto-renewing subscription.
           </p>
         </div>
       )}
