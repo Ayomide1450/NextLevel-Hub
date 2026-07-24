@@ -3,6 +3,7 @@ import { generateChatReply, isAiConfigured } from "@/lib/ai";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { getUsageStatus, recordUsage } from "@/lib/usage";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { logError } from "@/lib/error-log";
 
 const SYSTEM_PROMPT = `You are the AI Career Coach inside NextLevel Hub, a platform that helps people discover
@@ -14,6 +15,9 @@ unless the user asks for something detailed like a full interview prep plan.`;
 export async function POST(request: Request) {
   const userId = await getVerifiedUserId();
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const { allowed } = await checkRateLimit(`ai-coach:${userId}`, 20, 10 * 60 * 1000);
+  if (!allowed) return NextResponse.json({ error: "Too many messages too quickly — please slow down." }, { status: 429 });
 
   if (!isAiConfigured()) {
     return NextResponse.json({ error: "GROQ_API_KEY is not set. Add it to your .env file." }, { status: 501 });

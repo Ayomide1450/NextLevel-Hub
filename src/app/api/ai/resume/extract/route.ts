@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 const MAX_SIZE = 5 * 1024 * 1024; // 5MB
 
@@ -10,6 +11,9 @@ const MAX_SIZE = 5 * 1024 * 1024; // 5MB
 export async function POST(request: Request) {
   const userId = await getVerifiedUserId();
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const { allowed } = await checkRateLimit(`resume-extract:${userId}`, 15, 10 * 60 * 1000);
+  if (!allowed) return NextResponse.json({ error: "Too many uploads too quickly — please slow down." }, { status: 429 });
 
   const formData = await request.formData();
   const file = formData.get("file");

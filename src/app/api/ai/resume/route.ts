@@ -3,6 +3,7 @@ import { generateJson, isAiConfigured } from "@/lib/ai";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { getUsageStatus, recordUsage } from "@/lib/usage";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { logError } from "@/lib/error-log";
 
 const SYSTEM_PROMPT = `You are an expert resume reviewer for NextLevel Hub. Given resume text, evaluate it
@@ -33,6 +34,9 @@ type ResumeFeedback = {
 export async function POST(request: Request) {
   const userId = await getVerifiedUserId();
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const { allowed } = await checkRateLimit(`ai-resume:${userId}`, 10, 10 * 60 * 1000);
+  if (!allowed) return NextResponse.json({ error: "Too many requests too quickly — please slow down." }, { status: 429 });
 
   if (!isAiConfigured()) {
     return NextResponse.json({ error: "GROQ_API_KEY is not set. Add it to your .env file." }, { status: 501 });

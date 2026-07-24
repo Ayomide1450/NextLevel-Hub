@@ -4,6 +4,7 @@ import { getVerifiedAdmin } from "@/lib/admin-session";
 import { logAdminAction } from "@/lib/admin-audit";
 import { updateOpportunityEmbedding } from "@/lib/vector-search";
 import { notifyInstantSubscribers } from "@/lib/notification-engine";
+import { invalidateCache, CACHE_KEYS } from "@/lib/cache";
 import { sendOpportunityApprovedEmail } from "@/lib/email";
 
 // POST — STAFF+ approves a recruiter-submitted opportunity, publishing it.
@@ -17,6 +18,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
   const updated = await prisma.opportunity.update({ where: { id }, data: { status: "PUBLISHED" } });
   updateOpportunityEmbedding(id).catch(() => {}); // fire-and-forget — search just won't include this one until it completes
   notifyInstantSubscribers(updated).catch((err) => console.error("Instant subscriber notification failed:", err));
+  invalidateCache(CACHE_KEYS.FEATURED_OPPORTUNITIES, CACHE_KEYS.TRENDING_OPPORTUNITIES).catch(() => {});
 
   if (updated.submittedBy) {
     const recruiter = await prisma.user.findUnique({ where: { id: updated.submittedBy }, select: { email: true, name: true } });

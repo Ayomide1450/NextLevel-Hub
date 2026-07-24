@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { updateOpportunityEmbedding } from "@/lib/vector-search";
 import { notifyInstantSubscribers } from "@/lib/notification-engine";
+import { invalidateCache, CACHE_KEYS } from "@/lib/cache";
 
 // POST /api/admin/opportunities — create a new opportunity (STAFF+)
 export async function POST(request: Request) {
@@ -42,5 +43,6 @@ export async function POST(request: Request) {
 
   updateOpportunityEmbedding(opportunity.id).catch(() => {});
   notifyInstantSubscribers(opportunity).catch((err) => console.error("Instant subscriber notification failed:", err));
+  invalidateCache(CACHE_KEYS.FEATURED_OPPORTUNITIES, CACHE_KEYS.TRENDING_OPPORTUNITIES).catch(() => {});
   return NextResponse.json(opportunity, { status: 201 });
 }

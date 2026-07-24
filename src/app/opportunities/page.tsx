@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import { prisma } from "@/lib/prisma";
+import { getOrSetCache, CACHE_KEYS, CACHE_TTL } from "@/lib/cache";
 
 export const metadata: Metadata = {
   title: "Browse Opportunities — Scholarships, Jobs, Grants & Fellowships | NextLevel Hub",
@@ -16,14 +17,18 @@ function formatDate(d: Date | null) {
 }
 
 export default async function PublicOpportunitiesPage() {
-  const opportunities = await prisma.opportunity.findMany({
-    where: {
-      status: "PUBLISHED",
-      OR: [{ deadline: null }, { deadline: { gte: new Date() } }],
-    },
-    orderBy: { createdAt: "desc" },
-    take: 12,
-  });
+  const opportunitiesRaw = await getOrSetCache(CACHE_KEYS.TRENDING_OPPORTUNITIES, CACHE_TTL.TRENDING_OPPORTUNITIES, () =>
+    prisma.opportunity.findMany({
+      where: {
+        status: "PUBLISHED",
+        OR: [{ deadline: null }, { deadline: { gte: new Date() } }],
+      },
+      orderBy: { createdAt: "desc" },
+      take: 12,
+    })
+  );
+  // JSON (what the cache stores) has no Date type — re-hydrate before formatDate touches it
+  const opportunities = opportunitiesRaw.map((o) => ({ ...o, deadline: o.deadline ? new Date(o.deadline) : null }));
 
   return (
     <div>

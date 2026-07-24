@@ -6,6 +6,7 @@ import NewsletterForm from "@/components/ui/NewsletterForm";
 import FadeInSection from "@/components/ui/FadeInSection";
 import TestimonialCarousel from "@/components/ui/TestimonialCarousel";
 import DeparturesBoard from "@/components/ui/DeparturesBoard";
+import { getOrSetCache, CACHE_KEYS, CACHE_TTL } from "@/lib/cache";
 import {
   GraduationCap,
   Laptop,
@@ -75,11 +76,19 @@ const postcards = [
 ];
 
 export default async function LandingPage() {
-  const realOpportunities = await prisma.opportunity.findMany({
-    where: { status: "PUBLISHED", OR: [{ deadline: null }, { deadline: { gte: new Date() } }] },
-    orderBy: { createdAt: "desc" },
-    take: 4,
-  });
+  const realOpportunitiesRaw = await getOrSetCache(
+    CACHE_KEYS.FEATURED_OPPORTUNITIES,
+    CACHE_TTL.FEATURED_OPPORTUNITIES,
+    () =>
+      prisma.opportunity.findMany({
+        where: { status: "PUBLISHED", OR: [{ deadline: null }, { deadline: { gte: new Date() } }] },
+        orderBy: { createdAt: "desc" },
+        take: 4,
+      })
+  );
+  // JSON (what the cache stores) has no Date type — a cache hit hands back
+  // deadline as a string, which would crash the .getTime() calls below.
+  const realOpportunities = realOpportunitiesRaw.map((o) => ({ ...o, deadline: o.deadline ? new Date(o.deadline) : null }));
   const heroRows = realOpportunities.map((o) => ({
     dest: o.title,
     org: `${o.organization} · ${o.country || (o.remote ? "Remote" : "")}`,
