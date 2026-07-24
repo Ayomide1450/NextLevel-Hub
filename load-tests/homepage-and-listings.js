@@ -61,13 +61,15 @@ export default function () {
   // Homepage — the highest-traffic page, and the one we just added Redis
   // caching to. This is exactly the page that fix should show up on.
   const home = http.get(BASE_URL);
-  check(home, { "homepage status 200": (r) => r.status === 200 }) || errorRate.add(1);
+  const homeOk = check(home, { "homepage status 200": (r) => r.status === 200 });
+  errorRate.add(!homeOk);
 
   sleep(1); // rough "reading the page" pause, not an instant next click
 
   // Public opportunities listing — the second cached page.
   const listing = http.get(`${BASE_URL}/opportunities`);
-  check(listing, { "listing status 200": (r) => r.status === 200 }) || errorRate.add(1);
+  const listingOk = check(listing, { "listing status 200": (r) => r.status === 200 });
+  errorRate.add(!listingOk);
 
   sleep(1);
 
@@ -76,7 +78,8 @@ export default function () {
   // DB performance under load, including the indexes added earlier.
   if (SAMPLE_OPPORTUNITY_ID) {
     const detail = http.get(`${BASE_URL}/opportunities/${SAMPLE_OPPORTUNITY_ID}`);
-    check(detail, { "detail status 200": (r) => r.status === 200 }) || errorRate.add(1);
+    const detailOk = check(detail, { "detail status 200": (r) => r.status === 200 });
+    errorRate.add(!detailOk);
   }
 
   sleep(1);
