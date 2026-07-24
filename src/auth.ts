@@ -6,6 +6,7 @@ import { PrismaAdapter } from "@auth/prisma-adapter";
 import { prisma } from "@/lib/prisma";
 import { verifyUserCredentials, verifyAdminCredentials, EmailNotVerified } from "@/lib/credentials-auth";
 import { computeFingerprint, getDeviceIdFromCookieHeader, isDeviceTrusted, trustDevice, sendDeviceVerificationCode, verifyDeviceCode } from "@/lib/device-trust";
+import { authConfig } from "@/auth.config";
 
 // Auth.js v5 masks any plain `throw new Error(...)` inside authorize() down to
 // a generic "CredentialsSignin" code — it does NOT forward the message to the
@@ -22,18 +23,8 @@ class InvalidDeviceCodeError extends CredentialsSignin {
 }
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
+  ...authConfig,
   adapter: PrismaAdapter(prisma),
-  // Explicit choice: 5-minute idle timeout. Any page visit within a 5-minute
-  // window extends it (updateAge below); stop entirely for 5 minutes and the
-  // next click anywhere sends you back to login. This is deliberately
-  // aggressive — most sites use hours to days — chosen here specifically for
-  // tighter security at the cost of needing to log back in often during any
-  // pause in activity.
-  session: { strategy: "jwt", maxAge: 5 * 60, updateAge: 2 * 60 },
-  pages: {
-    signIn: "/login",
-    newUser: "/app/onboarding",
-  },
   providers: [
     Google({
       clientId: process.env.GOOGLE_CLIENT_ID,
@@ -166,6 +157,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     }),
   ],
   callbacks: {
+    ...authConfig.callbacks,
     // Google/LinkedIn already verify the email on their end — mark it verified
     // in our DB on first OAuth sign-in so those users skip our own code-verification step.
     async signIn({ user, account }) {
@@ -183,49 +175,6 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       }
 
       return true;
-    },
-    // Persist role + account type onto the JWT. accountType distinguishes an
-    // AdminUser session (role: STAFF/MANAGER/MASTER) from a regular customer
-    // session (role: USER/PREMIUM) — they're different tables entirely, so
-    // this flag is how the rest of the app (middleware, admin pages) tells
-    // them apart. Also handles client-triggered updates (via
-    // useSession().update()) — used after an avatar upload so the topbar
-    // reflects the new image without requiring a full re-login.
-    async jwt({ token, user, account, trigger, session }) {
-      if (user) {
-        token.role = (user as { role?: string }).role;
-        token.accountType = account?.provider === "admin-credentials" ? "admin" : "user";
-        token.sessionVersion = (user as { sessionVersion?: number }).sessionVersion ?? 0;
-
-        // Google/LinkedIn already verify the email on their end — mark it
-        // verified in our DB on first OAuth sign-in, so those users skip our
-        // own code-verification step. Done here (jwt callback), not in
-        // signIn, specifically because `user` here is guaranteed to already
-        // exist in the DB — the Prisma Adapter creates the row before this
-        // callback runs. Doing this in signIn instead raced the adapter's
-        // own user-creation for a brand-new account and silently failed,
-        // leaving genuine Google signups stuck permanently unverified.
-        if (account?.provider && account.provider !== "credentials" && account.provider !== "admin-credentials") {
-          await prisma.user.update({
-            where: { id: (user as { id: string }).id },
-            data: { emailVerified: new Date() },
-          }).catch((err) => console.error("Failed to auto-verify OAuth sign-in:", err));
-        }
-      }
-      if (trigger === "update" && session?.image) {
-        token.picture = session.image;
-      }
-      return token;
-    },
-    // Attach id + role + accountType to the session so the app can read it client-side.
-    async session({ session, token }) {
-      if (session.user && token.sub) {
-        session.user.id = token.sub;
-        (session.user as { role?: string; accountType?: string; sessionVersion?: number }).role = token.role as string;
-        (session.user as { role?: string; accountType?: string; sessionVersion?: number }).accountType = token.accountType as string;
-        (session.user as { role?: string; accountType?: string; sessionVersion?: number }).sessionVersion = token.sessionVersion as number;
-      }
-      return session;
     },
   },
 });
