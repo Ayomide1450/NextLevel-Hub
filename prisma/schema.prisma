@@ -221,6 +221,22 @@ model Opportunity {
   savedBy      SavedOpportunity[]
   applications Application[]
   coverLetters CoverLetter[]
+
+  // [status, createdAt] covers by far the most common query shape across
+  // the app: "WHERE status = 'PUBLISHED' ORDER BY createdAt DESC" — the
+  // homepage, both opportunity listing pages, and the admin dashboard all
+  // do exactly this. A composite index serves both the filter and the
+  // sort in one pass, rather than filtering first and sorting the
+  // (potentially large) result set afterward.
+  @@index([status, createdAt])
+  // category and country are the two most common standalone filters
+  // (browsing by type, matching, recommendations) — without individual
+  // indexes on them, every one of those queries was a full table scan.
+  @@index([category])
+  @@index([country])
+  // deadline is filtered on ("still open") and sorted by independently of
+  // status/category in several places (e.g. saved-search matching).
+  @@index([deadline])
 }
 
 model SavedOpportunity {
@@ -254,6 +270,9 @@ model Application {
   interviewScheduledAt DateTime?
   interviewRoomName    String?   // Jitsi Meet room name (public server, no API key needed — any name works)
   interviewScore       Int?      // recruiter's own 1-10 rating after the interview
+
+  @@index([userId])
+  @@index([opportunityId])
 }
 
 model Resume {
