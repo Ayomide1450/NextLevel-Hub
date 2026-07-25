@@ -25,6 +25,9 @@ export async function POST(request: Request) {
   if (!isStorageConfigured()) {
     return NextResponse.json({ error: "Storage isn't configured — can't save the generated image." }, { status: 503 });
   }
+  if (!process.env.CLOUDFLARE_API_TOKEN || !process.env.CLOUDFLARE_ACCOUNT_ID) {
+    return NextResponse.json({ error: "AI image generation isn't configured yet (missing CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID)." }, { status: 503 });
+  }
 
   const { title, organization } = await request.json();
   if (!title || !organization) {

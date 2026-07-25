@@ -109,28 +109,41 @@ export async function getContactAttachmentSignedUrl(storagePath: string): Promis
 const OPPORTUNITY_IMAGE_BUCKET = "opportunity-images";
 
 /**
- * Generates an image via Pollinations.ai (free, no API key, no signup —
- * https://image.pollinations.ai/prompt/{text}) and re-hosts it in our own
- * Supabase Storage rather than storing the Pollinations URL directly.
- * This matters: Pollinations generates on-request, so a stored Pollinations
- * URL would make every single visitor's page load wait on their generation
- * queue. Generating once here and serving our own copy means fast, reliable
- * delivery through Supabase's CDN regardless of Pollinations' own load.
+ * Generates an image via Cloudflare Workers AI (FLUX Schnell — fast,
+ * genuinely free-tier) and hosts it in our own Supabase Storage rather
+ * than relying on Cloudflare's inference endpoint being fast on every
+ * single page load — generate once here, serve our own copy afterward.
  */
 export async function generateOpportunityImage(title: string, organization: string): Promise<string> {
-  const prompt = `Professional, editorial photograph representing "${title}" at ${organization}, bright natural lighting, no text or logos, high quality`;
-  const seed = Math.floor(Math.random() * 1_000_000); // without a seed, repeated identical prompts can return a cached identical image
-  const pollinationsUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=800&height=450&seed=${seed}&nologo=true`;
+  const prompt = `Professional, editorial illustration representing "${title}" at ${organization}, flat design, bright optimistic mood, no text or logos, high quality`;
 
-  const imageRes = await fetch(pollinationsUrl, { signal: AbortSignal.timeout(30000) }); // generation genuinely takes several seconds, not a quick fetch
-  if (!imageRes.ok) throw new Error(`Image generation failed: ${imageRes.status}`);
-  const blob = await imageRes.blob();
+  // Cloudflare Workers AI's FLUX Schnell — "schnell" (German for "fast")
+  // is purpose-built for a handful of generation steps and typically
+  // finishes in a few seconds, unlike Pollinations which was routinely
+  // taking long enough to hit even a 60-second Vercel function timeout.
+  const res = await fetch(
+    `https://api.cloudflare.com/client/v4/accounts/${process.env.CLOUDFLARE_ACCOUNT_ID}/ai/run/@cf/black-forest-labs/flux-1-schnell`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${process.env.CLOUDFLARE_API_TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ prompt, steps: 4 }), // Schnell's recommended step count — not a corner cut, this is its intended fast mode
+      signal: AbortSignal.timeout(25000),
+    }
+  );
+  if (!res.ok) throw new Error(`Image generation failed: ${res.status} ${await res.text()}`);
+
+  const aiResponse = await res.json();
+  // Workers AI returns base64-encoded image data, not a direct file — needs decoding before it's a real uploadable blob.
+  const blob = new Blob([Buffer.from(aiResponse.result.image, "base64")], { type: "image/png" });
 
   const supabase = getAdminClient();
-  const path = `${crypto.randomUUID()}.jpg`;
+  const path = `${crypto.randomUUID()}.png`;
   const { error } = await supabase.storage
     .from(OPPORTUNITY_IMAGE_BUCKET)
-    .upload(path, blob, { contentType: "image/jpeg", upsert: false });
+    .upload(path, blob, { contentType: "image/png", upsert: false });
 
   if (error) throw new Error(`Opportunity image upload failed: ${error.message}`);
 
