@@ -45,7 +45,7 @@ body {
   to { transform: translateX(-50%); }
 }
 .animate-marquee {
-  animation: marquee-scroll 40s linear infinite;
+  animation: marquee-scroll 65s linear infinite;
 }
 .marquee-paused:hover .animate-marquee {
   animation-play-state: paused;
