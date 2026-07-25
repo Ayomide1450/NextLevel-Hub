@@ -1,5 +1,5 @@
 import Link from "next/link";
-import Image from "next/image";
+import OpportunityImage from "@/components/ui/OpportunityImage";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
@@ -95,7 +95,7 @@ export default async function PublicOpportunityDetailPage({ params }: { params: 
 
         {opportunity.imageUrl && (
           <div className="relative w-full h-48 sm:h-64 rounded-[20px] overflow-hidden mb-6">
-            <Image src={opportunity.imageUrl} alt="" fill sizes="(max-width: 1024px) 100vw, 800px" className="object-cover" priority />
+            <OpportunityImage imageUrl={opportunity.imageUrl} sizes="(max-width: 1024px) 100vw, 800px" className="object-cover" priority />
           </div>
         )}
         <div className="flex flex-col sm:flex-row bg-white border border-line rounded-[20px] overflow-hidden mb-8">

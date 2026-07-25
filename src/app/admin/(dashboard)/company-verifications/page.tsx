@@ -21,6 +21,13 @@ export default async function CompanyVerificationsPage() {
       email: u.email,
       company: u.profile?.company || "Unnamed company",
       docUrl: u.profile?.companyRegDocUrl ? await getResumeSignedUrl(u.profile.companyRegDocUrl) : null,
+      natureOfBusiness: u.profile?.natureOfBusiness || null,
+      businessAddress: u.profile?.businessAddress || null,
+      cacNumber: u.profile?.cacNumber || null,
+      tin: u.profile?.tin || null,
+      companyWebsite: u.profile?.companyWebsite || null,
+      companySocialUrl: u.profile?.companySocialUrl || null,
+      submitterRole: u.profile?.submitterRole || null,
     }))
   );
 

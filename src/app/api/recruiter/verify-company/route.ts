@@ -29,6 +29,18 @@ export async function POST(request: Request) {
   if (!ALLOWED_TYPES.includes(file.type)) return NextResponse.json({ error: "Only PDF, JPG, or PNG are accepted." }, { status: 400 });
   if (file.size > MAX_SIZE) return NextResponse.json({ error: "File is too large — 5MB max." }, { status: 400 });
 
+  const natureOfBusiness = formData.get("natureOfBusiness") as string | null;
+  const businessAddress = formData.get("businessAddress") as string | null;
+  const cacNumber = formData.get("cacNumber") as string | null;
+  const tin = formData.get("tin") as string | null;
+  const companyWebsite = formData.get("companyWebsite") as string | null;
+  const companySocialUrl = formData.get("companySocialUrl") as string | null;
+  const submitterRole = formData.get("submitterRole") as string | null;
+
+  if (!natureOfBusiness || !businessAddress || !cacNumber || !submitterRole) {
+    return NextResponse.json({ error: "Nature of business, business address, CAC number, and your role at the company are all required." }, { status: 400 });
+  }
+
   const buffer = Buffer.from(await file.arrayBuffer());
   const reputation = await checkFileReputation(buffer, file.name);
   if (!reputation.safe) {
@@ -39,7 +51,17 @@ export async function POST(request: Request) {
     const storagePath = await uploadResume(session.user.id, file);
     await prisma.profile.update({
       where: { userId: session.user.id },
-      data: { companyRegDocUrl: storagePath, verificationStatus: "PENDING" },
+      data: {
+        companyRegDocUrl: storagePath,
+        verificationStatus: "PENDING",
+        natureOfBusiness,
+        businessAddress,
+        cacNumber,
+        tin: tin || null,
+        companyWebsite: companyWebsite || null,
+        companySocialUrl: companySocialUrl || null,
+        submitterRole,
+      },
     });
 
     notifyAllAdmins(

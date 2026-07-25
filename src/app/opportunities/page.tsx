@@ -1,5 +1,5 @@
 import Link from "next/link";
-import Image from "next/image";
+import OpportunityImage from "@/components/ui/OpportunityImage";
 import type { Metadata } from "next";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
@@ -56,11 +56,11 @@ export default async function PublicOpportunitiesPage() {
               return (
                 <Link key={o.id} href={`/opportunities/${o.id}`} className="group bg-white border border-line rounded-2xl overflow-hidden hover:border-ink hover:shadow-[0_20px_40px_-24px_rgba(18,32,59,0.25)] transition block">
                   <div className="relative w-full h-36">
-                    {o.imageUrl ? (
-                      <Image src={o.imageUrl} alt="" fill sizes="(max-width: 768px) 100vw, 50vw" className="object-cover group-hover:scale-[1.03] transition duration-300" />
-                    ) : (
-                      <div aria-hidden="true" className="w-full h-full" style={{ background: "linear-gradient(135deg, #12203B, #1a2d52)" }} />
-                    )}
+                    <OpportunityImage
+                      imageUrl={o.imageUrl}
+                      sizes="(max-width: 768px) 100vw, 50vw"
+                      className="object-cover group-hover:scale-[1.03] transition duration-300"
+                    />
                     {/* Gradient wash at the bottom of every image (real or fallback) so the badges below stay readable regardless of what the underlying photo looks like */}
                     <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent" />
                     <span className={`absolute top-3 left-3 font-mono text-[10.5px] font-semibold px-2.5 py-1 rounded-md ${s.badgeClass}`}>

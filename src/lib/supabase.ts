@@ -105,3 +105,48 @@ export async function getContactAttachmentSignedUrl(storagePath: string): Promis
   if (error) return null;
   return data.signedUrl;
 }
+
+const OPPORTUNITY_IMAGE_BUCKET = "opportunity-images";
+
+/**
+ * Generates an image via Cloudflare Workers AI (FLUX Schnell — fast,
+ * genuinely free-tier) and hosts it in our own Supabase Storage rather
+ * than relying on Cloudflare's inference endpoint being fast on every
+ * single page load — generate once here, serve our own copy afterward.
+ */
+export async function generateOpportunityImage(title: string, organization: string): Promise<string> {
+  const prompt = `Professional, editorial illustration representing "${title}" at ${organization}, flat design, bright optimistic mood, no text or logos, high quality`;
+
+  // Cloudflare Workers AI's FLUX Schnell — "schnell" (German for "fast")
+  // is purpose-built for a handful of generation steps and typically
+  // finishes in a few seconds, unlike Pollinations which was routinely
+  // taking long enough to hit even a 60-second Vercel function timeout.
+  const res = await fetch(
+    `https://api.cloudflare.com/client/v4/accounts/${process.env.CLOUDFLARE_ACCOUNT_ID}/ai/run/@cf/black-forest-labs/flux-1-schnell`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${process.env.CLOUDFLARE_API_TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ prompt, steps: 4 }), // Schnell's recommended step count — not a corner cut, this is its intended fast mode
+      signal: AbortSignal.timeout(25000),
+    }
+  );
+  if (!res.ok) throw new Error(`Image generation failed: ${res.status} ${await res.text()}`);
+
+  const aiResponse = await res.json();
+  // Workers AI returns base64-encoded image data, not a direct file — needs decoding before it's a real uploadable blob.
+  const blob = new Blob([Buffer.from(aiResponse.result.image, "base64")], { type: "image/png" });
+
+  const supabase = getAdminClient();
+  const path = `${crypto.randomUUID()}.png`;
+  const { error } = await supabase.storage
+    .from(OPPORTUNITY_IMAGE_BUCKET)
+    .upload(path, blob, { contentType: "image/png", upsert: false });
+
+  if (error) throw new Error(`Opportunity image upload failed: ${error.message}`);
+
+  const { data } = supabase.storage.from(OPPORTUNITY_IMAGE_BUCKET).getPublicUrl(path);
+  return data.publicUrl;
+}

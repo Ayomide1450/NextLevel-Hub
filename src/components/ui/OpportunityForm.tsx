@@ -50,10 +50,45 @@ export default function OpportunityForm({ initial = {} }: { initial?: Initial })
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [rewriting, setRewriting] = useState(false);
+  const [generatingImage, setGeneratingImage] = useState(false);
   const [rewriteError, setRewriteError] = useState("");
 
   function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
+  }
+
+  async function handleGenerateImage() {
+    if (!form.title || !form.organization) {
+      setError("Add a title and organization first — the image is generated to match them.");
+      return;
+    }
+    setGeneratingImage(true);
+    setError("");
+    try {
+      const res = await fetch("/api/admin/generate-opportunity-image", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: form.title, organization: form.organization }),
+      });
+
+      if (!res.ok) {
+        let message = `Couldn't generate an image (${res.status}).`;
+        try {
+          const data = await res.json();
+          if (data.error) message = data.error;
+        } catch {
+          // response wasn't JSON at all — the generic status-based message above stands
+        }
+        throw new Error(message);
+      }
+
+      const data = await res.json();
+      set("imageUrl", data.imageUrl);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't generate an image.");
+    } finally {
+      setGeneratingImage(false);
+    }
   }
 
   async function handleRewrite() {
@@ -65,11 +100,20 @@ export default function OpportunityForm({ initial = {} }: { initial?: Initial })
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: form.description }),
       });
-      const data = await res.json();
+
       if (!res.ok) {
-        setRewriteError(data.error || "Rewrite failed.");
+        let message = `Rewrite failed (${res.status}).`;
+        try {
+          const data = await res.json();
+          if (data.error) message = data.error;
+        } catch {
+          // response wasn't JSON at all — the generic status-based message above stands
+        }
+        setRewriteError(message);
         return;
       }
+
+      const data = await res.json();
       set("description", data.rewritten);
     } catch {
       setRewriteError("Network error. Please try again.");
@@ -186,7 +230,22 @@ export default function OpportunityForm({ initial = {} }: { initial?: Initial })
       </div>
       <div>
         <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Image URL (optional — shown on cards and the detail page)</label>
-        <input value={form.imageUrl} onChange={(e) => set("imageUrl", e.target.value)} placeholder="https://..." className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
+        <div className="flex gap-2">
+          <input value={form.imageUrl} onChange={(e) => set("imageUrl", e.target.value)} placeholder="https://..." className="flex-1 border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
+          <button
+            type="button"
+            onClick={handleGenerateImage}
+            disabled={generatingImage}
+            className="flex items-center gap-1.5 px-3.5 border-[1.5px] border-line-2 rounded-xl text-sm font-semibold text-ink/70 hover:border-ink hover:text-ink transition disabled:opacity-60 shrink-0"
+          >
+            <Sparkles size={14} />
+            {generatingImage ? "Generating..." : "Generate with AI"}
+          </button>
+        </div>
+        {form.imageUrl && (
+          // eslint-disable-next-line @next/next/no-img-element -- a quick admin-only preview thumbnail, not worth next/image's optimization overhead for this
+          <img src={form.imageUrl} alt="" className="mt-2 w-full h-28 object-cover rounded-xl border border-line" />
+        )}
       </div>
       <div>
         <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Application method *</label>
