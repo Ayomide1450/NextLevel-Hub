@@ -434,6 +434,7 @@ model ContactMessage {
   subject    String    @default("General inquiry")
   category   String    @default("GENERAL") // GENERAL | ACCOUNT | BUG | PAYMENT | PARTNERSHIP
   message    String
+  attachmentPath String? // private Supabase Storage path — a screenshot/proof of the issue, if the person attached one
   status     String    @default("OPEN") // OPEN | PENDING | RESOLVED | ARCHIVED
   assignedTo String?   // admin's display name — informational only, doesn't restrict who CAN reply
   adminReply String?

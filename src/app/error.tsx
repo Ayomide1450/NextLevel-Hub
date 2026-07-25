@@ -1,7 +1,7 @@
 "use client";
 import { useEffect } from "react";
 import Link from "next/link";
-import { Plane, AlertTriangle } from "lucide-react";
+import { GraduationCap, AlertTriangle } from "lucide-react";
 import * as Sentry from "@sentry/nextjs";
 
 // Next.js convention: automatically wraps every route below the root layout
@@ -36,7 +36,7 @@ export default function Error({ error, reset }: { error: Error & { digest?: stri
         <div className="flex flex-col sm:flex-row gap-3 justify-center">
           <button onClick={reset} className="bg-gold text-ink font-semibold text-sm px-6 py-3 rounded-xl">Try again</button>
           <Link href="/" className="border-[1.5px] border-line-2 text-ink font-semibold text-sm px-6 py-3 rounded-xl inline-flex items-center justify-center gap-2">
-            <Plane size={14} /> Go home
+            <GraduationCap size={14} /> Go home
           </Link>
           <Link href="/contact" className="border-[1.5px] border-line-2 text-ink font-semibold text-sm px-6 py-3 rounded-xl">Contact support</Link>
         </div>

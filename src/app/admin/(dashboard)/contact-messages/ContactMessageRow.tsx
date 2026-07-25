@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Archive, Trash2 } from "lucide-react";
+import { Archive, Trash2, Paperclip } from "lucide-react";
 import RichTextEditor from "@/components/ui/RichTextEditor";
 
 const STATUS_STYLE: Record<string, string> = {
@@ -16,11 +16,12 @@ const CATEGORY_LABEL: Record<string, string> = {
 };
 
 export default function ContactMessageRow({
-  id, name, email, subject, category, message, status, assignedTo, createdAt, adminReply, repliedAt, repliedBy,
+  id, name, email, subject, category, message, status, assignedTo, createdAt, adminReply, repliedAt, repliedBy, attachmentUrl,
 }: {
   id: string; name: string; email: string; subject: string; category: string; message: string; status: string;
   assignedTo: string | null; createdAt: string;
   adminReply: string | null; repliedAt: string | null; repliedBy: string | null;
+  attachmentUrl: string | null;
 }) {
   const router = useRouter();
   const [replyDraft, setReplyDraft] = useState("");
@@ -79,6 +80,11 @@ export default function ContactMessageRow({
       </summary>
 
       <p className="text-sm text-ink whitespace-pre-wrap mt-3 pt-3 border-t border-line">{message}</p>
+      {attachmentUrl && (
+        <a href={attachmentUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 mt-2 text-xs font-semibold text-teal">
+          <Paperclip size={13} /> View attachment
+        </a>
+      )}
 
       {adminReply && (
         <div className="bg-teal/5 border border-teal/20 rounded-xl p-4 mt-3">

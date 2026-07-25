@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import crypto from "crypto";
 
 const RESUME_BUCKET = "resumes";
 
@@ -62,4 +63,45 @@ export async function uploadAvatar(userId: string, file: File): Promise<string> 
 
   const { data } = supabase.storage.from(AVATAR_BUCKET).getPublicUrl(path);
   return data.publicUrl;
+}
+
+const CONTACT_ATTACHMENT_BUCKET = "contact-attachments";
+const MAX_ATTACHMENT_SIZE = 5 * 1024 * 1024; // 5MB — a screenshot doesn't need to be bigger than this
+
+// Contact form attachments (a screenshot/proof of an error) — private like
+// resumes, not public like avatars: a screenshot could show account details,
+// error messages with real data, or other things that shouldn't be
+// guessable via a public URL.
+export async function uploadContactAttachment(file: File): Promise<string> {
+  if (file.size > MAX_ATTACHMENT_SIZE) {
+    throw new Error("Attachment must be under 5MB.");
+  }
+  const allowedTypes = ["image/png", "image/jpeg", "image/webp", "application/pdf"];
+  if (!allowedTypes.includes(file.type)) {
+    throw new Error("Attachment must be an image (PNG, JPG, WEBP) or PDF.");
+  }
+
+  const supabase = getAdminClient();
+  const ext = file.name.split(".").pop() || "png";
+  // Not user-scoped like resumes/avatars (contact form is usable while
+  // logged out) — a random prefix instead, still unguessable.
+  const path = `${crypto.randomUUID()}.${ext}`;
+
+  const { error } = await supabase.storage
+    .from(CONTACT_ATTACHMENT_BUCKET)
+    .upload(path, file, { contentType: file.type, upsert: false });
+
+  if (error) throw new Error(`Attachment upload failed: ${error.message}`);
+  return path;
+}
+
+export async function getContactAttachmentSignedUrl(storagePath: string): Promise<string | null> {
+  if (!isStorageConfigured()) return null;
+  const supabase = getAdminClient();
+  const { data, error } = await supabase.storage
+    .from(CONTACT_ATTACHMENT_BUCKET)
+    .createSignedUrl(storagePath, 60 * 60); // 1 hour — same reasoning as resumes, fresh link generated each time an admin views it rather than a permanent one
+
+  if (error) return null;
+  return data.signedUrl;
 }

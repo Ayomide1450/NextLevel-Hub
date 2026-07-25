@@ -2,7 +2,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Plane } from "lucide-react";
+import { GraduationCap } from "lucide-react";
 import { COUNTRIES, EDUCATION_LEVELS, CAREER_INTERESTS } from "@/lib/options";
 
 const steps = ["Basics", "Career interests", "Resume"];
@@ -87,7 +87,7 @@ export default function OnboardingPage() {
       <div className="max-w-[480px] w-full">
         <div className="flex items-center gap-2.5 font-display font-bold text-lg text-ink mb-8 justify-center">
           <span className="w-[30px] h-[30px] rounded-lg bg-ink flex items-center justify-center">
-            <Plane size={16} className="text-white" />
+            <GraduationCap size={16} className="text-white" />
           </span>
           NextLevel Hub
         </div>

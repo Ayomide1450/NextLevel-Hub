@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Plane } from "lucide-react";
+import { GraduationCap } from "lucide-react";
 
 // Next.js convention: this file automatically renders for any 404 (unmatched
 // route, or an explicit notFound() call anywhere in the app).
@@ -8,7 +8,7 @@ export default function NotFound() {
     <div className="min-h-screen flex items-center justify-center bg-paper px-4">
       <div className="max-w-[440px] text-center">
         <div className="w-14 h-14 rounded-2xl bg-ink flex items-center justify-center mx-auto mb-6">
-          <Plane size={24} className="text-white" />
+          <GraduationCap size={24} className="text-white" />
         </div>
         <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep mb-2">Error 404</div>
         <h1 className="font-display text-[28px] text-ink font-semibold mb-2">This gate doesn&apos;t exist</h1>

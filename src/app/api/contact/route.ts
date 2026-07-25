@@ -6,14 +6,24 @@ import { NOTIFY_SUPPORT } from "@/lib/email-addresses";
 import { isValidEmail } from "@/lib/validate-email";
 import { hasValidMxRecord } from "@/lib/email-domain-check";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { uploadContactAttachment, isStorageConfigured } from "@/lib/supabase";
 
-// POST /api/contact — { name, email, message }
+// POST /api/contact — multipart form data: name, email, subject, category,
+// message, and an optional "attachment" file (a screenshot/proof of an
+// issue). Switched from JSON to FormData specifically to support the file.
 export async function POST(request: Request) {
   const ip = getClientIp(request);
   const { allowed } = await checkRateLimit(`contact:${ip}`, 5, 60 * 60 * 1000);
   if (!allowed) return NextResponse.json({ error: "Too many messages sent — please try again later." }, { status: 429 });
 
-  const { name, email, subject, category, message } = await request.json();
+  const formData = await request.formData();
+  const name = formData.get("name") as string | null;
+  const email = formData.get("email") as string | null;
+  const subject = formData.get("subject") as string | null;
+  const category = formData.get("category") as string | null;
+  const message = formData.get("message") as string | null;
+  const attachment = formData.get("attachment") as File | null;
+
   if (!name || !email || !message) {
     return NextResponse.json({ error: "Name, email, and message are all required." }, { status: 400 });
   }
@@ -21,23 +31,30 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Please enter a valid email address." }, { status: 400 });
   }
 
+  let attachmentPath: string | null = null;
+  if (attachment && attachment.size > 0) {
+    if (!isStorageConfigured()) {
+      return NextResponse.json({ error: "File attachments aren't available right now — please send your message without one, or describe the issue in detail instead." }, { status: 503 });
+    }
+    try {
+      attachmentPath = await uploadContactAttachment(attachment);
+    } catch (err) {
+      return NextResponse.json({ error: err instanceof Error ? err.message : "Couldn't upload that attachment." }, { status: 400 });
+    }
+  }
+
   const resolvedSubject = subject || "General inquiry";
   const resolvedCategory = category || "GENERAL";
   const ticket = await prisma.contactMessage.create({
-    data: { name, email, subject: resolvedSubject, category: resolvedCategory, message },
+    data: { name, email, subject: resolvedSubject, category: resolvedCategory, message, attachmentPath },
   });
 
   const emailIsDeliverable = await hasValidMxRecord(email);
 
-  const notifyHtml = `<p><strong>${name}</strong> (${email})${emailIsDeliverable ? "" : " — ⚠️ this email address appears invalid/undeliverable, reply may bounce"} — ${resolvedCategory}: <strong>${resolvedSubject}</strong></p><p>${message}</p>`;
-  // Real inbox notification per the email architecture, plus keeping every
-  // admin account notified so it also surfaces in-app on the admin dashboard.
+  const notifyHtml = `<p><strong>${name}</strong> (${email})${emailIsDeliverable ? "" : " — ⚠️ this email address appears invalid/undeliverable, reply may bounce"} — ${resolvedCategory}: <strong>${resolvedSubject}</strong></p><p>${message}</p>${attachmentPath ? "<p><em>An attachment was included — view it from the admin dashboard.</em></p>" : ""}`;
   sendEmail(NOTIFY_SUPPORT, "New contact form message", notifyHtml).catch((err) => console.error("Support inbox notification failed:", err));
   notifyAllAdmins("New contact form message", notifyHtml).catch((err) => console.error("Admin notification failed:", err));
 
-  // Only attempt the confirmation email if the domain can actually receive
-  // mail — sending to a domain with no MX records is guaranteed to bounce
-  // and just wastes part of the daily Resend quota for nothing.
   const SUPPORT_CATEGORIES = ["ACCOUNT", "BUG", "PAYMENT"];
   if (emailIsDeliverable) {
     if (SUPPORT_CATEGORIES.includes(resolvedCategory)) {

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Plane } from "lucide-react";
+import { GraduationCap } from "lucide-react";
 
 const columns = [
   {
@@ -37,7 +37,7 @@ export default function Footer() {
         <div>
           <div className="flex items-center gap-2.5 font-display font-bold text-lg text-ink">
             <span className="w-[30px] h-[30px] rounded-lg bg-ink flex items-center justify-center">
-              <Plane size={16} className="text-white" />
+              <GraduationCap size={16} className="text-white" />
             </span>
             NextLevel Hub
           </div>

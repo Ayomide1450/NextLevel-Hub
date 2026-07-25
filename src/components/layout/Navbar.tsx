@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Plane } from "lucide-react";
+import { GraduationCap } from "lucide-react";
 
 // Marketing nav — see Document 03, section 3.1.
 export default function Navbar() {
@@ -8,7 +8,7 @@ export default function Navbar() {
       <nav className="flex items-center justify-between py-4 sm:py-6 gap-2">
         <Link href="/" className="flex items-center gap-1.5 sm:gap-2.5 font-display font-bold text-base sm:text-lg text-ink shrink-0">
           <span className="w-7 h-7 sm:w-[30px] sm:h-[30px] rounded-lg bg-ink flex items-center justify-center shrink-0">
-            <Plane size={14} className="text-white" />
+            <GraduationCap size={14} className="text-white" />
           </span>
           <span className="hidden sm:inline">NextLevel Hub</span>
         </Link>

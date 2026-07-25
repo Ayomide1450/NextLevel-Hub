@@ -1,4 +1,4 @@
-import { Plane, Wrench } from "lucide-react";
+import { GraduationCap, Wrench } from "lucide-react";
 
 // Shown for every request while MAINTENANCE_MODE=true — see middleware.ts.
 export default function MaintenancePage() {
@@ -9,7 +9,7 @@ export default function MaintenancePage() {
           <Wrench size={22} className="text-gold" />
         </div>
         <div className="flex items-center justify-center gap-2 font-display font-bold text-lg text-ink mb-4">
-          <Plane size={16} /> NextLevel Hub
+          <GraduationCap size={16} /> NextLevel Hub
         </div>
         <h1 className="font-display text-[26px] text-ink font-semibold mb-2">We&apos;ll be right back</h1>
         <p className="text-ink/65 text-[15px]">
