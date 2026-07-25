@@ -14,6 +14,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   const opportunity = await prisma.opportunity.findUnique({ where: { id } });
   if (!opportunity) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (opportunity.status !== "PUBLISHED") {
+    return NextResponse.json({ error: "This opportunity isn't currently accepting applications." }, { status: 400 });
+  }
   if (opportunity.applicationMethod !== "INTERNAL") {
     return NextResponse.json({ error: "This opportunity isn't set up for on-platform applications." }, { status: 400 });
   }

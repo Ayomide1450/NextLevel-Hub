@@ -273,6 +273,7 @@ model Application {
   interviewRoomName    String?   // Jitsi Meet room name (public server, no API key needed — any name works)
   interviewScore       Int?      // recruiter's own 1-10 rating after the interview
 
+  @@unique([userId, opportunityId])
   @@index([userId])
   @@index([opportunityId])
 }
