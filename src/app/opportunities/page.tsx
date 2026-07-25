@@ -5,16 +5,19 @@ import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import { prisma } from "@/lib/prisma";
 import { getOrSetCache, CACHE_KEYS, CACHE_TTL } from "@/lib/cache";
+import { boardStatus, closesLabel } from "@/lib/deadline-status";
+import { Bookmark } from "lucide-react";
+
+const STATUS_STYLES: Record<"boarding" | "open" | "final", { label: string; badgeClass: string }> = {
+  final: { label: "Closing soon", badgeClass: "bg-coral text-white" },
+  boarding: { label: "Closing this month", badgeClass: "bg-gold text-ink" },
+  open: { label: "Open", badgeClass: "bg-teal-light text-ink" },
+};
 
 export const metadata: Metadata = {
   title: "Browse Opportunities — Scholarships, Jobs, Grants & Fellowships | NextLevel Hub",
   description: "Find open scholarships, remote jobs, internships, grants, and fellowships — updated daily. Nigeria-first, open to the world.",
 };
-
-function formatDate(d: Date | null) {
-  if (!d) return "No deadline";
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-}
 
 export default async function PublicOpportunitiesPage() {
   const opportunitiesRaw = await getOrSetCache(CACHE_KEYS.TRENDING_OPPORTUNITIES, CACHE_TTL.TRENDING_OPPORTUNITIES, () =>
@@ -27,7 +30,7 @@ export default async function PublicOpportunitiesPage() {
       take: 12,
     })
   );
-  // JSON (what the cache stores) has no Date type — re-hydrate before formatDate touches it
+  // JSON (what the cache stores) has no Date type — re-hydrate before closesLabel touches it
   const opportunities = opportunitiesRaw.map((o) => ({ ...o, deadline: o.deadline ? new Date(o.deadline) : null }));
 
   return (
@@ -47,28 +50,43 @@ export default async function PublicOpportunitiesPage() {
           </div>
         ) : (
           <div className="grid md:grid-cols-2 gap-4">
-            {opportunities.map((o) => (
-              <Link key={o.id} href={`/opportunities/${o.id}`} className="bg-white border border-line rounded-2xl overflow-hidden hover:border-ink transition block">
-                {o.imageUrl ? (
-                  <div className="relative w-full h-32">
-                    <Image src={o.imageUrl} alt="" fill sizes="(max-width: 768px) 100vw, 50vw" className="object-cover" />
+            {opportunities.map((o) => {
+              const status = boardStatus(o.deadline);
+              const s = STATUS_STYLES[status];
+              return (
+                <Link key={o.id} href={`/opportunities/${o.id}`} className="group bg-white border border-line rounded-2xl overflow-hidden hover:border-ink hover:shadow-[0_20px_40px_-24px_rgba(18,32,59,0.25)] transition block">
+                  <div className="relative w-full h-36">
+                    {o.imageUrl ? (
+                      <Image src={o.imageUrl} alt="" fill sizes="(max-width: 768px) 100vw, 50vw" className="object-cover group-hover:scale-[1.03] transition duration-300" />
+                    ) : (
+                      <div aria-hidden="true" className="w-full h-full" style={{ background: "linear-gradient(135deg, #12203B, #1a2d52)" }} />
+                    )}
+                    {/* Gradient wash at the bottom of every image (real or fallback) so the badges below stay readable regardless of what the underlying photo looks like */}
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent" />
+                    <span className={`absolute top-3 left-3 font-mono text-[10.5px] font-semibold px-2.5 py-1 rounded-md ${s.badgeClass}`}>
+                      {s.label}
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-3 right-3 w-7 h-7 rounded-full bg-white/90 flex items-center justify-center text-ink/60 group-hover:text-ink transition"
+                    >
+                      <Bookmark size={14} />
+                    </span>
+                    <span className="absolute bottom-3 left-3 font-mono text-[10.5px] font-semibold text-white uppercase tracking-wide">
+                      {o.category.replace("_", " ")}
+                    </span>
                   </div>
-                ) : (
-                  <div aria-hidden="true" className="w-full h-16" style={{ background: "linear-gradient(135deg, #12203B, #1a2d52)" }} />
-                )}
-                <div className="p-5">
-                <h3 className="text-base font-semibold text-ink mb-1.5">{o.title}</h3>
-                <div className="text-[12.5px] text-ink/65 mb-3">{o.organization}{o.country ? ` · ${o.country}` : ""}</div>
-                <div className="flex gap-1.5 flex-wrap mb-3">
-                  <span className="font-mono text-[11px] font-semibold px-2.5 py-1 rounded-md bg-muted text-ink/65">
-                    {o.category.replace("_", " ")}
-                  </span>
-                  {o.funding && <span className="font-mono text-[11px] font-semibold px-2.5 py-1 rounded-md bg-muted text-ink/65">{o.funding}</span>}
-                </div>
-                <div className="font-mono text-xs text-ink/65">Closes {formatDate(o.deadline)}</div>
-                </div>
-              </Link>
-            ))}
+                  <div className="p-5">
+                    <h3 className="text-base font-semibold text-ink mb-1.5">{o.title}</h3>
+                    <div className="text-[12.5px] text-ink/65 mb-3">{o.organization}{o.country ? ` · ${o.country}` : ""}</div>
+                    <div className="flex items-center justify-between">
+                      {o.funding && <span className="font-mono text-[11px] font-semibold px-2.5 py-1 rounded-md bg-muted text-ink/65">{o.funding}</span>}
+                      <span className="font-mono text-xs text-ink/65 ml-auto">Closes in {closesLabel(o.deadline)}</span>
+                    </div>
+                  </div>
+                </Link>
+              );
+            })}
           </div>
         )}
 

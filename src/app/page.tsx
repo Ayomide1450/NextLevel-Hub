@@ -24,19 +24,7 @@ const CATEGORY_DISPLAY: Record<string, string> = {
   FREE_TRAINING: "Training", PAID_TRAINING: "Training", UNITED_NATIONS: "UN Programme", LEADERSHIP_PROGRAM: "Leadership",
 };
 
-function boardStatus(deadline: Date | null): "boarding" | "open" | "final" {
-  if (!deadline) return "open";
-  const daysLeft = Math.ceil((deadline.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
-  if (daysLeft <= 7) return "final";
-  if (daysLeft <= 30) return "boarding";
-  return "open";
-}
-
-function closesLabel(deadline: Date | null): string {
-  if (!deadline) return "Open";
-  const daysLeft = Math.ceil((deadline.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
-  return daysLeft <= 0 ? "Today" : `${daysLeft} day${daysLeft === 1 ? "" : "s"}`;
-}
+import { boardStatus, closesLabel } from "@/lib/deadline-status";
 
 const stats = [
   { value: "12,400+", label: "OPPORTUNITIES TRACKED" },
