@@ -4,6 +4,7 @@ import { getVerifiedAdmin } from "@/lib/admin-session";
 import { updateOpportunityEmbedding } from "@/lib/vector-search";
 import { notifyInstantSubscribers } from "@/lib/notification-engine";
 import { invalidateCache, CACHE_KEYS } from "@/lib/cache";
+import { looksLikeDirectImageUrl } from "@/lib/validate-image-url";
 
 // POST /api/admin/opportunities — create a new opportunity (STAFF+)
 export async function POST(request: Request) {
@@ -19,6 +20,9 @@ export async function POST(request: Request) {
   const method = applicationMethod === "INTERNAL" ? "INTERNAL" : "EXTERNAL";
   if (method === "EXTERNAL" && !applyUrl) {
     return NextResponse.json({ error: "An official application link is required for External opportunities." }, { status: 400 });
+  }
+  if (imageUrl && !looksLikeDirectImageUrl(imageUrl)) {
+    return NextResponse.json({ error: "That doesn't look like a direct image link — it should end in .jpg, .png, .webp, etc., not a webpage URL." }, { status: 400 });
   }
 
   const opportunity = await prisma.opportunity.create({
@@ -38,6 +42,8 @@ export async function POST(request: Request) {
       documentsNeeded: documentsNeeded || null,
       benefits: benefits || null,
       imageUrl: imageUrl || null,
+      postedByAdminId: admin.id,
+      postedByAdminName: admin.name,
     },
   });
 

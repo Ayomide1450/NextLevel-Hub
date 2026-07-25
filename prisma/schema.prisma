@@ -221,6 +221,8 @@ model Opportunity {
   savedBy      SavedOpportunity[]
   applications Application[]
   coverLetters CoverLetter[]
+  postedByAdminId   String?
+  postedByAdminName String? // denormalized on purpose — attribution should survive even if the admin account is later deleted
 
   // [status, createdAt] covers by far the most common query shape across
   // the app: "WHERE status = 'PUBLISHED' ORDER BY createdAt DESC" — the

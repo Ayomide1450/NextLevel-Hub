@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { notifyAllAdmins } from "@/lib/admin-notify";
+import { looksLikeDirectImageUrl } from "@/lib/validate-image-url";
 
 // GET /api/recruiter/opportunities — the signed-in recruiter's own submissions
 export async function GET() {
@@ -36,6 +37,9 @@ export async function POST(request: Request) {
   const method = applicationMethod === "EXTERNAL" ? "EXTERNAL" : "INTERNAL";
   if (method === "EXTERNAL" && !applyUrl) {
     return NextResponse.json({ error: "An application URL is required when applicants apply on your own site." }, { status: 400 });
+  }
+  if (imageUrl && !looksLikeDirectImageUrl(imageUrl)) {
+    return NextResponse.json({ error: "That doesn't look like a direct image link — it should end in .jpg, .png, .webp, etc., not a webpage URL." }, { status: 400 });
   }
 
   const opportunity = await prisma.opportunity.create({
