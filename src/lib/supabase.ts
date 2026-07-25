@@ -129,7 +129,7 @@ export async function generateOpportunityImage(title: string, organization: stri
         Authorization: `Bearer ${process.env.CLOUDFLARE_API_TOKEN}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ prompt, steps: 4 }), // Schnell's recommended step count — not a corner cut, this is its intended fast mode
+      body: JSON.stringify({ prompt, seed: Math.floor(Math.random() * 1_000_000) }), // matches Cloudflare's own documented example exactly — steps defaults to 4 (what we wanted) without needing to pass it explicitly
       signal: AbortSignal.timeout(25000),
     }
   );
