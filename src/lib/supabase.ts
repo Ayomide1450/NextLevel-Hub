@@ -116,6 +116,9 @@ const OPPORTUNITY_IMAGE_BUCKET = "opportunity-images";
  */
 export async function generateOpportunityImage(title: string, organization: string): Promise<string> {
   const prompt = `Professional, editorial illustration representing "${title}" at ${organization}, flat design, bright optimistic mood, no text or logos, high quality`;
+  const requestBody = { prompt }; // only the officially documented parameter — Cloudflare's formal schema for this model lists just prompt and steps, not seed (which appears in their example code but not their own parameters table)
+
+  console.log("Cloudflare image generation — request body:", JSON.stringify(requestBody));
 
   // Cloudflare Workers AI's FLUX Schnell — "schnell" (German for "fast")
   // is purpose-built for a handful of generation steps and typically
@@ -129,13 +132,17 @@ export async function generateOpportunityImage(title: string, organization: stri
         Authorization: `Bearer ${process.env.CLOUDFLARE_API_TOKEN}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ prompt, seed: Math.floor(Math.random() * 1_000_000) }), // matches Cloudflare's own documented example exactly — steps defaults to 4 (what we wanted) without needing to pass it explicitly
+      body: JSON.stringify(requestBody),
       signal: AbortSignal.timeout(25000),
     }
   );
-  if (!res.ok) throw new Error(`Image generation failed: ${res.status} ${await res.text()}`);
 
-  const aiResponse = await res.json();
+  const rawResponseText = await res.text();
+  console.log("Cloudflare image generation — response:", res.status, rawResponseText);
+
+  if (!res.ok) throw new Error(`Image generation failed: ${res.status} ${rawResponseText}`);
+
+  const aiResponse = JSON.parse(rawResponseText);
   // Workers AI returns base64-encoded image data, not a direct file — needs decoding before it's a real uploadable blob.
   const blob = new Blob([Buffer.from(aiResponse.result.image, "base64")], { type: "image/png" });
 
