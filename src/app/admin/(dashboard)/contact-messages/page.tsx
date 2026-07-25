@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import ContactMessageRow from "./ContactMessageRow";
+import { getContactAttachmentSignedUrl } from "@/lib/supabase";
 import ContactMessagesToolbar from "./ContactMessagesToolbar";
 import Pagination from "./Pagination";
 
@@ -39,6 +40,19 @@ export default async function AdminContactMessagesPage({
     prisma.contactMessage.count({ where: { status: "OPEN" } }),
   ]);
 
+  // Signed URLs must be generated server-side (needs the service role key)
+  // and expire in 1 hour — regenerated fresh on every page load rather than
+  // stored, so an old page load never has a stale/expired link.
+  const attachmentUrls = new Map<string, string>();
+  await Promise.all(
+    messages
+      .filter((m) => m.attachmentPath)
+      .map(async (m) => {
+        const url = await getContactAttachmentSignedUrl(m.attachmentPath!);
+        if (url) attachmentUrls.set(m.id, url);
+      })
+  );
+
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
@@ -73,6 +87,7 @@ export default async function AdminContactMessagesPage({
             adminReply={m.adminReply}
             repliedAt={m.repliedAt?.toISOString() ?? null}
             repliedBy={m.repliedBy}
+            attachmentUrl={attachmentUrls.get(m.id) ?? null}
           />
         ))}
       </div>

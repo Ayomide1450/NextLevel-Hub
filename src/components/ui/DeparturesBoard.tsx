@@ -28,19 +28,23 @@ export default function DeparturesBoard({
         <span className="font-mono text-xs text-white/50">{clock}</span>
       </div>
 
-      <div className="grid grid-cols-[2.2fr_1.1fr_.9fr_1fr] gap-2.5 py-2 px-1 font-mono text-[10px] uppercase tracking-[0.1em] text-white/55">
-        <span>Destination</span><span>Type</span><span>Closes</span><span>Status</span>
+      <div className="grid grid-cols-[2fr_1fr_1fr] sm:grid-cols-[2.2fr_1.1fr_.9fr_1fr] gap-2.5 py-2 px-1 font-mono text-[10px] uppercase tracking-[0.1em] text-white/55">
+        <span>Destination</span><span className="hidden sm:block">Type</span><span>Closes</span><span>Status</span>
       </div>
 
       {rows.map((row, i) => {
         const s = statusStyles[row.status];
         return (
-          <div key={i} className="grid grid-cols-[2.2fr_1.1fr_.9fr_1fr] gap-2.5 py-3 px-1 items-center border-b border-white/[0.07] last:border-none">
+          <div key={i} className="grid grid-cols-[2fr_1fr_1fr] sm:grid-cols-[2.2fr_1.1fr_.9fr_1fr] gap-2.5 py-3 px-1 items-center border-b border-white/[0.07] last:border-none">
             <span className="font-mono text-[13px] font-medium min-w-0 leading-snug">
               <span className="block line-clamp-2" title={row.dest}>{row.dest}</span>
-              <span className="block font-body text-[11px] text-white/50 mt-1 truncate" title={row.org}>{row.org}</span>
+              <span className="block font-body text-[11px] text-white/50 mt-1 truncate">
+                <span className="truncate">{row.org}</span>
+                {/* On mobile there's no room for a separate Type column — shown inline here instead, hidden again once the real column reappears at sm+ */}
+                <span className="sm:hidden text-gold/80"> · {row.type}</span>
+              </span>
             </span>
-            <span className="font-mono text-xs text-white/75 truncate">{row.type}</span>
+            <span className="hidden sm:block font-mono text-xs text-white/75 truncate">{row.type}</span>
             <span className="font-mono text-xs text-white/75 truncate">{row.closes}</span>
             <span className={`font-mono text-[11.5px] font-semibold ${s.className}`}>{s.label}</span>
           </div>

@@ -12,7 +12,7 @@ import {
   Laptop,
   FileText,
   Landmark,
-  Plane,
+  Award,
   Trophy,
   Mail,
   MessageCircle,
@@ -57,7 +57,7 @@ const categories = [
   { icon: Laptop, name: "Remote Jobs", count: "4,120+ open" },
   { icon: FileText, name: "Internships", count: "1,850+ open" },
   { icon: Landmark, name: "Grants", count: "760+ open" },
-  { icon: Plane, name: "Fellowships", count: "540+ open" },
+  { icon: Award, name: "Fellowships", count: "540+ open" },
   { icon: Trophy, name: "Competitions", count: "310+ open" },
 ];
 

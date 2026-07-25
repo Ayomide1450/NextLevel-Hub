@@ -3,7 +3,7 @@ import { useState } from "react";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import EmailField from "@/components/ui/EmailField";
-import { Twitter, Linkedin, Instagram } from "lucide-react";
+import { Twitter, Linkedin, Instagram, Paperclip, X } from "lucide-react";
 
 const SOCIALS = [
   { label: "Twitter / X", href: "https://twitter.com/nextlevelhub", icon: Twitter },
@@ -13,20 +13,37 @@ const SOCIALS = [
 
 export default function ContactPage() {
   const [form, setForm] = useState({ name: "", email: "", subject: "", category: "GENERAL", message: "" });
+  const [attachment, setAttachment] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
+
+  function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      setError("Attachment must be under 5MB.");
+      e.target.value = "";
+      return;
+    }
+    setError("");
+    setAttachment(file);
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
     setLoading(true);
     try {
-      const res = await fetch("/api/contact", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
-      });
+      const body = new FormData();
+      body.append("name", form.name);
+      body.append("email", form.email);
+      body.append("subject", form.subject);
+      body.append("category", form.category);
+      body.append("message", form.message);
+      if (attachment) body.append("attachment", attachment);
+
+      const res = await fetch("/api/contact", { method: "POST", body });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Something went wrong.");
       setDone(true);
@@ -65,7 +82,7 @@ export default function ContactPage() {
 
         {done ? (
           <div className="bg-teal/10 border border-teal/30 text-ink rounded-2xl p-6 text-sm">
-            Thanks — we&apos;ve got your message and will get back to you soon.
+            Thanks — your message has gone to our support team and you&apos;ll also get a confirmation email. We typically reply within one business day.
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-3.5">
@@ -105,9 +122,31 @@ export default function ContactPage() {
               onChange={(e) => setForm((f) => ({ ...f, message: e.target.value }))}
               className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-3 text-sm min-h-[140px]"
             />
+
+            {attachment ? (
+              <div className="flex items-center justify-between gap-2 border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm">
+                <span className="flex items-center gap-2 text-ink/70 truncate">
+                  <Paperclip size={15} className="shrink-0" />
+                  <span className="truncate">{attachment.name}</span>
+                </span>
+                <button type="button" onClick={() => setAttachment(null)} aria-label="Remove attachment" className="text-ink/40 hover:text-ink shrink-0">
+                  <X size={16} />
+                </button>
+              </div>
+            ) : (
+              <label className="flex items-center gap-2 border-[1.5px] border-dashed border-line-2 rounded-xl px-4 py-2.5 text-sm text-ink/50 cursor-pointer hover:border-ink/40 hover:text-ink/70 transition">
+                <Paperclip size={15} />
+                Attach a screenshot or file (optional, max 5MB)
+                <input type="file" accept="image/png,image/jpeg,image/webp,application/pdf" onChange={handleFileSelect} className="hidden" />
+              </label>
+            )}
+
             <button type="submit" disabled={loading} className="bg-gold text-ink font-semibold text-sm px-6 py-3 rounded-xl disabled:opacity-60">
               {loading ? "Sending..." : "Send message"}
             </button>
+            <p className="text-xs text-ink/40">
+              Your message goes directly to our support team and is also logged for our records — we reply by email.
+            </p>
           </form>
         )}
       </section>

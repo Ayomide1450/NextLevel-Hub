@@ -21,6 +21,7 @@ export default async function AdminOpportunitiesPage() {
               <th className="px-5 py-3">Category</th>
               <th className="px-5 py-3">Deadline</th>
               <th className="px-5 py-3">Status</th>
+              <th className="px-5 py-3">Posted by</th>
               <th className="px-5 py-3"></th>
             </tr>
           </thead>
@@ -33,6 +34,7 @@ export default async function AdminOpportunitiesPage() {
                 <td className="px-5 py-3">
                   <span className="font-mono text-[11px] font-semibold px-2 py-1 rounded-md bg-teal/10 text-teal">{o.status}</span>
                 </td>
+                <td className="px-5 py-3 text-ink/65 text-xs">{o.postedByAdminName || "—"}</td>
                 <td className="px-5 py-3 text-right space-x-3">
                   <Link href={`/admin/opportunities/${o.id}/edit`} className="text-teal font-semibold text-xs">Edit</Link>
                   {o.status === "PUBLISHED" ? (

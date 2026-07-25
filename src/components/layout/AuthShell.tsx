@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { Plane } from "lucide-react";
+import { GraduationCap } from "lucide-react";
 import DeparturesBoard from "@/components/ui/DeparturesBoard";
 import FadeInSection from "@/components/ui/FadeInSection";
 
@@ -47,7 +47,7 @@ export default function AuthShell({
         <FadeInSection className="relative">
           <Link href="/" className="flex items-center gap-2.5 font-display font-bold text-lg text-ink mb-12">
             <span className="w-[30px] h-[30px] rounded-lg bg-ink flex items-center justify-center">
-              <Plane size={16} className="text-white" />
+              <GraduationCap size={16} className="text-white" />
             </span>
             NextLevel Hub
           </Link>
