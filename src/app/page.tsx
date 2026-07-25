@@ -11,6 +11,7 @@ import {
   GraduationCap,
   Laptop,
   FileText,
+  FilePlus,
   Landmark,
   Award,
   Trophy,
@@ -24,19 +25,7 @@ const CATEGORY_DISPLAY: Record<string, string> = {
   FREE_TRAINING: "Training", PAID_TRAINING: "Training", UNITED_NATIONS: "UN Programme", LEADERSHIP_PROGRAM: "Leadership",
 };
 
-function boardStatus(deadline: Date | null): "boarding" | "open" | "final" {
-  if (!deadline) return "open";
-  const daysLeft = Math.ceil((deadline.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
-  if (daysLeft <= 7) return "final";
-  if (daysLeft <= 30) return "boarding";
-  return "open";
-}
-
-function closesLabel(deadline: Date | null): string {
-  if (!deadline) return "Open";
-  const daysLeft = Math.ceil((deadline.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
-  return daysLeft <= 0 ? "Today" : `${daysLeft} day${daysLeft === 1 ? "" : "s"}`;
-}
+import { boardStatus, closesLabel } from "@/lib/deadline-status";
 
 const stats = [
   { value: "12,400+", label: "OPPORTUNITIES TRACKED" },
@@ -63,6 +52,7 @@ const categories = [
 
 const aiFeatures = [
   { icon: FileText, title: "Resume X-ray", desc: "Upload your CV and get an ATS score, section-by-section feedback, and rewritten bullet points in seconds." },
+  { icon: FilePlus, title: "Resume Builder", desc: "No CV yet? Build one from scratch with AI guidance — no blank-page problem, no design skills needed." },
   { icon: Mail, title: "Cover letters, drafted", desc: "Paste a job description and get a tailored, editable cover letter — ready to export as PDF or DOCX." },
   { icon: MessageCircle, title: "Ask your co-pilot", desc: "\"Which scholarship fits me?\" \"How do I prepare for this interview?\" Get answers grounded in your profile." },
 ];
@@ -212,7 +202,7 @@ export default async function LandingPage() {
             <h2 className="font-display text-[26px] sm:text-[36px] lg:text-[40px] mt-3 text-white font-semibold">AI that works the application with you.</h2>
             <p className="text-white/60 mt-3 text-[14px] sm:text-[15.5px]">Not a chatbot bolted onto a job board — tools built around actually winning the opportunity.</p>
           </div>
-          <div className="grid md:grid-cols-3 gap-5">
+          <div className="grid sm:grid-cols-2 md:grid-cols-4 gap-4">
             {aiFeatures.map((f) => (
               <div key={f.title} className="bg-white/5 border border-white/10 rounded-2xl p-5 sm:p-6">
                 <span className="w-9 h-9 rounded-lg bg-gold flex items-center justify-center mb-4">
@@ -223,6 +213,20 @@ export default async function LandingPage() {
               </div>
             ))}
           </div>
+        </div>
+      </section>
+
+      {/* ---------------- COMING SOON: LEARNING HUB ---------------- */}
+      <section className="px-4 sm:px-8 pb-16 sm:pb-24">
+        <div className="max-w-[1320px] mx-auto border-[1.5px] border-dashed border-line-2 rounded-3xl px-6 py-10 sm:px-14 sm:py-12 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
+          <div>
+            <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep bg-gold/10 px-2.5 py-1 rounded-full">Coming soon</span>
+            <h2 className="font-display text-2xl text-ink font-semibold mt-3 mb-2">Learning Hub</h2>
+            <p className="text-ink/65 text-sm max-w-[480px]">
+              Free courses and skill paths, matched to the gaps your resume analysis actually finds — not a generic course catalog.
+            </p>
+          </div>
+          <span className="font-mono text-xs text-ink/40 shrink-0">In development</span>
         </div>
       </section>
 
