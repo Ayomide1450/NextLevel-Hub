@@ -173,6 +173,13 @@ model Profile {
   companyVerified Boolean  @default(false) // admin manually confirms this is a real, legitimate company
   verificationStatus String @default("APPROVED") // "PENDING" | "APPROVED" | "REJECTED" — defaults to APPROVED so existing recruiter accounts are never retroactively locked out; new signups are explicitly set to PENDING at creation
   companyRegDocUrl String? // CAC registration document, uploaded at recruiter signup
+  natureOfBusiness String? // e.g. "Recruitment agency", "Tech company", "NGO" — free text, admin-reviewed alongside the CAC doc
+  businessAddress  String?
+  cacNumber        String? // CAC (Corporate Affairs Commission) registration number
+  tin              String? // Tax Identification Number — commonly held alongside a CAC number for Nigerian businesses
+  companyWebsite   String?
+  companySocialUrl String? // LinkedIn company page or equivalent — an easy independent way for an admin to cross-check legitimacy
+  submitterRole    String? // the recruiter's own role/title at the company (e.g. "HR Manager") — confirms they have actual authority to post on the company's behalf, not just that the company itself is real
   portfolioUrl    String?
   linkedinUrl     String?
   githubUrl       String?
