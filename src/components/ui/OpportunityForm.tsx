@@ -70,8 +70,19 @@ export default function OpportunityForm({ initial = {} }: { initial?: Initial })
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title: form.title, organization: form.organization }),
       });
+
+      if (!res.ok) {
+        let message = `Couldn't generate an image (${res.status}).`;
+        try {
+          const data = await res.json();
+          if (data.error) message = data.error;
+        } catch {
+          // response wasn't JSON at all — the generic status-based message above stands
+        }
+        throw new Error(message);
+      }
+
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Couldn't generate an image.");
       set("imageUrl", data.imageUrl);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't generate an image.");
@@ -89,11 +100,20 @@ export default function OpportunityForm({ initial = {} }: { initial?: Initial })
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: form.description }),
       });
-      const data = await res.json();
+
       if (!res.ok) {
-        setRewriteError(data.error || "Rewrite failed.");
+        let message = `Rewrite failed (${res.status}).`;
+        try {
+          const data = await res.json();
+          if (data.error) message = data.error;
+        } catch {
+          // response wasn't JSON at all — the generic status-based message above stands
+        }
+        setRewriteError(message);
         return;
       }
+
+      const data = await res.json();
       set("description", data.rewritten);
     } catch {
       setRewriteError("Network error. Please try again.");
