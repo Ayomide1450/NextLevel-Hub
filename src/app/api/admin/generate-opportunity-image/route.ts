@@ -3,6 +3,13 @@ import { getVerifiedAdmin } from "@/lib/admin-session";
 import { generateOpportunityImage, isStorageConfigured } from "@/lib/supabase";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
+// Image generation genuinely takes longer than Vercel's Hobby-plan default
+// function timeout (well under 30s) — without this, Vercel kills the
+// function before our own 30-second Pollinations timeout ever gets a
+// chance to fire, which is exactly what was producing the 502. 60 is the
+// maximum allowed on Hobby without upgrading to Fluid Compute/Pro.
+export const maxDuration = 60;
+
 // POST /api/admin/generate-opportunity-image — { title, organization }
 // Returns a ready-to-use imageUrl, generated free via Pollinations.ai and
 // re-hosted in our own storage. Admin-only: image generation is cheap but
