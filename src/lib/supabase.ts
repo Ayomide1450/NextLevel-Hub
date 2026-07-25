@@ -105,3 +105,35 @@ export async function getContactAttachmentSignedUrl(storagePath: string): Promis
   if (error) return null;
   return data.signedUrl;
 }
+
+const OPPORTUNITY_IMAGE_BUCKET = "opportunity-images";
+
+/**
+ * Generates an image via Pollinations.ai (free, no API key, no signup —
+ * https://image.pollinations.ai/prompt/{text}) and re-hosts it in our own
+ * Supabase Storage rather than storing the Pollinations URL directly.
+ * This matters: Pollinations generates on-request, so a stored Pollinations
+ * URL would make every single visitor's page load wait on their generation
+ * queue. Generating once here and serving our own copy means fast, reliable
+ * delivery through Supabase's CDN regardless of Pollinations' own load.
+ */
+export async function generateOpportunityImage(title: string, organization: string): Promise<string> {
+  const prompt = `Professional, editorial photograph representing "${title}" at ${organization}, bright natural lighting, no text or logos, high quality`;
+  const seed = Math.floor(Math.random() * 1_000_000); // without a seed, repeated identical prompts can return a cached identical image
+  const pollinationsUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=800&height=450&seed=${seed}&nologo=true`;
+
+  const imageRes = await fetch(pollinationsUrl, { signal: AbortSignal.timeout(30000) }); // generation genuinely takes several seconds, not a quick fetch
+  if (!imageRes.ok) throw new Error(`Image generation failed: ${imageRes.status}`);
+  const blob = await imageRes.blob();
+
+  const supabase = getAdminClient();
+  const path = `${crypto.randomUUID()}.jpg`;
+  const { error } = await supabase.storage
+    .from(OPPORTUNITY_IMAGE_BUCKET)
+    .upload(path, blob, { contentType: "image/jpeg", upsert: false });
+
+  if (error) throw new Error(`Opportunity image upload failed: ${error.message}`);
+
+  const { data } = supabase.storage.from(OPPORTUNITY_IMAGE_BUCKET).getPublicUrl(path);
+  return data.publicUrl;
+}
