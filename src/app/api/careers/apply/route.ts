@@ -4,6 +4,7 @@ import { isValidEmail } from "@/lib/validate-email";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { sendEmail, sendCareerApplicationConfirmation } from "@/lib/email";
 import { NOTIFY_CAREERS } from "@/lib/email-addresses";
+import { escapeHtml } from "@/lib/html-escape";
 
 // POST /api/careers/apply — { name, email, roleType, message, resumeUrl?, coverLetter?, portfolioUrl?, linkedinUrl?, githubUrl?, personalWebsite? }
 export async function POST(request: Request) {
@@ -29,17 +30,21 @@ export async function POST(request: Request) {
     },
   });
 
+  // Every field below is unauthenticated, attacker-controlled input — escaped
+  // before going into this HTML email so a malicious applicant can't inject
+  // arbitrary HTML/links (a fake urgency banner, a phishing link, spoofed
+  // content) into internal admin mail just by typing it into the form.
   sendEmail(
     NOTIFY_CAREERS,
-    `New career application — ${roleType}`,
-    `<p><strong>${name}</strong> (${email}) applied for: <strong>${roleType}</strong></p>
-     <p>${message}</p>
-     ${coverLetter ? `<p><strong>Cover letter:</strong><br/>${coverLetter}</p>` : ""}
-     ${resumeUrl ? `<p>Resume: <a href="${resumeUrl}">${resumeUrl}</a></p>` : ""}
-     ${portfolioUrl ? `<p>Portfolio: <a href="${portfolioUrl}">${portfolioUrl}</a></p>` : ""}
-     ${linkedinUrl ? `<p>LinkedIn: <a href="${linkedinUrl}">${linkedinUrl}</a></p>` : ""}
-     ${githubUrl ? `<p>GitHub: <a href="${githubUrl}">${githubUrl}</a></p>` : ""}
-     ${personalWebsite ? `<p>Website: <a href="${personalWebsite}">${personalWebsite}</a></p>` : ""}`
+    `New career application — ${escapeHtml(roleType)}`,
+    `<p><strong>${escapeHtml(name)}</strong> (${escapeHtml(email)}) applied for: <strong>${escapeHtml(roleType)}</strong></p>
+     <p>${escapeHtml(message)}</p>
+     ${coverLetter ? `<p><strong>Cover letter:</strong><br/>${escapeHtml(coverLetter)}</p>` : ""}
+     ${resumeUrl ? `<p>Resume: <a href="${escapeHtml(resumeUrl)}">${escapeHtml(resumeUrl)}</a></p>` : ""}
+     ${portfolioUrl ? `<p>Portfolio: <a href="${escapeHtml(portfolioUrl)}">${escapeHtml(portfolioUrl)}</a></p>` : ""}
+     ${linkedinUrl ? `<p>LinkedIn: <a href="${escapeHtml(linkedinUrl)}">${escapeHtml(linkedinUrl)}</a></p>` : ""}
+     ${githubUrl ? `<p>GitHub: <a href="${escapeHtml(githubUrl)}">${escapeHtml(githubUrl)}</a></p>` : ""}
+     ${personalWebsite ? `<p>Website: <a href="${escapeHtml(personalWebsite)}">${escapeHtml(personalWebsite)}</a></p>` : ""}`
   ).catch((err) => console.error("Careers notification failed:", err));
 
   sendCareerApplicationConfirmation(email, name, roleType).catch((err) => console.error("Careers confirmation failed:", err));
