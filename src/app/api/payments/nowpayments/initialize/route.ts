@@ -5,6 +5,7 @@ import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { createNowPayment, isNowPaymentsConfigured } from "@/lib/nowpayments";
 import { PREMIUM_TIERS, PremiumTier } from "@/lib/pricing";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { logError } from "@/lib/error-log";
 
 const APP_URL = process.env.NEXTAUTH_URL || "http://localhost:3000";
 
@@ -49,6 +50,7 @@ export async function POST(request: Request) {
     });
   } catch (err) {
     console.error("NOWPayments initialize error:", err);
+    logError("api/payments/nowpayments/initialize", err);
     return NextResponse.json({ error: "Couldn't start crypto checkout. Please try again." }, { status: 502 });
   }
 }

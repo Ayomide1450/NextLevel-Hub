@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { registerUser, PasswordTooWeak, EmailAlreadyExists, InvalidEmail } from "@/lib/register-user";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { verifyTurnstile } from "@/lib/turnstile";
+import { logError } from "@/lib/error-log";
 
 const RATE_LIMIT = 5; // registrations per IP, per window
 const RATE_WINDOW_MS = 60 * 60 * 1000; // 1 hour
@@ -59,6 +60,7 @@ export async function POST(request: Request) {
       );
     }
     console.error("Registration error:", err);
+    logError("api/auth/register", err);
     return NextResponse.json(
       { error: "Something went wrong. Please try again." },
       { status: 500 }

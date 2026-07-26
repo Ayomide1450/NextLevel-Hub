@@ -5,6 +5,7 @@ import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { initializeTransaction, isPaystackConfigured } from "@/lib/paystack";
 import { PREMIUM_TIERS, PremiumTier } from "@/lib/pricing";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { logError } from "@/lib/error-log";
 
 const APP_URL = process.env.NEXTAUTH_URL || "http://localhost:3000";
 
@@ -47,6 +48,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ authorizationUrl: authorization_url });
   } catch (err) {
     console.error("Paystack initialize error:", err);
+    logError("api/payments/initialize", err);
     return NextResponse.json({ error: "Couldn't start checkout. Please try again." }, { status: 502 });
   }
 }

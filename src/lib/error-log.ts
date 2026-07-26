@@ -21,13 +21,16 @@ export async function logError(source: string, error: unknown): Promise<void> {
   try {
     await prisma.errorLog.create({ data: { source, message, stack } });
 
-    // Throttled to one email per 30 min regardless of how many errors land in
-    // that window — the email points at the Health page for the full list
-    // rather than trying to enumerate every error inline.
+    // Throttled per SOURCE, not globally — a shared key here would mean a
+    // routine error in one route (e.g. an AI rate limit) could silently
+    // suppress the alert for an unrelated, more urgent one (e.g. a payment
+    // webhook failing) for up to 30 minutes just because it happened first.
+    // Repeats of the SAME source still only alert once per window; a
+    // genuinely different problem elsewhere always gets its own email.
     await sendThrottledAlert(
-      "new-error",
+      `new-error:${source}`,
       `New error in ${source}`,
-      `<p><strong>${source}</strong>: ${message}</p><p>Check /admin/health for the full log (further errors in the next 30 minutes are grouped, not sent individually).</p>`
+      `<p><strong>${source}</strong>: ${message}</p><p>Check /admin/health for the full log (further errors from this same source in the next 30 minutes are grouped, not sent individually).</p>`
     );
   } catch (loggingErr) {
     console.error("Failed to write to ErrorLog (DB likely unreachable):", loggingErr);

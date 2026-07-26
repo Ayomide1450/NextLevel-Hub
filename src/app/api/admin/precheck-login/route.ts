@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { verifyAdminCredentials, TwoFactorRequired, InvalidTwoFactorCode } from "@/lib/credentials-auth";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { logError } from "@/lib/error-log";
 
 // POST /api/admin/precheck-login — { email, password, code? }
 // Same reasoning as the regular /api/auth/precheck-login: NextAuth's own
@@ -24,6 +25,7 @@ export async function POST(request: Request) {
     if (err instanceof TwoFactorRequired) return NextResponse.json({ ok: false, reason: "TWO_FACTOR_REQUIRED" });
     if (err instanceof InvalidTwoFactorCode) return NextResponse.json({ ok: false, reason: "INVALID_TWO_FACTOR_CODE" });
     console.error("Admin precheck-login error:", err);
+    logError("api/admin/precheck-login", err);
     return NextResponse.json({ ok: false, reason: "WRONG_CREDENTIALS" });
   }
 }

@@ -5,6 +5,7 @@ import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { sendLoginAlertEmail } from "@/lib/email";
 import { lookupCountry } from "@/lib/geo-ip";
 import { prisma } from "@/lib/prisma";
+import { logError } from "@/lib/error-log";
 
 const LOGIN_RATE_LIMIT = 10; // per IP, per window — generous, since account-level lockout is the real protection
 const LOGIN_RATE_WINDOW_MS = 5 * 60 * 1000;
@@ -84,6 +85,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, reason: "NEW_DEVICE_CODE_SENT" });
   } catch (err) {
     console.error("Device-trust precheck failed, allowing login through:", err);
+    logError("api/auth/precheck-login", err);
     return NextResponse.json({ ok: true });
   }
 }

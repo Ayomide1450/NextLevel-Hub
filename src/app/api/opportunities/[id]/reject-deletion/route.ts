@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { assertValidDeletionTransition, buildDeletionUpdate, InvalidDeletionTransition } from "@/lib/deletion-workflow";
+import { logError } from "@/lib/error-log";
 
 // POST — MANAGER+ can reject a deletion request at either stage, reverting it to published.
 // Previously this had NO status check at all — it would happily "reject" an
@@ -19,7 +20,9 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     assertValidDeletionTransition(existing.status, "reject");
   } catch (err) {
     if (err instanceof InvalidDeletionTransition) return NextResponse.json({ error: err.message }, { status: 400 });
-    throw err;
+    console.error("Unexpected error rejecting opportunity deletion:", err);
+    logError("api/opportunities/[id]/reject-deletion", err);
+    return NextResponse.json({ error: "Something went wrong. Please try again." }, { status: 500 });
   }
 
   const updated = await prisma.opportunity.update({
