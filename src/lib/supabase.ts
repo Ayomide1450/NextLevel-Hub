@@ -1,10 +1,14 @@
 import { createClient } from "@supabase/supabase-js";
 import crypto from "crypto";
+import sharp from "sharp";
 
 const RESUME_BUCKET = "resumes";
 
 export function isStorageConfigured() {
-  return !!(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
+  return !!(
+    process.env.NEXT_PUBLIC_SUPABASE_URL &&
+    process.env.SUPABASE_SERVICE_ROLE_KEY
+  );
 }
 
 // Server-only client using the service role key — bypasses row-level security,
@@ -13,12 +17,20 @@ export function isStorageConfigured() {
 // phone, address — a public bucket would make every resume URL-guessable).
 function getAdminClient() {
   if (!isStorageConfigured()) {
-    throw new Error("Supabase storage is not configured (missing NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY).");
+    throw new Error(
+      "Supabase storage is not configured (missing NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY)."
+    );
   }
-  return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
+  return createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
+  );
 }
 
-export async function uploadResume(userId: string, file: File): Promise<string> {
+export async function uploadResume(
+  userId: string,
+  file: File
+): Promise<string> {
   const supabase = getAdminClient();
   const ext = file.name.split(".").pop() || "pdf";
   const path = `${userId}/${Date.now()}.${ext}`;
@@ -33,7 +45,9 @@ export async function uploadResume(userId: string, file: File): Promise<string> 
 
 // Signed URLs expire (1 hour here) — generate a fresh one each time the resume
 // needs to be displayed/downloaded rather than storing a permanent link.
-export async function getResumeSignedUrl(storagePath: string): Promise<string | null> {
+export async function getResumeSignedUrl(
+  storagePath: string
+): Promise<string | null> {
   if (!isStorageConfigured()) return null;
   const supabase = getAdminClient();
   const { data, error } = await supabase.storage
@@ -50,7 +64,10 @@ const AVATAR_BUCKET = "avatars";
 // (topbar, sidebar), so — unlike resumes — this bucket should be created as
 // PUBLIC in the Supabase dashboard, and we return a permanent public URL
 // instead of a short-lived signed one.
-export async function uploadAvatar(userId: string, file: File): Promise<string> {
+export async function uploadAvatar(
+  userId: string,
+  file: File
+): Promise<string> {
   const supabase = getAdminClient();
   const ext = file.name.split(".").pop() || "jpg";
   const path = `${userId}/${Date.now()}.${ext}`;
@@ -76,7 +93,12 @@ export async function uploadContactAttachment(file: File): Promise<string> {
   if (file.size > MAX_ATTACHMENT_SIZE) {
     throw new Error("Attachment must be under 5MB.");
   }
-  const allowedTypes = ["image/png", "image/jpeg", "image/webp", "application/pdf"];
+  const allowedTypes = [
+    "image/png",
+    "image/jpeg",
+    "image/webp",
+    "application/pdf",
+  ];
   if (!allowedTypes.includes(file.type)) {
     throw new Error("Attachment must be an image (PNG, JPG, WEBP) or PDF.");
   }
@@ -95,7 +117,9 @@ export async function uploadContactAttachment(file: File): Promise<string> {
   return path;
 }
 
-export async function getContactAttachmentSignedUrl(storagePath: string): Promise<string | null> {
+export async function getContactAttachmentSignedUrl(
+  storagePath: string
+): Promise<string | null> {
   if (!isStorageConfigured()) return null;
   const supabase = getAdminClient();
   const { data, error } = await supabase.storage
@@ -108,22 +132,52 @@ export async function getContactAttachmentSignedUrl(storagePath: string): Promis
 
 const OPPORTUNITY_IMAGE_BUCKET = "opportunity-images";
 
+const CATEGORY_VISUAL_HINTS: Record<string, string> = {
+  SCHOLARSHIP:
+    "a graduation cap, open books, and a diploma, academic and aspirational mood",
+  FREE_TRAINING:
+    "a person learning at a laptop with course materials, growth-oriented mood",
+  PAID_TRAINING:
+    "a person learning at a laptop with course materials, growth-oriented mood",
+  JOB: "a modern professional office setting, people collaborating, confident and driven mood",
+  INTERNSHIP:
+    "a young professional at their first desk job, mentorship and opportunity mood",
+  GRANT:
+    "hands exchanging support, growth and funding mood, plants or seedlings as a growth metaphor",
+  FELLOWSHIP:
+    "a small group of professionals in discussion, prestige and collaboration mood",
+  COMPETITION: "a trophy or medal, achievement and celebration mood",
+};
+
 /**
  * Generates an image via Cloudflare Workers AI (FLUX Schnell — fast,
  * genuinely free-tier) and hosts it in our own Supabase Storage rather
  * than relying on Cloudflare's inference endpoint being fast on every
  * single page load — generate once here, serve our own copy afterward.
+ *
+ * Cloudflare's hosted flux-1-schnell has NO width/height parameter — its
+ * output size is fixed and can't be requested at generation time
+ * (confirmed against their own documented schema: only `prompt` and
+ * `steps` are accepted). So instead of hoping the frontend's object-cover
+ * handles a mismatched aspect ratio well, we crop server-side to a real
+ * 16:9-ish card shape before ever uploading it.
  */
-export async function generateOpportunityImage(title: string, organization: string): Promise<string> {
-  const prompt = `Professional, editorial illustration representing "${title}" at ${organization}, flat design, bright optimistic mood, no text or logos, high quality`;
-  const requestBody = { prompt }; // only the officially documented parameter — Cloudflare's formal schema for this model lists just prompt and steps, not seed (which appears in their example code but not their own parameters table)
+export async function generateOpportunityImage(
+  title: string,
+  organization: string,
+  category?: string
+): Promise<string> {
+  const visualHint =
+    (category && CATEGORY_VISUAL_HINTS[category]) ||
+    "an opportunity and growth theme, optimistic mood";
+  const prompt = `Professional, editorial flat-design illustration for "${title}" at ${organization}. Depicts ${visualHint}. No text, no logos, no watermarks, high quality, clean composition with breathing room at the edges for cropping.`;
+  const requestBody = { prompt }; // only the officially documented parameter — seed isn't in Cloudflare's own formal schema for this model, and was the actual cause of an earlier "Invalid input" error
 
-  console.log("Cloudflare image generation — request body:", JSON.stringify(requestBody));
+  console.log(
+    "Cloudflare image generation — request body:",
+    JSON.stringify(requestBody)
+  );
 
-  // Cloudflare Workers AI's FLUX Schnell — "schnell" (German for "fast")
-  // is purpose-built for a handful of generation steps and typically
-  // finishes in a few seconds, unlike Pollinations which was routinely
-  // taking long enough to hit even a 60-second Vercel function timeout.
   const res = await fetch(
     `https://api.cloudflare.com/client/v4/accounts/${process.env.CLOUDFLARE_ACCOUNT_ID}/ai/run/@cf/black-forest-labs/flux-1-schnell`,
     {
@@ -138,13 +192,25 @@ export async function generateOpportunityImage(title: string, organization: stri
   );
 
   const rawResponseText = await res.text();
-  console.log("Cloudflare image generation — response:", res.status, rawResponseText);
+  console.log("Cloudflare image generation — response status:", res.status);
 
-  if (!res.ok) throw new Error(`Image generation failed: ${res.status} ${rawResponseText}`);
+  if (!res.ok)
+    throw new Error(
+      `Image generation failed: ${res.status} ${rawResponseText}`
+    );
 
   const aiResponse = JSON.parse(rawResponseText);
-  // Workers AI returns base64-encoded image data, not a direct file — needs decoding before it's a real uploadable blob.
-  const blob = new Blob([Buffer.from(aiResponse.result.image, "base64")], { type: "image/png" });
+  const rawImageBuffer = Buffer.from(aiResponse.result.image, "base64");
+
+  // "attention" crops toward the most visually interesting region instead
+  // of a blind center-crop — matters a lot here since Cloudflare's fixed
+  // output shape rarely matches our card's actual aspect ratio.
+  const croppedBuffer = await sharp(rawImageBuffer)
+    .resize(1200, 675, { fit: "cover", position: "attention" })
+    .png()
+    .toBuffer();
+
+  const blob = new Blob([croppedBuffer], { type: "image/png" });
 
   const supabase = getAdminClient();
   const path = `${crypto.randomUUID()}.png`;
@@ -152,8 +218,11 @@ export async function generateOpportunityImage(title: string, organization: stri
     .from(OPPORTUNITY_IMAGE_BUCKET)
     .upload(path, blob, { contentType: "image/png", upsert: false });
 
-  if (error) throw new Error(`Opportunity image upload failed: ${error.message}`);
+  if (error)
+    throw new Error(`Opportunity image upload failed: ${error.message}`);
 
-  const { data } = supabase.storage.from(OPPORTUNITY_IMAGE_BUCKET).getPublicUrl(path);
+  const { data } = supabase.storage
+    .from(OPPORTUNITY_IMAGE_BUCKET)
+    .getPublicUrl(path);
   return data.publicUrl;
 }
