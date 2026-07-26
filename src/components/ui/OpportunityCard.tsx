@@ -57,18 +57,18 @@ export default function OpportunityCard({
   return (
     <article className="flex flex-col sm:flex-row bg-white border border-line rounded-2xl mb-3.5 overflow-hidden">
       {imageUrl ? (
-        // Container is 16:9 on both breakpoints now — matching the shape
-        // images actually come in (sharp crops AI-generated ones to exactly
-        // this ratio) — so object-contain has little or nothing to letterbox
-        // in the common case. It stays object-contain rather than cover so a
-        // source image that ISN'T 16:9 gracefully adds a small bar instead of
-        // cropping into edge content (a wide logo banner in particular),
-        // rather than the old near-square desktop shape, which forced heavy
-        // letterboxing on every single image regardless of its own ratio.
-        // The same navy gradient used for the no-image fallback below fills
-        // the container so any letterbox bars read as intentional, not broken.
+        // Mobile: fixed 16:9 box (width is a definite w-full there, so
+        // aspect-ratio resolves height cleanly with no ambiguity). Desktop:
+        // aspect-ratio is cancelled (sm:aspect-auto) and height goes back to
+        // auto so the box stretches to match the row's natural height — same
+        // as every other card element — with a wider 220px width (was 128px)
+        // to cut the crop-severity down without needing a fixed height, which
+        // left gaps above/below on any row taller than the image's own 16:9
+        // slice. object-contain still guarantees the image itself is never
+        // cropped — any leftover height just becomes navy letterbox, which at
+        // 220px wide is far less severe than the old narrow box.
         <div
-          className="relative w-full aspect-[16/9] sm:w-[220px] sm:h-auto flex-shrink-0"
+          className="relative w-full aspect-[16/9] sm:aspect-auto sm:w-[220px] sm:h-auto flex-shrink-0"
           style={{ background: "linear-gradient(135deg, #12203B, #1a2d52)" }}
         >
           <Image src={imageUrl} alt="" fill sizes="(max-width: 640px) 100vw, 220px" className="object-contain" />
@@ -76,7 +76,7 @@ export default function OpportunityCard({
       ) : (
         <div
           aria-hidden="true"
-          className="w-full aspect-[16/9] sm:w-[220px] sm:h-auto flex-shrink-0"
+          className="w-full aspect-[16/9] sm:aspect-auto sm:w-[220px] sm:h-auto flex-shrink-0"
           style={{ background: "linear-gradient(135deg, #12203B, #1a2d52)" }}
         />
       )}
