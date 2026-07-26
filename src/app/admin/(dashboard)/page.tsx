@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { formatDateTime } from "@/lib/format";
 
 export default async function AdminOverviewPage() {
   const [
@@ -79,7 +80,7 @@ export default async function AdminOverviewPage() {
         {recentAuditLog.length === 0 && <p className="p-5 text-sm text-ink/40 text-center">No actions logged yet.</p>}
         {recentAuditLog.map((a, i) => (
           <div key={a.id} className={`px-5 py-3 text-xs ${i !== recentAuditLog.length - 1 ? "border-b border-line" : ""}`}>
-            <span className="font-semibold text-ink">{a.adminName}</span> — {a.action} — <span className="text-ink/40">{a.createdAt.toLocaleString()}</span>
+            <span className="font-semibold text-ink">{a.adminName}</span> — {a.action} — <span className="text-ink/40">{formatDateTime(a.createdAt)}</span>
           </div>
         ))}
       </div>

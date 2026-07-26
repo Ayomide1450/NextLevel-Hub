@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Archive, Trash2, Paperclip } from "lucide-react";
 import RichTextEditor from "@/components/ui/RichTextEditor";
+import { formatDateTime } from "@/lib/format";
 
 const STATUS_STYLE: Record<string, string> = {
   OPEN: "bg-gold/10 text-gold-deep",
@@ -76,7 +77,7 @@ export default function ContactMessageRow({
           </div>
           <p className="text-xs text-ink/50 mt-0.5">{name} · {email}{assignedTo && ` · assigned to ${assignedTo}`}</p>
         </div>
-        <span className="text-ink/40 text-xs font-mono flex-shrink-0">{new Date(createdAt).toLocaleString()}</span>
+        <span className="text-ink/40 text-xs font-mono flex-shrink-0">{formatDateTime(createdAt)}</span>
       </summary>
 
       <p className="text-sm text-ink whitespace-pre-wrap mt-3 pt-3 border-t border-line">{message}</p>
@@ -89,7 +90,7 @@ export default function ContactMessageRow({
       {adminReply && (
         <div className="bg-teal/5 border border-teal/20 rounded-xl p-4 mt-3">
           <p className="text-[11px] font-semibold text-teal uppercase tracking-wide mb-1">
-            Your reply {repliedBy && `— ${repliedBy}`} {repliedAt && `· ${new Date(repliedAt).toLocaleString()}`}
+            Your reply {repliedBy && `— ${repliedBy}`} {repliedAt && `· ${formatDateTime(repliedAt)}`}
           </p>
           <div className="text-sm text-ink/80 prose-sm" dangerouslySetInnerHTML={{ __html: adminReply }} />
         </div>

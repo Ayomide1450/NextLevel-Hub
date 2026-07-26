@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown } from "lucide-react";
+import { formatDateOnly } from "@/lib/format";
 
 export default function SubmissionRow({
   id, title, organization, category, deadline, submitter,
@@ -45,7 +46,7 @@ export default function SubmissionRow({
             <h3 className="font-semibold text-ink text-sm truncate">{title}</h3>
           </div>
           <p className="text-xs text-ink/50 ml-[22px]">
-            {organization} · {category} · {applicationMethod} · {deadline ? `Deadline ${new Date(deadline).toLocaleDateString()}` : "No deadline"}
+            {organization} · {category} · {applicationMethod} · {deadline ? `Deadline ${formatDateOnly(deadline)}` : "No deadline"}
           </p>
           {submitter && (
             <p className="text-xs text-teal mt-1 ml-[22px]">

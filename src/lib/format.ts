@@ -19,9 +19,37 @@ export function formatDeadline(date: Date | null): string {
   return `${d} days`;
 }
 
+// Pinned to Africa/Lagos (WAT, UTC+1, no DST) rather than left to whatever
+// timezone the server or the viewer's browser happens to be in — this is a
+// Nigeria-first platform and every deadline/timestamp in it (set by Nigerian
+// admins, shown to a global audience) should read the same regardless of who
+// is looking or where the code happens to execute. Explicit and stable is
+// safer here than relying on ambient locale, which for server components was
+// silently rendering in UTC (Node's default), not Lagos time.
+const LAGOS_TZ = "Africa/Lagos";
+
 export function formatDate(date: Date | null): string {
   if (!date) return "No deadline";
-  return new Date(date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  return new Date(date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: LAGOS_TZ });
+}
+
+/** Date + time, e.g. "Jul 26, 2026, 2:32 PM" — for admin logs/timestamps, always in Lagos time. */
+export function formatDateTime(date: Date | string | null): string {
+  if (!date) return "—";
+  return new Date(date).toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: LAGOS_TZ,
+  });
+}
+
+/** Date only, e.g. "Jul 26, 2026" — for admin timestamps with no "No deadline" fallback semantics. */
+export function formatDateOnly(date: Date | string | null): string {
+  if (!date) return "—";
+  return new Date(date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: LAGOS_TZ });
 }
 
 // Airport-style route code used by the ticket-stub UI, derived from country.

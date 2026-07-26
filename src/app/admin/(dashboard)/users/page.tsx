@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
+import { formatDateOnly } from "@/lib/format";
 import UserRoleSelect from "@/components/ui/UserRoleSelect";
 import UserSecurityActions from "@/components/ui/UserSecurityActions";
 import CompanyVerifyBadge from "@/components/ui/CompanyVerifyBadge";
@@ -76,7 +77,7 @@ export default async function AdminUsersPage({
                     )}
                   </td>
                   <td className="px-5 py-3 text-ink/65">{u.email}</td>
-                  <td className="px-5 py-3 text-ink/65 font-mono text-xs">{u.createdAt.toLocaleDateString()}</td>
+                  <td className="px-5 py-3 text-ink/65 font-mono text-xs">{formatDateOnly(u.createdAt)}</td>
                   <td className="px-5 py-3"><UserRoleSelect id={u.id} role={u.role} /></td>
                   <td className="px-5 py-3 text-xs">
                     {u.suspended && <span className="text-coral font-semibold">Suspended</span>}

@@ -4,6 +4,7 @@ import ErrorAnalyzer from "./ErrorAnalyzer";
 import ResolveErrorButton from "./ResolveErrorButton";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { redirect } from "next/navigation";
+import { formatDateTime } from "@/lib/format";
 
 async function checkDb() {
   try {
@@ -133,7 +134,7 @@ export default async function AdminHealthPage() {
                 <span className="font-mono text-sm text-teal font-semibold">{source}</span>
                 <span className="flex items-center gap-3 text-xs">
                   <span className="text-coral font-semibold">{errors.length} shown</span>
-                  <span className="text-ink/40">most recent {errors[0].createdAt.toLocaleString()}</span>
+                  <span className="text-ink/40">most recent {formatDateTime(errors[0].createdAt)}</span>
                 </span>
               </summary>
               <div className="border-t border-line">
@@ -142,7 +143,7 @@ export default async function AdminHealthPage() {
                     <summary className="cursor-pointer flex flex-col sm:flex-row sm:justify-between sm:items-center gap-1 text-sm">
                       <span className="text-ink break-words min-w-0">{e.message}</span>
                       <span className="flex items-center gap-3 shrink-0 sm:ml-3">
-                        <span className="text-ink/40 text-xs">{new Date(e.createdAt).toLocaleString()}</span>
+                        <span className="text-ink/40 text-xs">{formatDateTime(e.createdAt)}</span>
                         <ResolveErrorButton id={e.id} />
                       </span>
                     </summary>
