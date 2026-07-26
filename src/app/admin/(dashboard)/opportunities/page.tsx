@@ -2,14 +2,32 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { formatDateOnly } from "@/lib/format";
 import DeleteOpportunityButton from "@/components/ui/DeleteOpportunityButton";
+import Pagination from "@/components/ui/Pagination";
 
-export default async function AdminOpportunitiesPage() {
-  const opportunities = await prisma.opportunity.findMany({ orderBy: { createdAt: "desc" } });
+const PAGE_SIZE = 25;
+
+export default async function AdminOpportunitiesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string }>;
+}) {
+  const { page } = await searchParams;
+  const currentPage = Math.max(1, parseInt(page || "1", 10) || 1);
+
+  const [opportunities, total] = await Promise.all([
+    prisma.opportunity.findMany({
+      orderBy: { createdAt: "desc" },
+      skip: (currentPage - 1) * PAGE_SIZE,
+      take: PAGE_SIZE,
+    }),
+    prisma.opportunity.count(),
+  ]);
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
     <div>
       <div className="flex justify-between items-center mb-6">
-        <h2 className="font-display text-2xl text-ink font-semibold">Manage opportunities</h2>
+        <h2 className="font-display text-2xl text-ink font-semibold">Manage opportunities ({total})</h2>
         <Link href="/admin/opportunities/new" className="bg-gold text-ink font-semibold text-sm px-5 py-2.5 rounded-xl">+ New opportunity</Link>
       </div>
 
@@ -50,6 +68,7 @@ export default async function AdminOpportunitiesPage() {
         </table>
         </div>
       </div>
+      <Pagination currentPage={currentPage} totalPages={totalPages} />
     </div>
   );
 }

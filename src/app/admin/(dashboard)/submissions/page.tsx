@@ -1,11 +1,27 @@
 import { prisma } from "@/lib/prisma";
 import SubmissionRow from "./SubmissionRow";
+import Pagination from "@/components/ui/Pagination";
 
-export default async function AdminSubmissionsPage() {
-  const submissions = await prisma.opportunity.findMany({
-    where: { status: "PENDING" },
-    orderBy: { createdAt: "asc" },
-  });
+const PAGE_SIZE = 25;
+
+export default async function AdminSubmissionsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string }>;
+}) {
+  const { page } = await searchParams;
+  const currentPage = Math.max(1, parseInt(page || "1", 10) || 1);
+
+  const [submissions, total] = await Promise.all([
+    prisma.opportunity.findMany({
+      where: { status: "PENDING" },
+      orderBy: { createdAt: "asc" },
+      skip: (currentPage - 1) * PAGE_SIZE,
+      take: PAGE_SIZE,
+    }),
+    prisma.opportunity.count({ where: { status: "PENDING" } }),
+  ]);
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   const submitterIds = Array.from(new Set(submissions.map((s) => s.submittedBy).filter((x): x is string => !!x)));
   const submitters = await prisma.user.findMany({
@@ -16,7 +32,7 @@ export default async function AdminSubmissionsPage() {
 
   return (
     <div>
-      <h2 className="font-display text-2xl text-ink font-semibold mb-1">Submissions</h2>
+      <h2 className="font-display text-2xl text-ink font-semibold mb-1">Submissions ({total})</h2>
       <p className="text-sm text-ink/65 mb-6">Recruiter-submitted opportunities awaiting review before they go live.</p>
 
       {submissions.length === 0 && (
@@ -47,6 +63,7 @@ export default async function AdminSubmissionsPage() {
           />
         ))}
       </div>
+      <Pagination currentPage={currentPage} totalPages={totalPages} />
     </div>
   );
 }

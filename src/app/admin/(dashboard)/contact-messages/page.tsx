@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma";
 import ContactMessageRow from "./ContactMessageRow";
 import { getContactAttachmentSignedUrl } from "@/lib/supabase";
 import ContactMessagesToolbar from "./ContactMessagesToolbar";
-import Pagination from "./Pagination";
+import Pagination from "@/components/ui/Pagination";
 
 const PAGE_SIZE = 15;
 
