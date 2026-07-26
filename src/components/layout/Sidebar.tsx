@@ -13,6 +13,7 @@ import {
   BookOpen,
   Settings,
   GraduationCap,
+  HelpCircle,
 } from "lucide-react";
 
 const groups = [
@@ -34,7 +35,10 @@ const groups = [
     ],
   },
   {
-    items: [{ href: "/app/settings", label: "Settings", icon: Settings }],
+    items: [
+      { href: "/support", label: "Help Center", icon: HelpCircle },
+      { href: "/app/settings", label: "Settings", icon: Settings },
+    ],
   },
 ];
 
