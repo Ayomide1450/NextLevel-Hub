@@ -8,6 +8,7 @@ import EmailField from "@/components/ui/EmailField";
 import PasswordInput from "@/components/ui/PasswordInput";
 import PasswordStrengthChecklist from "@/components/ui/PasswordStrengthChecklist";
 import TurnstileWidget from "@/components/ui/TurnstileWidget";
+import CodeInput from "@/components/ui/CodeInput";
 import { isPasswordStrongEnough } from "@/lib/password-strength";
 import { COUNTRIES } from "@/lib/options";
 import { Check, Loader2, GraduationCap, Laptop, Building2, Briefcase, Landmark, Award, BookOpen } from "lucide-react";
@@ -112,14 +113,17 @@ function SignupForm() {
     }
   }
 
-  async function handleVerifyCode() {
+  // overrideCode lets CodeInput's onComplete pass the just-typed digits
+  // straight through instead of reading them back off state, which wouldn't
+  // have committed yet in the same tick as setCodeInput.
+  async function handleVerifyCode(overrideCode?: string) {
     setVerifyingCode(true);
     setCodeError("");
     try {
       const res = await fetch("/api/auth/verify-email-code", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: sentTo, code: codeInput }),
+        body: JSON.stringify({ email: sentTo, code: overrideCode ?? codeInput }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -148,17 +152,15 @@ function SignupForm() {
           <p className="text-xs font-semibold text-ink/70 mb-2">Or type the 6-digit code from that same email:</p>
           {codeError && <p className="text-xs text-coral mb-2">{codeError}</p>}
           <div className="flex gap-2">
-            <input
-              type="text"
-              inputMode="numeric"
-              maxLength={6}
+            <CodeInput
               value={codeInput}
-              onChange={(e) => setCodeInput(e.target.value.replace(/\D/g, ""))}
+              onChange={setCodeInput}
+              onComplete={(digits) => handleVerifyCode(digits)}
               placeholder="123456"
               className="flex-1 border-[1.5px] border-line-2 rounded-lg px-3 py-2 text-sm text-center tracking-[0.3em]"
             />
             <button
-              onClick={handleVerifyCode}
+              onClick={() => handleVerifyCode()}
               disabled={codeInput.length !== 6 || verifyingCode}
               className="bg-ink text-white text-xs font-semibold px-4 py-2 rounded-lg disabled:opacity-50"
             >

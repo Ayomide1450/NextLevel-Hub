@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { signIn, getSession } from "next-auth/react";
 import AuthShell from "@/components/layout/AuthShell";
 import PasswordInput from "@/components/ui/PasswordInput";
+import CodeInput from "@/components/ui/CodeInput";
 
 function reasonMessage(reason: string | undefined, retryAfterMs?: number): string {
   if (reason === "EMAIL_NOT_VERIFIED") return "Please verify your email before logging in.";
@@ -75,13 +76,20 @@ function LoginForm() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  // overrides lets CodeInput's onComplete pass the just-typed digits straight
+  // through instead of reading them back off state — setCode/setTwoFactorCode
+  // and this call both happen in the same tick, so state wouldn't have
+  // committed yet if we relied on the closure instead.
+  async function handleSubmit(e?: React.FormEvent, overrides?: { code?: string; twoFactorCode?: string }) {
+    e?.preventDefault();
     // Guard against overlapping submissions — pressing Enter while a
     // previous request is still in flight (easy to do while re-typing a
     // code) could otherwise fire two requests at once; if their responses
     // arrive out of order, a stale result could override the real one.
     if (loading || redirecting) return;
+
+    const effectiveCode = overrides?.code ?? code;
+    const effectiveTwoFactorCode = overrides?.twoFactorCode ?? twoFactorCode;
 
     const requestId = ++submitRequestId.current;
     setError("");
@@ -100,8 +108,8 @@ function LoginForm() {
       body: JSON.stringify({
         email,
         password,
-        code: awaitingCode ? code : undefined,
-        twoFactorCode: awaitingTwoFactor ? twoFactorCode : undefined,
+        code: awaitingCode ? effectiveCode : undefined,
+        twoFactorCode: awaitingTwoFactor ? effectiveTwoFactorCode : undefined,
       }),
     });
     // If a newer submission has started since this one began, this response
@@ -127,7 +135,7 @@ function LoginForm() {
     const result = await signIn("credentials", {
       email,
       password,
-      twoFactorCode: awaitingTwoFactor ? twoFactorCode : undefined,
+      twoFactorCode: awaitingTwoFactor ? effectiveTwoFactorCode : undefined,
       redirect: false,
     });
 
@@ -234,34 +242,27 @@ function LoginForm() {
         {awaitingTwoFactor ? (
           <div>
             <label htmlFor="login-2fa-code" className="text-xs font-semibold text-ink/70 mb-1.5 block">Authenticator app code</label>
-            <input
+            <CodeInput
               id="login-2fa-code"
               name="twoFactorCode"
-              type="text"
-              inputMode="numeric"
-              maxLength={6}
               required
               autoFocus
               value={twoFactorCode}
-              onChange={(e) => setTwoFactorCode(e.target.value.replace(/\D/g, ""))}
-              placeholder="6-digit code"
-              className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm tracking-widest"
+              onChange={setTwoFactorCode}
+              onComplete={(digits) => handleSubmit(undefined, { twoFactorCode: digits })}
             />
           </div>
         ) : awaitingCode ? (
           <div>
             <label htmlFor="login-code" className="text-xs font-semibold text-ink/70 mb-1.5 block">Verification code</label>
-            <input
+            <CodeInput
               id="login-code"
               name="code"
-              type="text"
-              inputMode="numeric"
               required
               autoFocus
               value={code}
-              onChange={(e) => setCode(e.target.value)}
-              placeholder="6-digit code"
-              className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm tracking-widest"
+              onChange={setCode}
+              onComplete={(digits) => handleSubmit(undefined, { code: digits })}
             />
           </div>
         ) : (

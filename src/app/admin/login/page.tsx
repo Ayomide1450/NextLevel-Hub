@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { signIn, getSession, signOut } from "next-auth/react";
 import { ShieldCheck } from "lucide-react";
 import PasswordInput from "@/components/ui/PasswordInput";
+import CodeInput from "@/components/ui/CodeInput";
 
 function AdminLoginForm() {
   const router = useRouter();
@@ -25,10 +26,17 @@ function AdminLoginForm() {
     }).catch(() => {}); // best-effort — never block login on this
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  // overrideCode lets CodeInput's onComplete pass the just-typed digits
+  // straight through instead of reading them back off state — setCode and
+  // this call both happen in the same tick, so state wouldn't have
+  // committed yet if we relied on the closure instead.
+  async function handleSubmit(e?: React.FormEvent, overrideCode?: string) {
+    e?.preventDefault();
+    if (loading) return;
     setError("");
     setLoading(true);
+
+    const effectiveCode = overrideCode ?? code;
 
     // Precheck first — same reasoning as the regular login page: NextAuth's
     // signIn() only ever returns a generic error, never a specific reason,
@@ -37,7 +45,7 @@ function AdminLoginForm() {
     const precheckRes = await fetch("/api/admin/precheck-login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password, code: awaitingCode ? code : undefined }),
+      body: JSON.stringify({ email, password, code: awaitingCode ? effectiveCode : undefined }),
     });
     const precheck = await precheckRes.json();
 
@@ -63,7 +71,7 @@ function AdminLoginForm() {
       return;
     }
 
-    const result = await signIn("admin-credentials", { email, password, code: awaitingCode ? code : undefined, redirect: false });
+    const result = await signIn("admin-credentials", { email, password, code: awaitingCode ? effectiveCode : undefined, redirect: false });
 
     if (result?.error) {
       logAttempt("WRONG_CREDENTIALS");
@@ -132,15 +140,13 @@ function AdminLoginForm() {
             ) : (
               <div>
                 <label className="text-xs font-semibold text-white/60 mb-1.5 block">6-digit code from your authenticator app</label>
-                <input
-                  type="text"
-                  inputMode="numeric"
+                <CodeInput
+                  dark
                   autoFocus
-                  maxLength={6}
                   value={code}
-                  onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+                  onChange={setCode}
+                  onComplete={(digits) => handleSubmit(undefined, digits)}
                   placeholder="123456"
-                  className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder:text-white/30 outline-none focus:border-gold/50 tracking-[0.3em] text-center"
                 />
               </div>
             )}

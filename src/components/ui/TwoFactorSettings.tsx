@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import CodeInput from "@/components/ui/CodeInput";
 
 // Mirrors the admin 2FA page's pattern, with one improvement: takes the
 // user's actual current twoFactorEnabled state as a prop, so returning to
@@ -29,13 +30,16 @@ export default function TwoFactorSettings({ initialEnabled }: { initialEnabled: 
     setStatus("setup");
   }
 
-  async function confirmSetup() {
+  // overrideCode lets CodeInput's onComplete pass the just-typed digits
+  // straight through instead of reading them back off state, which wouldn't
+  // have committed yet in the same tick as setCode.
+  async function confirmSetup(overrideCode?: string) {
     setLoading(true);
     setError("");
     const res = await fetch("/api/profile/2fa/confirm", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code }),
+      body: JSON.stringify({ code: overrideCode ?? code }),
     });
     const data = await res.json();
     setLoading(false);
@@ -83,17 +87,15 @@ export default function TwoFactorSettings({ initialEnabled }: { initialEnabled: 
           <p className="text-xs text-ink/40 text-center">Or enter this key manually if you&apos;d rather not use the QR image:</p>
           <div className="bg-white rounded-lg px-3 py-2 font-mono text-sm text-ink break-all border border-line-2">{secret}</div>
           <p className="text-sm text-ink/70 pt-2">Then enter the 6-digit code it generates to confirm:</p>
-          <input
-            type="text"
-            inputMode="numeric"
-            maxLength={6}
+          <CodeInput
             value={code}
-            onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+            onChange={setCode}
+            onComplete={(digits) => confirmSetup(digits)}
             placeholder="123456"
             className="w-full border border-line-2 rounded-lg px-3 py-2 text-sm text-center tracking-[0.3em] bg-white"
           />
           <div className="flex gap-2">
-            <button onClick={confirmSetup} disabled={loading || code.length !== 6} className="bg-gold text-ink text-sm font-semibold px-5 py-2.5 rounded-xl disabled:opacity-50">
+            <button onClick={() => confirmSetup()} disabled={loading || code.length !== 6} className="bg-gold text-ink text-sm font-semibold px-5 py-2.5 rounded-xl disabled:opacity-50">
               {loading ? "Verifying..." : "Confirm and enable"}
             </button>
             <button onClick={() => setStatus("idle")} className="text-xs text-ink/50 font-semibold">Cancel</button>
