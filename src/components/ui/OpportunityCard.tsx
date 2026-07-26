@@ -57,23 +57,26 @@ export default function OpportunityCard({
   return (
     <article className="flex flex-col sm:flex-row bg-white border border-line rounded-2xl mb-3.5 overflow-hidden">
       {imageUrl ? (
-        // This thumbnail's shape (near-square on desktop, ~2.4:1 on mobile) is
-        // nothing like the 16:9 banner images actually get generated/uploaded
-        // at, so no object-cover crop position could avoid slicing into
-        // content near the edges — a wide logo banner in particular. Letterbox
-        // instead (object-contain) so nothing is ever cropped; the same navy
-        // gradient used for the no-image fallback below fills the bars so it
-        // doesn't read as broken/empty space.
+        // Container is 16:9 on both breakpoints now — matching the shape
+        // images actually come in (sharp crops AI-generated ones to exactly
+        // this ratio) — so object-contain has little or nothing to letterbox
+        // in the common case. It stays object-contain rather than cover so a
+        // source image that ISN'T 16:9 gracefully adds a small bar instead of
+        // cropping into edge content (a wide logo banner in particular),
+        // rather than the old near-square desktop shape, which forced heavy
+        // letterboxing on every single image regardless of its own ratio.
+        // The same navy gradient used for the no-image fallback below fills
+        // the container so any letterbox bars read as intentional, not broken.
         <div
-          className="relative w-full h-36 sm:h-auto sm:w-32 flex-shrink-0"
+          className="relative w-full aspect-[16/9] sm:w-[220px] sm:h-auto flex-shrink-0"
           style={{ background: "linear-gradient(135deg, #12203B, #1a2d52)" }}
         >
-          <Image src={imageUrl} alt="" fill sizes="(max-width: 640px) 100vw, 128px" className="object-contain" />
+          <Image src={imageUrl} alt="" fill sizes="(max-width: 640px) 100vw, 220px" className="object-contain" />
         </div>
       ) : (
         <div
           aria-hidden="true"
-          className="w-full h-20 sm:h-auto sm:w-32 flex-shrink-0"
+          className="w-full aspect-[16/9] sm:w-[220px] sm:h-auto flex-shrink-0"
           style={{ background: "linear-gradient(135deg, #12203B, #1a2d52)" }}
         />
       )}
