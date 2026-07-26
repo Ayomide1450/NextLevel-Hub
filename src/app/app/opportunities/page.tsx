@@ -3,17 +3,12 @@ import { Suspense } from "react";
 import { X } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
-import OpportunityCard from "@/components/ui/OpportunityCard";
+import OpportunityGridCard from "@/components/ui/OpportunityGridCard";
 import OpportunityFilters from "@/components/ui/OpportunityFilters";
 import LiveSearchInput from "@/components/ui/LiveSearchInput";
 import SaveSearchButton from "@/components/ui/SaveSearchButton";
 import { semanticSearchOpportunities } from "@/lib/vector-search";
 import { categoryLabels } from "@/lib/opportunity-category-labels";
-
-function formatDate(d: Date | null) {
-  if (!d) return "No deadline";
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-}
 
 // Real `country` data is crawled/AI-sourced free text, not a clean enum —
 // duplicates differing only by whitespace/casing ("Nigeria " vs "Nigeria",
@@ -134,73 +129,74 @@ export default async function OpportunitiesSearchPage({
   }
 
   return (
-    <div className="grid md:grid-cols-[230px_1fr] gap-6">
-      <OpportunityFilters categoryLabels={categoryLabels} countries={countryLabels} />
-
-      <section>
-        <div className="mb-3">
-          <Suspense fallback={<div className="h-[46px]" />}>
+    <div>
+      <div className="flex flex-col lg:flex-row lg:items-center gap-3 mb-3">
+        <Suspense fallback={<div className="h-[46px] flex-1" />}>
+          <div className="flex-1 min-w-0">
             <LiveSearchInput />
-          </Suspense>
-        </div>
-        {(q || category) && (
-          <div className="mb-3">
-            <SaveSearchButton
-              query={q}
-              category={category}
-              label={[q ? `"${q}"` : null, category ? categoryLabels[category] : null].filter(Boolean).join(" in ") || "Search"}
-            />
           </div>
-        )}
+        </Suspense>
+        <OpportunityFilters categoryLabels={categoryLabels} countries={countryLabels} />
+      </div>
 
-        {activeFilters.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 mb-4">
-            {activeFilters.map((f) => (
-              <Link
-                key={f.key}
-                href={chipHrefWithout(f.key)}
-                className="flex items-center gap-1.5 bg-ink text-white text-[12px] font-semibold pl-3 pr-2 py-1.5 rounded-full hover:bg-ink-2 transition-colors"
-              >
-                {f.label}
-                <X size={12} />
-              </Link>
-            ))}
-            <Link href={q ? `/app/opportunities?q=${encodeURIComponent(q)}` : "/app/opportunities"} className="text-[12px] font-semibold text-ink/50 hover:text-ink underline">
-              Clear all
+      {(q || category) && (
+        <div className="mb-3">
+          <SaveSearchButton
+            query={q}
+            category={category}
+            label={[q ? `"${q}"` : null, category ? categoryLabels[category] : null].filter(Boolean).join(" in ") || "Search"}
+          />
+        </div>
+      )}
+
+      {activeFilters.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 mb-4">
+          {activeFilters.map((f) => (
+            <Link
+              key={f.key}
+              href={chipHrefWithout(f.key)}
+              className="flex items-center gap-1.5 bg-ink text-white text-[12px] font-semibold pl-3 pr-2 py-1.5 rounded-full hover:bg-ink-2 transition-colors"
+            >
+              {f.label}
+              <X size={12} />
             </Link>
-          </div>
-        )}
-
-        <div className="flex justify-between items-center mb-4">
-          <span className="font-mono text-[13px] text-ink/65">
-            {opportunities.length} opportunit{opportunities.length === 1 ? "y" : "ies"} {q ? `matching "${q}"` : "depart soon"}
-          </span>
+          ))}
+          <Link href={q ? `/app/opportunities?q=${encodeURIComponent(q)}` : "/app/opportunities"} className="text-[12px] font-semibold text-ink/50 hover:text-ink underline">
+            Clear all
+          </Link>
         </div>
+      )}
 
-        {opportunities.length === 0 ? (
-          <div className="bg-muted rounded-2xl p-10 text-center text-ink/50 text-sm">
-            No opportunities found{q ? ` for "${q}"` : ""}. Try a different {q ? "search term" : "filter"}, or run{" "}
-            <code className="font-mono bg-white px-1.5 py-0.5 rounded">npx prisma db seed</code> to load sample data.
-          </div>
-        ) : (
-          opportunities.map((o) => (
-            <OpportunityCard
+      <div className="flex justify-between items-center mb-4">
+        <span className="font-mono text-[13px] text-ink/65">
+          {opportunities.length} opportunit{opportunities.length === 1 ? "y" : "ies"} {q ? `matching "${q}"` : "depart soon"}
+        </span>
+      </div>
+
+      {opportunities.length === 0 ? (
+        <div className="bg-muted rounded-2xl p-10 text-center text-ink/50 text-sm">
+          No opportunities found{q ? ` for "${q}"` : ""}. Try a different {q ? "search term" : "filter"}, or run{" "}
+          <code className="font-mono bg-white px-1.5 py-0.5 rounded">npx prisma db seed</code> to load sample data.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          {opportunities.map((o) => (
+            <OpportunityGridCard
               key={o.id}
               id={o.id}
               title={o.title}
-              org={`${o.organization}${o.country ? ` · ${o.country}` : o.remote ? " · Remote" : ""}`}
+              organization={o.organization}
+              country={o.country}
+              remote={o.remote}
+              categoryLabel={categoryLabels[o.category] ?? o.category}
+              deadline={o.deadline}
+              funding={o.funding}
               imageUrl={o.imageUrl}
-              tags={[
-                ...(o.funding ? [{ label: o.funding, tone: "gold" as const }] : []),
-                { label: categoryLabels[o.category] ?? o.category, tone: "teal" as const },
-              ]}
-              closes={formatDate(o.deadline)}
-              route={o.remote ? "ANY → RMT" : o.country ? o.country.slice(0, 3).toUpperCase() : "—"}
               savedDefault={savedIds.has(o.id)}
             />
-          ))
-        )}
-      </section>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

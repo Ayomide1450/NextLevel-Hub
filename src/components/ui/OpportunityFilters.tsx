@@ -1,55 +1,15 @@
 "use client";
-import { useState } from "react";
-import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
-import { SlidersHorizontal, X } from "lucide-react";
-
-function PillLink({
-  href,
-  active,
-  onClick,
-  children,
-}: {
-  href: string;
-  active: boolean;
-  onClick?: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <Link
-      href={href}
-      onClick={onClick}
-      className={`inline-block md:block w-fit text-[13px] px-3.5 py-2 md:px-3 md:py-1.5 rounded-full transition-colors ${
-        active
-          ? "font-semibold text-ink bg-gold border-[1.5px] border-gold"
-          : "text-ink/65 bg-white border-[1.5px] border-line-2 hover:border-ink/30"
-      }`}
-    >
-      {children}
-    </Link>
-  );
-}
-
-function FilterSection({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="mb-5">
-      <h5 className="font-mono text-[11px] uppercase tracking-wide text-ink/50 mb-2.5">{title}</h5>
-      <div className="flex flex-wrap md:flex-col gap-2 md:gap-1.5">{children}</div>
-    </div>
-  );
-}
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 /**
- * All four filters (Category, Country, Remote, Sort) live here once, and get
- * rendered in two places: an always-visible sidebar on md+, and an off-canvas
- * drawer below md — same overlay + slide-in pattern AppShellClient already
- * uses for the mobile nav, including its onNavigate convention so picking a
- * filter auto-closes the drawer instead of leaving it open after navigating.
- *
- * Every filter is a plain <Link> to an updated query string — no client-side
- * state for the filter values themselves, so results stay fully driven by
- * page.tsx's server-side read of searchParams (shareable/bookmarkable URLs).
- * The only local state here is whether the mobile drawer is open.
+ * Compact top-bar filters — Category/Country/Sort as native selects, Remote
+ * as a toggle button. Replaces the earlier sidebar-of-pills version: a
+ * dropdown stays the same (small) width no matter how many options it has,
+ * where a pill list grows with the option count — the sidebar approach was
+ * eating a fixed 230px column on every screen size just to hold that list.
+ * Selects collapse to their current value, so the whole filter row fits in
+ * one compact horizontal band and wraps naturally on narrow screens with no
+ * drawer/overlay machinery needed.
  */
 export default function OpportunityFilters({
   categoryLabels,
@@ -58,132 +18,58 @@ export default function OpportunityFilters({
   categoryLabels: Record<string, string>;
   countries: string[];
 }) {
+  const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const [drawerOpen, setDrawerOpen] = useState(false);
 
-  const category = searchParams.get("category") ?? undefined;
-  const country = searchParams.get("country") ?? undefined;
+  const category = searchParams.get("category") ?? "";
+  const country = searchParams.get("country") ?? "";
   const remote = searchParams.get("remote") === "1";
-  const sort = searchParams.get("sort") ?? undefined;
-  const q = searchParams.get("q") ?? undefined;
+  const sort = searchParams.get("sort") ?? "";
+  const q = searchParams.get("q") ?? "";
 
-  function hrefWith(changes: Record<string, string | null>): string {
+  function updateParam(key: string, value: string | null) {
     const params = new URLSearchParams(searchParams.toString());
-    for (const [key, value] of Object.entries(changes)) {
-      if (value === null) params.delete(key);
-      else params.set(key, value);
-    }
-    const qs = params.toString();
-    return qs ? `${pathname}?${qs}` : pathname;
+    if (value) params.set(key, value);
+    else params.delete(key);
+    router.push(`${pathname}?${params.toString()}`, { scroll: false });
   }
 
-  const activeCount = [category, country, remote || null, sort].filter(Boolean).length;
-
-  function FilterContent({ onNavigate }: { onNavigate?: () => void }) {
-    return (
-      <>
-        <FilterSection title="Category">
-          <PillLink href={hrefWith({ category: null })} active={!category} onClick={onNavigate}>
-            All categories
-          </PillLink>
-          {Object.entries(categoryLabels).map(([value, label]) => (
-            <PillLink key={value} href={hrefWith({ category: value })} active={category === value} onClick={onNavigate}>
-              {label}
-            </PillLink>
-          ))}
-        </FilterSection>
-
-        {countries.length > 0 && (
-          <FilterSection title="Country">
-            <PillLink href={hrefWith({ country: null })} active={!country} onClick={onNavigate}>
-              All countries
-            </PillLink>
-            {countries.map((c) => (
-              <PillLink key={c} href={hrefWith({ country: c })} active={country === c} onClick={onNavigate}>
-                {c}
-              </PillLink>
-            ))}
-          </FilterSection>
-        )}
-
-        <FilterSection title="Work type">
-          <PillLink href={hrefWith({ remote: remote ? null : "1" })} active={remote} onClick={onNavigate}>
-            Remote only
-          </PillLink>
-        </FilterSection>
-
-        <FilterSection title="Sort by">
-          <PillLink href={hrefWith({ sort: null })} active={!sort}>
-            {q ? "Relevance" : "Newest"}
-          </PillLink>
-          {q && (
-            <PillLink href={hrefWith({ sort: "newest" })} active={sort === "newest"} onClick={onNavigate}>
-              Newest
-            </PillLink>
-          )}
-          <PillLink href={hrefWith({ sort: "closing" })} active={sort === "closing"} onClick={onNavigate}>
-            Closing soon
-          </PillLink>
-        </FilterSection>
-      </>
-    );
-  }
+  const selectClass = "border-[1.5px] border-line-2 rounded-xl px-3.5 py-2.5 text-sm bg-white text-ink/80";
 
   return (
-    <>
-      {/* Mobile trigger */}
-      <div className="md:hidden mb-3">
-        <button
-          type="button"
-          onClick={() => setDrawerOpen(true)}
-          aria-expanded={drawerOpen}
-          className="flex items-center gap-2 border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-ink bg-white"
-        >
-          <SlidersHorizontal size={15} />
-          Filters
-          {activeCount > 0 && (
-            <span className="bg-gold text-ink text-[11px] font-bold rounded-full w-5 h-5 flex items-center justify-center">
-              {activeCount}
-            </span>
-          )}
-        </button>
-      </div>
+    <div className="flex flex-wrap items-center gap-2.5">
+      <select value={category} onChange={(e) => updateParam("category", e.target.value || null)} className={selectClass}>
+        <option value="">All categories</option>
+        {Object.entries(categoryLabels).map(([value, label]) => (
+          <option key={value} value={value}>{label}</option>
+        ))}
+      </select>
 
-      {/* Mobile drawer */}
-      {drawerOpen && (
-        <div
-          className="fixed inset-0 bg-black/40 z-40 md:hidden"
-          onClick={() => setDrawerOpen(false)}
-          aria-hidden="true"
-        />
+      {countries.length > 0 && (
+        <select value={country} onChange={(e) => updateParam("country", e.target.value || null)} className={selectClass}>
+          <option value="">All countries</option>
+          {countries.map((c) => (
+            <option key={c} value={c}>{c}</option>
+          ))}
+        </select>
       )}
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Filter opportunities"
-        className={`fixed inset-y-0 right-0 z-50 w-[85%] max-w-[340px] bg-paper md:hidden transition-transform duration-200 overflow-y-auto p-5 ${
-          drawerOpen ? "translate-x-0" : "translate-x-full"
+
+      <button
+        type="button"
+        onClick={() => updateParam("remote", remote ? null : "1")}
+        className={`text-sm px-3.5 py-2.5 rounded-xl border-[1.5px] transition-colors ${
+          remote ? "font-semibold text-ink bg-gold border-gold" : "text-ink/65 bg-white border-line-2 hover:border-ink/30"
         }`}
       >
-        <div className="flex items-center justify-between mb-5">
-          <h4 className="font-display text-lg font-semibold text-ink">Filters</h4>
-          <button
-            type="button"
-            onClick={() => setDrawerOpen(false)}
-            aria-label="Close filters"
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-ink/50 hover:text-ink hover:bg-muted"
-          >
-            <X size={18} />
-          </button>
-        </div>
-        <FilterContent onNavigate={() => setDrawerOpen(false)} />
-      </div>
+        Remote only
+      </button>
 
-      {/* Desktop sidebar */}
-      <aside className="hidden md:block">
-        <FilterContent />
-      </aside>
-    </>
+      <select value={sort} onChange={(e) => updateParam("sort", e.target.value || null)} className={selectClass}>
+        <option value="">{q ? "Relevance" : "Newest"}</option>
+        {q && <option value="newest">Newest</option>}
+        <option value="closing">Closing soon</option>
+      </select>
+    </div>
   );
 }
