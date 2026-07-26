@@ -57,8 +57,18 @@ export default function OpportunityCard({
   return (
     <article className="flex flex-col sm:flex-row bg-white border border-line rounded-2xl mb-3.5 overflow-hidden">
       {imageUrl ? (
-        <div className="relative w-full h-36 sm:h-auto sm:w-32 flex-shrink-0">
-          <Image src={imageUrl} alt="" fill sizes="(max-width: 640px) 100vw, 128px" className="object-cover" />
+        // This thumbnail's shape (near-square on desktop, ~2.4:1 on mobile) is
+        // nothing like the 16:9 banner images actually get generated/uploaded
+        // at, so no object-cover crop position could avoid slicing into
+        // content near the edges — a wide logo banner in particular. Letterbox
+        // instead (object-contain) so nothing is ever cropped; the same navy
+        // gradient used for the no-image fallback below fills the bars so it
+        // doesn't read as broken/empty space.
+        <div
+          className="relative w-full h-36 sm:h-auto sm:w-32 flex-shrink-0"
+          style={{ background: "linear-gradient(135deg, #12203B, #1a2d52)" }}
+        >
+          <Image src={imageUrl} alt="" fill sizes="(max-width: 640px) 100vw, 128px" className="object-contain" />
         </div>
       ) : (
         <div

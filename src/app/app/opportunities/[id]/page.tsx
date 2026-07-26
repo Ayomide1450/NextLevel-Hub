@@ -58,7 +58,7 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
       </Link>
 
       {opportunity.imageUrl && (
-        <div className="relative w-full h-48 sm:h-64 rounded-[20px] overflow-hidden mb-6">
+        <div className="relative w-full aspect-[16/9] rounded-[20px] overflow-hidden mb-6">
           <Image src={opportunity.imageUrl} alt="" fill sizes="(max-width: 1024px) 100vw, 800px" className="object-cover" priority />
         </div>
       )}
