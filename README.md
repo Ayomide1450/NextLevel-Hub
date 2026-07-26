@@ -4,17 +4,21 @@ AI-powered career & opportunity platform — discover, prepare for, and win scho
 
 ## Stack
 - Next.js 15 (App Router) + TypeScript + Tailwind CSS
-- PostgreSQL + Prisma ORM (tested with Supabase)
-- Auth.js (NextAuth v5) — email/password + Google + LinkedIn
-- OpenAI API — Resume Analyzer, Cover Letter Generator, AI Career Coach
-- Resend / Stripe / Paystack — scaffolded, not yet wired up
+- PostgreSQL + Prisma ORM (Supabase), with pgvector powering AI semantic search
+- Auth.js (NextAuth v5) — email/password + Google + LinkedIn for customers, plus a fully separate admin credentials system
+- Groq (primary) with automatic fallback to Gemini, OpenRouter, and Mistral — Resume Analyzer, Cover Letter Generator, AI Career Coach
+- Resend — fully wired for all transactional email, with Brevo as an automatic fallback
+- Paystack (NGN), NOWPayments (crypto), and Dodo Payments (international) — all three fully wired for Premium billing. Stripe is not integrated.
 
 ## What's real right now
-- ✅ Signup/login/logout with a real database (Supabase/Postgres)
-- ✅ Opportunities, Saved, Applications, Dashboard, Profile — all read/write real data
-- ✅ AI Resume Analyzer, Cover Letter Generator, AI Career Coach — all call OpenAI for real and save results to your database
-- ✅ Admin panel — manage opportunities (create/edit/delete) and users (change role), gated to `ADMIN` role only
-- ⏳ Not yet wired up: real resume file upload/parsing (currently paste-text only), email verification, Stripe/Paystack billing, submissions queue, campaigns, reports
+- ✅ Signup/login/logout with a real database (Supabase/Postgres), email verification, optional 2FA, new-device login verification, and account lockout
+- ✅ Opportunities, Saved, Applications, Dashboard, Profile — all read/write real data, with AI semantic search on top of keyword search
+- ✅ AI Resume Analyzer (paste-text), Resume Builder, Cover Letter Generator, AI Career Coach — all call a real AI provider and save results to your database
+- ✅ A separate resume file upload flow (PDF/DOCX) with real text extraction — distinct from the paste-text Resume Analyzer above
+- ✅ Premium billing via Paystack, NOWPayments, or Dodo — real checkout flows with webhook-verified grants
+- ✅ Full three-tier admin panel (Staff/Manager/Master/Web Master — a completely separate identity from customer accounts, not a role on the User table) — opportunity management, user management, a recruiter-submissions review queue, campaigns, reports, audit log, and system health/ops dashboards
+- ✅ Recruiter accounts — company verification (CAC document upload), job posting (internal or external application methods), applicant review, and interview scheduling
+- ⏳ Not yet wired up: Stripe (the other three payment providers already cover checkout)
 
 ## Getting started
 
@@ -55,11 +59,15 @@ Visit `http://localhost:3000`, sign up for a real account, and everything you do
 opportunities, tracking applications, generating a cover letter — writes to your actual database.
 
 ## Making yourself an admin
-There's no self-serve way to become an admin (correctly, for security). After signing up:
-1. Open `npx prisma studio` (opens a browser-based database editor)
-2. Go to the `User` table, find your account
-3. Change `role` from `USER` to `ADMIN`
-4. Refresh the app — you now have access to `/admin`
+Admin accounts are a completely separate identity from customer accounts — not a role on the `User`
+table (there's no `ADMIN` value in that enum at all), and not something you create by signing up. Run
+the bootstrap script to create the first Master Admin:
+```bash
+npx tsx prisma/seed-admin.ts "Your Name" you@email.com "a-strong-password"
+```
+Then sign in at `/admin/login` with that email/password — separate from the regular `/login` page.
+Every admin created after this can be added through `/admin/admins` instead, once at least one Master
+exists.
 
 ## Setting up Google login (optional)
 1. [console.cloud.google.com](https://console.cloud.google.com) → APIs & Services → Credentials → Create OAuth client ID → Web application
@@ -75,7 +83,5 @@ There's no self-serve way to become an admin (correctly, for security). After si
 > Skipping Google/LinkedIn is fine — email/password signup works without them.
 
 ## Next steps
-1. Real resume file upload — wire up Supabase Storage + a PDF/DOCX text extraction library (e.g. `pdf-parse`, `mammoth`) so the Resume Analyzer works on uploaded files instead of pasted text
-2. Email verification on signup (Resend)
-3. Stripe/Paystack billing to actually gate Premium features
-4. Admin: Submissions queue, Announcements, Campaigns, Reports (currently placeholder)
+1. Stripe billing, if you want a fourth checkout option alongside the existing Paystack/NOWPayments/Dodo
+2. Feed the Resume Analyzer's paste-text flow from the separate PDF/DOCX upload-and-extract flow that already exists, so uploading a file also runs it through the analyzer directly instead of requiring a copy-paste step
