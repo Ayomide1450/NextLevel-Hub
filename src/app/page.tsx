@@ -7,6 +7,7 @@ import FadeInSection from "@/components/ui/FadeInSection";
 import TestimonialCarousel from "@/components/ui/TestimonialCarousel";
 import DeparturesBoard from "@/components/ui/DeparturesBoard";
 import { getOrSetCache, CACHE_KEYS, CACHE_TTL } from "@/lib/cache";
+import { computeHomepageStats, roundedCount } from "@/lib/homepage-stats";
 import {
   GraduationCap,
   Laptop,
@@ -27,13 +28,6 @@ const CATEGORY_DISPLAY: Record<string, string> = {
 
 import { boardStatus, closesLabel } from "@/lib/deadline-status";
 
-const stats = [
-  { value: "12,400+", label: "OPPORTUNITIES TRACKED" },
-  { value: "58", label: "COUNTRIES COVERED" },
-  { value: "<15s", label: "AI RESUME REVIEW" },
-  { value: "40,000+", label: "BOARDING PASSES ISSUED" },
-];
-
 const gates = [
   { num: "GATE 01", title: "Discover", desc: "AI matches opportunities to your profile, skills and interests — automatically." },
   { num: "GATE 02", title: "Prepare", desc: "AI reviews your CV, scores it against ATS systems, and drafts your cover letter." },
@@ -42,12 +36,12 @@ const gates = [
 ];
 
 const categories = [
-  { icon: GraduationCap, name: "Scholarships", count: "2,300+ open" },
-  { icon: Laptop, name: "Remote Jobs", count: "4,120+ open" },
-  { icon: FileText, name: "Internships", count: "1,850+ open" },
-  { icon: Landmark, name: "Grants", count: "760+ open" },
-  { icon: Award, name: "Fellowships", count: "540+ open" },
-  { icon: Trophy, name: "Competitions", count: "310+ open" },
+  { icon: GraduationCap, name: "Scholarships", category: "SCHOLARSHIP" },
+  { icon: Laptop, name: "Remote Jobs", category: "REMOTE_JOB" },
+  { icon: FileText, name: "Internships", category: "INTERNSHIP" },
+  { icon: Landmark, name: "Grants", category: "GRANT" },
+  { icon: Award, name: "Fellowships", category: "FELLOWSHIP" },
+  { icon: Trophy, name: "Competitions", category: "COMPETITION" },
 ];
 
 const aiFeatures = [
@@ -58,24 +52,27 @@ const aiFeatures = [
 ];
 
 const postcards = [
-  { quote: "I found the Chevening deadline three weeks before it closed, and the AI cover letter draft saved me a whole weekend.", who: "Amaka", role: "Lagos → Chevening Scholar", rating: 5, verified: true },
-  { quote: "My CV score went from 58 to 91. I started hearing back from remote roles within two weeks.", who: "Tunde", role: "Ibadan → Remote Product Design", rating: 5, verified: true },
-  { quote: "The deadline reminders alone are worth it. I used to lose track across a dozen browser tabs.", who: "Grace", role: "Abuja → Mastercard Fellow", rating: 5, verified: true },
-  { quote: "The AI Coach felt like having a career mentor on call at 2am — genuinely useful, not generic advice.", who: "Chidi", role: "Enugu → UX Research Intern", rating: 5, verified: true },
-  { quote: "I've tried three other job boards. This is the first one that actually matched things I'd apply to.", who: "Bisi", role: "Port Harcourt → Data Analyst", rating: 4, verified: true },
+  { quote: "I found the Chevening deadline three weeks before it closed, and the AI cover letter draft saved me a whole weekend.", who: "Amaka", role: "Lagos → Chevening Scholar", rating: 5 },
+  { quote: "My CV score went from 58 to 91. I started hearing back from remote roles within two weeks.", who: "Tunde", role: "Ibadan → Remote Product Design", rating: 5 },
+  { quote: "The deadline reminders alone are worth it. I used to lose track across a dozen browser tabs.", who: "Grace", role: "Abuja → Mastercard Fellow", rating: 5 },
+  { quote: "The AI Coach felt like having a career mentor on call at 2am — genuinely useful, not generic advice.", who: "Chidi", role: "Enugu → UX Research Intern", rating: 5 },
+  { quote: "I've tried three other job boards. This is the first one that actually matched things I'd apply to.", who: "Bisi", role: "Port Harcourt → Data Analyst", rating: 4 },
 ];
 
 export default async function LandingPage() {
-  const realOpportunitiesRaw = await getOrSetCache(
-    CACHE_KEYS.FEATURED_OPPORTUNITIES,
-    CACHE_TTL.FEATURED_OPPORTUNITIES,
-    () =>
-      prisma.opportunity.findMany({
-        where: { status: "PUBLISHED", OR: [{ deadline: null }, { deadline: { gte: new Date() } }] },
-        orderBy: { createdAt: "desc" },
-        take: 4,
-      })
-  );
+  const [realOpportunitiesRaw, homepageStats] = await Promise.all([
+    getOrSetCache(
+      CACHE_KEYS.FEATURED_OPPORTUNITIES,
+      CACHE_TTL.FEATURED_OPPORTUNITIES,
+      () =>
+        prisma.opportunity.findMany({
+          where: { status: "PUBLISHED", OR: [{ deadline: null }, { deadline: { gte: new Date() } }] },
+          orderBy: { createdAt: "desc" },
+          take: 4,
+        })
+    ),
+    getOrSetCache(CACHE_KEYS.HOMEPAGE_STATS, CACHE_TTL.HOMEPAGE_STATS, computeHomepageStats),
+  ]);
   // JSON (what the cache stores) has no Date type — a cache hit hands back
   // deadline as a string, which would crash the .getTime() calls below.
   const realOpportunities = realOpportunitiesRaw.map((o) => ({ ...o, deadline: o.deadline ? new Date(o.deadline) : null }));
@@ -86,6 +83,12 @@ export default async function LandingPage() {
     closes: closesLabel(o.deadline),
     status: boardStatus(o.deadline),
   }));
+  const stats = [
+    { value: roundedCount(homepageStats.totalOpportunities), label: "OPPORTUNITIES TRACKED" },
+    { value: String(homepageStats.countriesCovered), label: "COUNTRIES COVERED" },
+    { value: "<15s", label: "AI RESUME REVIEW" },
+    { value: roundedCount(homepageStats.applicationsTracked), label: "APPLICATIONS TRACKED" },
+  ];
   return (
     <div>
       <Navbar />
@@ -133,7 +136,7 @@ export default async function LandingPage() {
               </div>
             </FadeInSection>
             <FadeInSection delayMs={320}>
-              <div className="font-mono text-xs text-ink/65">No credit card · 3-minute setup · 12,400+ opportunities tracked</div>
+              <div className="font-mono text-xs text-ink/65">No credit card · 3-minute setup · {roundedCount(homepageStats.totalOpportunities)} opportunities tracked</div>
             </FadeInSection>
           </div>
 
@@ -187,7 +190,7 @@ export default async function LandingPage() {
               </span>
               <div>
                 <h3 className="text-[15.5px] font-semibold text-ink">{c.name}</h3>
-                <span className="font-mono text-xs text-ink/65">{c.count}</span>
+                <span className="font-mono text-xs text-ink/65">{roundedCount(homepageStats.categoryCounts[c.category] ?? 0)} open</span>
               </div>
             </div>
           ))}

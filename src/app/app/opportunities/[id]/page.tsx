@@ -2,7 +2,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { renderSimpleMarkdown } from "@/lib/simple-markdown";
+import { renderSimpleMarkdown, stripMarkdownForPreview } from "@/lib/simple-markdown";
 import { FileText, Users, ClipboardList, ListChecks, Gift } from "lucide-react";
 import ReportOpportunityButton from "@/components/ui/ReportOpportunityButton";
 import { findSimilarOpportunities } from "@/lib/vector-search";
@@ -13,10 +13,6 @@ import OpportunityActions from "@/components/ui/OpportunityActions";
 function formatDate(d: Date | null) {
   if (!d) return "No deadline";
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-}
-
-function stripMarkdownForPreview(text: string): string {
-  return text.replace(/\*\*(.+?)\*\*/g, "$1").replace(/\*(.+?)\*/g, "$1").replace(/^- /gm, "").replace(/\n/g, " ").trim();
 }
 
 export default async function OpportunityDetailPage({ params }: { params: Promise<{ id: string }> }) {

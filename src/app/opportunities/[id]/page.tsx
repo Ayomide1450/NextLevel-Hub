@@ -3,7 +3,8 @@ import OpportunityImage from "@/components/ui/OpportunityImage";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
-import { renderSimpleMarkdown } from "@/lib/simple-markdown";
+import { renderSimpleMarkdown, stripMarkdownForPreview } from "@/lib/simple-markdown";
+import { buildOpportunityJsonLd } from "@/lib/structured-data";
 import { FileText, Users, ClipboardList, ListChecks, Gift } from "lucide-react";
 import ReportOpportunityButton from "@/components/ui/ReportOpportunityButton";
 import { findSimilarOpportunities } from "@/lib/vector-search";
@@ -22,10 +23,6 @@ import Footer from "@/components/layout/Footer";
 function formatDate(d: Date | null) {
   if (!d) return "No deadline";
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-}
-
-function stripMarkdownForPreview(text: string): string {
-  return text.replace(/\*\*(.+?)\*\*/g, "$1").replace(/\*(.+?)\*/g, "$1").replace(/^- /gm, "").replace(/\n/g, " ").trim();
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
@@ -88,6 +85,13 @@ export default async function PublicOpportunityDetailPage({ params }: { params: 
     <div>
       <Navbar />
       <main>
+      <script
+        type="application/ld+json"
+        // title/organization are admin/recruiter free text, so this can't just be JSON.stringify'd
+        // directly into the page — escaping "<" stops a literal "</script>" inside either field from
+        // closing this tag early and having the rest interpreted as HTML.
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(buildOpportunityJsonLd(opportunity)).replace(/</g, "\\u003c") }}
+      />
       <div className="max-w-5xl mx-auto px-4 sm:px-8 py-10">
         <Link href="/opportunities" className="font-mono text-[13px] text-ink/65 font-semibold mb-6 inline-block">
           ← Back to Opportunities

@@ -49,3 +49,8 @@ export function renderSimpleMarkdown(text: string): string {
 
   return html.join("\n");
 }
+
+/** Flattens markdown formatting into plain text — for previews (meta descriptions, cards) where tags aren't rendered. */
+export function stripMarkdownForPreview(text: string): string {
+  return text.replace(/\*\*(.+?)\*\*/g, "$1").replace(/\*(.+?)\*/g, "$1").replace(/^- /gm, "").replace(/\n/g, " ").trim();
+}
