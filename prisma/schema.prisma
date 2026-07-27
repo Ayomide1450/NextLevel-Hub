@@ -433,6 +433,24 @@ model RateLimitEvent {
   @@index([key, createdAt])
 }
 
+// App-level equivalent of a fail2ban jail: RateLimitEvent already throttles
+// (delays) repeated auth failures, but never cuts an IP off entirely. This
+// table is the actual "ban" — once an IP crosses the failure threshold within
+// the find-window (see src/lib/ip-ban.ts), every request from it is rejected
+// outright until expiresAt, regardless of which account it's trying next.
+// DB-backed for the same reason as RateLimitEvent: Vercel's serverless
+// instances share no memory, and there's no persistent host to run real
+// fail2ban (which tails auth logs via SSH) against.
+model BannedIp {
+  id        String   @id @default(cuid())
+  ip        String   @unique
+  reason    String
+  bannedAt  DateTime @default(now())
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
 // Backs the public /contact form. Not tied to a User — anyone can reach out,
 // logged in or not.
 model ContactMessage {

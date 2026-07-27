@@ -2,26 +2,38 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
+import { formatDateOnly } from "@/lib/format";
 import UserRoleSelect from "@/components/ui/UserRoleSelect";
 import UserSecurityActions from "@/components/ui/UserSecurityActions";
 import CompanyVerifyBadge from "@/components/ui/CompanyVerifyBadge";
+import Pagination from "@/components/ui/Pagination";
+
+const PAGE_SIZE = 25;
 
 export default async function AdminUsersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ role?: string }>;
+  searchParams: Promise<{ role?: string; page?: string }>;
 }) {
   const admin = await getVerifiedAdmin("MANAGER");
   if (!admin) redirect("/admin");
 
-  const { role } = await searchParams;
+  const { role, page } = await searchParams;
   const roleFilter = role && ["USER", "PREMIUM", "RECRUITER"].includes(role) ? role : undefined;
+  const currentPage = Math.max(1, parseInt(page || "1", 10) || 1);
+  const where = roleFilter ? { role: roleFilter as never } : {};
 
-  const users = await prisma.user.findMany({
-    where: roleFilter ? { role: roleFilter as never } : {},
-    orderBy: { createdAt: "desc" },
-    include: { profile: { select: { company: true, companyVerified: true } } },
-  });
+  const [users, total] = await Promise.all([
+    prisma.user.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      include: { profile: { select: { company: true, companyVerified: true } } },
+      skip: (currentPage - 1) * PAGE_SIZE,
+      take: PAGE_SIZE,
+    }),
+    prisma.user.count({ where }),
+  ]);
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   const filters = [
     { label: "All", value: undefined },
@@ -33,7 +45,7 @@ export default async function AdminUsersPage({
   return (
     <div>
       <div className="flex items-center justify-between mb-4">
-        <h2 className="font-display text-2xl text-ink font-semibold">Customers ({users.length})</h2>
+        <h2 className="font-display text-2xl text-ink font-semibold">Customers ({total})</h2>
       </div>
       <div className="flex gap-2 mb-5">
         {filters.map((f) => (
@@ -76,7 +88,7 @@ export default async function AdminUsersPage({
                     )}
                   </td>
                   <td className="px-5 py-3 text-ink/65">{u.email}</td>
-                  <td className="px-5 py-3 text-ink/65 font-mono text-xs">{u.createdAt.toLocaleDateString()}</td>
+                  <td className="px-5 py-3 text-ink/65 font-mono text-xs">{formatDateOnly(u.createdAt)}</td>
                   <td className="px-5 py-3"><UserRoleSelect id={u.id} role={u.role} /></td>
                   <td className="px-5 py-3 text-xs">
                     {u.suspended && <span className="text-coral font-semibold">Suspended</span>}
@@ -102,6 +114,7 @@ export default async function AdminUsersPage({
         </table>
         </div>
       </div>
+      <Pagination currentPage={currentPage} totalPages={totalPages} />
     </div>
   );
 }

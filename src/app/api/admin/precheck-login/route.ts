@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { verifyAdminCredentials, TwoFactorRequired, InvalidTwoFactorCode } from "@/lib/credentials-auth";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { isIpBanned, recordFailedAuthAttempt } from "@/lib/ip-ban";
+import { logError } from "@/lib/error-log";
 
 // POST /api/admin/precheck-login — { email, password, code? }
 // Same reasoning as the regular /api/auth/precheck-login: NextAuth's own
@@ -10,6 +12,10 @@ import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 // show "enter your 2FA code" instead of a wrong-password-shaped error.
 export async function POST(request: Request) {
   const ip = getClientIp(request);
+
+  const ban = await isIpBanned(ip);
+  if (ban.banned) return NextResponse.json({ ok: false, reason: "IP_BANNED", retryAfterMs: ban.retryAfterMs }, { status: 403 });
+
   const { allowed } = await checkRateLimit(`admin-login:${ip}`, 10, 5 * 60 * 1000);
   if (!allowed) return NextResponse.json({ ok: false, reason: "RATE_LIMITED" });
 
@@ -18,12 +24,22 @@ export async function POST(request: Request) {
 
   try {
     const admin = await verifyAdminCredentials(email, password, code);
-    if (!admin) return NextResponse.json({ ok: false, reason: "WRONG_CREDENTIALS" });
+    if (!admin) {
+      // Admin surface is higher-value than regular login, so it gets its own
+      // failure-counter scope ("admin-login") — a spray against admin
+      // accounts bans the IP independently of ordinary customer-login noise.
+      await recordFailedAuthAttempt("admin-login", ip);
+      return NextResponse.json({ ok: false, reason: "WRONG_CREDENTIALS" });
+    }
     return NextResponse.json({ ok: true });
   } catch (err) {
     if (err instanceof TwoFactorRequired) return NextResponse.json({ ok: false, reason: "TWO_FACTOR_REQUIRED" });
-    if (err instanceof InvalidTwoFactorCode) return NextResponse.json({ ok: false, reason: "INVALID_TWO_FACTOR_CODE" });
+    if (err instanceof InvalidTwoFactorCode) {
+      await recordFailedAuthAttempt("admin-login", ip);
+      return NextResponse.json({ ok: false, reason: "INVALID_TWO_FACTOR_CODE" });
+    }
     console.error("Admin precheck-login error:", err);
+    logError("api/admin/precheck-login", err);
     return NextResponse.json({ ok: false, reason: "WRONG_CREDENTIALS" });
   }
 }

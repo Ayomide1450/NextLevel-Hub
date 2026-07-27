@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { assertValidDeletionTransition, InvalidDeletionTransition } from "@/lib/deletion-workflow";
 import { logAdminAction } from "@/lib/admin-audit";
+import { logError } from "@/lib/error-log";
 
 // POST — MASTER only, final approval. This is the ONLY step that actually deletes the row.
 export async function POST(_request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -17,7 +18,9 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     assertValidDeletionTransition(existing.status, "approve");
   } catch (err) {
     if (err instanceof InvalidDeletionTransition) return NextResponse.json({ error: err.message }, { status: 400 });
-    throw err;
+    console.error("Unexpected error approving opportunity deletion:", err);
+    logError("api/opportunities/[id]/approve-deletion", err);
+    return NextResponse.json({ error: "Something went wrong. Please try again." }, { status: 500 });
   }
 
   await prisma.opportunity.update({ where: { id }, data: { status: "DELETED", deletedAt: new Date() } });

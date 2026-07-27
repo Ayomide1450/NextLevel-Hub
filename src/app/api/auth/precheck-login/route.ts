@@ -2,9 +2,11 @@ import { NextResponse } from "next/server";
 import { verifyUserCredentials, EmailNotVerified, AccountLocked, AccountSuspended, PasswordResetRequired, TwoFactorRequired, InvalidTwoFactorCode } from "@/lib/credentials-auth";
 import { getDeviceIdFromCookieHeader, computeFingerprint, isDeviceTrusted, trustDevice, sendDeviceVerificationCode, verifyDeviceCode } from "@/lib/device-trust";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { isIpBanned, recordFailedAuthAttempt } from "@/lib/ip-ban";
 import { sendLoginAlertEmail } from "@/lib/email";
 import { lookupCountry } from "@/lib/geo-ip";
 import { prisma } from "@/lib/prisma";
+import { logError } from "@/lib/error-log";
 
 const LOGIN_RATE_LIMIT = 10; // per IP, per window — generous, since account-level lockout is the real protection
 const LOGIN_RATE_WINDOW_MS = 5 * 60 * 1000;
@@ -37,6 +39,10 @@ export async function POST(request: Request) {
   // below — this catches an attacker spraying many different email addresses
   // from one IP, which per-account lockout alone wouldn't catch.
   const ip = getClientIp(request);
+
+  const ban = await isIpBanned(ip);
+  if (ban.banned) return NextResponse.json({ ok: false, reason: "IP_BANNED", retryAfterMs: ban.retryAfterMs }, { status: 403 });
+
   const { allowed } = await checkRateLimit(`login:${ip}`, LOGIN_RATE_LIMIT, LOGIN_RATE_WINDOW_MS);
   if (!allowed) {
     return NextResponse.json({ ok: false, reason: "RATE_LIMITED" }, { status: 429 });
@@ -50,13 +56,19 @@ export async function POST(request: Request) {
     if (err instanceof AccountSuspended) return NextResponse.json({ ok: false, reason: "ACCOUNT_SUSPENDED" });
     if (err instanceof PasswordResetRequired) return NextResponse.json({ ok: false, reason: "PASSWORD_RESET_REQUIRED" });
     if (err instanceof TwoFactorRequired) return NextResponse.json({ ok: false, reason: "TWO_FACTOR_REQUIRED" });
-    if (err instanceof InvalidTwoFactorCode) return NextResponse.json({ ok: false, reason: "INVALID_TWO_FACTOR_CODE" });
+    if (err instanceof InvalidTwoFactorCode) {
+      await recordFailedAuthAttempt("login", ip);
+      return NextResponse.json({ ok: false, reason: "INVALID_TWO_FACTOR_CODE" });
+    }
     if (err instanceof AccountLocked) {
       return NextResponse.json({ ok: false, reason: "ACCOUNT_LOCKED", retryAfterMs: err.retryAfterMs });
     }
     throw err;
   }
-  if (!user) return NextResponse.json({ ok: false, reason: "WRONG_CREDENTIALS" });
+  if (!user) {
+    await recordFailedAuthAttempt("login", ip);
+    return NextResponse.json({ ok: false, reason: "WRONG_CREDENTIALS" });
+  }
 
   // Device trust — same fail-open principle as auth.ts: any error in this
   // block should let the login through rather than block it.
@@ -74,7 +86,10 @@ export async function POST(request: Request) {
 
     if (code) {
       const valid = await verifyDeviceCode(user.id, fingerprint, code);
-      if (!valid) return NextResponse.json({ ok: false, reason: "INVALID_DEVICE_CODE" });
+      if (!valid) {
+        await recordFailedAuthAttempt("login", ip);
+        return NextResponse.json({ ok: false, reason: "INVALID_DEVICE_CODE" });
+      }
       await trustDevice(user.id, fingerprint);
       sendLoginAlertEmail(user.email, "NEW_DEVICE", userAgent).catch(() => {});
       return NextResponse.json({ ok: true });
@@ -84,6 +99,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, reason: "NEW_DEVICE_CODE_SENT" });
   } catch (err) {
     console.error("Device-trust precheck failed, allowing login through:", err);
+    logError("api/auth/precheck-login", err);
     return NextResponse.json({ ok: true });
   }
 }

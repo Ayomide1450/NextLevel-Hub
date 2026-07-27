@@ -55,7 +55,7 @@ export default async function PublicOpportunitiesPage() {
               const s = STATUS_STYLES[status];
               return (
                 <Link key={o.id} href={`/opportunities/${o.id}`} className="group bg-white border border-line rounded-2xl overflow-hidden hover:border-ink hover:shadow-[0_20px_40px_-24px_rgba(18,32,59,0.25)] transition block">
-                  <div className="relative w-full h-36">
+                  <div className="relative w-full aspect-[16/9]">
                     <OpportunityImage
                       imageUrl={o.imageUrl}
                       sizes="(max-width: 768px) 100vw, 50vw"

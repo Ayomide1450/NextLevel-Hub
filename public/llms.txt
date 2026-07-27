@@ -1,0 +1,18 @@
+# NextLevel Hub
+
+> A career/opportunity platform: discover, prepare for, and apply to scholarships, jobs, internships, grants, and fellowships. Free to browse; an account is required to save opportunities, apply, or use AI tools (resume review, cover letter drafting, AI coach).
+
+NextLevel Hub aggregates real, currently-open opportunities from verified sources (crawled and AI-extracted), each with eligibility, required documents, how-to-apply steps, and a deadline. Listings are plain HTML pages, one per opportunity, each carrying schema.org JSON-LD (`JobPosting` for jobs/internships, `Article` otherwise) — parse that instead of scraping the rendered layout.
+
+## Key pages
+
+- [Browse opportunities](/opportunities): full, filterable listing of every currently open opportunity — the canonical index for this site's content.
+- [Opportunity detail pages](/opportunities/): one per listing, at `/opportunities/{id}`; full text of eligibility, required documents, how-to-apply, and benefits.
+- [Sitemap](/sitemap.xml): complete, machine-readable list of every public URL on this site, updated on every deploy.
+- [About](/about): what this platform is and who runs it.
+
+## Notes for automated access
+
+- `/robots.txt` disallows `/app/`, `/admin/`, `/recruiter/`, `/api/`, and `/interview/` — those are authenticated product surfaces, not content, and are correctly excluded from crawling/indexing.
+- Opportunity data changes frequently (deadlines pass, new listings are added) — prefer fetching fresh rather than caching content from this site for more than a few hours.
+- There is no public read API. Structured data is only exposed via the JSON-LD embedded in each opportunity detail page and via `/sitemap.xml`.

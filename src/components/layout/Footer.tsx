@@ -17,6 +17,7 @@ const columns = [
       { label: "About", href: "/about" },
       { label: "Careers", href: "/careers" },
       { label: "For Recruiters", href: "/for-recruiters" },
+      { label: "Support", href: "/support" },
       { label: "Contact", href: "/contact" },
     ],
   },

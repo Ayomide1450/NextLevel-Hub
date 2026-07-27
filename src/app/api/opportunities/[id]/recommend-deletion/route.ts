@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { assertValidDeletionTransition, buildDeletionUpdate, InvalidDeletionTransition } from "@/lib/deletion-workflow";
+import { logError } from "@/lib/error-log";
 
 // POST — MANAGER+ reviews a STAFF deletion request and recommends it onward to MASTER.
 export async function POST(_request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -16,7 +17,9 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     assertValidDeletionTransition(existing.status, "recommend");
   } catch (err) {
     if (err instanceof InvalidDeletionTransition) return NextResponse.json({ error: err.message }, { status: 400 });
-    throw err;
+    console.error("Unexpected error recommending opportunity deletion:", err);
+    logError("api/opportunities/[id]/recommend-deletion", err);
+    return NextResponse.json({ error: "Something went wrong. Please try again." }, { status: 500 });
   }
 
   const updated = await prisma.opportunity.update({

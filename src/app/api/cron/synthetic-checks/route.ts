@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { sendAlertEmail } from "@/lib/email";
 import { analyzeIssue } from "@/lib/ops-ai-analysis";
+import { backfillMissingEmbeddings } from "@/lib/vector-search";
+import { logError } from "@/lib/error-log";
 
 const APP_URL = process.env.NEXTAUTH_URL || "http://localhost:3000";
 
@@ -71,5 +73,19 @@ export async function GET(request: Request) {
     }
   }
 
-  return NextResponse.json({ checkedAt: new Date().toISOString(), results });
+  // Piggybacks on this same daily cron slot rather than requesting a new
+  // one — semantic search silently excludes any opportunity whose embedding
+  // failed to generate at create time (embeddings.ts never throws, just
+  // returns null), and previously the only catch-up path was an admin
+  // remembering to click a button on /admin/ai-suggestions after noticing
+  // search results looked thin. This makes it self-healing.
+  let embeddingBackfill = null;
+  try {
+    embeddingBackfill = await backfillMissingEmbeddings(25);
+  } catch (err) {
+    console.error("Daily embedding backfill failed:", err);
+    logError("cron/synthetic-checks:embedding-backfill", err);
+  }
+
+  return NextResponse.json({ checkedAt: new Date().toISOString(), results, embeddingBackfill });
 }

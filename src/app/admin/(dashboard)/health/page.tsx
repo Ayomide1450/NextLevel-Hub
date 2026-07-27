@@ -4,6 +4,7 @@ import ErrorAnalyzer from "./ErrorAnalyzer";
 import ResolveErrorButton from "./ResolveErrorButton";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { redirect } from "next/navigation";
+import { formatDateTime } from "@/lib/format";
 
 async function checkDb() {
   try {
@@ -60,7 +61,15 @@ export default async function AdminHealthPage() {
   const groqOk = Boolean(process.env.GROQ_API_KEY);
   const resendOk = Boolean(process.env.RESEND_API_KEY);
   const supabaseOk = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
-  const alertsOk = Boolean(process.env.ALERT_EMAIL && process.env.RESEND_API_KEY);
+  // NOTIFY_ADMIN (lib/email-addresses.ts) always resolves to something —
+  // NOTIFY_EMAIL_ADMIN, then the legacy ALERT_EMAIL, then a hardcoded
+  // admin@nextlevelhub.xyz default — so the only real blocker for alert
+  // emails actually sending is whether Resend itself is configured. The
+  // previous check only looked at the legacy ALERT_EMAIL var and would
+  // report "Missing" even when alerts were correctly going out to the
+  // default address, which was actively misleading.
+  const alertsOk = resendOk;
+  const alertDestination = process.env.NOTIFY_EMAIL_ADMIN || process.env.ALERT_EMAIL || "admin@nextlevelhub.xyz";
 
   // Group the actual error rows by source, so each page/route's errors sit
   // together in their own expandable section instead of one long
@@ -89,7 +98,7 @@ export default async function AdminHealthPage() {
           <StatusRow label="AI (Groq)" ok={groqOk} detail={groqOk ? undefined : "GROQ_API_KEY not set"} />
           <StatusRow label="Email (Resend)" ok={resendOk} detail={resendOk ? undefined : "RESEND_API_KEY not set"} />
           <StatusRow label="File storage (Supabase Storage)" ok={supabaseOk} detail={supabaseOk ? undefined : "Storage env vars not set"} />
-          <StatusRow label="Email alerts" ok={alertsOk} detail={alertsOk ? undefined : "Set ALERT_EMAIL to get emailed when something breaks"} />
+          <StatusRow label="Email alerts" ok={alertsOk} detail={alertsOk ? `Sent to ${alertDestination}` : "RESEND_API_KEY not set — alerts can't send regardless of destination address"} />
         </div>
 
         <div className="bg-white border border-line rounded-2xl p-6">
@@ -133,7 +142,7 @@ export default async function AdminHealthPage() {
                 <span className="font-mono text-sm text-teal font-semibold">{source}</span>
                 <span className="flex items-center gap-3 text-xs">
                   <span className="text-coral font-semibold">{errors.length} shown</span>
-                  <span className="text-ink/40">most recent {errors[0].createdAt.toLocaleString()}</span>
+                  <span className="text-ink/40">most recent {formatDateTime(errors[0].createdAt)}</span>
                 </span>
               </summary>
               <div className="border-t border-line">
@@ -142,7 +151,7 @@ export default async function AdminHealthPage() {
                     <summary className="cursor-pointer flex flex-col sm:flex-row sm:justify-between sm:items-center gap-1 text-sm">
                       <span className="text-ink break-words min-w-0">{e.message}</span>
                       <span className="flex items-center gap-3 shrink-0 sm:ml-3">
-                        <span className="text-ink/40 text-xs">{new Date(e.createdAt).toLocaleString()}</span>
+                        <span className="text-ink/40 text-xs">{formatDateTime(e.createdAt)}</span>
                         <ResolveErrorButton id={e.id} />
                       </span>
                     </summary>

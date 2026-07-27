@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { hasAdminRank, type AdminRole } from "@/lib/admin-roles";
+import { formatDateOnly } from "@/lib/format";
 
 type Item = {
   id: string;
@@ -56,10 +57,10 @@ export default function DeletionRequestRow({ item, viewerRole }: { item: Item; v
 
       <div className="text-xs text-ink/50 mb-4 space-y-0.5">
         {item.requestedByName && (
-          <p>Requested by <strong>{item.requestedByName}</strong>{item.requestedAt && ` on ${new Date(item.requestedAt).toLocaleDateString()}`}</p>
+          <p>Requested by <strong>{item.requestedByName}</strong>{item.requestedAt && ` on ${formatDateOnly(item.requestedAt)}`}</p>
         )}
         {item.recommendedByName && (
-          <p>Recommended by <strong>{item.recommendedByName}</strong>{item.recommendedAt && ` on ${new Date(item.recommendedAt).toLocaleDateString()}`}</p>
+          <p>Recommended by <strong>{item.recommendedByName}</strong>{item.recommendedAt && ` on ${formatDateOnly(item.recommendedAt)}`}</p>
         )}
       </div>
 

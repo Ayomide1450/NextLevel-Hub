@@ -1,0 +1,170 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+NextLevel Hub — a Next.js 15 (App Router) career/opportunity platform: discover, prepare for, and apply
+to scholarships, jobs, internships, grants, and fellowships. Three distinct account types share the
+codebase: regular users (customer-facing `/app/*`), recruiters (`/recruiter/*`), and staff admins
+(`/admin/*`, a completely separate identity from customer accounts).
+
+## Commands
+
+```bash
+npm run dev             # start dev server
+npm run build            # production build
+npm run lint              # next lint
+npm run typecheck        # tsc --noEmit
+npm run test               # vitest run (single run, CI mode)
+npm run test:watch      # vitest watch mode
+npx vitest run src/lib/__tests__/rate-limit.test.ts   # run a single test file
+```
+
+Database (Prisma + Postgres/Supabase):
+```bash
+npx prisma generate      # regenerate client after schema.prisma changes
+npx prisma db push        # push schema changes (no migration files — this project uses db push, not migrate)
+npx prisma db seed         # seed 8 sample opportunities (prisma/seed.js)
+npx prisma studio           # browser-based DB editor — also how you promote a user to ADMIN role or AdminUser row
+```
+
+There are no Prisma migration files — schema changes go straight through `db push`. When editing
+`prisma/schema.prisma`, run `npx prisma generate` before typechecking or the client types will be stale.
+
+CI (`.github/workflows/build-check.yml`) runs lint, typecheck, and test as parallel jobs, then build only
+if all three pass. Match that locally before pushing: `npm run lint && npm run typecheck && npm run test`.
+
+## Architecture
+
+### Three separate identity systems, one Auth.js instance
+
+- **Customer accounts** — `User` model, `Role` enum (`USER` / `PREMIUM` / `RECRUITER`). Recruiter is a
+  *role* on the same `User` row, not a separate account type — see the middleware note below on why that
+  matters.
+- **Admin accounts** — entirely separate `AdminUser` model, own login at `/admin/login`, own credentials
+  provider (`admin-credentials`), and its own three/four-tier rank hierarchy (`AdminRole`: `STAFF` <
+  `MANAGER` < `MASTER` < `WEB_MASTER`, see `src/lib/admin-roles.ts`). An admin does not need, and by
+  default won't have, a `User` row at all.
+- Both identities flow through the *same* NextAuth instance (`src/auth.ts`), distinguished at the JWT
+  level by `token.accountType` (`"admin"` vs `"user"`), set based on which Credentials provider fired.
+
+`src/auth.config.ts` vs `src/auth.ts`: the config file holds only the Edge-safe subset (JWT/session
+callbacks, zero providers) because `middleware.ts` runs in the Edge Runtime and can't bundle
+bcryptjs/Node crypto. `src/auth.ts` spreads that config and adds the full provider list (Google,
+LinkedIn, two Credentials providers, plus duplicate `google-login`/`linkedin-login` provider IDs used
+only by the login page — Auth.js's `signIn` callback can't tell which *page* triggered a sign-in, so
+distinguishing "let Google create a new account from signup, but not from login" requires registering
+the provider twice under different IDs). If you touch the `jwt`/`session` callbacks or the `pages`/
+`session` config, keep both files in sync — they're copied verbatim by design, not shared by import.
+
+`src/middleware.ts` is the single access-control chokepoint for `/app/*`, `/admin/*`, `/recruiter/*`. It
+also assigns a long-lived device-id cookie (`nlh_device_id`) on every non-API page visit, and enforces
+maintenance mode (`MAINTENANCE_MODE=true` env var). A `Role: RECRUITER` user hitting `/app/*` gets
+redirected to `/recruiter/dashboard` — this exists specifically because recruiter is a role on the same
+`User` row as a normal account, so without this check a recruiter could reach `/app/settings` and delete
+the account that their recruiter identity also lives on.
+
+### Device-trust / new-device verification
+
+Credentials login (email/password only — OAuth providers do their own device checks) runs an extra
+device-recognition step in `src/auth.ts`'s `authorize()`: an unrecognized device pauses login and emails
+a 6-digit code (`src/lib/device-trust.ts`, `TrustedDevice` / `LoginVerificationCode` models) instead of
+completing sign-in immediately. This is deliberately fail-open — any error in that path (DB hiccup,
+missing migration, IP volatility) logs and lets the real credentials through rather than ever bricking a
+legitimate login. Device identity is a stable cookie assigned by middleware, not an IP/user-agent hash
+— IP hashing was tried first and caused a real lockout on Vercel's edge network / mobile carriers, where
+the same device can report a different IP between requests.
+
+### AI abstraction with automatic multi-provider fallback
+
+`src/lib/ai.ts` is the single entry point every AI feature (Resume Analyzer, Cover Letter Generator, AI
+Coach) must go through — never call a provider SDK/API directly from a route. Provider order: Groq
+(primary) → Gemini → OpenRouter → Mistral, each skipped if its API key isn't set. Add a key, get
+automatic fallback, zero code changes elsewhere. Two entry points: `generateChatReply()` (plain text) and
+`generateJson<T>()` (JSON-mode, caller validates the parsed shape). Despite the README/package.json
+mentioning OpenAI, the app does **not** use OpenAI — Groq is the real primary provider.
+
+Embeddings (`src/lib/embeddings.ts`) are a separate concern from chat, backed by Gemini's
+`gemini-embedding-001` at 768 dimensions — Prisma has no native vector scalar, so `Opportunity.embedding`
+(a pgvector column) is read/written only via `$executeRaw`/`$queryRaw`, never through the normal Prisma
+client API. See `src/lib/vector-search.ts` for how it's queried.
+
+### Opportunity deletion approval chain
+
+Opportunities are never hard-deleted by non-MASTER admins. `STAFF` requests a deletion → `MANAGER`
+recommends it upward → `MASTER`/`WEB_MASTER` gives final approval. Tracked via plain string columns on
+`Opportunity` (`deletionRequestedBy`, `deletionRecommendedBy`, etc.) rather than a relation to
+`AdminUser`, so admin accounts can be rotated/deleted without cascading into opportunity history. The
+same checks-and-balances pattern shows up again in `SecurityActionRequest` (STAFF/MANAGER can't
+unilaterally suspend/force-reset/logout a user — only MASTER+ can act immediately, everyone else must
+request and get sign-off).
+
+### Rate limiting and usage metering
+
+Both are DB-backed (`RateLimitEvent`, `UsageEvent` models), not in-memory — required because Vercel runs
+multiple concurrent serverless instances that don't share memory. `src/lib/rate-limit.ts`'s
+`checkRateLimit()` uses a sliding window: it counts rows in the trailing window rather than a
+midnight-resetting counter, so there's no cron needed to "reset" anything. `UsageEvent` (one row per
+billable AI action — `RESUME_ANALYSIS` / `COACH_MESSAGE` / `COVER_LETTER`) works the same way and is what
+gates free-tier usage limits per `src/lib/usage.ts`.
+
+### Payments and premium
+
+Two independent providers — Paystack (NGN) and NOWPayments (crypto/USD) — both funnel into the same
+`grantPremiumForReference()` in `src/lib/premium.ts`, which is idempotent and extends (not replaces)
+`User.premiumUntil` based on the purchased tier's duration (`src/lib/pricing.ts`). Each provider verifies
+success its own way (webhook is authoritative; the callback page redirect is best-effort UX) before
+calling the shared grant function. Stripe is referenced in `.env.example` but not actually wired up.
+
+### Content pipeline: nightly crawl → AI extraction
+
+`scripts/crawl.py` runs nightly via GitHub Actions (`.github/workflows/crawl.yml`, free CI minutes, no
+server) using Crawl4AI against sources in `scripts/sources.json`, writing raw markdown directly to
+`RawCrawlResult` via a plain Postgres connection — completely outside the Next.js app / Prisma Client.
+The Next.js side (`/api/admin/process-crawl-queue`) later turns unprocessed rows into `AI_DRAFT`
+opportunities using the same AI-extraction path as the Tavily live-search pipeline
+(`src/lib/tavily.ts`).
+
+### Notifications
+
+Two distinct systems: `Campaign` (targeted/scheduled outreach to matching users, sent as in-app
+`Notification` rows) vs. announcements (broadcast to everyone immediately). Digest emails run off
+`NotificationSubscription.lastSentAt` as a sliding cursor via the `/api/cron/send-digests` Vercel Cron job
+(see `vercel.json`) — "new" opportunities are just "created after the cursor," no separate tracking
+needed. Default frequency is `WEEKLY` given Resend's 100/day free-tier cap; daily/instant are opt-in.
+
+### Support chat
+
+Polling-based (client asks "any new messages?" on an interval), not a third-party realtime service —
+deliberate, to avoid a new signup/API key/cost. `SupportConversation` / `SupportMessage` for
+customer-to-admin support; `ApplicationMessage` is the analogous but separate thread scoped to one
+recruiter/candidate application (not general chat).
+
+### Directory map
+
+- `src/app/(auth)/*` — public login/signup/password-reset pages
+- `src/app/app/*` — customer-facing authenticated app (dashboard, opportunities, resume, cover letters,
+  applications, coach)
+- `src/app/admin/(dashboard)/*` — admin panel, gated by `AdminRole` rank checks
+- `src/app/recruiter/(dashboard)/*` — recruiter panel (post jobs, review applicants, analytics)
+- `src/app/api/*` — route handlers, mirrors the three zones above (`api/admin/*`, `api/recruiter/*`,
+  plus shared `api/opportunities/*`, `api/ai/*`, `api/payments/*`, `api/cron/*`)
+- `src/lib/*` — all business logic and integrations; routes should stay thin and delegate here
+- `prisma/schema.prisma` — single source of truth for the data model; read the inline comments before
+  changing a model, most non-obvious columns (denormalized fields, plain-string admin references, soft
+  deletes) have a "why" documented right above them
+- `scripts/` — standalone Python crawler, runs outside the Next.js app entirely
+
+## Conventions worth knowing before editing
+
+- Path alias `@/*` → `src/*` (configured in both `tsconfig.json` and `vitest.config.ts` — the latter uses
+  a manual alias instead of `vite-tsconfig-paths`, which breaks on Windows).
+- Soft deletes: `Opportunity.deletedAt` + `status` flip, never a hard delete from user-facing code —
+  existing `status: "PUBLISHED"` filters already exclude these.
+- Denormalization is intentional in several places (`postedByAdminName`, `adminName` on audit logs,
+  `AdminAuditLog`) specifically so attribution survives an admin account being deleted later — don't
+  "normalize" these into relations.
+- Tests live beside what they test in `src/lib/__tests__/`, run under plain Node via Vitest (not
+  Next.js's runtime) — keep files like `admin-roles.ts` free of Next/Prisma imports if they're imported
+  by both client components and tests.

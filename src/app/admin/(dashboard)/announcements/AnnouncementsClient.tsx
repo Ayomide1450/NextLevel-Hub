@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect } from "react";
+import { formatDateTime } from "@/lib/format";
 
 type Notification = { id: string; message: string; createdAt: string };
 
@@ -59,7 +60,7 @@ export default function AnnouncementsClient() {
       {recent.map((n) => (
         <div key={n.id} className="text-sm text-ink border-b border-line/50 py-2.5">
           {n.message}
-          <div className="text-ink/40 text-xs mt-1">{new Date(n.createdAt).toLocaleString()}</div>
+          <div className="text-ink/40 text-xs mt-1">{formatDateTime(n.createdAt)}</div>
         </div>
       ))}
     </>

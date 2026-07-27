@@ -4,6 +4,7 @@ import { getVerifiedAdmin } from "@/lib/admin-session";
 import { assertValidDeletionTransition, buildDeletionUpdate, InvalidDeletionTransition } from "@/lib/deletion-workflow";
 import { logAdminAction } from "@/lib/admin-audit";
 import { updateOpportunityEmbedding } from "@/lib/vector-search";
+import { logError } from "@/lib/error-log";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -62,7 +63,9 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
     assertValidDeletionTransition(existing.status, "request");
   } catch (err) {
     if (err instanceof InvalidDeletionTransition) return NextResponse.json({ error: err.message }, { status: 400 });
-    throw err;
+    console.error("Unexpected error requesting opportunity deletion:", err);
+    logError("api/opportunities/[id] DELETE", err);
+    return NextResponse.json({ error: "Something went wrong. Please try again." }, { status: 500 });
   }
 
   const updated = await prisma.opportunity.update({

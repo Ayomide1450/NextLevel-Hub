@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { createDodoCheckout, isDodoConfigured } from "@/lib/dodo-payments";
+import { logError } from "@/lib/error-log";
 
 const APP_URL = process.env.NEXTAUTH_URL || "http://localhost:3000";
 
@@ -34,6 +35,7 @@ export async function POST() {
     return NextResponse.json({ checkoutUrl: checkout.checkout_url });
   } catch (err) {
     console.error("Dodo initialize error:", err);
+    logError("api/payments/dodo/initialize", err);
     return NextResponse.json({ error: "Couldn't start checkout. Please try again." }, { status: 502 });
   }
 }

@@ -1,10 +1,21 @@
 "use client";
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import Image from "next/image";
 import { signOut, useSession } from "next-auth/react";
-import PhoneInput from "react-phone-number-input";
 import "react-phone-number-input/style.css";
 import { COUNTRIES, EDUCATION_LEVELS, CAREER_INTERESTS, GENDER_OPTIONS } from "@/lib/options";
+
+// react-phone-number-input ships per-country calling-code/format metadata for
+// every country in the world (~53 kB gzipped even at its smallest built-in
+// size) — by far the single biggest thing in this page's JS, for one form
+// field. Loading it as its own chunk on mount, instead of bundled into the
+// page's initial JS, keeps that weight off this page's First Load JS and
+// lets the rest of the settings form become interactive without waiting on it.
+const PhoneInput = dynamic(() => import("react-phone-number-input"), {
+  ssr: false,
+  loading: () => <div className="phone-input-field h-[42px] rounded-lg bg-muted animate-pulse" />,
+});
 
 export default function SettingsForm({
   name,

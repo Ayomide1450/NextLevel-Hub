@@ -57,13 +57,26 @@ export default function OpportunityCard({
   return (
     <article className="flex flex-col sm:flex-row bg-white border border-line rounded-2xl mb-3.5 overflow-hidden">
       {imageUrl ? (
-        <div className="relative w-full h-36 sm:h-auto sm:w-32 flex-shrink-0">
-          <Image src={imageUrl} alt="" fill sizes="(max-width: 640px) 100vw, 128px" className="object-cover" />
+        // Mobile: fixed 16:9 box (width is a definite w-full there, so
+        // aspect-ratio resolves height cleanly with no ambiguity). Desktop:
+        // aspect-ratio is cancelled (sm:aspect-auto) and height goes back to
+        // auto so the box stretches to match the row's natural height — same
+        // as every other card element — with a wider 220px width (was 128px)
+        // to cut the crop-severity down without needing a fixed height, which
+        // left gaps above/below on any row taller than the image's own 16:9
+        // slice. object-contain still guarantees the image itself is never
+        // cropped — any leftover height just becomes navy letterbox, which at
+        // 220px wide is far less severe than the old narrow box.
+        <div
+          className="relative w-full aspect-[16/9] sm:aspect-auto sm:w-[220px] sm:h-auto flex-shrink-0"
+          style={{ background: "linear-gradient(135deg, #12203B, #1a2d52)" }}
+        >
+          <Image src={imageUrl} alt="" fill sizes="(max-width: 640px) 100vw, 220px" className="object-contain" />
         </div>
       ) : (
         <div
           aria-hidden="true"
-          className="w-full h-20 sm:h-auto sm:w-32 flex-shrink-0"
+          className="w-full aspect-[16/9] sm:aspect-auto sm:w-[220px] sm:h-auto flex-shrink-0"
           style={{ background: "linear-gradient(135deg, #12203B, #1a2d52)" }}
         />
       )}

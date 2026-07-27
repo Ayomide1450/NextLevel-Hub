@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { formatDateTime } from "@/lib/format";
 
 const REASON_LABEL: Record<string, string> = {
   asked_for_money: "Asked for money",
@@ -44,7 +45,7 @@ export default function ReportRow({
           <p className="text-xs text-ink/50">{organization}</p>
           <p className="text-xs text-coral font-semibold mt-1">{REASON_LABEL[reason] || reason}</p>
           {details && <p className="text-xs text-ink/65 mt-1 italic">&quot;{details}&quot;</p>}
-          <p className="text-xs text-ink/40 mt-1">Reported by {reporterName} · {new Date(createdAt).toLocaleString()}</p>
+          <p className="text-xs text-ink/40 mt-1">Reported by {reporterName} · {formatDateTime(createdAt)}</p>
         </div>
       </div>
       <div className="flex flex-wrap gap-2 mt-3">
