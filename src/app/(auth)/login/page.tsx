@@ -22,6 +22,10 @@ function reasonMessage(reason: string | undefined, retryAfterMs?: number): strin
     return `Too many failed attempts. Try again in ${minutes ?? "a few"} minute${minutes === 1 ? "" : "s"}, or reset your password.`;
   }
   if (reason === "RATE_LIMITED") return "Too many login attempts from this connection. Please wait a few minutes and try again.";
+  if (reason === "IP_BANNED") {
+    const minutes = retryAfterMs ? Math.ceil(retryAfterMs / 60000) : null;
+    return `Too many failed attempts from this network. Try again in ${minutes ?? "about an hour"}${minutes ? ` minute${minutes === 1 ? "" : "s"}` : ""}.`;
+  }
   return "Something went wrong. Please try again.";
 }
 

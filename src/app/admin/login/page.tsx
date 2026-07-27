@@ -65,6 +65,12 @@ function AdminLoginForm() {
         setLoading(false);
         return;
       }
+      if (precheck.reason === "IP_BANNED") {
+        const minutes = precheck.retryAfterMs ? Math.ceil(precheck.retryAfterMs / 60000) : null;
+        setError(`Too many failed attempts from this network. Try again in ${minutes ?? "about an hour"}${minutes ? ` minute${minutes === 1 ? "" : "s"}` : ""}.`);
+        setLoading(false);
+        return;
+      }
       logAttempt("WRONG_CREDENTIALS");
       setError("Incorrect email or password.");
       setLoading(false);

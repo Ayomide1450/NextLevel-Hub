@@ -4,8 +4,9 @@ import LinkedIn from "next-auth/providers/linkedin";
 import Credentials from "next-auth/providers/credentials";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import { prisma } from "@/lib/prisma";
-import { verifyUserCredentials, verifyAdminCredentials, EmailNotVerified } from "@/lib/credentials-auth";
+import { verifyUserCredentials, verifyAdminCredentials, EmailNotVerified, TwoFactorRequired } from "@/lib/credentials-auth";
 import { computeFingerprint, getDeviceIdFromCookieHeader, isDeviceTrusted, trustDevice, sendDeviceVerificationCode, verifyDeviceCode } from "@/lib/device-trust";
+import { isIpBanned, recordFailedAuthAttempt } from "@/lib/ip-ban";
 import { authConfig } from "@/auth.config";
 
 // Auth.js v5 masks any plain `throw new Error(...)` inside authorize() down to
@@ -20,6 +21,9 @@ class NewDeviceCodeSentError extends CredentialsSignin {
 }
 class InvalidDeviceCodeError extends CredentialsSignin {
   code = "INVALID_DEVICE_CODE";
+}
+class IpBannedError extends CredentialsSignin {
+  code = "IP_BANNED";
 }
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
@@ -72,6 +76,15 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       async authorize(credentials, request) {
         if (!credentials?.email || !credentials?.password) return null;
 
+        // Defense-in-depth backstop: the normal browser flow already gets
+        // checked (and any failure recorded) by /api/auth/precheck-login
+        // before this ever runs. This check exists for whoever calls
+        // signIn("credentials", ...) or POSTs the NextAuth callback directly,
+        // skipping that endpoint entirely.
+        const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+        const ban = await isIpBanned(ip);
+        if (ban.banned) throw new IpBannedError();
+
         let user;
         try {
           user = await verifyUserCredentials(credentials.email as string, credentials.password as string, credentials.twoFactorCode as string | undefined);
@@ -79,7 +92,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           if (err instanceof EmailNotVerified) throw new EmailNotVerifiedError();
           throw err;
         }
-        if (!user) return null;
+        if (!user) {
+          await recordFailedAuthAttempt("login", ip);
+          return null;
+        }
 
         // Device verification is a bonus security layer, not the gate to your
         // account — it must NEVER be able to fully lock out a legitimate,
@@ -143,14 +159,25 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         password: { label: "Password", type: "password" },
         code: { label: "2FA Code", type: "text" },
       },
-      async authorize(credentials) {
+      async authorize(credentials, request) {
         if (!credentials?.email || !credentials?.password) return null;
+
+        const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+        const ban = await isIpBanned(ip);
+        if (ban.banned) throw new IpBannedError();
+
         try {
-          return await verifyAdminCredentials(credentials.email as string, credentials.password as string, credentials.code as string | undefined);
-        } catch {
+          const admin = await verifyAdminCredentials(credentials.email as string, credentials.password as string, credentials.code as string | undefined);
+          if (!admin) await recordFailedAuthAttempt("admin-login", ip);
+          return admin;
+        } catch (err) {
           // TwoFactorRequired/InvalidTwoFactorCode both land here — the
           // precheck-login endpoint is what gives the UI a specific reason;
-          // this is just the real enforcement backstop.
+          // this is just the real enforcement backstop. TwoFactorRequired
+          // means the password was actually correct (just no code yet), so
+          // it must NOT count as a failed attempt — only a wrong/missing
+          // password or a wrong 2FA code should.
+          if (!(err instanceof TwoFactorRequired)) await recordFailedAuthAttempt("admin-login", ip);
           return null;
         }
       },
