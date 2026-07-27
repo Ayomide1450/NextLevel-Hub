@@ -175,8 +175,7 @@ export default async function OpportunitiesSearchPage({
 
       {opportunities.length === 0 ? (
         <div className="bg-muted rounded-2xl p-10 text-center text-ink/50 text-sm">
-          No opportunities found{q ? ` for "${q}"` : ""}. Try a different {q ? "search term" : "filter"}, or run{" "}
-          <code className="font-mono bg-white px-1.5 py-0.5 rounded">npx prisma db seed</code> to load sample data.
+          No opportunities found{q ? ` for "${q}"` : ""}. Try a different {q ? "search term" : "filter"}, or check back soon — new opportunities are added regularly.
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
