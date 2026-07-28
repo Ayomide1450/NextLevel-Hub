@@ -1,8 +1,9 @@
 "use client";
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Sparkles } from "lucide-react";
 import FormattedTextarea from "@/components/ui/FormattedTextarea";
+import { saveDraft, loadDraft, clearDraft } from "@/lib/form-draft";
 
 const categories = [
   "SCHOLARSHIP",
@@ -38,13 +39,8 @@ type Initial = {
   benefits?: string;
 };
 
-export default function OpportunityForm({
-  initial = {},
-}: {
-  initial?: Initial;
-}) {
-  const router = useRouter();
-  const [form, setForm] = useState({
+function buildFormState(initial: Initial) {
+  return {
     title: initial.title || "",
     organization: initial.organization || "",
     description: initial.description || "",
@@ -60,15 +56,73 @@ export default function OpportunityForm({
     howToApply: initial.howToApply || "",
     documentsNeeded: initial.documentsNeeded || "",
     benefits: initial.benefits || "",
-  });
+  };
+}
+
+export default function OpportunityForm({
+  initial = {},
+}: {
+  initial?: Initial;
+}) {
+  const router = useRouter();
+  const [form, setForm] = useState(() => buildFormState(initial));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [rewriting, setRewriting] = useState(false);
   const [generatingImage, setGeneratingImage] = useState(false);
   const [rewriteError, setRewriteError] = useState("");
+  const [restoredDraft, setRestoredDraft] = useState(false);
+  const [resuming, setResuming] = useState(false);
+  const hasResumedRef = useRef(false);
+
+  // Scoped to this exact record (a specific opportunity id, or "new") so a
+  // draft never bleeds into a different opportunity's edit form.
+  const draftKey = `opportunity_${initial.id ?? "new"}`;
+
+  // Restore any unsaved draft on mount — covers both "closed the tab by
+  // accident" and, more importantly, "the previous submit hit a 401/403,
+  // got redirected to /admin/login, and is now back here." A draft's
+  // `resume` flag is only ever set in that second case (see submit() below),
+  // so finding it true here means this mount IS that return trip: replay
+  // the submit automatically instead of making them fill the form again and
+  // click Save a second time.
+  useEffect(() => {
+    const draft = loadDraft<ReturnType<typeof buildFormState>>(draftKey);
+    if (!draft) return;
+    setForm(draft.data);
+    setRestoredDraft(true);
+    if (draft.resume && !hasResumedRef.current) {
+      hasResumedRef.current = true;
+      // Clear the resume flag right away so a retry that fails again for a
+      // real reason (still-invalid data, etc.) doesn't loop forever.
+      saveDraft(draftKey, draft.data, { resume: false });
+      setResuming(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Auto-retry the submit once the restored draft has actually landed in state.
+  useEffect(() => {
+    if (resuming) submit();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resuming]);
+
+  // Debounced autosave — keeps the draft current while typing so a session
+  // expiry (or an accidental tab close) never costs the admin their work.
+  useEffect(() => {
+    const timeout = setTimeout(() => saveDraft(draftKey, form), 800);
+    return () => clearTimeout(timeout);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form]);
 
   function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
+  }
+
+  function discardDraft() {
+    clearDraft(draftKey);
+    setForm(buildFormState(initial));
+    setRestoredDraft(false);
   }
 
   async function handleGenerateImage() {
@@ -146,6 +200,7 @@ export default function OpportunityForm({
 
   async function submit() {
     setError("");
+    setResuming(false);
     if (!form.title || !form.organization || !form.description) {
       setError("Please fill in all required fields.");
       return;
@@ -169,18 +224,50 @@ export default function OpportunityForm({
       body: JSON.stringify({ ...form, deadline: form.deadline || null }),
     });
 
+    if (res.status === 401 || res.status === 403) {
+      // The admin session expired (or was never valid) mid-edit. The form
+      // contents are what actually matters here, not this one request —
+      // save them as a resumable draft and send the admin to log back in.
+      // The restore effect above replays this exact submit automatically
+      // once they're back on this page, so nothing typed is lost and
+      // nothing needs to be clicked twice.
+      saveDraft(draftKey, form, { resume: true });
+      setSaving(false);
+      setError("Your session expired. Taking you to log in — your changes are saved and will resume automatically.");
+      router.push(`/admin/login?callbackUrl=${encodeURIComponent(window.location.pathname)}`);
+      return;
+    }
+
     setSaving(false);
     if (!res.ok) {
       const data = await res.json();
       setError(data.error || "Something went wrong.");
       return;
     }
+    clearDraft(draftKey);
     router.push("/admin/opportunities");
     router.refresh();
   }
 
   return (
     <div className="bg-white border border-line rounded-2xl p-6 max-w-[640px] space-y-4">
+      {resuming && (
+        <div className="bg-teal/10 border border-teal/30 text-teal text-[13px] rounded-lg px-3.5 py-2.5">
+          Session renewed — resubmitting your opportunity now...
+        </div>
+      )}
+      {restoredDraft && !resuming && (
+        <div className="flex items-center justify-between gap-3 bg-amber-50 border border-amber-200 text-amber-900 text-[13px] rounded-lg px-3.5 py-2.5">
+          <span>We restored your unsaved changes to this form.</span>
+          <button
+            type="button"
+            onClick={discardDraft}
+            className="font-semibold underline shrink-0"
+          >
+            Discard
+          </button>
+        </div>
+      )}
       {error && (
         <div className="bg-coral/10 border border-coral/30 text-coral text-[13px] rounded-lg px-3.5 py-2.5">
           {error}
@@ -408,14 +495,16 @@ export default function OpportunityForm({
 
       <button
         onClick={submit}
-        disabled={saving}
+        disabled={saving || resuming}
         className="bg-gold text-ink font-semibold text-sm px-6 py-3 rounded-xl disabled:opacity-60"
       >
-        {saving
-          ? "Saving..."
-          : initial.id
-            ? "Save changes"
-            : "Create opportunity"}
+        {resuming
+          ? "Resuming..."
+          : saving
+            ? "Saving..."
+            : initial.id
+              ? "Save changes"
+              : "Create opportunity"}
       </button>
     </div>
   );

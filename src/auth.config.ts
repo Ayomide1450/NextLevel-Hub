@@ -18,7 +18,17 @@ import { prisma } from "@/lib/prisma";
  * keep them in sync if either changes.
  */
 export const authConfig: NextAuthConfig = {
-  session: { strategy: "jwt", maxAge: 5 * 60, updateAge: 2 * 60 },
+  // maxAge is a ceiling for total inactivity, not how long an active user
+  // gets — SessionProviderWrapper polls /api/auth/session every few minutes
+  // while a tab is open (see refetchInterval there), and any poll past
+  // updateAge re-issues the JWT with a fresh expiry. That combination is
+  // what keeps someone filling out a long form (or anything else that
+  // doesn't itself trigger a session check) logged in for as long as the
+  // tab stays open, while a genuinely abandoned session still expires.
+  // Immediate forced logout (password change, "log out everywhere", admin
+  // security actions) doesn't depend on this at all — it's enforced
+  // separately via User.sessionVersion, checked in getVerifiedUserId().
+  session: { strategy: "jwt", maxAge: 8 * 60 * 60, updateAge: 5 * 60 },
   pages: {
     signIn: "/login",
     newUser: "/app/onboarding",

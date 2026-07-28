@@ -58,9 +58,8 @@ function LoginForm() {
 
   // Pre-fill a remembered email on return visits — this only ever stores an
   // email address locally, never a password or session token, and never
-  // changes how long a session lasts (see the note in AuthShell/this file's
-  // history — session duration is a deliberate 5-minute security choice and
-  // isn't something this checkbox silently overrides).
+  // changes how long a session lasts (that's controlled solely by
+  // auth.config.ts's session settings).
   useEffect(() => {
     const remembered = localStorage.getItem("nlh_remembered_email");
     if (remembered) {
