@@ -21,7 +21,7 @@ export default function PrivacyPolicyPage() {
         <h2 className="font-display text-lg text-ink font-semibold mt-8 mb-2">What we collect</h2>
         <ul className="text-ink/70 text-[15px] leading-7 list-disc pl-5 space-y-1">
           <li>Account info: name, email, and password (stored as a one-way hash, never in plain text)</li>
-          <li>Profile info you choose to add: country, education level, career interests, phone, a profile photo, your resume file</li>
+          <li>Profile info you choose to add: country, education level, career interests, gender, phone, a profile photo, your resume file</li>
           <li>For recruiters: company name and job postings you submit</li>
           <li>Content you generate: AI resume feedback, cover letters, career coach conversations, and any live support chat messages</li>
           <li>Usage data: which opportunities you view/save/apply to, login timestamps, device information used for account security (see Cookies below)</li>

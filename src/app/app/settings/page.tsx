@@ -28,6 +28,7 @@ export default async function SettingsPage() {
         name={user.name ?? ""}
         email={user.email}
         image={user.image ?? null}
+        gender={user.profile?.gender ?? ""}
         phone={user.profile?.phone ?? ""}
         country={user.profile?.country ?? ""}
         education={user.profile?.education ?? ""}

@@ -23,11 +23,11 @@ WHAT'S SUPPORTED TODAY:
 - Browse/search/filter opportunities by category; save opportunities; track applications through statuses
   (Interested, Preparing, Applied, Assessment, Interview, Offer, Rejected, Accepted).
 - Resume Studio: upload a PDF/DOCX/TXT resume (or paste text) for an AI score + section-by-section feedback.
-  Free plan: 3 analyses per rolling 24 hours.
-- AI Cover Letter generator, tailored to a specific opportunity.
-- AI Coach: chat for career/application advice. Free plan: 10 messages per rolling 24 hours.
-- Premium subscription: IS live — paid via Paystack, removes the daily AI usage limits above.
-- Settings: edit phone, country, education, career interests, portfolio/LinkedIn links, upload a profile photo and resume.
+  Free plan: 1 analysis per rolling 24 hours.
+- AI Cover Letter generator, tailored to a specific opportunity. Free plan: 1 cover letter per rolling 24 hours.
+- AI Coach: chat for career/application advice. Free plan: 5 messages per rolling 24 hours.
+- Premium subscription: IS live — paid via Paystack or crypto (NOWPayments), removes the daily AI usage limits above.
+- Settings: edit gender, phone, country, education, career interests, portfolio/LinkedIn links, upload a profile photo and resume.
   Name cannot be changed after signup; email CAN be changed (see above).
 - Delete account (in Settings, under Danger Zone) — permanent.
 - RECRUITER SIDE (fully functioning): recruiters can post jobs/opportunities at /recruiter/post-job (goes

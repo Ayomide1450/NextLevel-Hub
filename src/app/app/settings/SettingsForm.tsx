@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import Image from "next/image";
 import { signOut, useSession } from "next-auth/react";
 import "react-phone-number-input/style.css";
-import { COUNTRIES, EDUCATION_LEVELS, CAREER_INTERESTS } from "@/lib/options";
+import { COUNTRIES, EDUCATION_LEVELS, CAREER_INTERESTS, GENDER_OPTIONS } from "@/lib/options";
 
 // react-phone-number-input ships per-country calling-code/format metadata for
 // every country in the world (~53 kB gzipped even at its smallest built-in
@@ -21,6 +21,7 @@ export default function SettingsForm({
   name,
   email,
   image,
+  gender,
   phone,
   country,
   education,
@@ -32,6 +33,7 @@ export default function SettingsForm({
   name: string;
   email: string;
   image: string | null;
+  gender: string;
   phone: string;
   country: string;
   education: string;
@@ -41,7 +43,7 @@ export default function SettingsForm({
   resumeSignedUrl: string | null;
 }) {
   const { update: updateSession } = useSession();
-  const [form, setForm] = useState({ phone, country, education, portfolioUrl, linkedinUrl });
+  const [form, setForm] = useState({ gender, phone, country, education, portfolioUrl, linkedinUrl });
   const [interests, setInterests] = useState<string[]>(careerInterests);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -267,15 +269,30 @@ export default function SettingsForm({
               </div>
             )}
           </div>
-          <div>
-            <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Phone</label>
-            <PhoneInput
-              international
-              defaultCountry="NG"
-              value={form.phone}
-              onChange={(value) => setForm((f) => ({ ...f, phone: value || "" }))}
-              className="phone-input-field"
-            />
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Gender</label>
+              <select
+                value={form.gender}
+                onChange={(e) => setForm((f) => ({ ...f, gender: e.target.value }))}
+                className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm bg-white"
+              >
+                <option value="">Select</option>
+                {GENDER_OPTIONS.map((g) => (
+                  <option key={g} value={g}>{g}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Phone</label>
+              <PhoneInput
+                international
+                defaultCountry="NG"
+                value={form.phone}
+                onChange={(value) => setForm((f) => ({ ...f, phone: value || "" }))}
+                className="phone-input-field"
+              />
+            </div>
           </div>
           <div>
             <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Country</label>

@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import UpgradeModal from "@/components/ui/UpgradeModal";
 
 const tones = ["Confident", "Formal", "Conversational"];
 
@@ -13,6 +14,7 @@ function CoverLetterGeneratorForm() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [preview, setPreview] = useState("");
+  const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const opportunityId = searchParams.get("opportunityId");
 
   useEffect(() => {
@@ -40,6 +42,7 @@ function CoverLetterGeneratorForm() {
 
     if (!res.ok) {
       setError(data.error || "Something went wrong.");
+      if (data.limitReached) setShowUpgradeModal(true);
       return;
     }
     setPreview(data.content);
@@ -87,6 +90,12 @@ function CoverLetterGeneratorForm() {
           )}
         </div>
       </div>
+
+      <UpgradeModal
+        open={showUpgradeModal}
+        onClose={() => setShowUpgradeModal(false)}
+        reason="You've used today's free cover letter. Upgrade for unlimited cover letters, resume analyses, and AI Coach messages."
+      />
     </div>
   );
 }

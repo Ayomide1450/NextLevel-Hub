@@ -3,11 +3,12 @@ import type { UsageType } from "@prisma/client";
 
 // Free-plan limits per rolling 24h window. PREMIUM and ADMIN roles bypass
 // these entirely (see checkUsageLimit below). Adjust here — this is the one
-// place both numbers live.
+// place both numbers live. Deliberately tight (1/1/5) so free users get a
+// real taste of each AI feature, then hit the upgrade prompt quickly.
 export const LIMITS: Record<UsageType, number> = {
-  RESUME_ANALYSIS: 3,
-  COACH_MESSAGE: 10,
-  COVER_LETTER: 5,
+  RESUME_ANALYSIS: 1,
+  COACH_MESSAGE: 5,
+  COVER_LETTER: 1,
 };
 
 const WINDOW_MS = 24 * 60 * 60 * 1000;

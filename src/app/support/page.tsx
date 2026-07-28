@@ -189,8 +189,8 @@ const CATEGORIES: Category[] = [
         q: "What are the Premium pricing tiers?",
         a: (
           <>
-            Monthly is ₦2,000 (or $5 for USD/crypto payers). Quarterly is ₦5,000 ($13) — about 17% cheaper per
-            month than paying monthly. Yearly is ₦18,000 ($45) — 25% off, the best per-month rate. Full details on
+            Monthly is ₦5,000 (or $3.60 for USD/crypto payers). Quarterly is ₦12,500 ($9.00) — about 17% cheaper per
+            month than paying monthly. Yearly is ₦45,000 ($32.40) — 25% off, the best per-month rate. Full details on
             the <Link href="/pricing" className="font-semibold text-ink underline underline-offset-2">Pricing</Link> page.
           </>
         ),

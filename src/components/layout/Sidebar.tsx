@@ -49,6 +49,7 @@ export default function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
     isPremium: boolean;
     coach: { used: number; limit: number };
     resume: { used: number; limit: number };
+    coverLetter: { used: number; limit: number };
   } | null>(null);
 
   useEffect(() => {
@@ -107,7 +108,7 @@ export default function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           <div className="font-mono text-[11px] uppercase tracking-wide text-gold">Free plan</div>
           <p className="text-[12.5px] text-white/60 my-2.5 leading-relaxed">
             {usage.coach.used}/{usage.coach.limit} AI messages · {usage.resume.used}/{usage.resume.limit} Resume
-            Studio analyses today.
+            Studio · {usage.coverLetter.used}/{usage.coverLetter.limit} cover letter today.
           </p>
           <Link
             href="/app/upgrade"

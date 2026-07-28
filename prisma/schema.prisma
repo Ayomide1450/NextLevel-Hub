@@ -162,6 +162,7 @@ model Profile {
   userId          String   @unique
   user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   fullName        String?
+  gender          String? // candidate accounts only — lets a recruiter filter/see applicant gender on their own postings (see /recruiter/applicants)
   phone           String?
   country         String?
   education       String?

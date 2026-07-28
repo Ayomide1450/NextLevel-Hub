@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { UploadCloud, FileText, Sparkles, ArrowRight } from "lucide-react";
+import UpgradeModal from "@/components/ui/UpgradeModal";
 
 type ResumeRecord = { id: string; atsScore: number | null; createdAt: string };
 
@@ -19,6 +20,7 @@ export default function ResumeStudioPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [limitReached, setLimitReached] = useState(false);
+  const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const [history, setHistory] = useState<ResumeRecord[]>([]);
   const [uploadedFileName, setUploadedFileName] = useState("");
   const [extracting, setExtracting] = useState(false);
@@ -86,7 +88,10 @@ export default function ResumeStudioPage() {
 
     if (!res.ok) {
       setError(data.error || "Something went wrong.");
-      if (data.limitReached) setLimitReached(true);
+      if (data.limitReached) {
+        setLimitReached(true);
+        setShowUpgradeModal(true);
+      }
       return;
     }
     router.push(`/app/resume/${data.id}`);
@@ -200,6 +205,12 @@ export default function ResumeStudioPage() {
           </div>
         </>
       )}
+
+      <UpgradeModal
+        open={showUpgradeModal}
+        onClose={() => setShowUpgradeModal(false)}
+        reason="You've used today's free Resume Studio analysis. Upgrade for unlimited analyses, cover letters, and AI Coach messages."
+      />
     </div>
   );
 }

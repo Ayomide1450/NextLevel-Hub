@@ -18,7 +18,7 @@ export async function PATCH(request: Request) {
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const body = await request.json();
-  const { fullName, phone, country, education, careerInterests, portfolioUrl, linkedinUrl, completeOnboarding } = body;
+  const { fullName, gender, phone, country, education, careerInterests, portfolioUrl, linkedinUrl, completeOnboarding } = body;
 
   // Never trust a client-supplied timestamp for this — only ever set to the
   // server's own clock, and only in the one direction (completing
@@ -27,8 +27,8 @@ export async function PATCH(request: Request) {
 
   const profile = await prisma.profile.upsert({
     where: { userId },
-    update: { fullName, phone, country, education, careerInterests, portfolioUrl, linkedinUrl, ...(onboardingCompletedAt ? { onboardingCompletedAt } : {}) },
-    create: { userId, fullName, phone, country, education, careerInterests, portfolioUrl, linkedinUrl, onboardingCompletedAt },
+    update: { fullName, gender, phone, country, education, careerInterests, portfolioUrl, linkedinUrl, ...(onboardingCompletedAt ? { onboardingCompletedAt } : {}) },
+    create: { userId, fullName, gender, phone, country, education, careerInterests, portfolioUrl, linkedinUrl, onboardingCompletedAt },
   });
 
   return NextResponse.json(profile);

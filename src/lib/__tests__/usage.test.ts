@@ -55,26 +55,25 @@ describe("getUsageStatus", () => {
 
   it("allows a free user under the limit", async () => {
     mockedFindUniqueUser.mockResolvedValue({ role: "USER", premiumUntil: null });
-    mockedFindManyEvents.mockResolvedValue([{ createdAt: new Date() }, { createdAt: new Date() }]);
+    const used = LIMITS.COACH_MESSAGE - 1; // one short of the limit, whatever it currently is
+    mockedFindManyEvents.mockResolvedValue(Array.from({ length: used }, () => ({ createdAt: new Date() })));
 
-    const status = await getUsageStatus("user-4", "RESUME_ANALYSIS"); // limit is 3
+    const status = await getUsageStatus("user-4", "COACH_MESSAGE");
 
-    expect(status.used).toBe(2);
+    expect(status.used).toBe(used);
     expect(status.allowed).toBe(true);
     expect(status.remaining).toBe(1);
   });
 
   it("blocks a free user who has hit the limit exactly", async () => {
     mockedFindUniqueUser.mockResolvedValue({ role: "USER", premiumUntil: null });
-    mockedFindManyEvents.mockResolvedValue([
-      { createdAt: new Date() },
-      { createdAt: new Date() },
-      { createdAt: new Date() },
-    ]);
+    mockedFindManyEvents.mockResolvedValue(
+      Array.from({ length: LIMITS.RESUME_ANALYSIS }, () => ({ createdAt: new Date() }))
+    );
 
-    const status = await getUsageStatus("user-5", "RESUME_ANALYSIS"); // limit is 3
+    const status = await getUsageStatus("user-5", "RESUME_ANALYSIS");
 
-    expect(status.used).toBe(3);
+    expect(status.used).toBe(LIMITS.RESUME_ANALYSIS);
     expect(status.allowed).toBe(false);
     expect(status.remaining).toBe(0);
   });

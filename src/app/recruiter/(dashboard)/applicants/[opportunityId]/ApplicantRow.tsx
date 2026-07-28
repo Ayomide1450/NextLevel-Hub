@@ -20,9 +20,9 @@ function initials(name: string) {
 }
 
 export default function ApplicantRow({
-  id, name, email, status, recruiterNotes, interviewRound, interviewScheduledAt, interviewScore, screeningAnswers, skillMatch,
+  id, name, email, gender, status, recruiterNotes, interviewRound, interviewScheduledAt, interviewScore, screeningAnswers, skillMatch,
 }: {
-  id: string; name: string; email: string; status: string; recruiterNotes: string | null;
+  id: string; name: string; email: string; gender?: string | null; status: string; recruiterNotes: string | null;
   interviewRound: number; interviewScheduledAt: string | null; interviewScore: number | null;
   screeningAnswers?: { question: string; answer: string }[];
   skillMatch?: { matchedSkills: string[]; totalSkills: number; percentage: number };
@@ -77,6 +77,7 @@ export default function ApplicantRow({
           <div className="flex items-center gap-1.5">
             <span className={`w-1.5 h-1.5 rounded-full ${STATUS_DOT[status] || "bg-ink/30"}`} />
             <span className="text-[11px] text-ink/50">{status}</span>
+            {gender && <span className="text-[11px] text-ink/30">· {gender}</span>}
             {interviewRound > 0 && <span className="text-[11px] text-ink/30">· Round {interviewRound}</span>}
           </div>
         </div>

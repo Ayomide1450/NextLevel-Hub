@@ -6,24 +6,30 @@
  */
 export type PremiumTier = "MONTHLY" | "QUARTERLY" | "YEARLY";
 
+// USD prices are the actual FX-equivalent of the naira price (mid-market
+// USD/NGN ~1,380 as of 2026-07-28 — https://www.xe.com/en-us/currencyconverter),
+// not a separate international price point — a NOWPayments/crypto payer and
+// a Paystack/NGN payer pay the same real amount. Re-derive priceUsdCents
+// from priceKobo (÷100 for naira, ÷ FX rate) if the naira price ever
+// changes, rather than picking a new round USD number independently.
 export const PREMIUM_TIERS: Record<PremiumTier, { label: string; priceKobo: number; priceUsdCents: number; durationDays: number; savingsLabel?: string }> = {
   MONTHLY: {
     label: "Monthly",
-    priceKobo: 200_000, // ₦2,000
-    priceUsdCents: 500, // $5 — a separate, deliberately international price point for crypto/USD payers, not a currency-converted version of the naira price
+    priceKobo: 500_000, // ₦5,000
+    priceUsdCents: 360, // $3.60 (₦5,000 / ~1,380)
     durationDays: 30,
   },
   QUARTERLY: {
     label: "Quarterly",
-    priceKobo: 500_000, // ₦5,000 (₦1,667/mo effective — 16.7% off monthly)
-    priceUsdCents: 1300, // $13 (~16.7% off $5 x 3)
+    priceKobo: 1_250_000, // ₦12,500 (₦4,167/mo effective — 16.7% off monthly)
+    priceUsdCents: 900, // $9.00 (16.7% off $3.60 x 3)
     durationDays: 90,
     savingsLabel: "Save ~17%",
   },
   YEARLY: {
     label: "Yearly",
-    priceKobo: 1_800_000, // ₦18,000 (₦1,500/mo effective — exactly 25% off monthly)
-    priceUsdCents: 4500, // $45 (25% off $5 x 12)
+    priceKobo: 4_500_000, // ₦45,000 (₦3,750/mo effective — exactly 25% off monthly)
+    priceUsdCents: 3240, // $32.40 (25% off $3.60 x 12)
     durationDays: 365,
     savingsLabel: "Save 25%",
   },
