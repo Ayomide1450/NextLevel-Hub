@@ -1,5 +1,6 @@
 import { auth } from "@/auth.config";
 import { NextResponse } from "next/server";
+import { getMaintenanceStateForMiddleware } from "@/lib/maintenance-cache";
 
 const DEVICE_COOKIE = "nlh_device_id";
 const DEVICE_COOKIE_MAX_AGE = 365 * 24 * 60 * 60; // 1 year
@@ -19,20 +20,28 @@ const DEVICE_COOKIE_MAX_AGE = 365 * 24 * 60 * 60; // 1 year
 // entirely. A cookie is stable regardless of network changes, which is the
 // actual reason Google/Facebook-style "new device" checks use one instead of
 // the IP address.
-export default auth((req) => {
+export default auth(async (req) => {
   const { pathname } = req.nextUrl;
 
-  // Maintenance mode — checked first, before anything else. Toggle with a
-  // single env var (MAINTENANCE_MODE=true) and redeploy. Admin routes are
+  // Maintenance mode — checked first, before anything else. Toggled from
+  // /admin/settings (see src/lib/site-config.ts), which writes to Postgres
+  // and mirrors the flag into Redis for this Edge-runtime read — no
+  // redeploy needed, and it takes effect within seconds. Falls back to the
+  // MAINTENANCE_MODE env var if Redis isn't configured. Admin routes are
   // deliberately excluded so admins can still get in to turn it back off;
-  // the maintenance page itself must also be excluded or this would loop
-  // forever redirecting to itself.
+  // /support and the maintenance page itself are excluded so a user who's
+  // locked out of everything else can still reach help (the floating Help
+  // Assistant widget also still works everywhere — its own API routes are
+  // under /api/, which this middleware never touches at all, see the
+  // matcher below); /_next and /api/health keep working so the app can
+  // still load its own assets and report healthy.
   if (
-    process.env.MAINTENANCE_MODE === "true" &&
     pathname !== "/maintenance" &&
+    pathname !== "/support" &&
     !pathname.startsWith("/admin") &&
     !pathname.startsWith("/_next") &&
-    !pathname.startsWith("/api/health")
+    !pathname.startsWith("/api/health") &&
+    (await getMaintenanceStateForMiddleware())
   ) {
     return NextResponse.rewrite(new URL("/maintenance", req.nextUrl.origin));
   }

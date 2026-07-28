@@ -23,6 +23,8 @@ import {
   ShieldAlert,
   LogOut,
   Sparkles,
+  CreditCard,
+  Settings,
 } from "lucide-react";
 import { hasAdminRank, type AdminRole } from "@/lib/admin-roles";
 
@@ -72,7 +74,9 @@ export default function AdminSidebar({ role, onNavigate }: { role: AdminRole; on
     { href: "/admin/live-chat", label: "Live Chat", icon: MessageCircle, minRank: "STAFF" as AdminRole },
     { href: "/admin/campaigns", label: "Campaigns", icon: Send, minRank: "STAFF" as AdminRole },
     { href: "/admin/reports", label: "Reports", icon: BarChart3, minRank: "MANAGER" as AdminRole },
+    { href: "/admin/payments", label: "Payments", icon: CreditCard, minRank: "MANAGER" as AdminRole },
     { href: "/admin/health", label: "System Health", icon: Activity, minRank: "MASTER" as AdminRole },
+    { href: "/admin/settings", label: "Site Settings", icon: Settings, minRank: "MASTER" as AdminRole },
   ];
 
   return (

@@ -735,6 +735,19 @@ model CareerApplication {
   createdAt       DateTime @default(now())
 }
 
+// Singleton row (id is always "singleton") for site-wide runtime toggles that
+// need to change without a redeploy — maintenance mode being the motivating
+// case (see /admin/settings). This is the durable source of truth; Redis
+// mirrors the current value for middleware's Edge runtime, which can't reach
+// Postgres directly (see src/lib/site-config.ts).
+model SiteConfig {
+  id                 String   @id @default("singleton")
+  maintenanceMode    Boolean  @default(false)
+  maintenanceMessage String?
+  updatedAt          DateTime @updatedAt
+  updatedByAdminName String?
+}
+
 model NotificationSubscription {
   id         String   @id @default(cuid())
   userId     String   @unique

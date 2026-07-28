@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { auth } from "@/auth";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { assertValidDeletionTransition, buildDeletionUpdate, InvalidDeletionTransition } from "@/lib/deletion-workflow";
 import { logAdminAction } from "@/lib/admin-audit";
@@ -12,21 +13,63 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   if (!opportunity) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
+
+  // Anything not yet live (AI drafts awaiting review, a recruiter's pending
+  // submission, or a rejected/deleted listing) is only visible to an admin
+  // or to the recruiter who submitted it — never to an anonymous/public
+  // caller. Published opportunities have their own dedicated public page
+  // (src/app/opportunities/[id]/page.tsx); this JSON endpoint has no such
+  // status filter of its own, so without this check anyone with (or
+  // guessing) an id could read a recruiter's not-yet-approved submission.
+  if (opportunity.status !== "PUBLISHED") {
+    const session = await auth();
+    const isAdmin = (session?.user as { accountType?: string } | undefined)?.accountType === "admin";
+    const isSubmitter = !!opportunity.submittedBy && session?.user?.id === opportunity.submittedBy;
+    if (!isAdmin && !isSubmitter) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
+  }
+
   return NextResponse.json(opportunity);
 }
 
-// Admin-only (STAFF+): update an opportunity
+// Admin-only (STAFF+): update an opportunity's editorial content. Explicitly
+// whitelisted rather than spreading the request body — status/deletedAt/the
+// deletion-approval-chain columns must only ever change through the
+// dedicated DELETE (request) / approve-deletion / recommend-deletion routes,
+// which enforce the STAFF-requests -> MANAGER-recommends -> MASTER-approves
+// chain. A plain `...body` spread here would let any STAFF admin set
+// `status: "DELETED"` directly through this route and skip that chain
+// entirely — the exact unilateral deletion the chain exists to prevent.
+const EDITABLE_FIELDS = [
+  "title",
+  "organization",
+  "description",
+  "category",
+  "country",
+  "remote",
+  "funding",
+  "applicationMethod",
+  "applyUrl",
+  "eligibility",
+  "howToApply",
+  "documentsNeeded",
+  "benefits",
+  "imageUrl",
+] as const;
+
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const admin = await getVerifiedAdmin("STAFF");
   if (!admin) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const body = await request.json();
-  const { deadline, ...rest } = body;
-  const updated = await prisma.opportunity.update({
-    where: { id },
-    data: { ...rest, deadline: deadline ? new Date(deadline) : null },
-  });
+  const data: Record<string, unknown> = { deadline: body.deadline ? new Date(body.deadline) : null };
+  for (const field of EDITABLE_FIELDS) {
+    if (field in body) data[field] = body[field];
+  }
+
+  const updated = await prisma.opportunity.update({ where: { id }, data });
   updateOpportunityEmbedding(id).catch(() => {});
   return NextResponse.json(updated);
 }

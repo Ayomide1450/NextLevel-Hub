@@ -34,6 +34,12 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 
   const description = stripMarkdownForPreview(opportunity.description).slice(0, 160);
   const title = `${opportunity.title} — ${opportunity.organization} | NextLevel Hub`;
+  // Falls back to the site's generated default social card (src/app/opengraph-image.tsx)
+  // when this opportunity has no imageUrl of its own — most are admin/recruiter
+  // posted and imageUrl is optional, so without an explicit fallback here,
+  // pasting one of those links into WhatsApp/social media would show no
+  // preview image at all rather than at least the on-brand default.
+  const imageUrl = opportunity.imageUrl || "/opengraph-image";
 
   return {
     title,
@@ -42,13 +48,13 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
       title,
       description,
       type: "article",
-      images: opportunity.imageUrl ? [{ url: opportunity.imageUrl }] : undefined,
+      images: [{ url: imageUrl }],
     },
     twitter: {
       card: "summary_large_image",
       title,
       description,
-      images: opportunity.imageUrl ? [opportunity.imageUrl] : undefined,
+      images: [imageUrl],
     },
   };
 }
@@ -97,12 +103,7 @@ export default async function PublicOpportunityDetailPage({ params }: { params: 
           ← Back to Opportunities
         </Link>
 
-        {opportunity.imageUrl && (
-          <div className="relative w-full aspect-[16/9] rounded-[20px] overflow-hidden mb-6">
-            <OpportunityImage imageUrl={opportunity.imageUrl} sizes="(max-width: 1024px) 100vw, 800px" className="object-cover" priority />
-          </div>
-        )}
-        <div className="flex flex-col sm:flex-row bg-white border border-line rounded-[20px] overflow-hidden mb-8">
+        <div className="flex flex-col sm:flex-row bg-white border border-line rounded-[20px] overflow-hidden mb-6">
           <div className="flex-1 p-8">
             <div className="flex justify-between items-center font-mono text-[11px] uppercase tracking-[0.1em] text-ink/65 mb-5">
               <span>NextLevel Air · {opportunity.category.replace("_", " ")}</span>
@@ -143,6 +144,12 @@ export default async function PublicOpportunityDetailPage({ params }: { params: 
             )}
           </div>
         </div>
+
+        {opportunity.imageUrl && (
+          <div className="relative w-full aspect-[16/9] rounded-[20px] overflow-hidden mb-8">
+            <OpportunityImage imageUrl={opportunity.imageUrl} sizes="(max-width: 1024px) 100vw, 800px" className="object-cover" priority />
+          </div>
+        )}
 
         <div className="grid lg:grid-cols-[1.6fr_1fr] gap-6">
           <div className="space-y-7">
