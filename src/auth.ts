@@ -5,7 +5,7 @@ import Credentials from "next-auth/providers/credentials";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import { prisma } from "@/lib/prisma";
 import { verifyUserCredentials, verifyAdminCredentials, EmailNotVerified, TwoFactorRequired } from "@/lib/credentials-auth";
-import { computeFingerprint, getDeviceIdFromCookieHeader, isDeviceTrusted, trustDevice, sendDeviceVerificationCode, verifyDeviceCode } from "@/lib/device-trust";
+import { computeFingerprint, getDeviceIdFromCookieHeader, isDeviceTrusted, trustDevice, sendDeviceVerificationCode, verifyDeviceCode, sendNewDeviceLoginNotice } from "@/lib/device-trust";
 import { isIpBanned, recordFailedAuthAttempt } from "@/lib/ip-ban";
 import { authConfig } from "@/auth.config";
 
@@ -117,7 +117,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           const fingerprint = cookieDeviceId ?? computeFingerprint(ip, userAgent);
 
           if (await isDeviceTrusted(user.id, fingerprint)) {
-            await trustDevice(user.id, fingerprint); // refresh the 60-day trust window
+            await trustDevice(user.id, fingerprint, { ip, userAgent }); // refresh the 60-day trust window
             return user;
           }
 
@@ -125,7 +125,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           if (submittedCode) {
             const valid = await verifyDeviceCode(user.id, fingerprint, submittedCode);
             if (!valid) throw new InvalidDeviceCodeError();
-            await trustDevice(user.id, fingerprint);
+            await trustDevice(user.id, fingerprint, { ip, userAgent });
+            // This device just passed verification for the first time —
+            // the verification-code email already asked "is this you?"
+            // before granting access; this is the separate after-the-fact
+            // notice that it succeeded, so a user who didn't request the
+            // code still finds out a device just got in.
+            sendNewDeviceLoginNotice(user.email, { ip, userAgent }); // fire-and-forget; already handles its own errors internally
             return user;
           }
 

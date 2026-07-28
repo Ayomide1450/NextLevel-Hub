@@ -49,10 +49,8 @@ export async function reconcileOnePayment(payment: Payment): Promise<ReconcileOu
       return "still-pending";
     }
 
-    // Dodo doesn't have a confirmed status-lookup endpoint wired up yet (its
-    // webhook is the only integration point so far) — leave it as PENDING
-    // rather than guess at an unverified API shape. Also covers a provider
-    // whose API key isn't configured in this environment.
+    // Provider not recognized, or configured — leave it as PENDING rather
+    // than guess at an unverified API shape.
     return "skipped";
   } catch (err) {
     console.error(`Payment reconciliation failed for ${payment.reference}:`, err);

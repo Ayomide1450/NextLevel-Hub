@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/auth";
+import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { sendApplicationStatusEmail } from "@/lib/email";
 
 const VALID_STATUSES = ["INTERESTED", "PREPARING", "APPLIED", "UNDER_REVIEW", "SHORTLISTED", "ASSESSMENT", "INTERVIEW", "FINAL_INTERVIEW", "OFFER", "REJECTED", "ACCEPTED"];
@@ -11,12 +11,12 @@ const NOTIFIABLE_STATUSES = ["INTERVIEW", "FINAL_INTERVIEW", "OFFER", "REJECTED"
 // for can manage it — checked via opportunity.submittedBy, not just "any recruiter."
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const session = await auth();
-  if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const userId = await getVerifiedUserId();
+  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const application = await prisma.application.findUnique({ where: { id }, include: { opportunity: true, user: { select: { name: true, email: true } } } });
   if (!application) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  if (application.opportunity.submittedBy !== session.user.id) {
+  if (application.opportunity.submittedBy !== userId) {
     return NextResponse.json({ error: "Forbidden — you can only manage applicants for your own postings." }, { status: 403 });
   }
 

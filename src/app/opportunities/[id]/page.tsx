@@ -147,7 +147,7 @@ export default async function PublicOpportunityDetailPage({ params }: { params: 
 
         {opportunity.imageUrl && (
           <div className="relative w-full aspect-[16/9] rounded-[20px] overflow-hidden mb-8">
-            <OpportunityImage imageUrl={opportunity.imageUrl} sizes="(max-width: 1024px) 100vw, 800px" className="object-cover" priority />
+            <OpportunityImage imageUrl={opportunity.imageUrl} title={opportunity.title} sizes="(max-width: 1024px) 100vw, 800px" className="object-cover" priority />
           </div>
         )}
 

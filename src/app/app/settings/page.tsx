@@ -5,6 +5,7 @@ import { getResumeSignedUrl } from "@/lib/supabase";
 import SettingsForm from "./SettingsForm";
 import TwoFactorSettings from "@/components/ui/TwoFactorSettings";
 import NotificationSettings from "@/components/ui/NotificationSettings";
+import TrustedDevicesSettings from "@/components/ui/TrustedDevicesSettings";
 
 export default async function SettingsPage() {
   const session = await auth();
@@ -27,17 +28,16 @@ export default async function SettingsPage() {
         name={user.name ?? ""}
         email={user.email}
         image={user.image ?? null}
-        gender={user.profile?.gender ?? ""}
         phone={user.profile?.phone ?? ""}
         country={user.profile?.country ?? ""}
         education={user.profile?.education ?? ""}
         careerInterests={user.profile?.careerInterests ?? []}
         portfolioUrl={user.profile?.portfolioUrl ?? ""}
         linkedinUrl={user.profile?.linkedinUrl ?? ""}
-        githubUrl={user.profile?.githubUrl ?? ""}
         resumeSignedUrl={resumeSignedUrl}
       />
       <TwoFactorSettings initialEnabled={user.twoFactorEnabled} />
+      <TrustedDevicesSettings />
       <NotificationSettings />
     </div>
   );

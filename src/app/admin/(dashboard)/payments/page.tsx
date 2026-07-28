@@ -15,7 +15,7 @@ const STATUS_STYLE: Record<string, string> = {
 };
 
 function formatAmount(amountKobo: number, provider: string) {
-  // Paystack amounts are NGN x100; NOWPayments/Dodo are USD cents x100 — see
+  // Paystack amounts are NGN x100; NOWPayments is USD cents x100 — see
   // the Payment model's comment in schema.prisma for why both share one
   // integer column.
   const amount = (amountKobo / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });

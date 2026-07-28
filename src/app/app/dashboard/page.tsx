@@ -85,7 +85,6 @@ export default async function DashboardPage() {
 
   const profileFields = [
     profile?.fullName,
-    profile?.gender,
     profile?.phone,
     profile?.country,
     profile?.education,

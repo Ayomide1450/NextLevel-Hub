@@ -115,7 +115,7 @@ Two independent providers — Paystack (NGN) and NOWPayments (crypto/USD) — bo
 `grantPremiumForReference()` in `src/lib/premium.ts`, which is idempotent and extends (not replaces)
 `User.premiumUntil` based on the purchased tier's duration (`src/lib/pricing.ts`). Each provider verifies
 success its own way (webhook is authoritative; the callback page redirect is best-effort UX) before
-calling the shared grant function. Stripe is referenced in `.env.example` but not actually wired up.
+calling the shared grant function. Stripe is not integrated and has no environment variable placeholder.
 
 ### Content pipeline: nightly crawl → AI extraction
 

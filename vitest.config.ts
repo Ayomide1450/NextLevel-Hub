@@ -14,5 +14,10 @@ export default defineConfig({
   test: {
     environment: "node",
     globals: true,
+    // Vitest's own default include pattern also matches "*.spec.ts", which
+    // would otherwise sweep up the Playwright specs under e2e/ and try to
+    // run them with Vitest's runner (incompatible test/expect globals, no
+    // webServer/baseURL) — see playwright.config.ts for those instead.
+    exclude: ["**/node_modules/**", "e2e/**"],
   },
 });

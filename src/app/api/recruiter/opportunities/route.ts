@@ -1,16 +1,16 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/auth";
+import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { notifyAllAdmins } from "@/lib/admin-notify";
 import { looksLikeDirectImageUrl } from "@/lib/validate-image-url";
 
 // GET /api/recruiter/opportunities — the signed-in recruiter's own submissions
 export async function GET() {
-  const session = await auth();
-  if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const userId = await getVerifiedUserId();
+  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const opportunities = await prisma.opportunity.findMany({
-    where: { submittedBy: session.user.id },
+    where: { submittedBy: userId },
     orderBy: { createdAt: "desc" },
   });
   return NextResponse.json({ opportunities });
@@ -20,10 +20,10 @@ export async function GET() {
 // Always lands as PENDING — recruiters can't publish directly, same
 // Submissions queue Staff already reviews for any other source.
 export async function POST(request: Request) {
-  const session = await auth();
-  if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const userId = await getVerifiedUserId();
+  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const user = await prisma.user.findUnique({ where: { id: session.user.id }, select: { role: true, name: true } });
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, name: true } });
   if (!user || user.role !== "RECRUITER") {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
@@ -55,7 +55,7 @@ export async function POST(request: Request) {
       applicationMethod: method,
       applyUrl: method === "EXTERNAL" ? applyUrl : null,
       status: "PENDING",
-      submittedBy: session.user.id,
+      submittedBy: userId,
       eligibility: eligibility || null,
       howToApply: howToApply || null,
       documentsNeeded: documentsNeeded || null,

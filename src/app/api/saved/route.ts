@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/auth";
+import { getVerifiedUserId } from "@/lib/auth-helpers";
 
 // GET /api/saved — current user's saved opportunities
 export async function GET() {
-  const session = await auth();
-  if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const userId = await getVerifiedUserId();
+  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const saved = await prisma.savedOpportunity.findMany({
-    where: { userId: session.user.id },
+    where: { userId },
     include: { opportunity: true },
     orderBy: { id: "desc" },
   });
@@ -17,14 +17,14 @@ export async function GET() {
 
 // POST /api/saved — { opportunityId } — toggles save/unsave
 export async function POST(request: Request) {
-  const session = await auth();
-  if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const userId = await getVerifiedUserId();
+  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { opportunityId } = await request.json();
   if (!opportunityId) return NextResponse.json({ error: "opportunityId is required" }, { status: 400 });
 
   const existing = await prisma.savedOpportunity.findUnique({
-    where: { userId_opportunityId: { userId: session.user.id, opportunityId } },
+    where: { userId_opportunityId: { userId, opportunityId } },
   });
 
   if (existing) {
@@ -32,6 +32,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ saved: false });
   }
 
-  await prisma.savedOpportunity.create({ data: { userId: session.user.id, opportunityId } });
+  await prisma.savedOpportunity.create({ data: { userId, opportunityId } });
   return NextResponse.json({ saved: true });
 }

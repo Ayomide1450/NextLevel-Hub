@@ -71,6 +71,7 @@ export default function OpportunityGridCard({
         <div className="relative w-full aspect-[16/9]">
           <OpportunityImage
             imageUrl={imageUrl}
+            title={title}
             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
             className="object-cover group-hover:scale-[1.03] transition duration-300"
           />

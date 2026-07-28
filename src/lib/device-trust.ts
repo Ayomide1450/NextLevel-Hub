@@ -41,13 +41,38 @@ export async function isDeviceTrusted(userId: string, fingerprint: string): Prom
   return Date.now() - device.lastUsedAt.getTime() < TRUST_DURATION_MS;
 }
 
-/** Marks a device trusted (or refreshes its lastUsedAt if already trusted). */
-export async function trustDevice(userId: string, fingerprint: string): Promise<void> {
+/** Marks a device trusted (or refreshes its lastUsedAt if already trusted). Records IP/user-agent so the Settings "trusted devices" list has something meaningful to show. */
+export async function trustDevice(userId: string, fingerprint: string, meta?: { ip?: string; userAgent?: string }): Promise<void> {
   await prisma.trustedDevice.upsert({
     where: { userId_fingerprint: { userId, fingerprint } },
-    update: { lastUsedAt: new Date() },
-    create: { userId, fingerprint },
+    update: { lastUsedAt: new Date(), ...(meta?.ip ? { lastIp: meta.ip } : {}), ...(meta?.userAgent ? { userAgent: meta.userAgent } : {}) },
+    create: { userId, fingerprint, lastIp: meta?.ip, userAgent: meta?.userAgent },
   });
+}
+
+/**
+ * Sent once, right when a brand-new device finishes verification and is
+ * trusted for the first time — distinct from sendDeviceVerificationCode
+ * (which fires BEFORE access is granted, asking "is this you?"). This is
+ * the after-the-fact "a new device just signed in" notice, so a user who
+ * wasn't the one signing in still finds out even if they never saw (or
+ * ignored) the verification-code email — e.g. if an attacker somehow got
+ * hold of that code. Never blocks or fails the login it's attached to.
+ */
+export async function sendNewDeviceLoginNotice(email: string, meta: { ip?: string; userAgent?: string; country?: string }): Promise<void> {
+  const when = new Date().toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
+  const location = [meta.country, meta.ip].filter(Boolean).join(" · ") || "Unknown location";
+  await sendEmail(
+    email,
+    "New device signed in to your account",
+    `<p>A new device just signed in to your NextLevel Hub account and passed verification.</p>
+     <ul>
+       <li><strong>When:</strong> ${when} UTC</li>
+       <li><strong>Location:</strong> ${location}</li>
+       <li><strong>Browser/device:</strong> ${meta.userAgent || "Unknown"}</li>
+     </ul>
+     <p>You can review and remove any device you don't recognize from Settings → Trusted devices. If this wasn't you, change your password immediately and use "Log out everywhere."</p>`
+  ).catch((err) => console.error("Failed to send new-device login notice:", err)); // a notification failing must never block the login it's attached to
 }
 
 /**
@@ -111,4 +136,26 @@ export async function verifyDeviceCode(userId: string, fingerprint: string, subm
   }
 
   return isValid;
+}
+
+/** For Settings → Trusted devices — newest-active first. */
+export async function listTrustedDevices(userId: string) {
+  return prisma.trustedDevice.findMany({
+    where: { userId },
+    orderBy: { lastUsedAt: "desc" },
+  });
+}
+
+/**
+ * Revokes trust for one device. This does NOT kill an already-issued JWT
+ * session on that device (sessions are stateless and not tracked per
+ * device — see CLAUDE.md on sessionVersion) — it means that device will
+ * need to pass email verification again the next time it's used. For an
+ * immediate kill-switch on a device you don't recognize, pair this with
+ * "Log out everywhere" (bumps sessionVersion, invalidating every active
+ * session on every device right now).
+ */
+export async function removeTrustedDevice(userId: string, deviceId: string): Promise<boolean> {
+  const result = await prisma.trustedDevice.deleteMany({ where: { id: deviceId, userId } });
+  return result.count > 0;
 }

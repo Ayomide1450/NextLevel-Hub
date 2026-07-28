@@ -162,7 +162,6 @@ model Profile {
   userId          String   @unique
   user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   fullName        String?
-  gender          String?
   phone           String?
   country         String?
   education       String?
@@ -182,7 +181,6 @@ model Profile {
   submitterRole    String? // the recruiter's own role/title at the company (e.g. "HR Manager") — confirms they have actual authority to post on the company's behalf, not just that the company itself is real
   portfolioUrl    String?
   linkedinUrl     String?
-  githubUrl       String?
 
   // Set once the post-signup onboarding wizard (/app/onboarding) is finished
   // or explicitly skipped — gates the one-time "complete your profile"
@@ -500,6 +498,8 @@ model TrustedDevice {
   fingerprint String   // device-id cookie value — see src/lib/device-trust.ts
   lastUsedAt  DateTime @default(now())
   lastCountry String?  // for geo-anomaly detection — a trusted device suddenly logging in from a new country is still worth a heads-up, even though the cookie itself checks out
+  lastIp      String?  // shown alongside lastCountry on the Settings "trusted devices" list so a user can spot an unrecognized sign-in
+  userAgent   String?  // raw UA string, parsed into a friendly "Browser on OS" label at display time only — never re-derived server-side elsewhere
   createdAt   DateTime @default(now())
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 

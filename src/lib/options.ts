@@ -22,5 +22,3 @@ export const CAREER_INTERESTS = [
   "UX Design", "Data Science", "Cybersecurity", "Remote Jobs", "Scholarships",
   "Product Management", "Software Engineering", "Marketing", "Finance", "Public Health",
 ];
-
-export const GENDER_OPTIONS = ["Female", "Male", "Non-binary", "Prefer not to say", "Other"];

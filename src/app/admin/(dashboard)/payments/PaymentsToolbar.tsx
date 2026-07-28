@@ -53,7 +53,6 @@ export default function PaymentsToolbar() {
         <option value="">All providers</option>
         <option value="PAYSTACK">Paystack</option>
         <option value="NOWPAYMENTS">NOWPayments</option>
-        <option value="DODO">Dodo</option>
       </select>
     </div>
   );
