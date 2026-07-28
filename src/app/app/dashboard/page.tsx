@@ -5,6 +5,7 @@ import DeparturesBoard from "@/components/ui/DeparturesBoard";
 import { semanticSearchOpportunities } from "@/lib/vector-search";
 import StatCard from "@/components/ui/StatCard";
 import { MessageCircle } from "lucide-react";
+import { reconcileStalePaymentsForUser } from "@/lib/payment-reconcile";
 
 function daysUntil(d: Date | null): number | null {
   if (!d) return null;
@@ -26,6 +27,14 @@ export default async function DashboardPage() {
   if (!session?.user?.id) return null;
   const userId = session.user.id;
   const firstName = session.user.name?.split(" ")[0] || "there";
+
+  // Cron-independent safety net (see /app/upgrade for the fuller
+  // explanation) — the dashboard is the most-visited page, so reconciling
+  // any stuck-PENDING payment here too catches it fast even if the user
+  // never goes back to /app/upgrade specifically. Fire-and-forget rather
+  // than awaited (unlike /app/upgrade): this page doesn't render premium
+  // status itself, so there's nothing here that needs to wait on it.
+  reconcileStalePaymentsForUser(userId).catch((err) => console.error("Dashboard payment reconciliation failed:", err));
 
   const [applications, savedCount, profile] = await Promise.all([
     prisma.application.findMany({ where: { userId }, include: { opportunity: true }, orderBy: { updatedAt: "desc" }, take: 3 }),

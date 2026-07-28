@@ -69,8 +69,8 @@ export default async function AdminPaymentsPage({
         {pendingOverTenMin > 0 && (
           <span className="text-coral font-semibold">
             {pendingOverTenMin} payment{pendingOverTenMin === 1 ? " has" : "s have"} been stuck at Pending for over
-            10 minutes — a background job re-checks these with the provider automatically every 15 minutes, or you
-            can look one up below in the meantime.
+            10 minutes. This re-checks automatically the moment that user loads their dashboard or upgrade page,
+            plus once a day for anyone who doesn&apos;t — or you can look one up below in the meantime.
           </span>
         )}
       </p>

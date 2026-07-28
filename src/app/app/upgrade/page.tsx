@@ -3,6 +3,7 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { Check, Sparkles } from "lucide-react";
 import PaymentPanel from "./PaymentPanel";
+import { reconcileStalePaymentsForUser } from "@/lib/payment-reconcile";
 
 const FEATURES = [
   "Unlimited AI Coach messages",
@@ -14,6 +15,13 @@ const FEATURES = [
 export default async function UpgradePage() {
   const session = await auth();
   if (!session?.user?.id) redirect("/login?callbackUrl=/app/upgrade");
+
+  // Cron-independent safety net: if this user has a payment that's been
+  // stuck at PENDING for a while (webhook and callback page both missed
+  // it), re-check it with the provider right now rather than waiting for
+  // the once-a-day cron — this is exactly the page someone lands back on
+  // after paying, so it's the best place to self-heal immediately.
+  await reconcileStalePaymentsForUser(session.user.id);
 
   const user = await prisma.user.findUnique({
     where: { id: session.user.id },

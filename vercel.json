@@ -8,10 +8,6 @@
     {
       "path": "/api/cron/send-digests",
       "schedule": "0 8 * * *"
-    },
-    {
-      "path": "/api/cron/reconcile-payments",
-      "schedule": "*/15 * * * *"
     }
   ]
 }

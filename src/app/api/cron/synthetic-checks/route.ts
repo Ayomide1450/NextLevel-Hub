@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { sendAlertEmail } from "@/lib/email";
 import { analyzeIssue } from "@/lib/ops-ai-analysis";
 import { backfillMissingEmbeddings } from "@/lib/vector-search";
+import { reconcileOnePayment, STALE_AFTER_MS, GIVE_UP_AFTER_MS } from "@/lib/payment-reconcile";
 import { logError } from "@/lib/error-log";
 
 const APP_URL = process.env.NEXTAUTH_URL || "http://localhost:3000";
@@ -87,5 +88,37 @@ export async function GET(request: Request) {
     logError("cron/synthetic-checks:embedding-backfill", err);
   }
 
-  return NextResponse.json({ checkedAt: new Date().toISOString(), results, embeddingBackfill });
+  // Also piggybacks here rather than getting its own cron entry — Vercel's
+  // Hobby plan caps a project at 2 cron jobs (this one + send-digests),
+  // each at most once a day, so a 3rd entry fails the whole deployment
+  // regardless of its schedule. This is the same daily safety-net sweep
+  // that used to be its own /api/cron/reconcile-payments route: re-verify
+  // any payment stuck at PENDING directly with its provider and grant/fail
+  // it accordingly. /app/upgrade and /app/dashboard also reconcile a
+  // signed-in user's own stale payments opportunistically on page load
+  // (see src/lib/payment-reconcile.ts), so this daily sweep is really just
+  // the catch-all for someone who never revisits the app after paying.
+  let paymentReconciliation = null;
+  try {
+    const stalePending = await prisma.payment.findMany({
+      where: {
+        status: "PENDING",
+        createdAt: { lt: new Date(Date.now() - STALE_AFTER_MS), gt: new Date(Date.now() - GIVE_UP_AFTER_MS) },
+      },
+    });
+    let granted = 0, failed = 0, stillPending = 0, skipped = 0;
+    for (const payment of stalePending) {
+      const outcome = await reconcileOnePayment(payment);
+      if (outcome === "granted") granted++;
+      else if (outcome === "failed") failed++;
+      else if (outcome === "skipped") skipped++;
+      else stillPending++;
+    }
+    paymentReconciliation = { checked: stalePending.length, granted, failed, stillPending, skipped };
+  } catch (err) {
+    console.error("Daily payment reconciliation failed:", err);
+    logError("cron/synthetic-checks:payment-reconciliation", err);
+  }
+
+  return NextResponse.json({ checkedAt: new Date().toISOString(), results, embeddingBackfill, paymentReconciliation });
 }
