@@ -183,6 +183,14 @@ model Profile {
   portfolioUrl    String?
   linkedinUrl     String?
   githubUrl       String?
+
+  // Set once the post-signup onboarding wizard (/app/onboarding) is finished
+  // or explicitly skipped — gates the one-time "complete your profile"
+  // redirect a new user gets on their first dashboard visit (see
+  // /app/dashboard). Null means "hasn't been through onboarding yet."
+  // Existing accounts as of this field's rollout were backfilled to
+  // non-null in one pass so only genuinely new signups ever see the nudge.
+  onboardingCompletedAt DateTime?
 }
 
 model Opportunity {

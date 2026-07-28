@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
 import DeparturesBoard from "@/components/ui/DeparturesBoard";
@@ -41,6 +42,15 @@ export default async function DashboardPage() {
     prisma.savedOpportunity.count({ where: { userId } }),
     prisma.profile.findUnique({ where: { userId } }),
   ]);
+
+  // First-login nudge: dashboard is where every login (credentials or
+  // OAuth) actually lands, so this is the one place that reliably catches
+  // a new user regardless of how they signed up — NextAuth's own
+  // pages.newUser redirect only fires for OAuth sign-ins that go through
+  // the adapter's createUser, not for our own Credentials registration flow.
+  // onboardingCompletedAt is set once the wizard is finished or explicitly
+  // skipped (see /app/onboarding), so this only ever fires once per account.
+  if (!profile?.onboardingCompletedAt) redirect("/app/onboarding");
 
   // Real skill-based recommendations when we have them — reuses the same
   // pgvector semantic search already built for the main search bar, just

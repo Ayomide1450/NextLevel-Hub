@@ -1,7 +1,6 @@
 "use client";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import { GraduationCap } from "lucide-react";
 import { COUNTRIES, EDUCATION_LEVELS, CAREER_INTERESTS } from "@/lib/options";
 
@@ -72,7 +71,7 @@ export default function OnboardingPage() {
       const res = await fetch("/api/profile", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fullName, country, education, careerInterests: selected }),
+        body: JSON.stringify({ fullName, country, education, careerInterests: selected, completeOnboarding: true }),
       });
       if (!res.ok) throw new Error("Failed to save profile");
       router.push("/app/dashboard");
@@ -206,7 +205,9 @@ export default function OnboardingPage() {
         </div>
         {step === 2 && (
           <p className="text-center text-xs text-ink/40 mt-4">
-            <Link href="/app/dashboard">Skip for now — you can upload later</Link>
+            <button type="button" onClick={finish} disabled={saving} className="disabled:opacity-60">
+              Skip for now — you can upload later
+            </button>
           </p>
         )}
       </div>
