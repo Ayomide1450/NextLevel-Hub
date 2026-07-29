@@ -3,6 +3,10 @@ import { prisma } from "@/lib/prisma";
 import { normalizeEmailForDuplicateCheck } from "@/lib/validate-email";
 import { sendEmail } from "@/lib/email";
 import { verifyTotpCode } from "@/lib/totp";
+import { checkRateLimit } from "@/lib/rate-limit";
+
+const MAX_TOTP_ATTEMPTS = 5;
+const TOTP_LOCKOUT_WINDOW_MS = 15 * 60 * 1000;
 
 /** Thrown when credentials are correct but the account's email isn't verified yet. */
 export class EmailNotVerified extends Error {}
@@ -101,6 +105,12 @@ export async function verifyUserCredentials(email: string, password: string, cod
 
   if (user.twoFactorEnabled) {
     if (!code) throw new TwoFactorRequired();
+    // Password already validated at this point, so the per-IP login rate
+    // limit upstream doesn't help — a correct-password attacker gets
+    // unlimited 6-digit TOTP guesses without this, scoped per-account so it
+    // can't be reset by switching IPs.
+    const { allowed, retryAfterMs } = await checkRateLimit(`totp:${user.id}`, MAX_TOTP_ATTEMPTS, TOTP_LOCKOUT_WINDOW_MS);
+    if (!allowed) throw new AccountLocked(retryAfterMs);
     if (!verifyTotpCode(user.twoFactorSecret!, code)) throw new InvalidTwoFactorCode();
   }
 
@@ -121,6 +131,10 @@ export async function verifyAdminCredentials(email: string, password: string, co
 
   if (admin.twoFactorEnabled) {
     if (!code) throw new TwoFactorRequired();
+    // Same reasoning as the customer path — admin accounts are the
+    // higher-value target, and previously had no attempt limit at all here.
+    const { allowed, retryAfterMs } = await checkRateLimit(`totp:${admin.id}`, MAX_TOTP_ATTEMPTS, TOTP_LOCKOUT_WINDOW_MS);
+    if (!allowed) throw new AccountLocked(retryAfterMs);
     if (!verifyTotpCode(admin.twoFactorSecret!, code)) throw new InvalidTwoFactorCode();
   }
 

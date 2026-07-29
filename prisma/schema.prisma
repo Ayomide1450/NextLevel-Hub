@@ -115,6 +115,7 @@ model User {
   coverLetters  CoverLetter[]
   notifications Notification[]
   aiChats       AiChat[]
+  interviewSessions InterviewSession[]
 }
 
 // --- Auth.js required models ---
@@ -162,7 +163,7 @@ model Profile {
   userId          String   @unique
   user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   fullName        String?
-  gender          String?
+  gender          String? // candidate accounts only — lets a recruiter filter/see applicant gender on their own postings (see /recruiter/applicants)
   phone           String?
   country         String?
   education       String?
@@ -182,7 +183,14 @@ model Profile {
   submitterRole    String? // the recruiter's own role/title at the company (e.g. "HR Manager") — confirms they have actual authority to post on the company's behalf, not just that the company itself is real
   portfolioUrl    String?
   linkedinUrl     String?
-  githubUrl       String?
+
+  // Set once the post-signup onboarding wizard (/app/onboarding) is finished
+  // or explicitly skipped — gates the one-time "complete your profile"
+  // redirect a new user gets on their first dashboard visit (see
+  // /app/dashboard). Null means "hasn't been through onboarding yet."
+  // Existing accounts as of this field's rollout were backfilled to
+  // non-null in one pass so only genuinely new signups ever see the nudge.
+  onboardingCompletedAt DateTime?
 }
 
 model Opportunity {
@@ -338,6 +346,89 @@ enum UsageType {
   RESUME_ANALYSIS
   COACH_MESSAGE
   COVER_LETTER
+  VOICE_INTERVIEW
+}
+
+// All 8 planned interview types declared up front even though only HR has a
+// real prompt builder in src/lib/voice-interview-ai.ts (Phase 1) — this
+// project uses `db push`, not migrations, so there's no cost to declaring
+// the full domain now; adding interview type #2 later never touches the
+// schema again, only the PROMPT_BUILDERS map.
+enum InterviewType {
+  HR
+  BEHAVIOURAL
+  TECHNICAL
+  CASE_STUDY
+  SCHOLARSHIP
+  UNIVERSITY_ADMISSION
+  VISA
+  CUSTOM_FROM_JD
+  CUSTOM_FROM_CV
+}
+
+// One row per AI voice interview attempt. Config (role/industry/experience/
+// difficulty) is captured once at creation and never changes for that
+// session, so it lives directly on this row rather than a separate config
+// table — same reasoning as Opportunity's one-time-set plain columns.
+model InterviewSession {
+  id              String        @id @default(cuid())
+  userId          String
+  type            InterviewType @default(HR)
+  role            String?
+  industry        String?
+  experienceLevel String?  // "entry" | "mid" | "senior" — plain string like Opportunity.applicationMethod, not an enum: the set may grow
+  difficulty      String?  // "easy" | "medium" | "hard"
+  targetQuestions Int      @default(6) // planned number of top-level questions; follow-ups don't count against this
+
+  // "IN_PROGRESS" | "COMPLETED" | "ABANDONED" — plain string, not an enum,
+  // deliberately mirroring Opportunity.status: this set is likely to grow
+  // (e.g. a future "FAILED" for an unrecoverable transcription error).
+  status String @default("IN_PROGRESS")
+
+  startedAt   DateTime  @default(now())
+  completedAt DateTime?
+
+  // Full structured report (7 sub-scores + strengths/weaknesses/example
+  // answers/resources) — Json, same precedent as Resume.feedback: AI-
+  // analysis output that might later be queried into. Null until the
+  // session completes.
+  report Json?
+
+  // Denormalized top-line number pulled out of `report` at write time,
+  // the same way Resume.atsScore sits alongside Resume.feedback — exists
+  // specifically so the history list (and any future progress-over-time
+  // chart) can sort/average without deserializing every row's JSON.
+  overallScore Int?
+
+  user  User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  turns InterviewTurn[]
+
+  @@index([userId, startedAt]) // history list: "my sessions, most recent first"
+  @@index([userId, status])    // resuming: "do I have an IN_PROGRESS session right now"
+}
+
+// One row per Q&A turn — same append-only, one-row-per-message shape as
+// AiChat, for the same reason: an insert is O(1) and safe under concurrent/
+// retried requests, where a mutable JSON array column would need a full
+// read-modify-write on every single turn.
+model InterviewTurn {
+  id           String  @id @default(cuid())
+  sessionId    String
+  turnIndex    Int     // 0-based order within the session — authoritative ordering, not createdAt
+  questionText String
+  answerText   String? // null = question asked but not yet answered — this null-ness IS the "resume where I left off" signal
+  audioDurationMs Int? // optional client-captured metadata; not used in scoring yet, cheap to keep for later analysis
+
+  // Nullable pointer to the turnIndex this turn follows up on, null if it's
+  // a fresh top-level question — a plain reference rather than a formal
+  // self-relation, same pattern as Opportunity's deletionRequestedBy.
+  followUpOfTurnIndex Int?
+
+  createdAt DateTime @default(now())
+
+  session InterviewSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, turnIndex])
 }
 
 // One row per billable AI action. Rate limits are computed by counting rows
@@ -370,6 +461,78 @@ model ErrorLog {
   @@index([source])
 }
 
+// A record of a specific sensitive user action, for dispute resolution
+// ("I never changed my email" / "I didn't authorize that payment"). Plain
+// string userId/userEmail (no relation, no cascade) rather than a real FK to
+// User — deliberately so this survives account deletion. If cascade-deleting
+// on account removal were allowed, a user could delete their own account to
+// erase the very evidence this table exists to preserve. Same reasoning as
+// AdminAuditLog denormalizing adminName instead of relating to AdminUser.
+model AuditTrail {
+  id        String   @id @default(cuid())
+  userId    String
+  userEmail String
+  action    String   // e.g. "EMAIL_CHANGED", "PASSWORD_RESET", "PAYMENT_COMPLETED", "LOGIN_SUCCESS", "LOGIN_FAILED", "TWO_FACTOR_ENABLED"
+  details   String?  // short human-readable specifics, e.g. old/new email, payment reference, tier
+  ip        String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([createdAt])
+  @@index([action])
+}
+
+enum ReplayTrigger {
+  ERROR
+  RAGE_CLICK
+}
+
+// Session replay metadata — the actual rrweb event-stream JSON lives in
+// Supabase Storage (see src/lib/supabase.ts, session-replays bucket), not
+// here; Postgres rows staying small is what keeps this table cheap to query.
+// Deliberately NOT linked to User via a real relation (same reasoning as
+// ErrorLog) — a replay can be captured for a logged-out visitor (e.g. an
+// error on the public opportunities page before signup), and a failed write
+// here must never block or cascade against the user's own account actions.
+// expiresAt is set to createdAt + 30 days at write time; a daily cron
+// (piggybacked on synthetic-checks, see vercel.json) deletes both the row
+// and its Storage blob once past that, keeping storage bounded — only
+// error/rage-click-triggered sessions are ever recorded at all, not every
+// visit, for the same reason.
+model SessionReplay {
+  id           String        @id @default(cuid())
+  userId       String?
+  sessionLabel String        // client-generated id — ties multiple triggers from the same browser session together
+  pageUrl      String
+  trigger      ReplayTrigger
+  errorLogId   String?       // links to the ErrorLog row this replay corresponds to, when trigger = ERROR — this is the "merge replay + error tracking" connection
+  storagePath  String
+  durationMs   Int
+  createdAt    DateTime      @default(now())
+  expiresAt    DateTime
+
+  @@index([userId])
+  @@index([createdAt])
+  @@index([trigger])
+  @@index([expiresAt])
+}
+
+// Lightweight, always-recorded companion to SessionReplay's RAGE_CLICK
+// trigger — cheap structured rows the admin dashboard can list/filter
+// instantly without opening a full replay for every single rage click.
+model RageClickEvent {
+  id         String   @id @default(cuid())
+  userId     String?
+  pageUrl    String
+  selector   String   // best-effort tag/id/class description of the clicked element
+  clickCount Int
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([userId])
+}
+
 enum PaymentStatus {
   PENDING
   SUCCESS
@@ -381,7 +544,14 @@ model Payment {
   userId      String
   provider    String        @default("PAYSTACK") // "PAYSTACK" | "NOWPAYMENTS"
   tier        String        @default("MONTHLY") // "MONTHLY" | "QUARTERLY" | "YEARLY" — see src/lib/pricing.ts
-  reference   String        @unique // Paystack transaction reference, or NOWPayments payment_id
+  reference   String        @unique // Paystack transaction reference, or our own generated id sent to NOWPayments as order_id
+  // NOWPayments' own numeric payment_id, distinct from `reference` above
+  // (which is OUR id, sent to them as order_id). Needed to call their GET
+  // /v1/payment/:payment_id status endpoint for reconciliation — querying
+  // that endpoint with `reference` instead doesn't match anything on their
+  // side. Null for Paystack payments and for NOWPayments rows created before
+  // this column existed (those can only resolve via their webhook).
+  providerPaymentId String?
   amountKobo  Int           // Paystack: NGN x100. NOWPayments: USD cents x100 — same integer shape, different currency; avoids float rounding for both
   status      PaymentStatus @default(PENDING)
   createdAt   DateTime      @default(now())
@@ -492,6 +662,8 @@ model TrustedDevice {
   fingerprint String   // device-id cookie value — see src/lib/device-trust.ts
   lastUsedAt  DateTime @default(now())
   lastCountry String?  // for geo-anomaly detection — a trusted device suddenly logging in from a new country is still worth a heads-up, even though the cookie itself checks out
+  lastIp      String?  // shown alongside lastCountry on the Settings "trusted devices" list so a user can spot an unrecognized sign-in
+  userAgent   String?  // raw UA string, parsed into a friendly "Browser on OS" label at display time only — never re-derived server-side elsewhere
   createdAt   DateTime @default(now())
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -733,6 +905,19 @@ model CareerApplication {
   githubUrl       String?
   personalWebsite String?
   createdAt       DateTime @default(now())
+}
+
+// Singleton row (id is always "singleton") for site-wide runtime toggles that
+// need to change without a redeploy — maintenance mode being the motivating
+// case (see /admin/settings). This is the durable source of truth; Redis
+// mirrors the current value for middleware's Edge runtime, which can't reach
+// Postgres directly (see src/lib/site-config.ts).
+model SiteConfig {
+  id                 String   @id @default("singleton")
+  maintenanceMode    Boolean  @default(false)
+  maintenanceMessage String?
+  updatedAt          DateTime @updatedAt
+  updatedByAdminName String?
 }
 
 model NotificationSubscription {

@@ -15,7 +15,7 @@ export default async function RecruiterApplicantsPage({ params }: { params: Prom
 
   const applications = await prisma.application.findMany({
     where: { opportunityId },
-    include: { user: { select: { name: true, email: true, profile: { select: { skills: true } } } } },
+    include: { user: { select: { name: true, email: true, profile: { select: { skills: true, gender: true } } } } },
     orderBy: { updatedAt: "desc" },
   });
 
@@ -41,6 +41,7 @@ export default async function RecruiterApplicantsPage({ params }: { params: Prom
       id: a.id,
       name: a.user.name || a.user.email,
       email: a.user.email,
+      gender: a.user.profile?.gender ?? null,
       status: a.status,
       recruiterNotes: a.recruiterNotes,
       interviewRound: a.interviewRound,

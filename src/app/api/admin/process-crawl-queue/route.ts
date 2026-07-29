@@ -61,11 +61,18 @@ export async function POST() {
 
   let created = 0;
 
+  // Models don't reliably know today's real-world date on their own (their
+  // internal sense of "now" skews toward their training cutoff) — telling it
+  // explicitly is what makes "is this still open" reasoning about crawled
+  // content actually correct, instead of silently defaulting to whatever the
+  // model's training data considered current.
+  const today = new Date().toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+
   for (const item of queue) {
     try {
       const result = await generateJson<{ items: Draft[] }>([
         { role: "system", content: SYSTEM_PROMPT },
-        { role: "user", content: `Source: ${item.sourceName} (${item.sourceUrl})\n\nContent:\n${item.markdown.slice(0, 12000)}` },
+        { role: "user", content: `Today's real date is ${today}. Source: ${item.sourceName} (${item.sourceUrl})\n\nContent:\n${item.markdown.slice(0, 12000)}` },
       ]);
       const drafts = (Array.isArray(result?.items) ? result.items : []).filter(
         (d) => d.title && d.organization && d.description && d.eligibility && d.howToApply && d.documentsNeeded && d.benefits

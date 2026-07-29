@@ -2,6 +2,7 @@
 import { useState, useEffect, useRef } from "react";
 import { MessageCircle, Send } from "lucide-react";
 import { renderSimpleMarkdown } from "@/lib/simple-markdown";
+import UpgradeModal from "@/components/ui/UpgradeModal";
 
 const chips = ["Which scholarship fits me?", "How do I prepare for interviews?", "What skills should I learn?", "Help me write a personal statement"];
 
@@ -12,6 +13,7 @@ export default function AiCareerCoachPage() {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -40,6 +42,7 @@ export default function AiCareerCoachPage() {
 
     if (!res.ok) {
       setError(data.error || "Something went wrong.");
+      if (data.limitReached) setShowUpgradeModal(true);
     } else {
       setMessages((prev) => [...prev, { role: "assistant", content: data.reply }]);
     }
@@ -110,6 +113,12 @@ export default function AiCareerCoachPage() {
           <Send size={14} className="text-ink" />
         </button>
       </form>
+
+      <UpgradeModal
+        open={showUpgradeModal}
+        onClose={() => setShowUpgradeModal(false)}
+        reason="You've used today's free AI Coach messages. Upgrade for unlimited coaching, resume analyses, and cover letters."
+      />
     </div>
   );
 }

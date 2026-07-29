@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 // GET /api/support/live-chat/[id] — polled by the user's browser every few
 // seconds to check status (still waiting? an admin joined? closed?) and
@@ -21,8 +22,15 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   });
 }
 
-// POST /api/support/live-chat/[id] — { content } — the user sends a message
+// POST /api/support/live-chat/[id] — { content } — the user sends a message.
+// Fully unauthenticated by design (see GET above) — previously unbounded,
+// letting anyone spam unlimited SupportMessage rows into any known
+// conversation id.
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const ip = getClientIp(request);
+  const { allowed } = await checkRateLimit(`live-chat-msg:${ip}`, 30, 60 * 1000);
+  if (!allowed) return NextResponse.json({ error: "Sending too fast — please slow down." }, { status: 429 });
+
   const { id } = await params;
   const conversation = await prisma.supportConversation.findUnique({ where: { id } });
   if (!conversation) return NextResponse.json({ error: "Not found" }, { status: 404 });

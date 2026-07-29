@@ -21,12 +21,19 @@ export default function ReportRow({
 
   async function handleAction(suspendRecruiter: boolean) {
     setLoading(true);
-    await fetch(`/api/admin/opportunity-reports/${id}/action`, {
+    const res = await fetch(`/api/admin/opportunity-reports/${id}/action`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ suspendRecruiter }),
     });
+    const data = await res.json().catch(() => null);
     setLoading(false);
+    // Staff/Manager admins can't suspend a recruiter immediately — the
+    // request goes to a Master admin for approval instead, same as every
+    // other suspend action in the admin panel.
+    if (data?.suspensionRequested) {
+      alert("Listing removed. This admin rank can't suspend a user immediately — the suspension was sent to a Master admin for approval.");
+    }
     router.refresh();
   }
 

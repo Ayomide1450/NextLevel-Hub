@@ -18,6 +18,7 @@ import PostHogPageView from "@/components/PostHogPageView";
 import SystemStatusBanner from "@/components/SystemStatusBanner";
 import CookieConsent from "@/components/CookieConsent";
 import ErrorBoundary from "@/components/ErrorBoundary";
+import SessionReplayRecorder from "@/components/SessionReplayRecorder";
 
 // Self-hosted via @fontsource instead of next/font/google. Same three fonts
 // (Space Grotesk, Inter, IBM Plex Mono) as before, but the actual font files
@@ -55,6 +56,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Suspense fallback={null}>
           <PostHogPageView />
         </Suspense>
+        <SessionReplayRecorder />
         <SessionProviderWrapper>
           <SystemStatusBanner />
           {children}

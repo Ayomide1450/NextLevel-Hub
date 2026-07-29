@@ -23,6 +23,10 @@ import {
   ShieldAlert,
   LogOut,
   Sparkles,
+  CreditCard,
+  Settings,
+  Video,
+  History,
 } from "lucide-react";
 import { hasAdminRank, type AdminRole } from "@/lib/admin-roles";
 
@@ -60,6 +64,7 @@ export default function AdminSidebar({ role, onNavigate }: { role: AdminRole; on
     { href: "/admin/submissions", label: "Submissions", icon: Inbox, minRank: "STAFF" as AdminRole },
     { href: "/admin/deletion-requests", label: "Deletion Requests", icon: Trash2, minRank: "MANAGER" as AdminRole },
     { href: "/admin/audit-log", label: "Audit Log", icon: FileClock, minRank: "MANAGER" as AdminRole },
+    { href: "/admin/user-activity", label: "User Activity", icon: History, minRank: "MANAGER" as AdminRole },
     { href: "/admin/ops", label: "Operations", icon: Activity, minRank: "MANAGER" as AdminRole },
     { href: "/admin/security-requests", label: "Security Requests", icon: ShieldAlert, minRank: "MASTER" as AdminRole },
     { href: "/admin/users", label: "Customers", icon: Users, minRank: "MANAGER" as AdminRole },
@@ -72,7 +77,10 @@ export default function AdminSidebar({ role, onNavigate }: { role: AdminRole; on
     { href: "/admin/live-chat", label: "Live Chat", icon: MessageCircle, minRank: "STAFF" as AdminRole },
     { href: "/admin/campaigns", label: "Campaigns", icon: Send, minRank: "STAFF" as AdminRole },
     { href: "/admin/reports", label: "Reports", icon: BarChart3, minRank: "MANAGER" as AdminRole },
+    { href: "/admin/payments", label: "Payments", icon: CreditCard, minRank: "MANAGER" as AdminRole },
     { href: "/admin/health", label: "System Health", icon: Activity, minRank: "MASTER" as AdminRole },
+    { href: "/admin/session-replays", label: "Session Replays", icon: Video, minRank: "MASTER" as AdminRole },
+    { href: "/admin/settings", label: "Site Settings", icon: Settings, minRank: "MASTER" as AdminRole },
   ];
 
   return (

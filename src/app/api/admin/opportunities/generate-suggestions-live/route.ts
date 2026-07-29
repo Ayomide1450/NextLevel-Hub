@@ -75,9 +75,19 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Enter something to search for, e.g. 'remote UX internships 2026'." }, { status: 400 });
   }
 
+  // Bias toward the current application cycle rather than whatever ranks
+  // highest overall (often an older, more-linked-to post from a past year) —
+  // scholarship/job cycles are typically referenced by year, so appending
+  // the current and next year surfaces this cycle's actual page instead of
+  // a stale one that happens to have more backlinks. Skipped if the admin's
+  // own query already names a year, so it doesn't double up oddly.
+  const currentYear = new Date().getFullYear();
+  const queryHasYear = /\b20\d{2}\b/.test(query);
+  const searchQuery = queryHasYear ? query : `${query} ${currentYear} ${currentYear + 1}`;
+
   let searchResults;
   try {
-    searchResults = await tavilySearch(query, 6);
+    searchResults = await tavilySearch(searchQuery, 6);
   } catch (err) {
     console.error("Tavily search error:", err);
     logError("api/admin/opportunities/generate-suggestions-live", err);
@@ -101,9 +111,14 @@ export async function POST(request: Request) {
 
   let drafts: Draft[];
   try {
+    // Same reasoning as generate-suggestions: the model needs to be told
+    // today's actual date to correctly judge whether a search result
+    // describes a still-open cycle or a past one, rather than falling back
+    // on its own (training-cutoff-biased) sense of "now."
+    const today = new Date().toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
     const result = await generateJson<{ items: Draft[] }>([
       { role: "system", content: SYSTEM_PROMPT },
-      { role: "user", content: `Search query was: "${query}"\n\nSearch results:\n\n${searchContext}` },
+      { role: "user", content: `Today's real date is ${today}. Search query was: "${query}"\n\nSearch results:\n\n${searchContext}` },
     ]);
     drafts = Array.isArray(result?.items) ? result.items : [];
   } catch (err) {

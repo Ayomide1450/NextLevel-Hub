@@ -2,6 +2,17 @@ import { createClient } from "@supabase/supabase-js";
 import crypto from "crypto";
 import sharp from "sharp";
 
+// The client-supplied filename's extension used to be interpolated directly
+// into the storage path (`${userId}/${Date.now()}.${ext}`) — a name like
+// "x.png/../../other-user/avatar" would inject "../" into the path of a
+// service-role-key client that bypasses RLS. Strips everything but a short
+// alphanumeric extension.
+function safeExtension(filename: string, fallback: string): string {
+  const raw = filename.split(".").pop() || "";
+  const cleaned = raw.replace(/[^a-z0-9]/gi, "").slice(0, 5).toLowerCase();
+  return cleaned || fallback;
+}
+
 const RESUME_BUCKET = "resumes";
 
 export function isStorageConfigured() {
@@ -32,7 +43,7 @@ export async function uploadResume(
   file: File
 ): Promise<string> {
   const supabase = getAdminClient();
-  const ext = file.name.split(".").pop() || "pdf";
+  const ext = safeExtension(file.name, "pdf");
   const path = `${userId}/${Date.now()}.${ext}`;
 
   const { error } = await supabase.storage
@@ -69,7 +80,7 @@ export async function uploadAvatar(
   file: File
 ): Promise<string> {
   const supabase = getAdminClient();
-  const ext = file.name.split(".").pop() || "jpg";
+  const ext = safeExtension(file.name, "jpg");
   const path = `${userId}/${Date.now()}.${ext}`;
 
   const { error } = await supabase.storage
@@ -104,7 +115,7 @@ export async function uploadContactAttachment(file: File): Promise<string> {
   }
 
   const supabase = getAdminClient();
-  const ext = file.name.split(".").pop() || "png";
+  const ext = safeExtension(file.name, "png");
   // Not user-scoped like resumes/avatars (contact form is usable while
   // logged out) — a random prefix instead, still unguessable.
   const path = `${crypto.randomUUID()}.${ext}`;
@@ -128,6 +139,52 @@ export async function getContactAttachmentSignedUrl(
 
   if (error) return null;
   return data.signedUrl;
+}
+
+const SESSION_REPLAY_BUCKET = "session-replays";
+
+// The rrweb event-stream JSON for one captured session (see
+// SessionReplayRecorder + /api/session-replay) — private like resumes: a
+// replay can contain page content an admin shouldn't be able to guess a URL
+// to. Recorded with maskAllInputs, so typed field VALUES are never in this
+// blob at all, but page content (opportunity details, admin-visible data
+// rendered on screen) still is, so it stays private regardless.
+export async function uploadSessionReplay(
+  sessionLabel: string,
+  eventsJson: string
+): Promise<string> {
+  const supabase = getAdminClient();
+  const path = `${sessionLabel}/${crypto.randomUUID()}.json`;
+  const blob = new Blob([eventsJson], { type: "application/json" });
+
+  const { error } = await supabase.storage
+    .from(SESSION_REPLAY_BUCKET)
+    .upload(path, blob, { contentType: "application/json", upsert: false });
+
+  if (error) throw new Error(`Session replay upload failed: ${error.message}`);
+  return path;
+}
+
+export async function getSessionReplaySignedUrl(
+  storagePath: string
+): Promise<string | null> {
+  if (!isStorageConfigured()) return null;
+  const supabase = getAdminClient();
+  const { data, error } = await supabase.storage
+    .from(SESSION_REPLAY_BUCKET)
+    .createSignedUrl(storagePath, 60 * 60);
+
+  if (error) return null;
+  return data.signedUrl;
+}
+
+// Called by the daily cleanup sweep (piggybacked on synthetic-checks) once a
+// SessionReplay row passes its 30-day expiresAt — removes the Storage blob
+// itself, not just the Postgres row, so storage actually stays bounded.
+export async function deleteSessionReplay(storagePath: string): Promise<void> {
+  if (!isStorageConfigured()) return;
+  const supabase = getAdminClient();
+  await supabase.storage.from(SESSION_REPLAY_BUCKET).remove([storagePath]);
 }
 
 const OPPORTUNITY_IMAGE_BUCKET = "opportunity-images";

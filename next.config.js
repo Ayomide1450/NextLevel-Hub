@@ -8,17 +8,23 @@ const nextConfig = {
       // Opportunity images can be pasted from anywhere (admins/recruiters
       // provide arbitrary URLs) — broad on purpose, unlike the Supabase
       // pattern above which is scoped narrowly because it's our own storage.
+      // Still an effectively-open image proxy for any https:// URL (SSRF/DoS
+      // surface via /_next/image) — the real fix is to proxy-and-rehost
+      // admin/recruiter-pasted URLs into the opportunity-images Supabase
+      // bucket at write time (the AI-generated-image path already does this,
+      // see generateOpportunityImage in src/lib/supabase.ts) rather than
+      // trusting next/image to fetch arbitrary third-party hosts forever.
+      // Flagged as a follow-up, not fixed here. http:// removed below since
+      // no legitimate opportunity image source needs plain HTTP and it was
+      // also causing mixed-content fetches from this TLS-only site.
       { protocol: "https", hostname: "**" },
-      { protocol: "http", hostname: "**" },
     ],
   },
-  // CORS: deliberately not configured. No Access-Control-Allow-Origin header
-  // is added anywhere, which means browsers already block cross-origin
-  // reads of this site's API by default — exactly the desired behavior,
-  // since there's no public API meant to be called from another origin.
-  // If that ever changes (e.g. a public API for partners), add explicit
-  // CORS headers scoped to only the routes that actually need it, not a
-  // blanket allow.
+  // CORS: deliberately not configured — no Access-Control-Allow-Origin
+  // header should be added anywhere, so browsers block cross-origin reads
+  // of this site's API by default. (A stray blanket header here previously
+  // contradicted this comment — removed; see git history if a future public
+  // partner API needs one, scoped to only the specific routes that need it.)
   poweredByHeader: false,
   async headers() {
     return [
@@ -34,8 +40,13 @@ const nextConfig = {
           // Limits how much referrer info leaks to other sites when a user
           // clicks a link away from this one.
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          // Blocks access to sensitive browser APIs this site never uses.
-          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+          // camera/microphone must stay allowed for self (and Daily.co's
+          // embedded frame) — the AI Voice Interview (getUserMedia audio)
+          // and the recruiter interview room (getUserMedia audio+video,
+          // framed via https://*.daily.co below) both genuinely need them.
+          // An unconditional camera=()/microphone=() here silently breaks
+          // both features in production with no error a user could act on.
+          { key: "Permissions-Policy", value: 'camera=(self "https://*.daily.co"), microphone=(self "https://*.daily.co"), geolocation=()' },
           // Restricts what this page can load/connect to/embed — scoped
           // specifically to what's actually used: Turnstile CAPTCHA, Jitsi
           // video interviews, and this site's own API. 'unsafe-inline' on
@@ -64,7 +75,7 @@ const nextConfig = {
           // once actually served over HTTPS (Vercel does this by default).
           { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains; preload" },
           { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
-          { key: "Access-Control-Allow-Origin", value: "https://www.nextlevelhub.xyz" },
+          { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
         ],
       },
     ];

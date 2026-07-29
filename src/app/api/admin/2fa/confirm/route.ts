@@ -2,12 +2,16 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { verifyTotpCode } from "@/lib/totp";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 // POST /api/admin/2fa/confirm — { code } — verifies the admin's authenticator
 // app is actually generating matching codes before turning 2FA on for real.
 export async function POST(request: Request) {
   const admin = await getVerifiedAdmin("STAFF");
   if (!admin) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
+  const { allowed } = await checkRateLimit(`2fa-confirm:${admin.id}`, 10, 15 * 60 * 1000);
+  if (!allowed) return NextResponse.json({ error: "Too many attempts — please wait a few minutes." }, { status: 429 });
 
   const { code } = await request.json();
   const adminUser = await prisma.adminUser.findUnique({ where: { id: admin.id }, select: { twoFactorSecret: true } });

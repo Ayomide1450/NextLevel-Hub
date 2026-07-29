@@ -23,6 +23,11 @@ export default async function AdminEditOpportunityPage({ params }: { params: Pro
           deadline: opportunity.deadline ? opportunity.deadline.toISOString() : "",
           applicationMethod: opportunity.applicationMethod,
           applyUrl: opportunity.applyUrl || "",
+          imageUrl: opportunity.imageUrl || "",
+          eligibility: opportunity.eligibility || "",
+          howToApply: opportunity.howToApply || "",
+          documentsNeeded: opportunity.documentsNeeded || "",
+          benefits: opportunity.benefits || "",
         }}
       />
     </div>

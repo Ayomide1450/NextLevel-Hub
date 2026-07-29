@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { confirmAndGrantPremium } from "@/lib/premium";
+import { logError } from "@/lib/error-log";
 import { CheckCircle2, XCircle } from "lucide-react";
 
 export default async function UpgradeCallbackPage({
@@ -9,11 +10,21 @@ export default async function UpgradeCallbackPage({
 }: {
   searchParams: Promise<{ reference?: string; trxref?: string }>;
 }) {
-  const userId = await getVerifiedUserId();
-  if (!userId) redirect("/login");
-
+  // Read the query params BEFORE the auth check — Paystack redirects back
+  // here with ?reference=...&trxref=..., and a bare redirect("/login") on a
+  // session hiccup (JWT expiry, sessionVersion bump from another device)
+  // would otherwise discard them, permanently orphaning that transaction.
   const { reference, trxref } = await searchParams;
   const ref = reference || trxref;
+
+  const userId = await getVerifiedUserId();
+  if (!userId) {
+    const qs = new URLSearchParams();
+    if (reference) qs.set("reference", reference);
+    if (trxref) qs.set("trxref", trxref);
+    const callbackUrl = `/app/upgrade/callback${qs.toString() ? `?${qs.toString()}` : ""}`;
+    redirect(`/login?callbackUrl=${encodeURIComponent(callbackUrl)}`);
+  }
 
   if (!ref) redirect("/app/upgrade");
 
@@ -21,7 +32,22 @@ export default async function UpgradeCallbackPage({
   // authoritative source (it fires server-to-server regardless of whether
   // the user's browser makes it back to this page at all) — this just makes
   // "did it work?" feel immediate instead of waiting on webhook delivery.
-  const result = await confirmAndGrantPremium(ref);
+  // Guarded unlike a bare await: verifyTransaction can throw (Paystack API
+  // error, network hiccup, or a genuinely malformed reference), and an
+  // unhandled exception here would render Next's generic error screen
+  // instead of the friendly "not confirmed yet" state below — the webhook
+  // will still pick this payment up regardless.
+  let result: { granted: boolean; reason?: string };
+  try {
+    result = await confirmAndGrantPremium(ref);
+  } catch (err) {
+    console.error("Payment callback confirmation error:", err);
+    logError("app/upgrade/callback", err);
+    result = {
+      granted: false,
+      reason: "We couldn't confirm this right away. If you were charged, it will be applied automatically within a few minutes.",
+    };
+  }
 
   return (
     <div className="max-w-md mx-auto text-center py-16">

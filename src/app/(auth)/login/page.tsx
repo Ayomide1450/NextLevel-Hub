@@ -7,6 +7,7 @@ import { signIn, getSession } from "next-auth/react";
 import AuthShell from "@/components/layout/AuthShell";
 import PasswordInput from "@/components/ui/PasswordInput";
 import CodeInput from "@/components/ui/CodeInput";
+import { safeCallbackUrl } from "@/lib/safe-callback-url";
 
 function reasonMessage(reason: string | undefined, retryAfterMs?: number): string {
   if (reason === "EMAIL_NOT_VERIFIED") return "Please verify your email before logging in.";
@@ -39,7 +40,7 @@ function oauthErrorMessage(code: string | undefined): string {
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const callbackUrl = searchParams.get("callbackUrl") || "/app/dashboard";
+  const callbackUrl = safeCallbackUrl(searchParams.get("callbackUrl"), "/app/dashboard");
   const urlError = searchParams.get("error");
 
   const [email, setEmail] = useState("");
@@ -58,9 +59,8 @@ function LoginForm() {
 
   // Pre-fill a remembered email on return visits — this only ever stores an
   // email address locally, never a password or session token, and never
-  // changes how long a session lasts (see the note in AuthShell/this file's
-  // history — session duration is a deliberate 5-minute security choice and
-  // isn't something this checkbox silently overrides).
+  // changes how long a session lasts (that's controlled solely by
+  // auth.config.ts's session settings).
   useEffect(() => {
     const remembered = localStorage.getItem("nlh_remembered_email");
     if (remembered) {

@@ -11,7 +11,8 @@ export default function TwoFactorSettings({ initialEnabled }: { initialEnabled: 
   const [secret, setSecret] = useState("");
   const [otpauthUri, setOtpauthUri] = useState("");
   const [code, setCode] = useState("");
-  const [status, setStatus] = useState<"idle" | "setup" | "enabled">(initialEnabled ? "enabled" : "idle");
+  const [status, setStatus] = useState<"idle" | "setup" | "enabled" | "confirmDisable">(initialEnabled ? "enabled" : "idle");
+  const [disableCode, setDisableCode] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -50,10 +51,21 @@ export default function TwoFactorSettings({ initialEnabled }: { initialEnabled: 
     setStatus("enabled");
   }
 
-  async function disable() {
+  async function disable(overrideCode?: string) {
     setLoading(true);
-    await fetch("/api/profile/2fa/disable", { method: "POST" });
+    setError("");
+    const res = await fetch("/api/profile/2fa/disable", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: overrideCode ?? disableCode }),
+    });
+    const data = await res.json();
     setLoading(false);
+    if (!res.ok) {
+      setError(data.error || "Something went wrong.");
+      return;
+    }
+    setDisableCode("");
     setStatus("idle");
   }
 
@@ -106,9 +118,28 @@ export default function TwoFactorSettings({ initialEnabled }: { initialEnabled: 
       {status === "enabled" && (
         <div className="bg-teal/10 border border-teal/30 rounded-2xl p-5">
           <p className="text-sm text-ink mb-3">2FA is enabled on your account.</p>
-          <button onClick={disable} disabled={loading} className="text-coral text-xs font-semibold">
-            {loading ? "Disabling..." : "Disable 2FA"}
+          <button onClick={() => setStatus("confirmDisable")} disabled={loading} className="text-coral text-xs font-semibold">
+            Disable 2FA
           </button>
+        </div>
+      )}
+
+      {status === "confirmDisable" && (
+        <div className="bg-muted rounded-2xl p-5 space-y-3">
+          <p className="text-sm text-ink/70">Enter your current 6-digit code to confirm disabling 2FA:</p>
+          <CodeInput
+            value={disableCode}
+            onChange={setDisableCode}
+            onComplete={(digits) => disable(digits)}
+            placeholder="123456"
+            className="w-full border border-line-2 rounded-lg px-3 py-2 text-sm text-center tracking-[0.3em] bg-white"
+          />
+          <div className="flex gap-2">
+            <button onClick={() => disable()} disabled={loading || disableCode.length !== 6} className="bg-coral text-white text-sm font-semibold px-5 py-2.5 rounded-xl disabled:opacity-50">
+              {loading ? "Disabling..." : "Confirm disable"}
+            </button>
+            <button onClick={() => { setStatus("enabled"); setDisableCode(""); setError(""); }} className="text-xs text-ink/50 font-semibold">Cancel</button>
+          </div>
         </div>
       )}
     </div>

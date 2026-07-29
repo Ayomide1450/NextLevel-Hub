@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { verifyAdminCredentials, TwoFactorRequired, InvalidTwoFactorCode } from "@/lib/credentials-auth";
+import { verifyAdminCredentials, TwoFactorRequired, InvalidTwoFactorCode, AccountLocked } from "@/lib/credentials-auth";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { isIpBanned, recordFailedAuthAttempt } from "@/lib/ip-ban";
 import { logError } from "@/lib/error-log";
@@ -37,6 +37,9 @@ export async function POST(request: Request) {
     if (err instanceof InvalidTwoFactorCode) {
       await recordFailedAuthAttempt("admin-login", ip);
       return NextResponse.json({ ok: false, reason: "INVALID_TWO_FACTOR_CODE" });
+    }
+    if (err instanceof AccountLocked) {
+      return NextResponse.json({ ok: false, reason: "ACCOUNT_LOCKED", retryAfterMs: err.retryAfterMs });
     }
     console.error("Admin precheck-login error:", err);
     logError("api/admin/precheck-login", err);

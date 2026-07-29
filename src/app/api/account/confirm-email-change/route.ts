@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { logAuditEvent } from "@/lib/audit-trail";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 // POST /api/account/confirm-email-change — { token }
 // The ONLY place that actually mutates User.email. The page itself only
@@ -7,6 +9,10 @@ import { prisma } from "@/lib/prisma";
 // email verification (automated scanners pre-fetch links with a plain GET
 // before a person opens the email; only a real button click POSTs here).
 export async function POST(request: Request) {
+  const ip = getClientIp(request);
+  const { allowed } = await checkRateLimit(`confirm-email-change:${ip}`, 10, 15 * 60 * 1000);
+  if (!allowed) return NextResponse.json({ error: "Too many attempts — please try again later." }, { status: 429 });
+
   const { token } = await request.json();
   if (!token) return NextResponse.json({ error: "Token is required." }, { status: 400 });
 
@@ -23,6 +29,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "That email is now in use by another account." }, { status: 409 });
   }
 
+  const previousUser = await prisma.user.findUnique({ where: { id: record.userId }, select: { email: true } });
+
   // Bumping sessionVersion invalidates every session issued before this
   // change — the same protection as a password change, since email is also
   // effectively a login credential.
@@ -31,6 +39,14 @@ export async function POST(request: Request) {
     data: { email: record.newEmail, sessionVersion: { increment: 1 } },
   });
   await prisma.emailChangeRequest.delete({ where: { token } });
+
+  logAuditEvent({
+    userId: record.userId,
+    userEmail: record.newEmail,
+    action: "EMAIL_CHANGED",
+    details: `${previousUser?.email ?? "unknown"} → ${record.newEmail}`,
+    request,
+  });
 
   return NextResponse.json({ message: "Email updated. Please log in again." });
 }

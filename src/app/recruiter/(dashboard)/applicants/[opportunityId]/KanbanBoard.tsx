@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import ApplicantRow from "./ApplicantRow";
 
 type Application = {
-  id: string; name: string; email: string; status: string; recruiterNotes: string | null;
+  id: string; name: string; email: string; gender: string | null; status: string; recruiterNotes: string | null;
   interviewRound: number; interviewScheduledAt: string | null; interviewScore: number | null;
   screeningAnswers: { question: string; answer: string }[];
   skillMatch: { matchedSkills: string[]; totalSkills: number; percentage: number };
@@ -28,12 +28,19 @@ const PIPELINE_COLUMNS = [
 // exactly why the click-to-move status dropdown inside each card is kept as
 // the universal fallback — mobile recruiters lose nothing, desktop
 // recruiters gain a faster path.
-export default function KanbanBoard({ applications }: { applications: Application[] }) {
+export default function KanbanBoard({ applications: allApplications }: { applications: Application[] }) {
   const router = useRouter();
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOverColumn, setDragOverColumn] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [bulkPending, setBulkPending] = useState(false);
+  const [genderFilter, setGenderFilter] = useState("");
+
+  // Only offer genders actually present among these applicants, not the
+  // full GENDER_OPTIONS list — an empty "Non-binary" filter that always
+  // shows zero results isn't useful.
+  const availableGenders = Array.from(new Set(allApplications.map((a) => a.gender).filter((g): g is string => !!g))).sort();
+  const applications = genderFilter ? allApplications.filter((a) => a.gender === genderFilter) : allApplications;
 
   async function handleBulkReject(applicationIds: string[], columnLabel: string) {
     if (applicationIds.length === 0) return;
@@ -76,7 +83,23 @@ export default function KanbanBoard({ applications }: { applications: Applicatio
   }
 
   return (
-    <div className="flex gap-4 overflow-x-auto pb-4 -mx-1 px-1">
+    <div>
+      {availableGenders.length > 1 && (
+        <div className="flex items-center gap-2 mb-4">
+          <label className="text-xs font-semibold text-ink/50">Filter by gender</label>
+          <select
+            value={genderFilter}
+            onChange={(e) => setGenderFilter(e.target.value)}
+            className="border border-line-2 rounded-lg px-2.5 py-1.5 text-xs bg-white"
+          >
+            <option value="">All ({allApplications.length})</option>
+            {availableGenders.map((g) => (
+              <option key={g} value={g}>{g} ({allApplications.filter((a) => a.gender === g).length})</option>
+            ))}
+          </select>
+        </div>
+      )}
+      <div className="flex gap-4 overflow-x-auto pb-4 -mx-1 px-1">
       {PIPELINE_COLUMNS.map((col) => {
         const colApplications = applications.filter((a) => col.statuses.includes(a.status));
         const isDragOver = dragOverColumn === col.key;
@@ -130,6 +153,7 @@ export default function KanbanBoard({ applications }: { applications: Applicatio
                     id={a.id}
                     name={a.name}
                     email={a.email}
+                    gender={a.gender}
                     status={a.status}
                     recruiterNotes={a.recruiterNotes}
                     interviewRound={a.interviewRound}
@@ -144,6 +168,7 @@ export default function KanbanBoard({ applications }: { applications: Applicatio
           </div>
         );
       })}
+      </div>
     </div>
   );
 }

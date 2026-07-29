@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/auth";
+import { getVerifiedUserId } from "@/lib/auth-helpers";
 
 // Confirms the current session is either the candidate who owns this
 // application, or the recruiter who posted the opportunity it's for —
 // nobody else can read or post into this thread.
 async function resolveAccess(applicationId: string) {
-  const session = await auth();
-  if (!session?.user?.id) return null;
+  const userId = await getVerifiedUserId();
+  if (!userId) return null;
 
   const application = await prisma.application.findUnique({
     where: { id: applicationId },
@@ -15,11 +15,12 @@ async function resolveAccess(applicationId: string) {
   });
   if (!application) return null;
 
-  if (application.userId === session.user.id) {
-    return { role: "CANDIDATE" as const, senderName: session.user.name || "Candidate", application };
+  if (application.userId === userId) {
+    return { role: "CANDIDATE" as const, senderName: application.user.name || "Candidate", application };
   }
-  if (application.opportunity.submittedBy === session.user.id) {
-    return { role: "RECRUITER" as const, senderName: session.user.name || "Recruiter", application };
+  if (application.opportunity.submittedBy === userId) {
+    const recruiter = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
+    return { role: "RECRUITER" as const, senderName: recruiter?.name || "Recruiter", application };
   }
   return null;
 }

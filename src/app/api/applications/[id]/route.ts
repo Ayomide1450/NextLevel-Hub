@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/auth";
+import { getVerifiedUserId } from "@/lib/auth-helpers";
 
 // PATCH /api/applications/[id] — { status?, notes? }
 // CRITICAL: status can only ever be set here for EXTERNAL applications —
@@ -10,11 +10,11 @@ import { auth } from "@/auth";
 // candidate must never be able to set their own stage on a real pipeline.
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const session = await auth();
-  if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const userId = await getVerifiedUserId();
+  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const application = await prisma.application.findUnique({ where: { id }, include: { opportunity: { select: { applicationMethod: true } } } });
-  if (!application || application.userId !== session.user.id) {
+  if (!application || application.userId !== userId) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 

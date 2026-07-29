@@ -53,12 +53,7 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
         ← Back to Opportunities
       </Link>
 
-      {opportunity.imageUrl && (
-        <div className="relative w-full aspect-[16/9] rounded-[20px] overflow-hidden mb-6">
-          <Image src={opportunity.imageUrl} alt="" fill sizes="(max-width: 1024px) 100vw, 800px" className="object-cover" priority />
-        </div>
-      )}
-      <div className="flex flex-col sm:flex-row bg-white border border-line rounded-[20px] overflow-hidden mb-8">
+      <div className="flex flex-col sm:flex-row bg-white border border-line rounded-[20px] overflow-hidden mb-6">
         <div className="flex-1 p-8">
           <div className="flex justify-between items-center font-mono text-[11px] uppercase tracking-[0.1em] text-ink/50 mb-5">
             <span>NextLevel Air · {opportunity.category.replace("_", " ")}</span>

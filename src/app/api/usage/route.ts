@@ -11,10 +11,12 @@ export async function GET() {
 
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, premiumUntil: true } });
   const isPremium = user?.role === "PREMIUM" || (user?.premiumUntil != null && user.premiumUntil > new Date());
-  const [resume, coach] = await Promise.all([
+  const [resume, coach, coverLetter, voiceInterview] = await Promise.all([
     getUsageStatus(userId, "RESUME_ANALYSIS"),
     getUsageStatus(userId, "COACH_MESSAGE"),
+    getUsageStatus(userId, "COVER_LETTER"),
+    getUsageStatus(userId, "VOICE_INTERVIEW"),
   ]);
 
-  return NextResponse.json({ role: user?.role ?? "USER", isPremium, resume, coach });
+  return NextResponse.json({ role: user?.role ?? "USER", isPremium, resume, coach, coverLetter, voiceInterview });
 }

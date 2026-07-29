@@ -79,9 +79,17 @@ export async function POST(request: Request) {
 
   let drafts: Draft[];
   try {
+    // Models don't reliably know today's real-world date on their own (their
+    // internal sense of "now" skews toward their training cutoff) — without
+    // this, "is this program still running" freshness reasoning silently
+    // defaults to whatever the model's training data considered current,
+    // which is exactly how a stale/expired suggestion slips through despite
+    // the FRESHNESS instruction above. Stating it explicitly here is a real
+    // fix, not just another instruction alongside the rest of the prompt.
+    const today = new Date().toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
     const result = await generateJson<{ items: Draft[] }>([
       { role: "system", content: SYSTEM_PROMPT },
-      { role: "user", content: `Generate ${requestedCount} draft opportunities.` },
+      { role: "user", content: `Today's real date is ${today}. Generate ${requestedCount} draft opportunities that are genuinely still open or recurring as of this date.` },
     ]);
     drafts = Array.isArray(result?.items) ? result.items : [];
     // Enforce what the prompt asked for — drop any draft that's still

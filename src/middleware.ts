@@ -1,5 +1,6 @@
 import { auth } from "@/auth.config";
 import { NextResponse } from "next/server";
+import { getMaintenanceStateForMiddleware } from "@/lib/maintenance-cache";
 
 const DEVICE_COOKIE = "nlh_device_id";
 const DEVICE_COOKIE_MAX_AGE = 365 * 24 * 60 * 60; // 1 year
@@ -19,25 +20,42 @@ const DEVICE_COOKIE_MAX_AGE = 365 * 24 * 60 * 60; // 1 year
 // entirely. A cookie is stable regardless of network changes, which is the
 // actual reason Google/Facebook-style "new device" checks use one instead of
 // the IP address.
-export default auth((req) => {
+export default auth(async (req) => {
   const { pathname } = req.nextUrl;
 
-  // Maintenance mode — checked first, before anything else. Toggle with a
-  // single env var (MAINTENANCE_MODE=true) and redeploy. Admin routes are
+  // Maintenance mode — checked first, before anything else. Toggled from
+  // /admin/settings (see src/lib/site-config.ts), which writes to Postgres
+  // and mirrors the flag into Redis for this Edge-runtime read — no
+  // redeploy needed, and it takes effect within seconds. Falls back to the
+  // MAINTENANCE_MODE env var if Redis isn't configured. Admin routes are
   // deliberately excluded so admins can still get in to turn it back off;
-  // the maintenance page itself must also be excluded or this would loop
-  // forever redirecting to itself.
+  // /support and the maintenance page itself are excluded so a user who's
+  // locked out of everything else can still reach help (the floating Help
+  // Assistant widget also still works everywhere — its own API routes are
+  // under /api/, which this middleware never touches at all, see the
+  // matcher below); /_next and /api/health keep working so the app can
+  // still load its own assets and report healthy.
   if (
-    process.env.MAINTENANCE_MODE === "true" &&
     pathname !== "/maintenance" &&
+    pathname !== "/support" &&
     !pathname.startsWith("/admin") &&
     !pathname.startsWith("/_next") &&
-    !pathname.startsWith("/api/health")
+    !pathname.startsWith("/api/health") &&
+    (await getMaintenanceStateForMiddleware())
   ) {
     return NextResponse.rewrite(new URL("/maintenance", req.nextUrl.origin));
   }
 
-  const isLoggedIn = !!req.auth;
+  // !!req.auth?.user, not !!req.auth — a known next-auth v5 beta issue
+  // (GHSA-8fpg-xm3f-6cx3) means a config/provider error can make req.auth a
+  // truthy error OBJECT with no .user, which would make every anonymous
+  // request look logged-in under the old check. /admin and /recruiter stay
+  // safe either way (they gate on isAdminAccount/role, which come out
+  // undefined from an error object), but /app/* would fall through to
+  // NextResponse.next() — only saved by the DB-verified check in
+  // src/app/app/layout.tsx, not by this middleware itself. This one check
+  // closes the gap at the source regardless of the exact library version.
+  const isLoggedIn = !!req.auth?.user;
   const accountType = (req.auth?.user as { accountType?: string } | undefined)?.accountType;
   const isAdminAccount = accountType === "admin";
   const role = (req.auth?.user as { role?: string } | undefined)?.role;
@@ -76,7 +94,11 @@ export default auth((req) => {
 
   if (isAppRoute && !isLoggedIn) {
     const loginUrl = new URL("/login", req.nextUrl.origin);
-    loginUrl.searchParams.set("callbackUrl", pathname);
+    // Include the search string, not just pathname — routes like the
+    // Paystack callback page (/app/upgrade/callback?reference=...) depend
+    // entirely on their query params, and dropping them here means a
+    // session hiccup mid-payment silently loses the transaction reference.
+    loginUrl.searchParams.set("callbackUrl", pathname + req.nextUrl.search);
     return withDeviceCookie(NextResponse.redirect(loginUrl));
   }
 
@@ -92,7 +114,7 @@ export default auth((req) => {
 
   if (isAdminRoute && !isLoggedIn) {
     const loginUrl = new URL("/admin/login", req.nextUrl.origin);
-    loginUrl.searchParams.set("callbackUrl", pathname);
+    loginUrl.searchParams.set("callbackUrl", pathname + req.nextUrl.search);
     return withDeviceCookie(NextResponse.redirect(loginUrl));
   }
 
@@ -102,7 +124,7 @@ export default auth((req) => {
 
   if (isRecruiterRoute && !isLoggedIn) {
     const loginUrl = new URL("/login", req.nextUrl.origin);
-    loginUrl.searchParams.set("callbackUrl", pathname);
+    loginUrl.searchParams.set("callbackUrl", pathname + req.nextUrl.search);
     return withDeviceCookie(NextResponse.redirect(loginUrl));
   }
 

@@ -71,7 +71,7 @@ export default function OpportunityCard({
           className="relative w-full aspect-[16/9] sm:aspect-auto sm:w-[220px] sm:h-auto flex-shrink-0"
           style={{ background: "linear-gradient(135deg, #12203B, #1a2d52)" }}
         >
-          <Image src={imageUrl} alt="" fill sizes="(max-width: 640px) 100vw, 220px" className="object-contain" />
+          <Image src={imageUrl} alt={title} fill sizes="(max-width: 640px) 100vw, 220px" className="object-contain" />
         </div>
       ) : (
         <div

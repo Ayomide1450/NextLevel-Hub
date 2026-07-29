@@ -1,21 +1,21 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/auth";
+import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { sendInterviewScheduledEmail } from "@/lib/email";
 import { createInterviewRoom } from "@/lib/daily";
 
 // POST /api/recruiter/applications/[id]/schedule-interview — { scheduledAt }
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const session = await auth();
-  if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const userId = await getVerifiedUserId();
+  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const application = await prisma.application.findUnique({
     where: { id },
     include: { opportunity: true, user: { select: { email: true, name: true } } },
   });
   if (!application) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  if (application.opportunity.submittedBy !== session.user.id) {
+  if (application.opportunity.submittedBy !== userId) {
     return NextResponse.json({ error: "Forbidden — you can only manage applicants for your own postings." }, { status: 403 });
   }
 

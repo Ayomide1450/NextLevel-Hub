@@ -58,6 +58,7 @@ export default async function PublicOpportunitiesPage() {
                   <div className="relative w-full aspect-[16/9]">
                     <OpportunityImage
                       imageUrl={o.imageUrl}
+                      title={o.title}
                       sizes="(max-width: 768px) 100vw, 50vw"
                       className="object-cover group-hover:scale-[1.03] transition duration-300"
                     />

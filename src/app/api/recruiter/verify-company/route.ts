@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/auth";
+import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { uploadResume, isStorageConfigured } from "@/lib/supabase";
 import { checkFileReputation } from "@/lib/virus-scan";
@@ -13,10 +13,10 @@ const ALLOWED_TYPES = ["application/pdf", "image/jpeg", "image/png"];
 // path used for resumes — same bucket, same per-user isolation, just a
 // different document type going through it.
 export async function POST(request: Request) {
-  const session = await auth();
-  if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const userId = await getVerifiedUserId();
+  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const user = await prisma.user.findUnique({ where: { id: session.user.id }, select: { role: true, name: true, email: true } });
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, name: true, email: true } });
   if (!user || user.role !== "RECRUITER") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   if (!isStorageConfigured()) {
@@ -48,9 +48,9 @@ export async function POST(request: Request) {
   }
 
   try {
-    const storagePath = await uploadResume(session.user.id, file);
+    const storagePath = await uploadResume(userId, file);
     await prisma.profile.update({
-      where: { userId: session.user.id },
+      where: { userId },
       data: {
         companyRegDocUrl: storagePath,
         verificationStatus: "PENDING",

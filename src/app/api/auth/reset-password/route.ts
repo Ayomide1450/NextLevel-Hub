@@ -3,9 +3,18 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { sendEmail } from "@/lib/email";
 import { isPasswordStrongEnough } from "@/lib/password-strength";
+import { logAuditEvent } from "@/lib/audit-trail";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { escapeHtml } from "@/lib/html-escape";
 
-// POST /api/auth/reset-password — { token, password }
+// POST /api/auth/reset-password — { token, password }. The request step
+// (forgot-password) was already rate-limited; this confirm step — where an
+// attacker would actually try guessing/brute-forcing a reset token — wasn't.
 export async function POST(request: Request) {
+  const ip = getClientIp(request);
+  const { allowed } = await checkRateLimit(`reset-confirm:${ip}`, 10, 15 * 60 * 1000);
+  if (!allowed) return NextResponse.json({ error: "Too many attempts — please try again later." }, { status: 429 });
+
   const { token, password } = await request.json();
   if (!token || !password) {
     return NextResponse.json({ error: "Token and new password are required." }, { status: 400 });
@@ -57,11 +66,13 @@ export async function POST(request: Request) {
   sendEmail(
     user.email,
     "Your NextLevel Hub password was changed",
-    `<p>Hi ${user.name ?? ""},</p>
+    `<p>Hi ${escapeHtml(user.name ?? "")},</p>
      <p>Your password was just changed. If this was you, no action is needed.</p>
      <p>If you did NOT make this change, your account may be compromised — reset your password again immediately
      and contact support.</p>`
   ).catch(() => {}); // best-effort — the reset itself already succeeded regardless
+
+  logAuditEvent({ userId: record.userId, userEmail: user.email, action: "PASSWORD_RESET", request });
 
   return NextResponse.json({ message: "Password updated. You can now log in." });
 }

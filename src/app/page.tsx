@@ -16,6 +16,7 @@ import {
   Landmark,
   Award,
   Trophy,
+  BookOpen,
   Mail,
   MessageCircle,
 } from "lucide-react";
@@ -35,13 +36,19 @@ const gates = [
   { num: "GATE 04", title: "Arrive", desc: "Track your status through interview, offer and acceptance, in one place." },
 ];
 
+// `categories` is one entry per card; each lists every raw enum value that
+// counts toward it, so Training (which is FREE_TRAINING/PAID_TRAINING as two
+// separate categories in the data model — see OpportunityCategory in
+// schema.prisma) can show a single combined "open" count instead of needing
+// two separate cards or undercounting by only checking one of them.
 const categories = [
-  { icon: GraduationCap, name: "Scholarships", category: "SCHOLARSHIP" },
-  { icon: Laptop, name: "Remote Jobs", category: "REMOTE_JOB" },
-  { icon: FileText, name: "Internships", category: "INTERNSHIP" },
-  { icon: Landmark, name: "Grants", category: "GRANT" },
-  { icon: Award, name: "Fellowships", category: "FELLOWSHIP" },
-  { icon: Trophy, name: "Competitions", category: "COMPETITION" },
+  { icon: GraduationCap, name: "Scholarships", categories: ["SCHOLARSHIP"] },
+  { icon: Laptop, name: "Remote Jobs", categories: ["REMOTE_JOB"] },
+  { icon: FileText, name: "Internships", categories: ["INTERNSHIP"] },
+  { icon: BookOpen, name: "Training", categories: ["FREE_TRAINING", "PAID_TRAINING"] },
+  { icon: Landmark, name: "Grants", categories: ["GRANT"] },
+  { icon: Award, name: "Fellowships", categories: ["FELLOWSHIP"] },
+  { icon: Trophy, name: "Competitions", categories: ["COMPETITION"] },
 ];
 
 const aiFeatures = [
@@ -190,7 +197,9 @@ export default async function LandingPage() {
               </span>
               <div>
                 <h3 className="text-[15.5px] font-semibold text-ink">{c.name}</h3>
-                <span className="font-mono text-xs text-ink/65">{roundedCount(homepageStats.categoryCounts[c.category] ?? 0)} open</span>
+                <span className="font-mono text-xs text-ink/65">
+                  {roundedCount(c.categories.reduce((sum, cat) => sum + (homepageStats.categoryCounts[cat] ?? 0), 0))} open
+                </span>
               </div>
             </div>
           ))}

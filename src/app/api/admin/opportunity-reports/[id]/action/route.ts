@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
+import { hasAdminRank } from "@/lib/admin-roles";
 import { logAdminAction } from "@/lib/admin-audit";
 
 // POST /api/admin/opportunity-reports/[id]/action — { suspendRecruiter }
@@ -20,15 +21,38 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { suspendRecruiter } = await request.json();
 
   const opportunity = await prisma.opportunity.findUnique({ where: { id: report.opportunityId }, select: { submittedBy: true, title: true } });
+  let suspensionRequested = false;
   if (opportunity) {
     await prisma.opportunity.update({ where: { id: report.opportunityId }, data: { status: "DELETED", deletedAt: new Date() } });
 
     if (suspendRecruiter && opportunity.submittedBy) {
-      await prisma.user.update({ where: { id: opportunity.submittedBy }, data: { suspended: true } });
-      await prisma.opportunity.updateMany({
-        where: { submittedBy: opportunity.submittedBy, status: "PUBLISHED" },
-        data: { status: "PENDING" },
-      });
+      // Suspending a user is a Master+-only immediate action everywhere else
+      // in the app (see /api/admin/users/[id]/security) — a Staff/Manager
+      // admin actioning a report must go through the same SecurityActionRequest
+      // approval chain rather than suspending the recruiter on the spot.
+      if (hasAdminRank(admin.role, "MASTER")) {
+        await prisma.user.update({ where: { id: opportunity.submittedBy }, data: { suspended: true } });
+        await prisma.opportunity.updateMany({
+          where: { submittedBy: opportunity.submittedBy, status: "PUBLISHED" },
+          data: { status: "PENDING" },
+        });
+      } else {
+        const existingPending = await prisma.securityActionRequest.findFirst({
+          where: { targetUserId: opportunity.submittedBy, action: "suspend", status: "PENDING" },
+        });
+        if (!existingPending) {
+          await prisma.securityActionRequest.create({
+            data: {
+              targetUserId: opportunity.submittedBy,
+              action: "suspend",
+              reason: `Reported opportunity: ${opportunity.title}`,
+              requestedById: admin.id,
+              requestedByName: admin.name,
+            },
+          });
+        }
+        suspensionRequested = true;
+      }
     }
   }
 
@@ -43,8 +67,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     action: "ACTION_OPPORTUNITY_REPORT",
     targetType: "Opportunity",
     targetId: report.opportunityId,
-    details: `${opportunity?.title || "unknown"}${suspendRecruiter ? " (recruiter also suspended)" : ""}`,
+    details: `${opportunity?.title || "unknown"}${suspendRecruiter ? (suspensionRequested ? " (recruiter suspension requested — pending Master approval)" : " (recruiter also suspended)") : ""}`,
   });
 
-  return NextResponse.json({ actioned: true });
+  return NextResponse.json({ actioned: true, suspensionRequested });
 }

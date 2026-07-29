@@ -28,7 +28,6 @@ export default function SettingsForm({
   careerInterests,
   portfolioUrl,
   linkedinUrl,
-  githubUrl,
   resumeSignedUrl,
 }: {
   name: string;
@@ -41,11 +40,10 @@ export default function SettingsForm({
   careerInterests: string[];
   portfolioUrl: string;
   linkedinUrl: string;
-  githubUrl: string;
   resumeSignedUrl: string | null;
 }) {
   const { update: updateSession } = useSession();
-  const [form, setForm] = useState({ gender, phone, country, education, portfolioUrl, linkedinUrl, githubUrl });
+  const [form, setForm] = useState({ gender, phone, country, education, portfolioUrl, linkedinUrl });
   const [interests, setInterests] = useState<string[]>(careerInterests);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -185,7 +183,7 @@ export default function SettingsForm({
         <div className="flex items-center gap-4">
           {currentAvatar ? (
             <div className="relative w-16 h-16 rounded-full overflow-hidden border border-line">
-              <Image src={currentAvatar} alt="" fill sizes="64px" className="object-cover" />
+              <Image src={currentAvatar} alt="Profile photo" fill sizes="64px" className="object-cover" />
             </div>
           ) : (
             <div className="w-16 h-16 rounded-full bg-gold flex items-center justify-center font-display font-bold text-lg text-ink">
@@ -343,16 +341,6 @@ export default function SettingsForm({
             />
           </div>
           <div>
-            <label className="text-xs font-semibold text-ink/70 mb-1.5 block">GitHub</label>
-            <input
-              type="url"
-              value={form.githubUrl}
-              onChange={(e) => setForm((f) => ({ ...f, githubUrl: e.target.value }))}
-              placeholder="https://github.com/you"
-              className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm"
-            />
-          </div>
-          <div>
             <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Career interests</label>
             <div className="flex flex-wrap gap-2">
               {CAREER_INTERESTS.map((i) => (
@@ -397,19 +385,6 @@ export default function SettingsForm({
             ? "Click to replace with a new file"
             : "Click to upload your resume (PDF or Word, 5MB max)"}
         </label>
-      </div>
-
-      <div className="bg-white border border-line rounded-2xl p-6 mb-5">
-        <h3 className="text-base font-semibold text-ink mb-4">Notification preferences</h3>
-        {["Deadline reminders", "New matched opportunities", "Weekly digest email"].map((n) => (
-          <label key={n} className="flex items-center justify-between py-2.5 text-sm text-ink">
-            {n}
-            <input type="checkbox" defaultChecked className="accent-ink w-4 h-4" />
-          </label>
-        ))}
-        <p className="text-xs text-ink/40 mt-2">
-          Not wired up yet — these checkboxes don&apos;t persist anywhere.
-        </p>
       </div>
 
       <div className="bg-white border border-line rounded-2xl p-6 mb-5 flex flex-wrap items-center justify-between gap-3">

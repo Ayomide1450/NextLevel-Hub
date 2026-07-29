@@ -3,7 +3,11 @@ import { prisma } from "@/lib/prisma";
 import { sendAlertEmail } from "@/lib/email";
 import { analyzeIssue } from "@/lib/ops-ai-analysis";
 import { backfillMissingEmbeddings } from "@/lib/vector-search";
+import { reconcileOnePayment, STALE_AFTER_MS, GIVE_UP_AFTER_MS } from "@/lib/payment-reconcile";
 import { logError } from "@/lib/error-log";
+import { deleteSessionReplay } from "@/lib/supabase";
+
+const ERROR_AUTO_RESOLVE_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 
 const APP_URL = process.env.NEXTAUTH_URL || "http://localhost:3000";
 
@@ -87,5 +91,88 @@ export async function GET(request: Request) {
     logError("cron/synthetic-checks:embedding-backfill", err);
   }
 
-  return NextResponse.json({ checkedAt: new Date().toISOString(), results, embeddingBackfill });
+  // Also piggybacks here rather than getting its own cron entry — Vercel's
+  // Hobby plan caps a project at 2 cron jobs (this one + send-digests),
+  // each at most once a day, so a 3rd entry fails the whole deployment
+  // regardless of its schedule. This is the same daily safety-net sweep
+  // that used to be its own /api/cron/reconcile-payments route: re-verify
+  // any payment stuck at PENDING directly with its provider and grant/fail
+  // it accordingly. /app/upgrade and /app/dashboard also reconcile a
+  // signed-in user's own stale payments opportunistically on page load
+  // (see src/lib/payment-reconcile.ts), so this daily sweep is really just
+  // the catch-all for someone who never revisits the app after paying.
+  let paymentReconciliation = null;
+  try {
+    const stalePending = await prisma.payment.findMany({
+      where: {
+        status: "PENDING",
+        createdAt: { lt: new Date(Date.now() - STALE_AFTER_MS), gt: new Date(Date.now() - GIVE_UP_AFTER_MS) },
+      },
+    });
+    let granted = 0, failed = 0, stillPending = 0, skipped = 0;
+    for (const payment of stalePending) {
+      const outcome = await reconcileOnePayment(payment);
+      if (outcome === "granted") granted++;
+      else if (outcome === "failed") failed++;
+      else if (outcome === "skipped") skipped++;
+      else stillPending++;
+    }
+    paymentReconciliation = { checked: stalePending.length, granted, failed, stillPending, skipped };
+  } catch (err) {
+    console.error("Daily payment reconciliation failed:", err);
+    logError("cron/synthetic-checks:payment-reconciliation", err);
+  }
+
+  // Piggybacks here too, same Hobby-plan-cron-limit reasoning as the two
+  // blocks above. Deletes both the Postgres row AND its Supabase Storage
+  // blob for any SessionReplay past its 30-day expiresAt — this is what
+  // actually keeps storage bounded, not just the row.
+  let replayCleanup = null;
+  try {
+    const expired = await prisma.sessionReplay.findMany({ where: { expiresAt: { lt: new Date() } }, select: { id: true, storagePath: true } });
+    for (const replay of expired) {
+      await deleteSessionReplay(replay.storagePath);
+    }
+    if (expired.length > 0) {
+      await prisma.sessionReplay.deleteMany({ where: { id: { in: expired.map((r) => r.id) } } });
+    }
+    replayCleanup = { deleted: expired.length };
+  } catch (err) {
+    console.error("Daily session-replay cleanup failed:", err);
+    logError("cron/synthetic-checks:replay-cleanup", err);
+  }
+
+  // Auto-resolves an ErrorLog row once its specific `source` hasn't recurred
+  // in 7 days — "hasn't happened again recently" is the practical, honest
+  // definition of "fixed" that's actually automatable; there's no way to
+  // know a specific code change was the cause without deploy-level
+  // regression tracking, which this doesn't attempt.
+  let errorAutoResolve = null;
+  try {
+    const cutoff = new Date(Date.now() - ERROR_AUTO_RESOLVE_AFTER_MS);
+    const candidates = await prisma.errorLog.findMany({
+      where: { resolved: false, createdAt: { lt: cutoff } },
+      select: { id: true, source: true },
+      distinct: ["source"],
+    });
+    let resolvedCount = 0;
+    for (const candidate of candidates) {
+      const recurredSince = await prisma.errorLog.count({
+        where: { source: candidate.source, createdAt: { gte: cutoff } },
+      });
+      if (recurredSince === 0) {
+        await prisma.errorLog.updateMany({
+          where: { source: candidate.source, resolved: false },
+          data: { resolved: true, resolvedAt: new Date() },
+        });
+        resolvedCount++;
+      }
+    }
+    errorAutoResolve = { sourcesChecked: candidates.length, sourcesResolved: resolvedCount };
+  } catch (err) {
+    console.error("Daily error auto-resolve failed:", err);
+    logError("cron/synthetic-checks:error-auto-resolve", err);
+  }
+
+  return NextResponse.json({ checkedAt: new Date().toISOString(), results, embeddingBackfill, paymentReconciliation, replayCleanup, errorAutoResolve });
 }

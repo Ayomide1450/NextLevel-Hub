@@ -1,6 +1,7 @@
 import { Resend } from "resend";
 import { wrapEmailTemplate, toPlainText, ctaButton } from "@/lib/email-template";
 import { FROM_NOREPLY, FROM_SUPPORT, NOTIFY_ADMIN } from "@/lib/email-addresses";
+import { escapeHtml } from "@/lib/html-escape";
 
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 
@@ -108,7 +109,7 @@ export async function sendVerificationEmail(to: string, verifyUrl: string, code:
  * flag purely link-driven emails.
  */
 export async function sendWelcomeEmail(to: string, name: string) {
-  const firstName = name?.split(" ")[0] || "there";
+  const firstName = escapeHtml(name?.split(" ")[0] || "there");
   await sendBranded(
     to,
     "You're in — welcome to NextLevel Hub",
@@ -210,7 +211,16 @@ export async function sendApplicationStatusEmail(
   status: "INTERVIEW" | "FINAL_INTERVIEW" | "OFFER" | "REJECTED",
   recruiterMessage?: string | null
 ) {
-  const firstName = candidateName?.split(" ")[0] || "there";
+  const firstName = escapeHtml(candidateName?.split(" ")[0] || "there");
+  // jobTitle/orgName/recruiterMessage all trace back to recruiter-authored
+  // input (job postings, free-text messages to candidates). Escaped variants
+  // for the HTML body only — subject/preheader are plain text (mail clients
+  // render them as-is, not as HTML), so escaping THOSE would incorrectly
+  // show literal "&amp;"-style entities to the recipient instead of
+  // preventing anything.
+  const safeJobTitle = escapeHtml(jobTitle);
+  const safeOrgName = escapeHtml(orgName);
+  const safeRecruiterMessage = recruiterMessage ? escapeHtml(recruiterMessage) : recruiterMessage;
 
   if (status === "INTERVIEW" || status === "FINAL_INTERVIEW") {
     const isFinal = status === "FINAL_INTERVIEW";
@@ -220,10 +230,10 @@ export async function sendApplicationStatusEmail(
       `${orgName} would like to speak with you.`,
       `<h1 style="font-size:20px;color:#12203B;margin:0 0 12px;">Good news, ${firstName} 🎉</h1>
        <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">
-         <strong style="color:#12203B;">${orgName}</strong> has moved your application for
-         <strong style="color:#12203B;">${jobTitle}</strong> to ${isFinal ? "the <strong>final</strong> interview stage" : "the interview stage"}.
+         <strong style="color:#12203B;">${safeOrgName}</strong> has moved your application for
+         <strong style="color:#12203B;">${safeJobTitle}</strong> to ${isFinal ? "the <strong>final</strong> interview stage" : "the interview stage"}.
        </p>
-       ${recruiterMessage ? `<p style="font-size:14px;color:#4a4a48;line-height:1.6;background:#faf7ee;border-radius:10px;padding:14px 16px;margin:0 0 16px;">${recruiterMessage}</p>` : ""}
+       ${safeRecruiterMessage ? `<p style="font-size:14px;color:#4a4a48;line-height:1.6;background:#faf7ee;border-radius:10px;padding:14px 16px;margin:0 0 16px;">${safeRecruiterMessage}</p>` : ""}
        <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 20px;">
          Keep an eye on your dashboard — scheduling details will appear there once the recruiter sets a time.
        </p>
@@ -239,10 +249,10 @@ export async function sendApplicationStatusEmail(
       `${orgName} would like to offer you the role.`,
       `<h1 style="font-size:20px;color:#12203B;margin:0 0 12px;">Congratulations, ${firstName} 🎊</h1>
        <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">
-         <strong style="color:#12203B;">${orgName}</strong> has extended you an offer for
-         <strong style="color:#12203B;">${jobTitle}</strong>.
+         <strong style="color:#12203B;">${safeOrgName}</strong> has extended you an offer for
+         <strong style="color:#12203B;">${safeJobTitle}</strong>.
        </p>
-       ${recruiterMessage ? `<p style="font-size:14px;color:#4a4a48;line-height:1.6;background:#faf7ee;border-radius:10px;padding:14px 16px;margin:0 0 16px;">${recruiterMessage}</p>` : ""}
+       ${safeRecruiterMessage ? `<p style="font-size:14px;color:#4a4a48;line-height:1.6;background:#faf7ee;border-radius:10px;padding:14px 16px;margin:0 0 16px;">${safeRecruiterMessage}</p>` : ""}
        ${ctaButton(`${APP_URL}/app/applications`, "View details")}`
     );
     return;
@@ -255,11 +265,11 @@ export async function sendApplicationStatusEmail(
     `A decision has been made on your application.`,
     `<h1 style="font-size:20px;color:#12203B;margin:0 0 12px;">Hi ${firstName},</h1>
      <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">
-       Thank you for taking the time to apply to <strong style="color:#12203B;">${jobTitle}</strong> at
-       <strong style="color:#12203B;">${orgName}</strong>. After careful review, they've decided to move
+       Thank you for taking the time to apply to <strong style="color:#12203B;">${safeJobTitle}</strong> at
+       <strong style="color:#12203B;">${safeOrgName}</strong>. After careful review, they've decided to move
        forward with other candidates for this particular role.
      </p>
-     ${recruiterMessage ? `<p style="font-size:14px;color:#4a4a48;line-height:1.6;background:#f7f7f5;border-radius:10px;padding:14px 16px;margin:0 0 16px;font-style:italic;">${recruiterMessage}</p>` : ""}
+     ${safeRecruiterMessage ? `<p style="font-size:14px;color:#4a4a48;line-height:1.6;background:#f7f7f5;border-radius:10px;padding:14px 16px;margin:0 0 16px;font-style:italic;">${safeRecruiterMessage}</p>` : ""}
      <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 20px;">
        This isn't a reflection of your potential — hiring decisions come down to fit for one specific role
        at one specific moment, and that's genuinely outside anyone's control on either side. We'd encourage
@@ -270,18 +280,18 @@ export async function sendApplicationStatusEmail(
 }
 
 export async function sendInterviewScheduledEmail(to: string, candidateName: string, jobTitle: string, orgName: string, dateTimeLabel: string, roomUrl: string) {
-  const firstName = candidateName?.split(" ")[0] || "there";
+  const firstName = escapeHtml(candidateName?.split(" ")[0] || "there");
   await sendBranded(
     to,
     `Interview scheduled — ${jobTitle}`,
     `Your interview with ${orgName} is confirmed.`,
     `<h1 style="font-size:20px;color:#12203B;margin:0 0 12px;">Your interview is set, ${firstName}</h1>
      <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">
-       <strong style="color:#12203B;">${orgName}</strong> has scheduled your interview for
-       <strong style="color:#12203B;">${jobTitle}</strong>.
+       <strong style="color:#12203B;">${escapeHtml(orgName)}</strong> has scheduled your interview for
+       <strong style="color:#12203B;">${escapeHtml(jobTitle)}</strong>.
      </p>
      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#faf7ee;border-radius:10px;margin:0 0 20px;">
-       <tr><td style="padding:14px 16px;font-size:14px;color:#12203B;font-weight:600;">${dateTimeLabel}</td></tr>
+       <tr><td style="padding:14px 16px;font-size:14px;color:#12203B;font-weight:600;">${escapeHtml(dateTimeLabel)}</td></tr>
      </table>
      ${ctaButton(roomUrl, "Join the interview")}
      <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:0;">This link becomes active at your scheduled time — no account or download needed.</p>`
@@ -289,7 +299,7 @@ export async function sendInterviewScheduledEmail(to: string, candidateName: str
 }
 
 export async function sendCompanyVerificationEmail(to: string, recruiterName: string, approved: boolean) {
-  const firstName = recruiterName?.split(" ")[0] || "there";
+  const firstName = escapeHtml(recruiterName?.split(" ")[0] || "there");
   if (approved) {
     await sendBranded(
       to,
@@ -319,10 +329,15 @@ export async function sendCompanyVerificationEmail(to: string, recruiterName: st
 
 export async function sendLoginAlertEmail(to: string, reason: "NEW_DEVICE" | "NEW_LOCATION", detail: string) {
   const heading = reason === "NEW_DEVICE" ? "New device added to your account" : "New sign-in location detected";
+  // detail is a raw User-Agent header (NEW_DEVICE) or a geo-IP lookup off a
+  // spoofable x-forwarded-for header (NEW_LOCATION) — fully attacker-
+  // controlled, going into the exact security-alert email meant to warn the
+  // real account owner.
+  const safeDetail = escapeHtml(detail);
   const body =
     reason === "NEW_DEVICE"
-      ? `A new device/browser was just verified and added to your trusted devices.<br/><br/><strong>Device:</strong> ${detail}`
-      : `Your account was just signed into from <strong>${detail}</strong> — different from where this device usually signs in.`;
+      ? `A new device/browser was just verified and added to your trusted devices.<br/><br/><strong>Device:</strong> ${safeDetail}`
+      : `Your account was just signed into from <strong>${safeDetail}</strong> — different from where this device usually signs in.`;
 
   await sendBranded(
     to,
@@ -339,7 +354,7 @@ export async function sendLoginAlertEmail(to: string, reason: "NEW_DEVICE" | "NE
 }
 
 export async function sendContactFormConfirmation(to: string, name: string) {
-  const firstName = name?.split(" ")[0] || "there";
+  const firstName = escapeHtml(name?.split(" ")[0] || "there");
   await sendBranded(
     to,
     "We've received your message",
@@ -358,7 +373,7 @@ export async function sendContactFormConfirmation(to: string, name: string) {
  * reference number and clearer expectations than a generic "we got it."
  */
 export async function sendSupportTicketReceivedEmail(to: string, name: string, ticketId: string, subject: string) {
-  const firstName = name?.split(" ")[0] || "there";
+  const firstName = escapeHtml(name?.split(" ")[0] || "there");
   const shortRef = ticketId.slice(0, 8).toUpperCase();
   await sendBranded(
     to,
@@ -366,7 +381,7 @@ export async function sendSupportTicketReceivedEmail(to: string, name: string, t
     "Your support request has been logged.",
     `<h1 style="font-size:20px;color:#12203B;margin:0 0 12px;">We've got it, ${firstName}</h1>
      <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">
-       Your support request <strong>"${subject}"</strong> has been logged and someone from our team will follow up soon —
+       Your support request <strong>"${escapeHtml(subject)}"</strong> has been logged and someone from our team will follow up soon —
        usually within one business day.
      </p>
      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#faf7ee;border-radius:10px;margin:0 0 16px;">
@@ -382,21 +397,21 @@ export async function sendSupportTicketReceivedEmail(to: string, name: string, t
 }
 
 export async function sendCareerApplicationConfirmation(to: string, name: string, roleType: string) {
-  const firstName = name?.split(" ")[0] || "there";
+  const firstName = escapeHtml(name?.split(" ")[0] || "there");
   await sendBranded(
     to,
     "We've received your application",
     "Thanks for your interest in NextLevel Hub.",
     `<h1 style="font-size:20px;color:#12203B;margin:0 0 12px;">Thanks for reaching out, ${firstName}</h1>
      <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0;">
-       We've received your ${roleType.toLowerCase()} application. We review these personally — if there's a fit,
+       We've received your ${escapeHtml(roleType.toLowerCase())} application. We review these personally — if there's a fit,
        we'll be in touch. We genuinely appreciate you thinking of us.
      </p>`
   );
 }
 
 export async function sendContactReplyEmail(to: string, name: string, originalMessage: string, reply: string) {
-  const firstName = name?.split(" ")[0] || "there";
+  const firstName = escapeHtml(name?.split(" ")[0] || "there");
   await sendBranded(
     to,
     "Re: your message to NextLevel Hub",
@@ -407,20 +422,20 @@ export async function sendContactReplyEmail(to: string, name: string, originalMe
        <tr><td style="padding:16px;font-size:14px;color:#12203B;">${reply}</td></tr>
      </table>
      <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:0 0 4px;">Your original message:</p>
-     <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:0;font-style:italic;">${originalMessage}</p>`,
+     <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:0;font-style:italic;">${escapeHtml(originalMessage)}</p>`,
     FROM_SUPPORT
   );
 }
 
 export async function sendOpportunityApprovedEmail(to: string, recruiterName: string, title: string) {
-  const firstName = recruiterName?.split(" ")[0] || "there";
+  const firstName = escapeHtml(recruiterName?.split(" ")[0] || "there");
   await sendBranded(
     to,
     `Your listing is live — ${title}`,
     "Your job posting has been approved and published.",
     `<h1 style="font-size:20px;color:#12203B;margin:0 0 12px;">You're live, ${firstName} ✓</h1>
      <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 20px;">
-       Your listing <strong style="color:#12203B;">${title}</strong> has been reviewed and approved — it's now
+       Your listing <strong style="color:#12203B;">${escapeHtml(title)}</strong> has been reviewed and approved — it's now
        visible to candidates on NextLevel Hub.
      </p>
      ${ctaButton(`${process.env.NEXTAUTH_URL || "http://localhost:3000"}/recruiter/listings`, "View my listings")}`
@@ -428,14 +443,14 @@ export async function sendOpportunityApprovedEmail(to: string, recruiterName: st
 }
 
 export async function sendOpportunityRejectedEmail(to: string, recruiterName: string, title: string) {
-  const firstName = recruiterName?.split(" ")[0] || "there";
+  const firstName = escapeHtml(recruiterName?.split(" ")[0] || "there");
   await sendBranded(
     to,
     `An update on your listing — ${title}`,
     "Your submitted listing wasn't approved.",
     `<h1 style="font-size:20px;color:#12203B;margin:0 0 12px;">Hi ${firstName},</h1>
      <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 20px;">
-       Your submitted listing <strong style="color:#12203B;">${title}</strong> wasn't approved for publishing.
+       Your submitted listing <strong style="color:#12203B;">${escapeHtml(title)}</strong> wasn't approved for publishing.
        This is often due to missing details or eligibility that doesn't fit our current guidelines — feel free to
        revise and resubmit, or reach out to support if you have questions.
      </p>
@@ -444,7 +459,7 @@ export async function sendOpportunityRejectedEmail(to: string, recruiterName: st
 }
 
 export async function sendSubscriptionConfirmationEmail(to: string, name: string, planName: string) {
-  const firstName = name?.split(" ")[0] || "there";
+  const firstName = escapeHtml(name?.split(" ")[0] || "there");
   await sendBranded(
     to,
     `You're now on ${planName}`,
@@ -475,7 +490,7 @@ export async function sendNewsletterConfirmationEmail(to: string, unsubscribeId:
 
 /** Future — not called anywhere yet until real payments are wired in. Ready to use once that's built. */
 export async function sendPaymentReceiptEmail(to: string, name: string, amount: string, description: string, receiptUrl?: string) {
-  const firstName = name?.split(" ")[0] || "there";
+  const firstName = escapeHtml(name?.split(" ")[0] || "there");
   await sendBranded(
     to,
     "Your NextLevel Hub receipt",
@@ -484,8 +499,8 @@ export async function sendPaymentReceiptEmail(to: string, name: string, amount: 
      <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">This confirms your payment:</p>
      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#faf7ee;border-radius:10px;margin:0 0 20px;">
        <tr><td style="padding:16px;">
-         <p style="font-size:14px;color:#12203B;font-weight:600;margin:0 0 4px;">${description}</p>
-         <p style="font-size:20px;color:#12203B;font-weight:700;margin:0;">${amount}</p>
+         <p style="font-size:14px;color:#12203B;font-weight:600;margin:0 0 4px;">${escapeHtml(description)}</p>
+         <p style="font-size:20px;color:#12203B;font-weight:700;margin:0;">${escapeHtml(amount)}</p>
        </td></tr>
      </table>
      ${receiptUrl ? ctaButton(receiptUrl, "View full receipt") : ""}`
@@ -501,19 +516,23 @@ export async function sendOpportunityDigestEmail(
   frequency: "DAILY" | "WEEKLY" | "INSTANT"
 ) {
   const appUrl = process.env.NEXTAUTH_URL || "http://localhost:3000";
-  const firstName = name?.split(" ")[0] || "there";
+  const firstName = escapeHtml(name?.split(" ")[0] || "there");
   const isInstant = frequency === "INSTANT";
   const heading = isInstant
     ? `New match: ${opportunities[0]?.title}`
     : `${opportunities.length} new ${opportunities.length === 1 ? "opportunity" : "opportunities"} for you`;
 
+  // o.title/o.organization ultimately reach this template from admin/
+  // recruiter submissions AND the AI crawl-extraction pipeline (not always a
+  // human typing directly), and this specific email fans out to every
+  // subscribed user — the widest blast radius of any template in this file.
   const rows = opportunities
     .map(
       (o) => `
       <tr>
         <td style="padding:14px 0;border-bottom:1px solid #eee;">
-          <a href="${appUrl}/opportunities/${o.id}" style="font-size:14px;font-weight:600;color:#12203B;text-decoration:none;">${o.title}</a>
-          <div style="font-size:12.5px;color:#8a8a85;margin-top:2px;">${o.organization} · ${o.category.replace("_", " ")}${o.deadline ? ` · Deadline ${o.deadline.toLocaleDateString()}` : ""}</div>
+          <a href="${appUrl}/opportunities/${o.id}" style="font-size:14px;font-weight:600;color:#12203B;text-decoration:none;">${escapeHtml(o.title)}</a>
+          <div style="font-size:12.5px;color:#8a8a85;margin-top:2px;">${escapeHtml(o.organization)} · ${escapeHtml(o.category.replace("_", " "))}${o.deadline ? ` · Deadline ${o.deadline.toLocaleDateString()}` : ""}</div>
         </td>
       </tr>`
     )

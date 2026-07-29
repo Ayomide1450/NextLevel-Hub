@@ -8,17 +8,17 @@ AI-powered career & opportunity platform — discover, prepare for, and win scho
 - Auth.js (NextAuth v5) — email/password + Google + LinkedIn for customers, plus a fully separate admin credentials system
 - Groq (primary) with automatic fallback to Gemini, OpenRouter, and Mistral — Resume Analyzer, Cover Letter Generator, AI Career Coach
 - Resend — fully wired for all transactional email, with Brevo as an automatic fallback
-- Paystack (NGN), NOWPayments (crypto), and Dodo Payments (international) — all three fully wired for Premium billing. Stripe is not integrated.
+- Paystack (NGN) and NOWPayments (crypto) — both fully wired for Premium billing. Stripe is not integrated.
 
 ## What's real right now
 - ✅ Signup/login/logout with a real database (Supabase/Postgres), email verification, optional 2FA, new-device login verification, and account lockout
 - ✅ Opportunities, Saved, Applications, Dashboard, Profile — all read/write real data, with AI semantic search on top of keyword search
 - ✅ AI Resume Analyzer (paste-text), Resume Builder, Cover Letter Generator, AI Career Coach — all call a real AI provider and save results to your database
 - ✅ A separate resume file upload flow (PDF/DOCX) with real text extraction — distinct from the paste-text Resume Analyzer above
-- ✅ Premium billing via Paystack, NOWPayments, or Dodo — real checkout flows with webhook-verified grants
+- ✅ Premium billing via Paystack or NOWPayments — real checkout flows with webhook-verified grants
 - ✅ Full three-tier admin panel (Staff/Manager/Master/Web Master — a completely separate identity from customer accounts, not a role on the User table) — opportunity management, user management, a recruiter-submissions review queue, campaigns, reports, audit log, and system health/ops dashboards
 - ✅ Recruiter accounts — company verification (CAC document upload), job posting (internal or external application methods), applicant review, and interview scheduling
-- ⏳ Not yet wired up: Stripe (the other three payment providers already cover checkout)
+- ⏳ Not yet wired up: Stripe (the other two payment providers already cover checkout)
 
 ## Getting started
 
@@ -83,5 +83,5 @@ exists.
 > Skipping Google/LinkedIn is fine — email/password signup works without them.
 
 ## Next steps
-1. Stripe billing, if you want a fourth checkout option alongside the existing Paystack/NOWPayments/Dodo
+1. Stripe billing, if you want a third checkout option alongside the existing Paystack/NOWPayments
 2. Feed the Resume Analyzer's paste-text flow from the separate PDF/DOCX upload-and-extract flow that already exists, so uploading a file also runs it through the analyzer directly instead of requiring a copy-paste step
