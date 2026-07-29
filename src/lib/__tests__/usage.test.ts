@@ -11,7 +11,7 @@ vi.mock("@/lib/prisma", () => ({
 }));
 
 import { prisma } from "@/lib/prisma";
-import { getUsageStatus, LIMITS } from "@/lib/usage";
+import { getUsageStatus, LIMITS, VOICE_INTERVIEW_WINDOW_MS } from "@/lib/usage";
 
 const mockedFindUniqueUser = prisma.user.findUnique as unknown as ReturnType<typeof vi.fn>;
 const mockedFindManyEvents = prisma.usageEvent.findMany as unknown as ReturnType<typeof vi.fn>;
@@ -88,5 +88,41 @@ describe("getUsageStatus", () => {
     expect(callArgs.where.userId).toBe("user-6");
     expect(callArgs.where.type).toBe("COACH_MESSAGE");
     expect(callArgs.where.createdAt.gte).toBeInstanceOf(Date);
+  });
+
+  it("uses the 7-day rolling window for VOICE_INTERVIEW instead of the 24h default", async () => {
+    mockedFindUniqueUser.mockResolvedValue({ role: "USER", premiumUntil: null });
+    mockedFindManyEvents.mockResolvedValue([]);
+
+    const before = Date.now();
+    await getUsageStatus("user-7", "VOICE_INTERVIEW");
+    const after = Date.now();
+
+    const since = mockedFindManyEvents.mock.calls[0][0].where.createdAt.gte as Date;
+    // `since` should be ~7 days before "now" (within the before/after call window), not ~24h before.
+    expect(since.getTime()).toBeGreaterThanOrEqual(before - VOICE_INTERVIEW_WINDOW_MS - 5);
+    expect(since.getTime()).toBeLessThanOrEqual(after - VOICE_INTERVIEW_WINDOW_MS + 5);
+    expect(VOICE_INTERVIEW_WINDOW_MS).toBe(7 * 24 * 60 * 60 * 1000);
+  });
+
+  it("VOICE_INTERVIEW's resetsAt reflects the 7-day window, not 24h", async () => {
+    mockedFindUniqueUser.mockResolvedValue({ role: "USER", premiumUntil: null });
+    const oldestEventAt = new Date();
+    mockedFindManyEvents.mockResolvedValue([{ createdAt: oldestEventAt }]);
+
+    const status = await getUsageStatus("user-8", "VOICE_INTERVIEW");
+
+    expect(status.resetsAt).not.toBeNull();
+    expect(status.resetsAt!.getTime()).toBe(oldestEventAt.getTime() + VOICE_INTERVIEW_WINDOW_MS);
+  });
+
+  it("gives unlimited VOICE_INTERVIEW access to a PREMIUM-role user, same bypass as every other type", async () => {
+    mockedFindUniqueUser.mockResolvedValue({ role: "PREMIUM", premiumUntil: null });
+
+    const status = await getUsageStatus("user-9", "VOICE_INTERVIEW");
+
+    expect(status.allowed).toBe(true);
+    expect(status.remaining).toBe(LIMITS.VOICE_INTERVIEW);
+    expect(mockedFindManyEvents).not.toHaveBeenCalled();
   });
 });

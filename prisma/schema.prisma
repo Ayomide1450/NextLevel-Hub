@@ -115,6 +115,7 @@ model User {
   coverLetters  CoverLetter[]
   notifications Notification[]
   aiChats       AiChat[]
+  interviewSessions InterviewSession[]
 }
 
 // --- Auth.js required models ---
@@ -345,6 +346,89 @@ enum UsageType {
   RESUME_ANALYSIS
   COACH_MESSAGE
   COVER_LETTER
+  VOICE_INTERVIEW
+}
+
+// All 8 planned interview types declared up front even though only HR has a
+// real prompt builder in src/lib/voice-interview-ai.ts (Phase 1) — this
+// project uses `db push`, not migrations, so there's no cost to declaring
+// the full domain now; adding interview type #2 later never touches the
+// schema again, only the PROMPT_BUILDERS map.
+enum InterviewType {
+  HR
+  BEHAVIOURAL
+  TECHNICAL
+  CASE_STUDY
+  SCHOLARSHIP
+  UNIVERSITY_ADMISSION
+  VISA
+  CUSTOM_FROM_JD
+  CUSTOM_FROM_CV
+}
+
+// One row per AI voice interview attempt. Config (role/industry/experience/
+// difficulty) is captured once at creation and never changes for that
+// session, so it lives directly on this row rather than a separate config
+// table — same reasoning as Opportunity's one-time-set plain columns.
+model InterviewSession {
+  id              String        @id @default(cuid())
+  userId          String
+  type            InterviewType @default(HR)
+  role            String?
+  industry        String?
+  experienceLevel String?  // "entry" | "mid" | "senior" — plain string like Opportunity.applicationMethod, not an enum: the set may grow
+  difficulty      String?  // "easy" | "medium" | "hard"
+  targetQuestions Int      @default(6) // planned number of top-level questions; follow-ups don't count against this
+
+  // "IN_PROGRESS" | "COMPLETED" | "ABANDONED" — plain string, not an enum,
+  // deliberately mirroring Opportunity.status: this set is likely to grow
+  // (e.g. a future "FAILED" for an unrecoverable transcription error).
+  status String @default("IN_PROGRESS")
+
+  startedAt   DateTime  @default(now())
+  completedAt DateTime?
+
+  // Full structured report (7 sub-scores + strengths/weaknesses/example
+  // answers/resources) — Json, same precedent as Resume.feedback: AI-
+  // analysis output that might later be queried into. Null until the
+  // session completes.
+  report Json?
+
+  // Denormalized top-line number pulled out of `report` at write time,
+  // the same way Resume.atsScore sits alongside Resume.feedback — exists
+  // specifically so the history list (and any future progress-over-time
+  // chart) can sort/average without deserializing every row's JSON.
+  overallScore Int?
+
+  user  User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  turns InterviewTurn[]
+
+  @@index([userId, startedAt]) // history list: "my sessions, most recent first"
+  @@index([userId, status])    // resuming: "do I have an IN_PROGRESS session right now"
+}
+
+// One row per Q&A turn — same append-only, one-row-per-message shape as
+// AiChat, for the same reason: an insert is O(1) and safe under concurrent/
+// retried requests, where a mutable JSON array column would need a full
+// read-modify-write on every single turn.
+model InterviewTurn {
+  id           String  @id @default(cuid())
+  sessionId    String
+  turnIndex    Int     // 0-based order within the session — authoritative ordering, not createdAt
+  questionText String
+  answerText   String? // null = question asked but not yet answered — this null-ness IS the "resume where I left off" signal
+  audioDurationMs Int? // optional client-captured metadata; not used in scoring yet, cheap to keep for later analysis
+
+  // Nullable pointer to the turnIndex this turn follows up on, null if it's
+  // a fresh top-level question — a plain reference rather than a formal
+  // self-relation, same pattern as Opportunity's deletionRequestedBy.
+  followUpOfTurnIndex Int?
+
+  createdAt DateTime @default(now())
+
+  session InterviewSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, turnIndex])
 }
 
 // One row per billable AI action. Rate limits are computed by counting rows

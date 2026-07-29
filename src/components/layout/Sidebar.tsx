@@ -14,6 +14,7 @@ import {
   Settings,
   GraduationCap,
   HelpCircle,
+  Mic,
 } from "lucide-react";
 
 const groups = [
@@ -31,6 +32,7 @@ const groups = [
       { href: "/app/resume", label: "Resume Studio", icon: FileText },
       { href: "/app/cover-letters", label: "Cover Letters", icon: Mail },
       { href: "/app/coach", label: "AI Coach", icon: MessageCircle },
+      { href: "/app/interviews", label: "AI Voice Interview", icon: Mic },
       { href: "/app/learning", label: "Learning Hub", icon: BookOpen },
     ],
   },
