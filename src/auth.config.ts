@@ -18,6 +18,16 @@ import { prisma } from "@/lib/prisma";
  * keep them in sync if either changes.
  */
 export const authConfig: NextAuthConfig = {
+  // Without this, Auth.js resolves any relative redirect (signIn/signOut
+  // callbackUrls, the authorized-page bounce) against NEXTAUTH_URL instead
+  // of the actual incoming request's host. NEXTAUTH_URL is pinned to the
+  // production domain for both Preview and Production in Vercel — so every
+  // preview deployment's login/logout was silently redirecting users over
+  // to production instead of staying on the preview. Auth.js is documented
+  // to auto-enable this on Vercel, but that auto-detection isn't reliably
+  // kicking in on this beta version — setting it explicitly is the
+  // officially recommended fix.
+  trustHost: true,
   // maxAge is a ceiling for total inactivity, not how long an active user
   // gets — SessionProviderWrapper polls /api/auth/session every few minutes
   // while a tab is open (see refetchInterval there), and any poll past
