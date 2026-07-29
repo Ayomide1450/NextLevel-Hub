@@ -35,13 +35,23 @@ import { prisma } from "@/lib/prisma";
 //
 // VERCEL_URL is always the deployment's own *.vercel.app host, even in
 // production, so production must stay hardcoded; only Preview/Development
-// should follow VERCEL_URL. Wrapped in try/catch because Edge Runtime's
-// process.env mutability isn't guaranteed — if this silently no-ops,
-// trustHost below is the fallback that still trusts the real Host header.
+// should follow a Vercel-provided URL. Prefer VERCEL_BRANCH_URL (stable
+// per-branch, e.g. next-level-hub-git-dev-....vercel.app, unchanged across
+// every push to that branch) over VERCEL_URL (a new host on every single
+// deployment) specifically so Google/LinkedIn OAuth's authorized-redirect-
+// URI can be registered ONCE against a URL that doesn't change — register
+// https://<VERCEL_BRANCH_URL>/api/auth/callback/{google,linkedin} in each
+// provider's console to make OAuth work on preview. Falls back to
+// VERCEL_URL for any deployment not associated with a git branch. Wrapped
+// in try/catch because Edge Runtime's process.env mutability isn't
+// guaranteed — if this silently no-ops, trustHost below is the fallback
+// that still trusts the real Host header.
 if (!process.env.AUTH_URL) {
   try {
     if (process.env.VERCEL_ENV === "production") {
       process.env.AUTH_URL = "https://nextlevelhub.xyz";
+    } else if (process.env.VERCEL_BRANCH_URL) {
+      process.env.AUTH_URL = `https://${process.env.VERCEL_BRANCH_URL}`;
     } else if (process.env.VERCEL_URL) {
       process.env.AUTH_URL = `https://${process.env.VERCEL_URL}`;
     }

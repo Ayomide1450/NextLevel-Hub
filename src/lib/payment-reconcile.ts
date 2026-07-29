@@ -58,6 +58,18 @@ export async function reconcileOnePayment(payment: Payment): Promise<ReconcileOu
     // than guess at an unverified API shape.
     return "skipped";
   } catch (err) {
+    // Paystack's "Transaction reference not found" means this reference
+    // was never a real transaction on the API key's side (test-mode
+    // checkout against a live key, or a reference that was never actually
+    // sent to Paystack) — that's permanent, not transient, and retrying it
+    // on every page load for up to GIVE_UP_AFTER_MS just spams error
+    // logs/alert emails for a payment that will never resolve. Any other
+    // error (network blip, Paystack outage) stays "still-pending" to retry.
+    const message = err instanceof Error ? err.message : String(err);
+    if (payment.provider === "PAYSTACK" && /transaction reference not found/i.test(message)) {
+      await prisma.payment.update({ where: { reference: payment.reference }, data: { status: "FAILED" } });
+      return "failed";
+    }
     console.error(`Payment reconciliation failed for ${payment.reference}:`, err);
     logError("payment-reconcile", err);
     return "still-pending";
