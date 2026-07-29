@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
+import { logAuditEvent } from "@/lib/audit-trail";
 
 // PATCH /api/account — updates the Profile (gender, phone, country, education,
 // careerInterests, portfolioUrl, linkedinUrl) for the signed-in user.
@@ -30,9 +31,11 @@ export async function PATCH(request: Request) {
 // now has onDelete: Cascade in schema.prisma, so this single delete is enough
 // — no manual cleanup ordering needed. Requires `npx prisma db push` to have
 // been run after that schema change for the DB to actually enforce it.
-export async function DELETE() {
+export async function DELETE(request: Request) {
   const userId = await getVerifiedUserId();
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
 
   // Same reasoning as recruiter suspension: an account being deleted
   // shouldn't leave already-published listings live with no accountable
@@ -43,6 +46,12 @@ export async function DELETE() {
     where: { submittedBy: userId, status: "PUBLISHED" },
     data: { status: "PENDING" },
   });
+
+  // Awaited (unlike most audit calls elsewhere, which are fire-and-forget)
+  // and logged BEFORE the delete — this is the single most dispute-prone
+  // action in the whole audit trail, worth the extra guarantee that it's
+  // actually durable before the function returns.
+  if (user) await logAuditEvent({ userId, userEmail: user.email, action: "ACCOUNT_DELETED", request });
 
   await prisma.user.delete({ where: { id: userId } });
 

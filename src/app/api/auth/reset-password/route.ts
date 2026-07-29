@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { sendEmail } from "@/lib/email";
 import { isPasswordStrongEnough } from "@/lib/password-strength";
+import { logAuditEvent } from "@/lib/audit-trail";
 
 // POST /api/auth/reset-password — { token, password }
 export async function POST(request: Request) {
@@ -62,6 +63,8 @@ export async function POST(request: Request) {
      <p>If you did NOT make this change, your account may be compromised — reset your password again immediately
      and contact support.</p>`
   ).catch(() => {}); // best-effort — the reset itself already succeeded regardless
+
+  logAuditEvent({ userId: record.userId, userEmail: user.email, action: "PASSWORD_RESET", request });
 
   return NextResponse.json({ message: "Password updated. You can now log in." });
 }

@@ -461,6 +461,78 @@ model ErrorLog {
   @@index([source])
 }
 
+// A record of a specific sensitive user action, for dispute resolution
+// ("I never changed my email" / "I didn't authorize that payment"). Plain
+// string userId/userEmail (no relation, no cascade) rather than a real FK to
+// User — deliberately so this survives account deletion. If cascade-deleting
+// on account removal were allowed, a user could delete their own account to
+// erase the very evidence this table exists to preserve. Same reasoning as
+// AdminAuditLog denormalizing adminName instead of relating to AdminUser.
+model AuditTrail {
+  id        String   @id @default(cuid())
+  userId    String
+  userEmail String
+  action    String   // e.g. "EMAIL_CHANGED", "PASSWORD_RESET", "PAYMENT_COMPLETED", "LOGIN_SUCCESS", "LOGIN_FAILED", "TWO_FACTOR_ENABLED"
+  details   String?  // short human-readable specifics, e.g. old/new email, payment reference, tier
+  ip        String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([createdAt])
+  @@index([action])
+}
+
+enum ReplayTrigger {
+  ERROR
+  RAGE_CLICK
+}
+
+// Session replay metadata — the actual rrweb event-stream JSON lives in
+// Supabase Storage (see src/lib/supabase.ts, session-replays bucket), not
+// here; Postgres rows staying small is what keeps this table cheap to query.
+// Deliberately NOT linked to User via a real relation (same reasoning as
+// ErrorLog) — a replay can be captured for a logged-out visitor (e.g. an
+// error on the public opportunities page before signup), and a failed write
+// here must never block or cascade against the user's own account actions.
+// expiresAt is set to createdAt + 30 days at write time; a daily cron
+// (piggybacked on synthetic-checks, see vercel.json) deletes both the row
+// and its Storage blob once past that, keeping storage bounded — only
+// error/rage-click-triggered sessions are ever recorded at all, not every
+// visit, for the same reason.
+model SessionReplay {
+  id           String        @id @default(cuid())
+  userId       String?
+  sessionLabel String        // client-generated id — ties multiple triggers from the same browser session together
+  pageUrl      String
+  trigger      ReplayTrigger
+  errorLogId   String?       // links to the ErrorLog row this replay corresponds to, when trigger = ERROR — this is the "merge replay + error tracking" connection
+  storagePath  String
+  durationMs   Int
+  createdAt    DateTime      @default(now())
+  expiresAt    DateTime
+
+  @@index([userId])
+  @@index([createdAt])
+  @@index([trigger])
+  @@index([expiresAt])
+}
+
+// Lightweight, always-recorded companion to SessionReplay's RAGE_CLICK
+// trigger — cheap structured rows the admin dashboard can list/filter
+// instantly without opening a full replay for every single rage click.
+model RageClickEvent {
+  id         String   @id @default(cuid())
+  userId     String?
+  pageUrl    String
+  selector   String   // best-effort tag/id/class description of the clicked element
+  clickCount Int
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([userId])
+}
+
 enum PaymentStatus {
   PENDING
   SUCCESS

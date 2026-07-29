@@ -7,6 +7,16 @@ import { sendLoginAlertEmail } from "@/lib/email";
 import { lookupCountry } from "@/lib/geo-ip";
 import { prisma } from "@/lib/prisma";
 import { logError } from "@/lib/error-log";
+import { logAuditEvent } from "@/lib/audit-trail";
+
+// Best-effort attribution for a failed login attempt — only logs if the
+// email actually belongs to a real account (never creates audit noise for
+// someone probing a nonexistent address, which the rate limiter/IP-ban
+// already handle as a security concern, not an account-history concern).
+async function logFailedLoginIfAccountExists(email: string, details: string, request: Request): Promise<void> {
+  const user = await prisma.user.findUnique({ where: { email }, select: { id: true, email: true } }).catch(() => null);
+  if (user) logAuditEvent({ userId: user.id, userEmail: user.email, action: "LOGIN_FAILED", details, request });
+}
 
 const LOGIN_RATE_LIMIT = 10; // per IP, per window — generous, since account-level lockout is the real protection
 const LOGIN_RATE_WINDOW_MS = 5 * 60 * 1000;
@@ -58,15 +68,18 @@ export async function POST(request: Request) {
     if (err instanceof TwoFactorRequired) return NextResponse.json({ ok: false, reason: "TWO_FACTOR_REQUIRED" });
     if (err instanceof InvalidTwoFactorCode) {
       await recordFailedAuthAttempt("login", ip);
+      logFailedLoginIfAccountExists(email, "wrong 2FA code", request).catch(() => {});
       return NextResponse.json({ ok: false, reason: "INVALID_TWO_FACTOR_CODE" });
     }
     if (err instanceof AccountLocked) {
+      logFailedLoginIfAccountExists(email, "account locked", request).catch(() => {});
       return NextResponse.json({ ok: false, reason: "ACCOUNT_LOCKED", retryAfterMs: err.retryAfterMs });
     }
     throw err;
   }
   if (!user) {
     await recordFailedAuthAttempt("login", ip);
+    logFailedLoginIfAccountExists(email, "wrong password", request).catch(() => {});
     return NextResponse.json({ ok: false, reason: "WRONG_CREDENTIALS" });
   }
 
@@ -81,6 +94,7 @@ export async function POST(request: Request) {
     if (await isDeviceTrusted(user.id, fingerprint)) {
       await trustDevice(user.id, fingerprint);
       checkGeoAnomaly(user.id, user.email, fingerprint, ip).catch(() => {});
+      logAuditEvent({ userId: user.id, userEmail: user.email, action: "LOGIN_SUCCESS", request });
       return NextResponse.json({ ok: true });
     }
 
@@ -88,10 +102,12 @@ export async function POST(request: Request) {
       const valid = await verifyDeviceCode(user.id, fingerprint, code);
       if (!valid) {
         await recordFailedAuthAttempt("login", ip);
+        logAuditEvent({ userId: user.id, userEmail: user.email, action: "LOGIN_FAILED", details: "wrong device code", request });
         return NextResponse.json({ ok: false, reason: "INVALID_DEVICE_CODE" });
       }
       await trustDevice(user.id, fingerprint);
       sendLoginAlertEmail(user.email, "NEW_DEVICE", userAgent).catch(() => {});
+      logAuditEvent({ userId: user.id, userEmail: user.email, action: "LOGIN_SUCCESS", details: "new device verified", request });
       return NextResponse.json({ ok: true });
     }
 

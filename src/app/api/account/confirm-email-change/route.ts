@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { logAuditEvent } from "@/lib/audit-trail";
 
 // POST /api/account/confirm-email-change — { token }
 // The ONLY place that actually mutates User.email. The page itself only
@@ -23,6 +24,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "That email is now in use by another account." }, { status: 409 });
   }
 
+  const previousUser = await prisma.user.findUnique({ where: { id: record.userId }, select: { email: true } });
+
   // Bumping sessionVersion invalidates every session issued before this
   // change — the same protection as a password change, since email is also
   // effectively a login credential.
@@ -31,6 +34,14 @@ export async function POST(request: Request) {
     data: { email: record.newEmail, sessionVersion: { increment: 1 } },
   });
   await prisma.emailChangeRequest.delete({ where: { token } });
+
+  logAuditEvent({
+    userId: record.userId,
+    userEmail: record.newEmail,
+    action: "EMAIL_CHANGED",
+    details: `${previousUser?.email ?? "unknown"} → ${record.newEmail}`,
+    request,
+  });
 
   return NextResponse.json({ message: "Email updated. Please log in again." });
 }

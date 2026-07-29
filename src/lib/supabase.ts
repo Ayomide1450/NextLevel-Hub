@@ -130,6 +130,52 @@ export async function getContactAttachmentSignedUrl(
   return data.signedUrl;
 }
 
+const SESSION_REPLAY_BUCKET = "session-replays";
+
+// The rrweb event-stream JSON for one captured session (see
+// SessionReplayRecorder + /api/session-replay) — private like resumes: a
+// replay can contain page content an admin shouldn't be able to guess a URL
+// to. Recorded with maskAllInputs, so typed field VALUES are never in this
+// blob at all, but page content (opportunity details, admin-visible data
+// rendered on screen) still is, so it stays private regardless.
+export async function uploadSessionReplay(
+  sessionLabel: string,
+  eventsJson: string
+): Promise<string> {
+  const supabase = getAdminClient();
+  const path = `${sessionLabel}/${crypto.randomUUID()}.json`;
+  const blob = new Blob([eventsJson], { type: "application/json" });
+
+  const { error } = await supabase.storage
+    .from(SESSION_REPLAY_BUCKET)
+    .upload(path, blob, { contentType: "application/json", upsert: false });
+
+  if (error) throw new Error(`Session replay upload failed: ${error.message}`);
+  return path;
+}
+
+export async function getSessionReplaySignedUrl(
+  storagePath: string
+): Promise<string | null> {
+  if (!isStorageConfigured()) return null;
+  const supabase = getAdminClient();
+  const { data, error } = await supabase.storage
+    .from(SESSION_REPLAY_BUCKET)
+    .createSignedUrl(storagePath, 60 * 60);
+
+  if (error) return null;
+  return data.signedUrl;
+}
+
+// Called by the daily cleanup sweep (piggybacked on synthetic-checks) once a
+// SessionReplay row passes its 30-day expiresAt — removes the Storage blob
+// itself, not just the Postgres row, so storage actually stays bounded.
+export async function deleteSessionReplay(storagePath: string): Promise<void> {
+  if (!isStorageConfigured()) return;
+  const supabase = getAdminClient();
+  await supabase.storage.from(SESSION_REPLAY_BUCKET).remove([storagePath]);
+}
+
 const OPPORTUNITY_IMAGE_BUCKET = "opportunity-images";
 
 const CATEGORY_VISUAL_HINTS: Record<string, string> = {

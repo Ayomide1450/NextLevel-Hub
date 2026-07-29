@@ -5,6 +5,7 @@ import ResolveErrorButton from "./ResolveErrorButton";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { redirect } from "next/navigation";
 import { formatDateTime } from "@/lib/format";
+import ReplayViewer from "../session-replays/ReplayViewer";
 
 async function checkDb() {
   try {
@@ -41,9 +42,12 @@ export default async function AdminHealthPage() {
 
   const NOT_SUCCESS = { message: { not: { startsWith: "SUCCESS:" } }, resolved: false };
 
-  const [dbOk, recentErrors, errorCountsBySource24h, errorCountsBySource7d] = await Promise.all([
+  const [dbOk, recentErrors, replaysByErrorLogId, errorCountsBySource24h, errorCountsBySource7d] = await Promise.all([
     checkDb(),
     prisma.errorLog.findMany({ where: NOT_SUCCESS, orderBy: { createdAt: "desc" }, take: 200 }),
+    prisma.sessionReplay
+      .findMany({ where: { errorLogId: { not: null } }, select: { id: true, errorLogId: true } })
+      .then((rows) => new Map(rows.map((r) => [r.errorLogId as string, r.id]))),
     prisma.errorLog.groupBy({
       by: ["source"],
       _count: true,
@@ -152,6 +156,7 @@ export default async function AdminHealthPage() {
                       <span className="text-ink break-words min-w-0">{e.message}</span>
                       <span className="flex items-center gap-3 shrink-0 sm:ml-3">
                         <span className="text-ink/40 text-xs">{formatDateTime(e.createdAt)}</span>
+                        {replaysByErrorLogId.get(e.id) && <ReplayViewer id={replaysByErrorLogId.get(e.id)!} />}
                         <ResolveErrorButton id={e.id} />
                       </span>
                     </summary>
