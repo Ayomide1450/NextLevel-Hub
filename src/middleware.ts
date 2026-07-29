@@ -46,7 +46,16 @@ export default auth(async (req) => {
     return NextResponse.rewrite(new URL("/maintenance", req.nextUrl.origin));
   }
 
-  const isLoggedIn = !!req.auth;
+  // !!req.auth?.user, not !!req.auth — a known next-auth v5 beta issue
+  // (GHSA-8fpg-xm3f-6cx3) means a config/provider error can make req.auth a
+  // truthy error OBJECT with no .user, which would make every anonymous
+  // request look logged-in under the old check. /admin and /recruiter stay
+  // safe either way (they gate on isAdminAccount/role, which come out
+  // undefined from an error object), but /app/* would fall through to
+  // NextResponse.next() — only saved by the DB-verified check in
+  // src/app/app/layout.tsx, not by this middleware itself. This one check
+  // closes the gap at the source regardless of the exact library version.
+  const isLoggedIn = !!req.auth?.user;
   const accountType = (req.auth?.user as { accountType?: string } | undefined)?.accountType;
   const isAdminAccount = accountType === "admin";
   const role = (req.auth?.user as { role?: string } | undefined)?.role;

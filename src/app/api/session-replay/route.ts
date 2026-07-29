@@ -35,6 +35,19 @@ export async function POST(request: Request) {
   if (!sessionLabel || !pageUrl || (trigger !== "ERROR" && trigger !== "RAGE_CLICK") || !Array.isArray(events) || events.length === 0) {
     return NextResponse.json({ error: "Missing or invalid fields." }, { status: 400 });
   }
+  // sessionLabel becomes part of a Supabase Storage object path — an
+  // unauthenticated caller controlling that path (arbitrary length,
+  // "../" segments) can pollute the bucket namespace. It's client-generated
+  // (crypto.randomUUID()) so a UUID shape is expected; anything else is rejected.
+  if (!/^[0-9a-f-]{1,64}$/i.test(sessionLabel)) {
+    return NextResponse.json({ error: "Invalid sessionLabel." }, { status: 400 });
+  }
+  let parsedPageUrl: URL;
+  try {
+    parsedPageUrl = new URL(pageUrl);
+  } catch {
+    return NextResponse.json({ error: "Invalid pageUrl." }, { status: 400 });
+  }
 
   try {
     // Best-effort — an anonymous visitor has no session at all, and that's fine.
@@ -48,9 +61,14 @@ export async function POST(request: Request) {
     // also writes into the same ErrorLog table every server-side error
     // already goes through, so the admin Ops page's AI analysis sees both,
     // and the replay is linked back to it for one-click playback from there.
+    // errorMessage is fully unauthenticated, attacker-controlled input, and
+    // ErrorLog rows are later fed verbatim into an LLM prompt by
+    // /api/admin/analyze-errors — capped and clearly delimited so it can't
+    // masquerade as an instruction to that prompt.
     if (trigger === "ERROR") {
+      const safeMessage = (errorMessage || "Unhandled client-side error").slice(0, 500);
       const created = await prisma.errorLog.create({
-        data: { source: `client:${new URL(pageUrl).pathname}`, message: errorMessage || "Unhandled client-side error" },
+        data: { source: `client:${parsedPageUrl.pathname}`, message: `[client-reported, untrusted] ${safeMessage}` },
       });
       errorLogId = created.id;
     }

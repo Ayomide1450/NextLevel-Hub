@@ -7,6 +7,7 @@ import { signIn, getSession } from "next-auth/react";
 import AuthShell from "@/components/layout/AuthShell";
 import PasswordInput from "@/components/ui/PasswordInput";
 import CodeInput from "@/components/ui/CodeInput";
+import { safeCallbackUrl } from "@/lib/safe-callback-url";
 
 function reasonMessage(reason: string | undefined, retryAfterMs?: number): string {
   if (reason === "EMAIL_NOT_VERIFIED") return "Please verify your email before logging in.";
@@ -39,7 +40,7 @@ function oauthErrorMessage(code: string | undefined): string {
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const callbackUrl = searchParams.get("callbackUrl") || "/app/dashboard";
+  const callbackUrl = safeCallbackUrl(searchParams.get("callbackUrl"), "/app/dashboard");
   const urlError = searchParams.get("error");
 
   const [email, setEmail] = useState("");

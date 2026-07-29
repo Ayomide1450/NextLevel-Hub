@@ -8,6 +8,10 @@ import { logError } from "@/lib/error-log";
 export const maxDuration = 60;
 
 const MAX_SIZE = 10 * 1024 * 1024; // 10MB — a few minutes of compressed voice audio, generous headroom over the 5MB cap used for resume file uploads
+// Matches what pickSupportedMimeType() in VoiceInterviewPanel.tsx actually
+// records with — this route previously accepted any file at all under
+// 10MB, unconditionally forwarding it to paid Groq Whisper inference.
+const ALLOWED_AUDIO_TYPES = ["audio/webm", "audio/webm;codecs=opus", "audio/mp4", "audio/ogg", "audio/mpeg", "audio/wav"];
 
 // POST /api/interviews/[id]/transcribe — multipart form: "audio" (the
 // recorded answer clip), "turnIndex" (which turn this answer is for).
@@ -36,6 +40,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!(audio instanceof File)) return NextResponse.json({ error: "No audio provided." }, { status: 400 });
   if (Number.isNaN(turnIndex)) return NextResponse.json({ error: "turnIndex is required." }, { status: 400 });
   if (audio.size > MAX_SIZE) return NextResponse.json({ error: "Recording is too large — 10MB max." }, { status: 400 });
+  if (!ALLOWED_AUDIO_TYPES.includes(audio.type)) {
+    return NextResponse.json({ error: "Unsupported audio format." }, { status: 400 });
+  }
 
   const turn = await prisma.interviewTurn.findFirst({ where: { sessionId: id, turnIndex } });
   if (!turn) return NextResponse.json({ error: "That question doesn't exist on this interview." }, { status: 404 });

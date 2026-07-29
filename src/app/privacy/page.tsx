@@ -46,6 +46,9 @@ export default function PrivacyPolicyPage() {
           <li><strong>Resend</strong> — sends our account emails</li>
           <li><strong>Supabase</strong> — hosts our database and any files you upload (resume, profile photo)</li>
           <li><strong>Jitsi Meet</strong> (public server) — powers video interviews between candidates and recruiters, if you participate in one; we don&apos;t record or store the video/audio ourselves</li>
+          <li><strong>PostHog</strong> — product analytics, only if you accept it in the cookie banner (see our <a href="/cookies" className="text-teal font-semibold">Cookie Policy</a>)</li>
+          <li><strong>Sentry</strong> — error/crash reporting, only if you accept it in the cookie banner</li>
+          <li><strong>Self-hosted session replay</strong> — our own diagnostic recording, only if you accept it in the cookie banner, and only captured for a visit where something actually goes wrong</li>
         </ul>
 
         <h2 className="font-display text-lg text-ink font-semibold mt-8 mb-2">Your rights</h2>

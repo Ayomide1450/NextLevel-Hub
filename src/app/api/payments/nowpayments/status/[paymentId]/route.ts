@@ -13,6 +13,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ paym
 
   const { paymentId } = await params;
 
+  // NOWPayments payment_ids are sequential integers — without this check,
+  // any signed-in user could poll the status of ANY other user's crypto
+  // payment just by guessing/incrementing the id.
+  const owned = await prisma.payment.findFirst({ where: { userId, providerPaymentId: paymentId } });
+  if (!owned) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
   try {
     const status = await getNowPaymentStatus(paymentId);
     // Reflects the same "finished" terminal state the webhook itself checks

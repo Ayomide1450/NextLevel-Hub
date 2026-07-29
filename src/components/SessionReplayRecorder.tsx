@@ -1,7 +1,8 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { record } from "rrweb";
 import type { eventWithTime } from "@rrweb/types";
+import { getStoredConsent, CONSENT_CHANGED_EVENT } from "@/lib/cookie-consent";
 
 // Custom, self-hosted session replay — deliberately NOT always-on. rrweb
 // records continuously into a capped in-memory ring buffer that is only
@@ -25,6 +26,10 @@ function describeElement(el: EventTarget | null): string {
 }
 
 export default function SessionReplayRecorder() {
+  // Starts already-true only if a prior visit accepted the cookie banner;
+  // otherwise this component does nothing at all until CONSENT_CHANGED_EVENT
+  // fires "accepted" — no rrweb recording, no listeners, no requests.
+  const [consented, setConsented] = useState(() => getStoredConsent() === "accepted");
   const bufferRef = useRef<eventWithTime[]>([]);
   const sessionLabelRef = useRef<string>(crypto.randomUUID());
   const uploadedRef = useRef(false);
@@ -32,6 +37,17 @@ export default function SessionReplayRecorder() {
   const recentClicksRef = useRef<{ target: string; time: number }[]>([]);
 
   useEffect(() => {
+    function onConsentChanged(event: Event) {
+      const detail = (event as CustomEvent<"accepted" | "rejected">).detail;
+      setConsented(detail === "accepted");
+    }
+    window.addEventListener(CONSENT_CHANGED_EVENT, onConsentChanged);
+    return () => window.removeEventListener(CONSENT_CHANGED_EVENT, onConsentChanged);
+  }, []);
+
+  useEffect(() => {
+    if (!consented) return;
+
     function upload(trigger: "ERROR" | "RAGE_CLICK", errorMessage?: string) {
       // Only one capture per pageview — once something's gone wrong and been
       // flagged, re-triggering on the same page doesn't add new information
@@ -104,7 +120,7 @@ export default function SessionReplayRecorder() {
       window.removeEventListener("unhandledrejection", onRejection);
       window.removeEventListener("click", onClick, true);
     };
-  }, []);
+  }, [consented]);
 
   return null;
 }

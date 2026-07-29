@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { generateChatReply, isAiConfigured } from "@/lib/ai";
 import { checkAndRecordUsage } from "@/lib/usage";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 const SYSTEM_PROMPT = `You improve a single resume section's wording — make it more specific, achievement-focused,
 and impactful (quantify results where plausible, use strong action verbs), WITHOUT inventing facts, employers,
@@ -17,7 +18,13 @@ export async function POST(request: Request) {
   const userId = await getVerifiedUserId();
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  if (!isAiConfigured()) return NextResponse.json({ error: "GROQ_API_KEY is not set." }, { status: 503 });
+  if (!isAiConfigured()) return NextResponse.json({ error: "This feature is temporarily unavailable." }, { status: 503 });
+
+  // Usage metering caps daily count, but a Premium user has no daily cap at
+  // all — this is the only real limiter standing between them and unbounded
+  // concurrent Groq calls, matching the burst limit on /api/ai/resume.
+  const { allowed: withinBurstLimit } = await checkRateLimit(`resume-improve:${userId}`, 10, 10 * 60 * 1000);
+  if (!withinBurstLimit) return NextResponse.json({ error: "Too many requests — please slow down." }, { status: 429 });
 
   const usage = await checkAndRecordUsage(userId, "RESUME_ANALYSIS");
   if (!usage.allowed) {

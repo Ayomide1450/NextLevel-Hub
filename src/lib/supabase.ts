@@ -2,6 +2,17 @@ import { createClient } from "@supabase/supabase-js";
 import crypto from "crypto";
 import sharp from "sharp";
 
+// The client-supplied filename's extension used to be interpolated directly
+// into the storage path (`${userId}/${Date.now()}.${ext}`) — a name like
+// "x.png/../../other-user/avatar" would inject "../" into the path of a
+// service-role-key client that bypasses RLS. Strips everything but a short
+// alphanumeric extension.
+function safeExtension(filename: string, fallback: string): string {
+  const raw = filename.split(".").pop() || "";
+  const cleaned = raw.replace(/[^a-z0-9]/gi, "").slice(0, 5).toLowerCase();
+  return cleaned || fallback;
+}
+
 const RESUME_BUCKET = "resumes";
 
 export function isStorageConfigured() {
@@ -32,7 +43,7 @@ export async function uploadResume(
   file: File
 ): Promise<string> {
   const supabase = getAdminClient();
-  const ext = file.name.split(".").pop() || "pdf";
+  const ext = safeExtension(file.name, "pdf");
   const path = `${userId}/${Date.now()}.${ext}`;
 
   const { error } = await supabase.storage
@@ -69,7 +80,7 @@ export async function uploadAvatar(
   file: File
 ): Promise<string> {
   const supabase = getAdminClient();
-  const ext = file.name.split(".").pop() || "jpg";
+  const ext = safeExtension(file.name, "jpg");
   const path = `${userId}/${Date.now()}.${ext}`;
 
   const { error } = await supabase.storage
@@ -104,7 +115,7 @@ export async function uploadContactAttachment(file: File): Promise<string> {
   }
 
   const supabase = getAdminClient();
-  const ext = file.name.split(".").pop() || "png";
+  const ext = safeExtension(file.name, "png");
   // Not user-scoped like resumes/avatars (contact form is usable while
   // logged out) — a random prefix instead, still unguessable.
   const path = `${crypto.randomUUID()}.${ext}`;

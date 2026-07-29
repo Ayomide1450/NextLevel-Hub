@@ -1,5 +1,6 @@
 import posthog from "posthog-js";
 import * as Sentry from "@sentry/nextjs";
+import { getStoredConsent, CONSENT_CHANGED_EVENT } from "@/lib/cookie-consent";
 
 // Sentry client-side init — requires `npm install @sentry/nextjs` and
 // NEXT_PUBLIC_SENTRY_DSN. Silently does nothing without it (enabled: false),
@@ -28,5 +29,19 @@ if (process.env.NEXT_PUBLIC_POSTHOG_KEY) {
     // component (below) handles subsequent route changes instead.
     capture_pageview: false,
     person_profiles: "identified_only", // don't create anonymous profiles for every visitor — only for people who actually sign up
+    // Consent-gated: stays fully inactive (no requests, no cookies set)
+    // until the cookie banner is explicitly accepted — previously started
+    // capturing on every single page load regardless of the banner's own
+    // "no tracking cookies" claim. capture()/$pageview calls elsewhere are
+    // automatic no-ops while opted out, so no other file needs to check
+    // consent itself.
+    opt_out_capturing_by_default: getStoredConsent() !== "accepted",
   });
+
+  if (typeof window !== "undefined") {
+    window.addEventListener(CONSENT_CHANGED_EVENT, ((event: CustomEvent<"accepted" | "rejected">) => {
+      if (event.detail === "accepted") posthog.opt_in_capturing();
+      else posthog.opt_out_capturing();
+    }) as EventListener);
+  }
 }

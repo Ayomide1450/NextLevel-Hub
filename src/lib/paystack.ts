@@ -71,7 +71,11 @@ export async function initializeTransaction(params: {
 }
 
 type VerifyResult = {
-  status: "success" | "failed" | "abandoned";
+  // Paystack's real status set is wider than the two terminal outcomes
+  // callers used to assume — non-card channels (bank transfer, USSD)
+  // routinely sit in one of the non-terminal states below while still
+  // in-flight. Only "failed"/"abandoned" are genuinely final.
+  status: "success" | "failed" | "abandoned" | "pending" | "ongoing" | "processing" | "queued" | "reversed";
   reference: string;
   amount: number;
   paid_at: string | null;

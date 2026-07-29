@@ -39,7 +39,7 @@ export async function POST(request: Request) {
   if (!allowed) return NextResponse.json({ error: "Too many requests too quickly — please slow down." }, { status: 429 });
 
   if (!isAiConfigured()) {
-    return NextResponse.json({ error: "GROQ_API_KEY is not set. Add it to your .env file." }, { status: 501 });
+    return NextResponse.json({ error: "Resume analysis is temporarily unavailable — please try again later." }, { status: 501 });
   }
 
   const { resumeText } = await request.json();
@@ -70,8 +70,10 @@ export async function POST(request: Request) {
     // which is exactly the kind of thing that makes "it's just not working" impossible to debug.
     console.error("Resume analysis (Groq) error:", err);
     logError("api/ai/resume", err);
-    const detail = err instanceof Error ? err.message : "Unknown error";
-    return NextResponse.json({ error: `AI analysis failed: ${detail}` }, { status: 502 });
+    // Generic message to the client — the real error (which can embed
+    // upstream provider URLs, model names, or quota detail) is already
+    // captured server-side via logError above.
+    return NextResponse.json({ error: "AI analysis is temporarily unavailable. Please try again." }, { status: 502 });
   }
   await recordUsage(userId, "RESUME_ANALYSIS");
 

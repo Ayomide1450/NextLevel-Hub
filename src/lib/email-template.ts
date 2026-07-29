@@ -12,6 +12,8 @@
 // since HTML-only emails with no text fallback are themselves a minor spam
 // signal to some filters.
 
+import { escapeHtml } from "@/lib/html-escape";
+
 const BRAND_INK = "#12203B";
 const BRAND_GOLD = "#F0A202";
 const BRAND_PAPER = "#FAFAF8";
@@ -28,7 +30,7 @@ export function wrapEmailTemplate({
 <html>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
 <body style="margin:0;padding:0;background:${BRAND_PAPER};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
-  <div style="display:none;max-height:0;overflow:hidden;">${preheader}</div>
+  <div style="display:none;max-height:0;overflow:hidden;">${escapeHtml(preheader)}</div>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${BRAND_PAPER};padding:32px 16px;">
     <tr>
       <td align="center">
@@ -77,6 +79,6 @@ export function toPlainText(bodyHtml: string): string {
 
 export function ctaButton(url: string, label: string): string {
   return `<div style="text-align:center;margin:28px 0;">
-    <a href="${url}" style="display:inline-block;background:${BRAND_GOLD};color:${BRAND_INK};font-weight:600;font-size:14px;text-decoration:none;padding:13px 28px;border-radius:10px;">${label}</a>
+    <a href="${escapeHtml(url)}" style="display:inline-block;background:${BRAND_GOLD};color:${BRAND_INK};font-weight:600;font-size:14px;text-decoration:none;padding:13px 28px;border-radius:10px;">${escapeHtml(label)}</a>
   </div>`;
 }

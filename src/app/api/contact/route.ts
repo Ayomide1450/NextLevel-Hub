@@ -7,6 +7,8 @@ import { isValidEmail } from "@/lib/validate-email";
 import { hasValidMxRecord } from "@/lib/email-domain-check";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { uploadContactAttachment, isStorageConfigured } from "@/lib/supabase";
+import { checkFileReputation } from "@/lib/virus-scan";
+import { escapeHtml } from "@/lib/html-escape";
 
 // POST /api/contact — multipart form data: name, email, subject, category,
 // message, and an optional "attachment" file (a screenshot/proof of an
@@ -37,6 +39,13 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "File attachments aren't available right now — please send your message without one, or describe the issue in detail instead." }, { status: 503 });
     }
     try {
+      // The only one of this app's four upload endpoints reachable fully
+      // unauthenticated, and previously the only one skipping this check.
+      const buffer = Buffer.from(await attachment.arrayBuffer());
+      const reputation = await checkFileReputation(buffer, attachment.name);
+      if (!reputation.safe) {
+        return NextResponse.json({ error: `This attachment couldn't be accepted: ${reputation.reason}` }, { status: 400 });
+      }
       attachmentPath = await uploadContactAttachment(attachment);
     } catch (err) {
       return NextResponse.json({ error: err instanceof Error ? err.message : "Couldn't upload that attachment." }, { status: 400 });
@@ -51,7 +60,9 @@ export async function POST(request: Request) {
 
   const emailIsDeliverable = await hasValidMxRecord(email);
 
-  const notifyHtml = `<p><strong>${name}</strong> (${email})${emailIsDeliverable ? "" : " — ⚠️ this email address appears invalid/undeliverable, reply may bounce"} — ${resolvedCategory}: <strong>${resolvedSubject}</strong></p><p>${message}</p>${attachmentPath ? "<p><em>An attachment was included — view it from the admin dashboard.</em></p>" : ""}`;
+  // Unauthenticated form input — every interpolated value must be escaped
+  // before going into this admin-notification HTML email.
+  const notifyHtml = `<p><strong>${escapeHtml(name)}</strong> (${escapeHtml(email)})${emailIsDeliverable ? "" : " — ⚠️ this email address appears invalid/undeliverable, reply may bounce"} — ${escapeHtml(resolvedCategory)}: <strong>${escapeHtml(resolvedSubject)}</strong></p><p>${escapeHtml(message)}</p>${attachmentPath ? "<p><em>An attachment was included — view it from the admin dashboard.</em></p>" : ""}`;
   sendEmail(NOTIFY_SUPPORT, "New contact form message", notifyHtml).catch((err) => console.error("Support inbox notification failed:", err));
   notifyAllAdmins("New contact form message", notifyHtml).catch((err) => console.error("Admin notification failed:", err));
 

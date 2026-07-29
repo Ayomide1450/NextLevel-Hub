@@ -5,11 +5,12 @@ import { signIn, getSession, signOut } from "next-auth/react";
 import { ShieldCheck } from "lucide-react";
 import PasswordInput from "@/components/ui/PasswordInput";
 import CodeInput from "@/components/ui/CodeInput";
+import { safeCallbackUrl } from "@/lib/safe-callback-url";
 
 function AdminLoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const callbackUrl = searchParams.get("callbackUrl") || "/admin";
+  const callbackUrl = safeCallbackUrl(searchParams.get("callbackUrl"), "/admin");
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -68,6 +69,12 @@ function AdminLoginForm() {
       if (precheck.reason === "IP_BANNED") {
         const minutes = precheck.retryAfterMs ? Math.ceil(precheck.retryAfterMs / 60000) : null;
         setError(`Too many failed attempts from this network. Try again in ${minutes ?? "about an hour"}${minutes ? ` minute${minutes === 1 ? "" : "s"}` : ""}.`);
+        setLoading(false);
+        return;
+      }
+      if (precheck.reason === "ACCOUNT_LOCKED") {
+        const minutes = precheck.retryAfterMs ? Math.ceil(precheck.retryAfterMs / 60000) : null;
+        setError(`Too many failed authenticator codes. Try again in ${minutes ?? "a few"} minute${minutes === 1 ? "" : "s"}.`);
         setLoading(false);
         return;
       }

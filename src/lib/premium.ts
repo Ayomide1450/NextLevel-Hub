@@ -58,10 +58,19 @@ export async function confirmAndGrantPremium(reference: string): Promise<{ grant
   if (payment.status === "SUCCESS") return { granted: true };
 
   const result = await verifyTransaction(reference);
-  if (result.status !== "success") {
+  if (result.status === "success") return grantPremiumForReference(reference);
+
+  // Only failed/abandoned are genuinely terminal — Paystack's non-card
+  // channels (bank transfer, USSD) commonly report pending/ongoing/
+  // processing/queued at the exact moment the browser redirects back here,
+  // and marking those FAILED was unrecoverable: reconcileStalePaymentsForUser
+  // (payment-reconcile.ts) only ever re-checks rows still PENDING, so a
+  // payment wrongly flipped to FAILED here could never self-heal and was
+  // left depending entirely on the webhook arriving.
+  if (result.status === "failed" || result.status === "abandoned") {
     await prisma.payment.update({ where: { reference }, data: { status: "FAILED" } });
     return { granted: false, reason: `Payment ${result.status}.` };
   }
 
-  return grantPremiumForReference(reference);
+  return { granted: false, reason: "Still processing — this can take a few minutes for some payment methods." };
 }

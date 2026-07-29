@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { sendEmail } from "@/lib/email";
+import { escapeHtml } from "@/lib/html-escape";
 
 const TRUST_DURATION_MS = 60 * 24 * 60 * 60 * 1000; // 60 days
 const CODE_EXPIRY_MS = 15 * 60 * 1000; // 15 minutes
@@ -61,7 +62,11 @@ export async function trustDevice(userId: string, fingerprint: string, meta?: { 
  */
 export async function sendNewDeviceLoginNotice(email: string, meta: { ip?: string; userAgent?: string; country?: string }): Promise<void> {
   const when = new Date().toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
-  const location = [meta.country, meta.ip].filter(Boolean).join(" · ") || "Unknown location";
+  // country comes from a geo-IP lookup off a spoofable x-forwarded-for
+  // header, userAgent is the raw request header — both fully
+  // attacker-controlled, going into a security notice email.
+  const location = escapeHtml([meta.country, meta.ip].filter(Boolean).join(" · ") || "Unknown location");
+  const safeUserAgent = escapeHtml(meta.userAgent || "Unknown");
   await sendEmail(
     email,
     "New device signed in to your account",
@@ -69,7 +74,7 @@ export async function sendNewDeviceLoginNotice(email: string, meta: { ip?: strin
      <ul>
        <li><strong>When:</strong> ${when} UTC</li>
        <li><strong>Location:</strong> ${location}</li>
-       <li><strong>Browser/device:</strong> ${meta.userAgent || "Unknown"}</li>
+       <li><strong>Browser/device:</strong> ${safeUserAgent}</li>
      </ul>
      <p>You can review and remove any device you don't recognize from Settings → Trusted devices. If this wasn't you, change your password immediately and use "Log out everywhere."</p>`
   ).catch((err) => console.error("Failed to send new-device login notice:", err)); // a notification failing must never block the login it's attached to

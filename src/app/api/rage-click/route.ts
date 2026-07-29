@@ -22,7 +22,7 @@ export async function POST(request: Request) {
   try {
     const session = await auth().catch(() => null);
     await prisma.rageClickEvent.create({
-      data: { userId: session?.user?.id ?? null, pageUrl, selector: selector.slice(0, 200), clickCount },
+      data: { userId: session?.user?.id ?? null, pageUrl: pageUrl.slice(0, 500), selector: selector.slice(0, 200), clickCount },
     });
     return NextResponse.json({ received: true });
   } catch (err) {
