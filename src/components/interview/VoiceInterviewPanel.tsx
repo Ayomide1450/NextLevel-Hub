@@ -2,7 +2,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { Mic, Square, ShieldAlert, Volume2 } from "lucide-react";
 
-type PanelState = "idle" | "recording" | "transcribing" | "thinking" | "speaking" | "ending";
+type PanelState = "idle" | "recording" | "transcribing" | "reviewing" | "thinking" | "speaking" | "ending";
 
 type Props = {
   sessionId: string;
@@ -40,25 +40,51 @@ export default function VoiceInterviewPanel({ sessionId, initialTurnIndex, initi
   const audioCtxRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const rafRef = useRef<number | null>(null);
+  const speakFallbackRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const speak = useCallback((text: string) => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) {
       // No TTS support at all (very old browser) — skip straight to idle so
       // the user can still read the question and record their answer.
       setState("idle");
+      setError("This browser can't read questions aloud — read the question above, then record your answer when ready.");
       return;
     }
     setState("speaking");
+    setError("");
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.rate = 1;
-    const goIdle = () => setState("idle");
-    utterance.onend = goIdle;
-    utterance.onerror = goIdle; // a TTS failure must never strand the user in "speaking"
+
+    let settled = false;
+    const finish = (failed: boolean) => {
+      if (settled) return;
+      settled = true;
+      if (speakFallbackRef.current) clearTimeout(speakFallbackRef.current);
+      speakFallbackRef.current = null;
+      setState("idle");
+      if (failed) {
+        setError('Couldn’t play the question aloud — read it above, or tap "Play Question" to try again.');
+      }
+    };
+    utterance.onend = () => finish(false);
+    utterance.onerror = () => finish(true); // a TTS failure must never strand the user in "speaking"
+
     window.speechSynthesis.cancel(); // clear any queued utterance before speaking the new one
     window.speechSynthesis.speak(utterance);
+
+    // Browsers that block speechSynthesis without a real user gesture (most
+    // commonly the very first question, which fires from a mount effect
+    // rather than a click) sometimes never fire onend OR onerror at all —
+    // without this, the user is stuck on "Speaking..." forever with no
+    // Record button and no explanation. This guarantees they land back in a
+    // usable state within a few seconds either way.
+    speakFallbackRef.current = setTimeout(() => finish(true), 6000);
   }, []);
 
-  // Speak the opening question once, on mount.
+  // Best-effort: speak the opening question on mount. Browsers commonly
+  // block speechSynthesis here because there's no user gesture behind a
+  // mount effect (especially Safari/iOS) — that's why the "Play Question"
+  // button below always exists as the reliable, gesture-backed fallback.
   useEffect(() => {
     speak(initialQuestion);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only ever run once, for the opening question
@@ -148,22 +174,36 @@ export default function VoiceInterviewPanel({ sessionId, initialTurnIndex, initi
     setState("transcribing");
     const mimeType = mediaRecorderRef.current?.mimeType || "audio/webm";
     const blob = new Blob(chunksRef.current, { type: mimeType });
+    // Filename extension follows the actual recorded codec instead of being
+    // hardcoded to .webm — Safari records audio/mp4, and some multipart/
+    // format-sniffing paths trust the filename over the Blob's own type.
+    const extension = mimeType.includes("mp4") ? "mp4" : mimeType.includes("ogg") ? "ogg" : "webm";
 
     try {
       const formData = new FormData();
-      formData.append("audio", blob, "answer.webm");
+      formData.append("audio", blob, `answer.${extension}`);
       formData.append("turnIndex", String(turnIndex));
 
       const res = await fetch(`/api/interviews/${sessionId}/transcribe`, { method: "POST", body: formData });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Transcription failed.");
 
+      // Don't auto-advance — let the user read back what was transcribed
+      // and either submit it or re-record before the AI moves on. The
+      // transcribe route unconditionally overwrites this turn's answerText,
+      // so re-recording the same (still-unanswered-to-the-AI) turn is safe.
       setLastTranscript(data.transcript);
-      await askNext();
+      setState("reviewing");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong transcribing your answer.");
       setState("idle");
     }
+  }
+
+  function redoAnswer() {
+    setError("");
+    setLastTranscript("");
+    setState("idle");
   }
 
   async function askNext() {
@@ -229,7 +269,22 @@ export default function VoiceInterviewPanel({ sessionId, initialTurnIndex, initi
         )}
       </div>
 
-      <p className="font-display text-xl text-ink font-semibold leading-snug mb-6">{question}</p>
+      <div className="flex items-start justify-between gap-3 mb-6">
+        <p className="font-display text-xl text-ink font-semibold leading-snug">{question}</p>
+        {/* Manual, gesture-backed fallback — auto-playing TTS on page load is
+            frequently blocked by browsers (Safari/iOS especially), so this
+            is the one reliable way to hear the question. Available whenever
+            we're not already mid-speech/mid-recording. */}
+        {(state === "idle" || state === "reviewing") && (
+          <button
+            onClick={() => speak(question)}
+            title="Play question aloud"
+            className="flex items-center gap-1.5 text-xs font-semibold text-ink/50 hover:text-ink/80 shrink-0 border border-line-2 rounded-lg px-2.5 py-1.5"
+          >
+            <Volume2 size={13} /> Play Question
+          </button>
+        )}
+      </div>
 
       {lastTranscript && state !== "idle" && state !== "recording" && (
         <div className="bg-muted rounded-xl px-4 py-3 mb-5 text-sm text-ink/70">
@@ -269,6 +324,22 @@ export default function VoiceInterviewPanel({ sessionId, initialTurnIndex, initi
             >
               <Square size={14} /> Stop ({minutes}:{seconds.toString().padStart(2, "0")})
             </button>
+          )}
+          {state === "reviewing" && (
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                onClick={askNext}
+                className="flex items-center gap-2 bg-gold text-ink font-semibold text-sm px-6 py-3 rounded-xl"
+              >
+                Submit Answer
+              </button>
+              <button
+                onClick={redoAnswer}
+                className="flex items-center gap-2 border border-line-2 text-ink font-semibold text-sm px-5 py-3 rounded-xl"
+              >
+                <Mic size={15} /> Re-record
+              </button>
+            </div>
           )}
           {(state === "transcribing" || state === "thinking" || state === "ending") && (
             <span className="text-sm text-ink/50 px-2">

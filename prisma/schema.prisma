@@ -472,7 +472,14 @@ model Payment {
   userId      String
   provider    String        @default("PAYSTACK") // "PAYSTACK" | "NOWPAYMENTS"
   tier        String        @default("MONTHLY") // "MONTHLY" | "QUARTERLY" | "YEARLY" — see src/lib/pricing.ts
-  reference   String        @unique // Paystack transaction reference, or NOWPayments payment_id
+  reference   String        @unique // Paystack transaction reference, or our own generated id sent to NOWPayments as order_id
+  // NOWPayments' own numeric payment_id, distinct from `reference` above
+  // (which is OUR id, sent to them as order_id). Needed to call their GET
+  // /v1/payment/:payment_id status endpoint for reconciliation — querying
+  // that endpoint with `reference` instead doesn't match anything on their
+  // side. Null for Paystack payments and for NOWPayments rows created before
+  // this column existed (those can only resolve via their webhook).
+  providerPaymentId String?
   amountKobo  Int           // Paystack: NGN x100. NOWPayments: USD cents x100 — same integer shape, different currency; avoids float rounding for both
   status      PaymentStatus @default(PENDING)
   createdAt   DateTime      @default(now())

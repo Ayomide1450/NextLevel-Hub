@@ -37,7 +37,12 @@ export async function reconcileOnePayment(payment: Payment): Promise<ReconcileOu
     }
 
     if (payment.provider === "NOWPAYMENTS" && isNowPaymentsConfigured()) {
-      const status = await getNowPaymentStatus(payment.reference);
+      // Must use their own payment_id, not our `reference` (sent to them as
+      // order_id) — the two are different identifiers. Rows created before
+      // providerPaymentId was tracked have no way to self-heal here and stay
+      // dependent on the webhook.
+      if (!payment.providerPaymentId) return "skipped";
+      const status = await getNowPaymentStatus(payment.providerPaymentId);
       if (status.payment_status === "finished") {
         await grantPremiumForReference(payment.reference);
         return "granted";

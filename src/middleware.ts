@@ -85,7 +85,11 @@ export default auth(async (req) => {
 
   if (isAppRoute && !isLoggedIn) {
     const loginUrl = new URL("/login", req.nextUrl.origin);
-    loginUrl.searchParams.set("callbackUrl", pathname);
+    // Include the search string, not just pathname — routes like the
+    // Paystack callback page (/app/upgrade/callback?reference=...) depend
+    // entirely on their query params, and dropping them here means a
+    // session hiccup mid-payment silently loses the transaction reference.
+    loginUrl.searchParams.set("callbackUrl", pathname + req.nextUrl.search);
     return withDeviceCookie(NextResponse.redirect(loginUrl));
   }
 
@@ -101,7 +105,7 @@ export default auth(async (req) => {
 
   if (isAdminRoute && !isLoggedIn) {
     const loginUrl = new URL("/admin/login", req.nextUrl.origin);
-    loginUrl.searchParams.set("callbackUrl", pathname);
+    loginUrl.searchParams.set("callbackUrl", pathname + req.nextUrl.search);
     return withDeviceCookie(NextResponse.redirect(loginUrl));
   }
 
@@ -111,7 +115,7 @@ export default auth(async (req) => {
 
   if (isRecruiterRoute && !isLoggedIn) {
     const loginUrl = new URL("/login", req.nextUrl.origin);
-    loginUrl.searchParams.set("callbackUrl", pathname);
+    loginUrl.searchParams.set("callbackUrl", pathname + req.nextUrl.search);
     return withDeviceCookie(NextResponse.redirect(loginUrl));
   }
 

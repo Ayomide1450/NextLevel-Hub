@@ -42,6 +42,11 @@ export async function POST(request: Request) {
       orderDescription: `NextLevel Hub Premium (${PREMIUM_TIERS[tier].label})`,
       ipnCallbackUrl: `${APP_URL}/api/webhooks/nowpayments`,
     });
+    await prisma.payment.update({
+      where: { reference },
+      data: { providerPaymentId: payment.payment_id },
+    });
+
     return NextResponse.json({
       payAddress: payment.pay_address,
       payAmount: payment.pay_amount,
