@@ -78,23 +78,32 @@ export default function ResumeStudioPage() {
       return;
     }
     setLoading(true);
-    const res = await fetch("/api/ai/resume", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ resumeText }),
-    });
-    const data = await res.json();
-    setLoading(false);
+    try {
+      const res = await fetch("/api/ai/resume", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ resumeText }),
+      });
+      const data = await res.json();
 
-    if (!res.ok) {
-      setError(data.error || "Something went wrong.");
-      if (data.limitReached) {
-        setLimitReached(true);
-        setShowUpgradeModal(true);
+      if (!res.ok) {
+        setError(data.error || "Something went wrong.");
+        if (data.limitReached) {
+          setLimitReached(true);
+          setShowUpgradeModal(true);
+        }
+        return;
       }
-      return;
+      router.push(`/app/resume/${data.id}`);
+    } catch (err) {
+      // fetch() itself throwing (not an HTTP error response) means the
+      // request never completed — dropped connection, offline, etc. Without
+      // this catch, the exception left loading=true forever with no way to
+      // retry short of a full page reload.
+      setError(err instanceof TypeError ? "Your connection dropped before this could finish — check your signal and try again." : "Something went wrong.");
+    } finally {
+      setLoading(false);
     }
-    router.push(`/app/resume/${data.id}`);
   }
 
   return (

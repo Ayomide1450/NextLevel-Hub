@@ -13,7 +13,7 @@ export default async function InternalApplyPage({ params }: { params: Promise<{ 
   if (!session?.user?.id) redirect(`/login?callbackUrl=/app/opportunities/${id}/apply`);
 
   const opportunity = await prisma.opportunity.findUnique({ where: { id } });
-  if (!opportunity) notFound();
+  if (!opportunity || opportunity.status !== "PUBLISHED") notFound();
   if (opportunity.applicationMethod !== "INTERNAL") redirect(`/app/opportunities/${id}`);
 
   const profile = await prisma.profile.findUnique({ where: { userId: session.user.id } });

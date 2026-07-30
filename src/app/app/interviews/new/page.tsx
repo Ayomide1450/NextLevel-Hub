@@ -47,24 +47,29 @@ export default function NewInterviewPage() {
     setError("");
     setLoading(true);
 
-    const res = await fetch("/api/interviews", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ type, role, industry, experienceLevel, difficulty, targetQuestions }),
-    });
-    const data = await res.json();
-    setLoading(false);
+    try {
+      const res = await fetch("/api/interviews", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type, role, industry, experienceLevel, difficulty, targetQuestions }),
+      });
+      const data = await res.json();
 
-    if (!res.ok) {
-      if (data.limitReached) {
-        setShowUpgradeModal(true);
-      } else {
-        setError(data.error || "Something went wrong.");
+      if (!res.ok) {
+        if (data.limitReached) {
+          setShowUpgradeModal(true);
+        } else {
+          setError(data.error || "Something went wrong.");
+        }
+        return;
       }
-      return;
-    }
 
-    router.push(`/app/interviews/${data.id}`);
+      router.push(`/app/interviews/${data.id}`);
+    } catch (err) {
+      setError(err instanceof TypeError ? "Your connection dropped before this could finish — check your signal and try again." : "Something went wrong.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (

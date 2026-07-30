@@ -334,8 +334,12 @@ function LoginForm() {
           {(loading || redirecting) && <Loader2 size={16} className="animate-spin" />}
           {redirecting ? "Redirecting..." : loading ? "Checking..." : awaitingCode ? "Confirm and log in" : "Log in"}
         </button>
-        {awaitingCode && (
-          <button type="button" onClick={() => setAwaitingCode(false)} className="w-full text-xs text-ink/50 font-semibold">
+        {(awaitingCode || awaitingTwoFactor) && (
+          <button
+            type="button"
+            onClick={() => { setAwaitingCode(false); setAwaitingTwoFactor(false); }}
+            className="w-full text-xs text-ink/50 font-semibold"
+          >
             ← Use a different account
           </button>
         )}

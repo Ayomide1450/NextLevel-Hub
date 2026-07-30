@@ -39,73 +39,83 @@ function AdminLoginForm() {
 
     const effectiveCode = overrideCode ?? code;
 
-    // Precheck first — same reasoning as the regular login page: NextAuth's
-    // signIn() only ever returns a generic error, never a specific reason,
-    // so this is what actually lets us show "enter your 2FA code" instead
-    // of a wrong-password-shaped message.
-    const precheckRes = await fetch("/api/admin/precheck-login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password, code: awaitingCode ? effectiveCode : undefined }),
-    });
-    const precheck = await precheckRes.json();
+    try {
+      // Precheck first — same reasoning as the regular login page: NextAuth's
+      // signIn() only ever returns a generic error, never a specific reason,
+      // so this is what actually lets us show "enter your 2FA code" instead
+      // of a wrong-password-shaped message.
+      const precheckRes = await fetch("/api/admin/precheck-login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password, code: awaitingCode ? effectiveCode : undefined }),
+      });
+      const precheck = await precheckRes.json();
 
-    if (!precheck.ok) {
-      if (precheck.reason === "TWO_FACTOR_REQUIRED") {
-        setAwaitingCode(true);
+      if (!precheck.ok) {
+        if (precheck.reason === "TWO_FACTOR_REQUIRED") {
+          setAwaitingCode(true);
+          setLoading(false);
+          return;
+        }
+        if (precheck.reason === "INVALID_TWO_FACTOR_CODE") {
+          setError("That code doesn't match — check your authenticator app.");
+          setLoading(false);
+          return;
+        }
+        if (precheck.reason === "RATE_LIMITED") {
+          setError("Too many attempts — please wait a few minutes.");
+          setLoading(false);
+          return;
+        }
+        if (precheck.reason === "IP_BANNED") {
+          const minutes = precheck.retryAfterMs ? Math.ceil(precheck.retryAfterMs / 60000) : null;
+          setError(`Too many failed attempts from this network. Try again in ${minutes ?? "about an hour"}${minutes ? ` minute${minutes === 1 ? "" : "s"}` : ""}.`);
+          setLoading(false);
+          return;
+        }
+        if (precheck.reason === "ACCOUNT_LOCKED") {
+          const minutes = precheck.retryAfterMs ? Math.ceil(precheck.retryAfterMs / 60000) : null;
+          setError(`Too many failed authenticator codes. Try again in ${minutes ?? "a few"} minute${minutes === 1 ? "" : "s"}.`);
+          setLoading(false);
+          return;
+        }
+        logAttempt("WRONG_CREDENTIALS");
+        setError("Incorrect email or password.");
         setLoading(false);
         return;
       }
-      if (precheck.reason === "INVALID_TWO_FACTOR_CODE") {
-        setError("That code doesn't match — check your authenticator app.");
+
+      const result = await signIn("admin-credentials", { email, password, code: awaitingCode ? effectiveCode : undefined, redirect: false });
+
+      if (result?.error) {
+        logAttempt("WRONG_CREDENTIALS");
+        setError("Incorrect email or password.");
         setLoading(false);
         return;
       }
-      if (precheck.reason === "RATE_LIMITED") {
-        setError("Too many attempts — please wait a few minutes.");
+
+      // Confirm the resulting session really is an admin session before proceeding —
+      // belt-and-suspenders alongside the provider-level check.
+      const session = await getSession();
+      if ((session?.user as { accountType?: string } | undefined)?.accountType !== "admin") {
+        logAttempt("NOT_ADMIN");
+        setError("This isn't a recognized admin account.");
+        await signOut({ redirect: false });
         setLoading(false);
         return;
       }
-      if (precheck.reason === "IP_BANNED") {
-        const minutes = precheck.retryAfterMs ? Math.ceil(precheck.retryAfterMs / 60000) : null;
-        setError(`Too many failed attempts from this network. Try again in ${minutes ?? "about an hour"}${minutes ? ` minute${minutes === 1 ? "" : "s"}` : ""}.`);
-        setLoading(false);
-        return;
-      }
-      if (precheck.reason === "ACCOUNT_LOCKED") {
-        const minutes = precheck.retryAfterMs ? Math.ceil(precheck.retryAfterMs / 60000) : null;
-        setError(`Too many failed authenticator codes. Try again in ${minutes ?? "a few"} minute${minutes === 1 ? "" : "s"}.`);
-        setLoading(false);
-        return;
-      }
-      logAttempt("WRONG_CREDENTIALS");
-      setError("Incorrect email or password.");
+
+      logAttempt("SUCCESS");
+      router.push(callbackUrl);
+    } catch (err) {
+      // Without this, a dropped connection at any point above (precheck
+      // fetch, signIn, getSession) threw past every setLoading(false) call
+      // and left the button permanently stuck on "Signing in..." until a
+      // manual reload — the same class of bug already fixed on the voice
+      // interview panel.
+      setError(err instanceof TypeError ? "Your connection dropped before this could finish — check your signal and try again." : "Something went wrong. Please try again.");
       setLoading(false);
-      return;
     }
-
-    const result = await signIn("admin-credentials", { email, password, code: awaitingCode ? effectiveCode : undefined, redirect: false });
-
-    if (result?.error) {
-      logAttempt("WRONG_CREDENTIALS");
-      setError("Incorrect email or password.");
-      setLoading(false);
-      return;
-    }
-
-    // Confirm the resulting session really is an admin session before proceeding —
-    // belt-and-suspenders alongside the provider-level check.
-    const session = await getSession();
-    if ((session?.user as { accountType?: string } | undefined)?.accountType !== "admin") {
-      logAttempt("NOT_ADMIN");
-      setError("This isn't a recognized admin account.");
-      await signOut({ redirect: false });
-      setLoading(false);
-      return;
-    }
-
-    logAttempt("SUCCESS");
-    router.push(callbackUrl);
   }
 
   return (

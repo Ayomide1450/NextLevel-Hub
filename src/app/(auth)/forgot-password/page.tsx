@@ -8,9 +8,11 @@ export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
+  const [error, setError] = useState("");
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    setError("");
     setLoading(true);
     try {
       await fetch("/api/auth/forgot-password", {
@@ -19,6 +21,12 @@ export default function ForgotPasswordPage() {
         body: JSON.stringify({ email }),
       });
       setSent(true); // show the same success state regardless of what the API found
+    } catch (err) {
+      // fetch() itself throwing means the request never reached the server
+      // at all — distinct from "show the same state regardless of what the
+      // API found" above, which is about not leaking whether the email
+      // exists, not about pretending a dropped connection succeeded.
+      setError(err instanceof TypeError ? "Your connection dropped before this could send — check your signal and try again." : "Something went wrong. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -48,6 +56,7 @@ export default function ForgotPasswordPage() {
               className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm"
             />
           </div>
+          {error && <div className="text-coral text-xs bg-coral/10 border border-coral/30 rounded-lg px-3.5 py-2.5">{error}</div>}
           <button
             type="submit"
             disabled={loading}

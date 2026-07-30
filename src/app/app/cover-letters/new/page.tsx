@@ -32,21 +32,26 @@ function CoverLetterGeneratorForm() {
       return;
     }
     setLoading(true);
-    const res = await fetch("/api/ai/cover-letter", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ resumeText, jobDescription, tone, opportunityId }),
-    });
-    const data = await res.json();
-    setLoading(false);
+    try {
+      const res = await fetch("/api/ai/cover-letter", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ resumeText, jobDescription, tone, opportunityId }),
+      });
+      const data = await res.json();
 
-    if (!res.ok) {
-      setError(data.error || "Something went wrong.");
-      if (data.limitReached) setShowUpgradeModal(true);
-      return;
+      if (!res.ok) {
+        setError(data.error || "Something went wrong.");
+        if (data.limitReached) setShowUpgradeModal(true);
+        return;
+      }
+      setPreview(data.content);
+      setTimeout(() => router.push(`/app/cover-letters/${data.id}`), 600);
+    } catch (err) {
+      setError(err instanceof TypeError ? "Your connection dropped before this could finish — check your signal and try again." : "Something went wrong.");
+    } finally {
+      setLoading(false);
     }
-    setPreview(data.content);
-    setTimeout(() => router.push(`/app/cover-letters/${data.id}`), 600);
   }
 
   return (

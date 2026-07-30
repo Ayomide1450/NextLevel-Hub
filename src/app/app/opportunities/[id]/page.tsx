@@ -27,7 +27,11 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
     findSimilarOpportunities(id, 3).catch(() => []),
   ]);
 
-  if (!opportunity) notFound();
+  // Matches the public detail page's guard (src/app/opportunities/[id]/page.tsx)
+  // — without it, a soft-deleted/draft/AI-unreviewed opportunity stays fully
+  // viewable to any signed-in user who has the id, contradicting the
+  // PUBLISHED-only invariant documented on Opportunity.status in schema.prisma.
+  if (!opportunity || opportunity.status !== "PUBLISHED") notFound();
 
   // Real semantic similarity when available; falls back to "closing soon"
   // if this opportunity (or the catalog generally) doesn't have embeddings

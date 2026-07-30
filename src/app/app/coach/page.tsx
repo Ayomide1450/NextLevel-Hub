@@ -33,20 +33,28 @@ export default function AiCareerCoachPage() {
     setInput("");
     setLoading(true);
 
-    const res = await fetch("/api/ai/coach", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: text }),
-    });
-    const data = await res.json();
+    try {
+      const res = await fetch("/api/ai/coach", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: text }),
+      });
+      const data = await res.json();
 
-    if (!res.ok) {
-      setError(data.error || "Something went wrong.");
-      if (data.limitReached) setShowUpgradeModal(true);
-    } else {
-      setMessages((prev) => [...prev, { role: "assistant", content: data.reply }]);
+      if (!res.ok) {
+        setError(data.error || "Something went wrong.");
+        if (data.limitReached) setShowUpgradeModal(true);
+      } else {
+        setMessages((prev) => [...prev, { role: "assistant", content: data.reply }]);
+      }
+    } catch (err) {
+      // The user's message above stays in the thread either way (it's what
+      // they typed), but without this the request throwing left "Thinking..."
+      // on screen forever with the send button disabled and no explanation.
+      setError(err instanceof TypeError ? "Your connection dropped before this could finish — check your signal and try again." : "Something went wrong.");
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   }
 
   return (
