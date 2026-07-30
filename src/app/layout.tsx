@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import "@/styles/globals.css";
 import "@fontsource/space-grotesk/400.css";
 import "@fontsource/space-grotesk/500.css";
@@ -49,7 +50,20 @@ export const metadata = {
   },
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // Reading headers() here is what it takes — this is unused beyond that,
+  // but Next.js treats any read of a per-request API (headers/cookies) as a
+  // signal that the whole route tree can't be statically cached. Without
+  // it, pages like the homepage got fully cached (Vercel served an
+  // identical HTML snapshot to every visitor, x-vercel-cache: HIT), while
+  // middleware's CSP header carries a FRESH nonce on every single request —
+  // the cached page's inline scripts could never match that nonce, so the
+  // browser blocked all of them under CSP and React never hydrated: a blank
+  // white screen for every real visitor. Nonce-based CSP and full-page
+  // caching are fundamentally incompatible; this line is what forces every
+  // page to render (and get its own consistent nonce) per-request instead.
+  await headers();
+
   return (
     <html lang="en" style={fontStyle}>
       <body className="font-body bg-paper text-ink antialiased">
