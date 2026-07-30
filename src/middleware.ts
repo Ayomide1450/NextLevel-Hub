@@ -47,6 +47,18 @@ function buildCspHeader(nonce: string) {
     "base-uri 'self'",
     "form-action 'self'",
     "frame-ancestors 'none'",
+    // Sends every real violation (a blocked script, a nonce mismatch on a
+    // wrongly-cached page, an injected third-party script) to
+    // /api/csp-report in real time — see that route for why this exists:
+    // it would have caught the cached-homepage/nonce-mismatch incident the
+    // moment the first visitor's browser hit it, not after someone noticed
+    // a blank page. report-uri is deprecated in favor of the newer
+    // report-to+Report-To-header pattern, but kept here deliberately —
+    // report-to support is inconsistent across browsers (notably a long
+    // gap in Firefox), while report-uri works everywhere that enforces CSP
+    // at all, which matters more for an alerting mechanism than following
+    // the newest spec.
+    "report-uri /api/csp-report",
   ].join("; ");
 }
 

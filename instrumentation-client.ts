@@ -9,6 +9,26 @@ Sentry.init({
   dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
   tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
   enabled: Boolean(process.env.NEXT_PUBLIC_SENTRY_DSN),
+  // React 18 can "recover" from a hydration mismatch by silently discarding
+  // the server HTML and re-rendering client-side, without ever throwing a
+  // catchable exception — Sentry's default global error/rejection listeners
+  // (always on) only see a genuine uncaught throw, so a soft mismatch like
+  // this would otherwise be invisible to error tracking even though it's a
+  // real bug (server and client render disagreed about something). React
+  // still logs these via console.error either way, so capturing console
+  // errors is what closes that gap. beforeSend below keeps this from also
+  // turning into a firehose of every unrelated console.error in the app —
+  // real thrown exceptions (Sentry's normal, primary capture path) are
+  // never touched by this filter, only the console-sourced "message" events
+  // this integration produces.
+  integrations: [Sentry.captureConsoleIntegration({ levels: ["error"] })],
+  beforeSend(event, hint) {
+    const isConsoleCapture = hint?.originalException === undefined && event.logentry;
+    if (!isConsoleCapture) return event; // a real exception — always let it through
+    const text = JSON.stringify(event.logentry).toLowerCase();
+    const looksLikeHydrationIssue = text.includes("hydrat") || text.includes("did not match") || text.includes("content does not match");
+    return looksLikeHydrationIssue ? event : null;
+  },
 });
 
 // Required for the SDK to instrument App Router client-side navigations —

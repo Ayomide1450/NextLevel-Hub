@@ -62,6 +62,26 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // white screen for every real visitor. Nonce-based CSP and full-page
   // caching are fundamentally incompatible; this line is what forces every
   // page to render (and get its own consistent nonce) per-request instead.
+  //
+  // THIS IS THE PERMANENT FIX, not a stopgap — confirmed by checking every
+  // route in `npm run build`'s output: every real HTML page is now marked ƒ
+  // (dynamic); only non-HTML metadata files (icon.png, robots.txt,
+  // sitemap.xml, opengraph-image) stay ○ (static), which is fine — they
+  // carry no scripts and were never part of this problem. There is no
+  // version of nonce-based CSP that also allows full-page HTML caching:
+  // every App Router page hydrates via Next's own inline bootstrap script
+  // (`self.__next_f.push(...)`), which needs a nonce that's only knowable
+  // at request time. This is Next.js's own documented pattern, not a
+  // workaround: https://nextjs.org/docs/app/building-your-application/configuring/content-security-policy
+  //
+  // This does NOT mean caching disappeared — it moved to the right layer.
+  // Full-page HTML caching was serving every visitor byte-identical,
+  // build-time-stale data anyway (the homepage's "live" opportunities were
+  // frozen at build time, not actually live). The real caching now happens
+  // where the expensive work is — src/lib/cache.ts's Redis-backed
+  // getOrSetCache (5-10 min TTLs on the Prisma queries themselves) — so a
+  // dynamic page render still doesn't mean a database hit on every request,
+  // it just means genuinely fresh data instead of a stale snapshot.
   await headers();
 
   return (
