@@ -14,10 +14,12 @@ import { prisma } from "@/lib/prisma";
 export async function checkRateLimit(key: string, limit: number, windowMs: number): Promise<{ allowed: boolean; retryAfterMs: number }> {
   const since = new Date(Date.now() - windowMs);
 
-  const [, recent] = await Promise.all([
-    prisma.rateLimitEvent.create({ data: { key } }),
-    prisma.rateLimitEvent.findMany({ where: { key, createdAt: { gte: since } }, orderBy: { createdAt: "asc" } }),
-  ]);
+  // Sequential, not Promise.all: the count must observe this request's own
+  // just-created row (and any sibling requests' rows that committed first)
+  // to actually enforce the limit under concurrent bursts — running these
+  // in parallel let the read start before the write committed, undercounting.
+  await prisma.rateLimitEvent.create({ data: { key } });
+  const recent = await prisma.rateLimitEvent.findMany({ where: { key, createdAt: { gte: since } }, orderBy: { createdAt: "asc" } });
 
   if (recent.length <= limit) {
     return { allowed: true, retryAfterMs: 0 };

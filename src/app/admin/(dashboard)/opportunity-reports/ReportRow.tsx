@@ -28,11 +28,14 @@ export default function ReportRow({
     });
     const data = await res.json().catch(() => null);
     setLoading(false);
-    // Staff/Manager admins can't suspend a recruiter immediately — the
-    // request goes to a Master admin for approval instead, same as every
-    // other suspend action in the admin panel.
-    if (data?.suspensionRequested) {
-      alert("Listing removed. This admin rank can't suspend a user immediately — the suspension was sent to a Master admin for approval.");
+    // Staff/Manager admins can't delete a listing or suspend a recruiter
+    // immediately — both go to a Master admin for approval instead, same as
+    // every other delete/suspend action in the admin panel.
+    if (data?.deletionRequested || data?.suspensionRequested) {
+      const parts: string[] = [];
+      if (data.deletionRequested) parts.push("listing deletion");
+      if (data.suspensionRequested) parts.push("recruiter suspension");
+      alert(`This admin rank can't act immediately — ${parts.join(" and ")} sent to a Master admin for approval.`);
     }
     router.refresh();
   }

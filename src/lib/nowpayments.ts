@@ -63,8 +63,20 @@ export async function verifyNowPaymentsSignature(rawBody: string, signatureHeade
   // NOWPayments signs the JSON with keys sorted alphabetically — the raw
   // body as received must be re-sorted the same way before hashing, not
   // hashed as-received, or every signature check will fail.
-  const parsed = JSON.parse(rawBody);
-  const sortedBody = JSON.stringify(parsed, Object.keys(parsed).sort());
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawBody);
+  } catch {
+    return false; // malformed body can't be a genuine signed IPN
+  }
+  const sortedBody = JSON.stringify(parsed, Object.keys(parsed as Record<string, unknown>).sort());
   const expected = crypto.createHmac("sha512", process.env.NOWPAYMENTS_IPN_SECRET).update(sortedBody).digest("hex");
-  return expected === signatureHeader;
+  // Constant-time comparison, matching verifyWebhookSignature in
+  // paystack.ts — a plain === leaks timing information about how many
+  // leading characters matched, which matters for a webhook that grants
+  // premium access on success.
+  const sigBuffer = Buffer.from(signatureHeader);
+  const expectedBuffer = Buffer.from(expected);
+  if (sigBuffer.length !== expectedBuffer.length) return false;
+  return crypto.timingSafeEqual(sigBuffer, expectedBuffer);
 }

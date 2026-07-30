@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { hasAdminRank } from "@/lib/admin-roles";
 import { logAdminAction } from "@/lib/admin-audit";
+import { assertValidDeletionTransition, buildDeletionUpdate, InvalidDeletionTransition } from "@/lib/deletion-workflow";
 
 // POST /api/admin/opportunity-reports/[id]/action — { suspendRecruiter }
 // "Actioning" a report soft-deletes the listing, and optionally suspends
@@ -20,10 +21,28 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   const { suspendRecruiter } = await request.json();
 
-  const opportunity = await prisma.opportunity.findUnique({ where: { id: report.opportunityId }, select: { submittedBy: true, title: true } });
+  const opportunity = await prisma.opportunity.findUnique({ where: { id: report.opportunityId }, select: { submittedBy: true, title: true, status: true } });
   let suspensionRequested = false;
+  let deletionRequested = false;
   if (opportunity) {
-    await prisma.opportunity.update({ where: { id: report.opportunityId }, data: { status: "DELETED", deletedAt: new Date() } });
+    // Immediate deletion is a Master+-only action everywhere else in the app
+    // (the 3-tier request->recommend->approve chain) — a Staff/Manager admin
+    // actioning a report must go through that same chain rather than
+    // soft-deleting the listing on the spot, mirroring the recruiter
+    // suspension handling directly below.
+    if (hasAdminRank(admin.role, "MASTER")) {
+      await prisma.opportunity.update({ where: { id: report.opportunityId }, data: { status: "DELETED", deletedAt: new Date() } });
+    } else {
+      try {
+        assertValidDeletionTransition(opportunity.status, "request");
+        await prisma.opportunity.update({ where: { id: report.opportunityId }, data: buildDeletionUpdate("request", admin.id) });
+        deletionRequested = true;
+      } catch (err) {
+        if (!(err instanceof InvalidDeletionTransition)) throw err;
+        // Not currently PUBLISHED (already pending/recommended/deleted) —
+        // nothing to request, but don't block resolving the report over it.
+      }
+    }
 
     if (suspendRecruiter && opportunity.submittedBy) {
       // Suspending a user is a Master+-only immediate action everywhere else
@@ -67,8 +86,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     action: "ACTION_OPPORTUNITY_REPORT",
     targetType: "Opportunity",
     targetId: report.opportunityId,
-    details: `${opportunity?.title || "unknown"}${suspendRecruiter ? (suspensionRequested ? " (recruiter suspension requested — pending Master approval)" : " (recruiter also suspended)") : ""}`,
+    details: `${opportunity?.title || "unknown"}${deletionRequested ? " (deletion requested — pending Master approval)" : ""}${suspendRecruiter ? (suspensionRequested ? " (recruiter suspension requested — pending Master approval)" : " (recruiter also suspended)") : ""}`,
   });
 
-  return NextResponse.json({ actioned: true, suspensionRequested });
+  return NextResponse.json({ actioned: true, suspensionRequested, deletionRequested });
 }

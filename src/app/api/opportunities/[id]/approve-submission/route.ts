@@ -15,6 +15,16 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
   const admin = await getVerifiedAdmin("STAFF");
   if (!admin) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
+  // Must actually be a pending recruiter submission — without this guard, a
+  // STAFF admin could POST here on ANY opportunity id (visible in every
+  // admin URL) and force-publish it, including resurrecting one that's
+  // DELETED/PENDING_DELETION/RECOMMENDED_DELETION and bypassing the 3-tier
+  // deletion approval chain entirely.
+  const existing = await prisma.opportunity.findUnique({ where: { id } });
+  if (!existing || existing.status !== "PENDING") {
+    return NextResponse.json({ error: "This isn't a pending submission awaiting review." }, { status: 400 });
+  }
+
   const updated = await prisma.opportunity.update({ where: { id }, data: { status: "PUBLISHED" } });
   updateOpportunityEmbedding(id).catch(() => {}); // fire-and-forget — search just won't include this one until it completes
   notifyInstantSubscribers(updated).catch((err) => console.error("Instant subscriber notification failed:", err));

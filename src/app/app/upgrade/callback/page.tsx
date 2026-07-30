@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { confirmAndGrantPremium } from "@/lib/premium";
 import { logError } from "@/lib/error-log";
+import { prisma } from "@/lib/prisma";
 import { CheckCircle2, XCircle } from "lucide-react";
 
 export default async function UpgradeCallbackPage({
@@ -27,6 +28,19 @@ export default async function UpgradeCallbackPage({
   }
 
   if (!ref) redirect("/app/upgrade");
+
+  // Ownership check — Paystack redirects here with the reference in a public
+  // query string, and confirmAndGrantPremium/grantPremiumForReference grant
+  // to the *payment row's* userId regardless of who's viewing (correct: it's
+  // shared with the webhook and reconciliation cron, which have no session).
+  // Without this check, any signed-in user who obtains someone else's
+  // reference (support ticket, shared screenshot, browser history on a
+  // shared device) could view — and, for a still-pending payment, flip the
+  // status of — another user's payment. Redirecting to the same place as a
+  // missing reference, rather than a distinct "not yours" message, so this
+  // can't be used to probe which references exist.
+  const paymentRow = await prisma.payment.findUnique({ where: { reference: ref }, select: { userId: true } });
+  if (!paymentRow || paymentRow.userId !== userId) redirect("/app/upgrade");
 
   // Best-effort, instant confirmation for the UI. The webhook is still the
   // authoritative source (it fires server-to-server regardless of whether

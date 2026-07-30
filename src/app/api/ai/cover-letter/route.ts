@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { getUsageStatus, recordUsage } from "@/lib/usage";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { logError } from "@/lib/error-log";
 
 // POST /api/ai/cover-letter — { resumeText, jobDescription, tone, opportunityId? }
 export async function POST(request: Request) {
@@ -34,16 +35,23 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "jobDescription is required" }, { status: 400 });
   }
 
-  const content = await generateChatReply([
-    {
-      role: "system",
-      content: `You write tailored, specific cover letters — never generic filler. Tone: ${tone}. Output only the letter body, no subject line, no markdown.`,
-    },
-    {
-      role: "user",
-      content: `Job description / opportunity:\n${jobDescription}\n\nApplicant background:\n${resumeText || "No resume provided — write a strong general letter based on the job description alone."}`,
-    },
-  ]);
+  let content: string;
+  try {
+    content = await generateChatReply([
+      {
+        role: "system",
+        content: `You write tailored, specific cover letters — never generic filler. Tone: ${tone}. Output only the letter body, no subject line, no markdown.`,
+      },
+      {
+        role: "user",
+        content: `Job description / opportunity:\n${jobDescription}\n\nApplicant background:\n${resumeText || "No resume provided — write a strong general letter based on the job description alone."}`,
+      },
+    ]);
+  } catch (err) {
+    console.error("Cover letter generation (Groq) error:", err);
+    logError("api/ai/cover-letter", err);
+    return NextResponse.json({ error: "AI generation is temporarily unavailable. Please try again." }, { status: 502 });
+  }
 
   const coverLetter = await prisma.coverLetter.create({
     data: { userId, opportunityId: opportunityId || null, content, tone },
