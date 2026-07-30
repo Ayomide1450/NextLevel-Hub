@@ -21,6 +21,41 @@ function pickSupportedMimeType(): string | undefined {
   return candidates.find((t) => MediaRecorder.isTypeSupported(t));
 }
 
+// fetch() throws a plain TypeError specifically when the request itself
+// never completed (dropped connection, DNS failure, offline) — distinct
+// from the app's own `throw new Error(data.error)` for a real HTTP error
+// response, which is already a friendly, server-authored message. Browsers
+// each word the network-failure TypeError differently and unhelpfully
+// (Chrome: "Failed to fetch", Safari/iOS WebKit: "Load failed", Firefox:
+// "NetworkError when attempting to fetch..."), and this component used to
+// show that raw text verbatim — confusing on its own, and easy to mistake
+// for an audio/recording problem when it's actually just a dropped
+// connection (mobile networks, a backgrounded tab mid-upload) at the point
+// of uploading the recorded answer.
+function friendlyErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof TypeError) {
+    return "Your connection dropped before this could finish — check your signal and try again.";
+  }
+  return err instanceof Error ? err.message : fallback;
+}
+
+// One silent retry on a network-level failure (see friendlyErrorMessage
+// above) before surfacing anything to the user — most of these are a
+// transient mobile-signal blip, not a real outage, and for the transcribe
+// call in particular the alternative is making someone re-record a whole
+// answer over a hiccup that would have cleared up half a second later.
+// Does NOT retry on a real HTTP error response (4xx/5xx) — only on fetch()
+// itself throwing, which is the network-never-completed case.
+async function fetchWithRetry(input: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(input, init);
+  } catch (err) {
+    if (!(err instanceof TypeError)) throw err;
+    await new Promise((r) => setTimeout(r, 1000));
+    return fetch(input, init);
+  }
+}
+
 export default function VoiceInterviewPanel({ sessionId, initialTurnIndex, initialQuestion, onCompleted }: Props) {
   const [state, setState] = useState<PanelState>("speaking");
   const [turnIndex, setTurnIndex] = useState(initialTurnIndex);
@@ -184,7 +219,7 @@ export default function VoiceInterviewPanel({ sessionId, initialTurnIndex, initi
       formData.append("audio", blob, `answer.${extension}`);
       formData.append("turnIndex", String(turnIndex));
 
-      const res = await fetch(`/api/interviews/${sessionId}/transcribe`, { method: "POST", body: formData });
+      const res = await fetchWithRetry(`/api/interviews/${sessionId}/transcribe`, { method: "POST", body: formData });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Transcription failed.");
 
@@ -195,7 +230,7 @@ export default function VoiceInterviewPanel({ sessionId, initialTurnIndex, initi
       setLastTranscript(data.transcript);
       setState("reviewing");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong transcribing your answer.");
+      setError(friendlyErrorMessage(err, "Something went wrong transcribing your answer."));
       setState("idle");
     }
   }
@@ -209,7 +244,7 @@ export default function VoiceInterviewPanel({ sessionId, initialTurnIndex, initi
   async function askNext() {
     setState("thinking");
     try {
-      const res = await fetch(`/api/interviews/${sessionId}/next`, {
+      const res = await fetchWithRetry(`/api/interviews/${sessionId}/next`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ turnIndex }),
@@ -227,7 +262,7 @@ export default function VoiceInterviewPanel({ sessionId, initialTurnIndex, initi
       setLastTranscript("");
       speak(data.question);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong getting the next question.");
+      setError(friendlyErrorMessage(err, "Something went wrong getting the next question."));
       setState("idle");
     }
   }
@@ -235,12 +270,12 @@ export default function VoiceInterviewPanel({ sessionId, initialTurnIndex, initi
   async function completeInterview() {
     setState("ending");
     try {
-      const res = await fetch(`/api/interviews/${sessionId}/complete`, { method: "POST" });
+      const res = await fetchWithRetry(`/api/interviews/${sessionId}/complete`, { method: "POST" });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Couldn't generate your report.");
       onCompleted();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong generating your report.");
+      setError(friendlyErrorMessage(err, "Something went wrong generating your report."));
       setState("idle");
     }
   }
