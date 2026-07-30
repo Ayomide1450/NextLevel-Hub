@@ -3,12 +3,24 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
 import ApplicationCard from "@/components/ui/ApplicationCard";
 
+// Must cover every ApplicationStatus value (prisma/schema.prisma) — missing
+// a status here doesn't error, it just makes applications in that status
+// silently vanish from the board while the "N tracked" count above still
+// includes them, which is exactly what happened before ASSESSMENT/REJECTED/
+// ACCEPTED were added (recruiters actively set all three via the applicant
+// status-update route).
 const columns = [
   { key: "INTERESTED", title: "Interested" },
   { key: "PREPARING", title: "Preparing" },
   { key: "APPLIED", title: "Applied" },
+  { key: "UNDER_REVIEW", title: "Under Review" },
+  { key: "SHORTLISTED", title: "Shortlisted" },
+  { key: "ASSESSMENT", title: "Assessment" },
   { key: "INTERVIEW", title: "Interview" },
+  { key: "FINAL_INTERVIEW", title: "Final Interview" },
   { key: "OFFER", title: "Offer" },
+  { key: "REJECTED", title: "Rejected" },
+  { key: "ACCEPTED", title: "Accepted" },
 ];
 
 export default async function ApplicationTrackerPage() {
@@ -36,7 +48,7 @@ export default async function ApplicationTrackerPage() {
           Nothing tracked yet — open any opportunity and hit &quot;Apply now&quot; to start tracking it here.
         </div>
       ) : (
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-6 gap-4">
           {columns.map((col) => {
             const items = applications.filter((a) => a.status === col.key);
             return (

@@ -44,26 +44,42 @@ export default function ApplicantRow({
 
   async function updateApplication(body: Record<string, unknown>) {
     setLoading(true);
-    await fetch(`/api/recruiter/applications/${id}/update`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    setLoading(false);
-    router.refresh();
+    // A status change failing silently left the dropdown showing the OLD
+    // status with no indication the click did nothing — surface it, but
+    // skip the alert for the notes-autosave case (body.status is
+    // undefined there), where a popup on every blur would be obnoxious.
+    try {
+      const res = await fetch(`/api/recruiter/applications/${id}/update`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok && body.status !== undefined) alert("Couldn't update this candidate's status — please try again.");
+    } catch {
+      if (body.status !== undefined) alert("Couldn't reach the server — check your connection and try again.");
+    } finally {
+      setLoading(false);
+      router.refresh();
+    }
   }
 
   async function handleSchedule() {
     if (!scheduleDate) return;
     setLoading(true);
-    await fetch(`/api/recruiter/applications/${id}/schedule-interview`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ scheduledAt: scheduleDate }),
-    });
-    setLoading(false);
-    setShowSchedule(false);
-    router.refresh();
+    try {
+      const res = await fetch(`/api/recruiter/applications/${id}/schedule-interview`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scheduledAt: scheduleDate }),
+      });
+      if (!res.ok) alert("Couldn't schedule the interview — please try again.");
+    } catch {
+      alert("Couldn't reach the server — check your connection and try again.");
+    } finally {
+      setLoading(false);
+      setShowSchedule(false);
+      router.refresh();
+    }
   }
 
   return (

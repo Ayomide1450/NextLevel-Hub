@@ -62,8 +62,19 @@ enum ApplicationStatus {
   INTERESTED
   PREPARING
   APPLIED
+  // UNDER_REVIEW, SHORTLISTED, FINAL_INTERVIEW are recruiter-pipeline-only
+  // stages (see KanbanBoard.tsx / ApplicantRow.tsx under
+  // src/app/recruiter/(dashboard)/applicants) — a self-tracked external
+  // application never enters them. They were referenced by the recruiter
+  // UI and the /api/recruiter/applications/[id]/update route's own
+  // VALID_STATUSES list before being added here, which meant setting one
+  // threw a Prisma enum-validation error and silently failed (the caller
+  // ignores non-ok responses).
+  UNDER_REVIEW
+  SHORTLISTED
   ASSESSMENT
   INTERVIEW
+  FINAL_INTERVIEW
   OFFER
   REJECTED
   ACCEPTED

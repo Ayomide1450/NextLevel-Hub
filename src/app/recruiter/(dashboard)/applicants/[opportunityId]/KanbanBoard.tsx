@@ -50,17 +50,26 @@ export default function KanbanBoard({ applications: allApplications }: { applica
     if (!confirmed) return;
 
     setBulkPending(true);
-    await Promise.all(
-      applicationIds.map((id) =>
-        fetch(`/api/recruiter/applications/${id}/update`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ status: "REJECTED" }),
-        })
-      )
-    );
-    setBulkPending(false);
-    router.refresh();
+    try {
+      const results = await Promise.all(
+        applicationIds.map((id) =>
+          fetch(`/api/recruiter/applications/${id}/update`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ status: "REJECTED" }),
+          }).then((res) => res.ok)
+        )
+      );
+      const failed = results.filter((ok) => !ok).length;
+      if (failed > 0) {
+        alert(`${failed} of ${applicationIds.length} rejections failed to save — please retry those candidates.`);
+      }
+    } catch {
+      alert("Couldn't reach the server — check your connection and try again.");
+    } finally {
+      setBulkPending(false);
+      router.refresh();
+    }
   }
 
   async function handleDrop(newStatus: string) {
@@ -72,14 +81,20 @@ export default function KanbanBoard({ applications: allApplications }: { applica
       return;
     }
     setPending(true);
-    await fetch(`/api/recruiter/applications/${draggingId}/update`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: newStatus }),
-    });
-    setPending(false);
-    setDraggingId(null);
-    router.refresh();
+    try {
+      const res = await fetch(`/api/recruiter/applications/${draggingId}/update`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: newStatus }),
+      });
+      if (!res.ok) alert("Couldn't move that candidate — please try again.");
+    } catch {
+      alert("Couldn't reach the server — check your connection and try again.");
+    } finally {
+      setPending(false);
+      setDraggingId(null);
+      router.refresh();
+    }
   }
 
   return (
