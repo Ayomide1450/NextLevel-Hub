@@ -13,10 +13,23 @@
 // signal to some filters.
 
 import { escapeHtml } from "@/lib/html-escape";
+import { SOCIAL_LINKS } from "@/lib/social-links";
+import { NOTIFY_CONTACT, NOTIFY_SUPPORT, NOTIFY_CAREERS } from "@/lib/email-addresses";
 
 const BRAND_INK = "#12203B";
 const BRAND_GOLD = "#F0A202";
 const BRAND_PAPER = "#FAFAF8";
+
+// Letter-badge icons, not hosted logo images — social accounts don't exist
+// yet (SOCIAL_LINKS all point at the homepage as a placeholder), so there's
+// nothing real to brand these with. This renders identically in every mail
+// client with zero external image dependency and no broken-icon risk in the
+// meantime; swap to real platform logos once real accounts exist.
+function socialBadge(url: string, label: string): string {
+  return `<td style="padding:0 4px;">
+    <a href="${escapeHtml(url)}" style="display:inline-block;width:28px;height:28px;background:${BRAND_INK};border-radius:50%;text-align:center;line-height:28px;color:${BRAND_GOLD};font-size:12px;font-weight:700;text-decoration:none;font-family:Arial,sans-serif;">${label}</a>
+  </td>`;
+}
 
 export function wrapEmailTemplate({
   preheader,
@@ -40,7 +53,7 @@ export function wrapEmailTemplate({
               <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto;">
                 <tr>
                   <td style="padding-right:9px;vertical-align:middle;">
-                    <div style="width:32px;height:32px;background:linear-gradient(135deg,${BRAND_INK},#1a2d52);border-radius:9px;line-height:32px;text-align:center;color:${BRAND_GOLD};font-size:15px;">✈</div>
+                    <img src="https://www.nextlevelhub.xyz/logo.png" width="32" height="32" alt="NextLevel Hub" style="display:block;border-radius:9px;">
                   </td>
                   <td style="vertical-align:middle;">
                     <span style="font-weight:700;font-size:18px;color:${BRAND_INK};letter-spacing:-0.01em;">NextLevel Hub</span>
@@ -55,7 +68,28 @@ export function wrapEmailTemplate({
             </td>
           </tr>
           <tr>
-            <td style="padding-top:24px;text-align:center;color:#8a8a85;font-size:12px;line-height:1.6;">
+            <td style="padding-top:28px;text-align:center;">
+              <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto 16px;">
+                <tr>
+                  ${socialBadge(SOCIAL_LINKS.x, "X")}
+                  ${socialBadge(SOCIAL_LINKS.linkedin, "in")}
+                  ${socialBadge(SOCIAL_LINKS.instagram, "IG")}
+                  ${socialBadge(SOCIAL_LINKS.facebook, "f")}
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="text-align:center;color:#8a8a85;font-size:12px;line-height:1.6;">
+              <a href="mailto:${NOTIFY_CONTACT}" style="color:#8a8a85;text-decoration:underline;">Contact</a>
+              &nbsp;·&nbsp;
+              <a href="mailto:${NOTIFY_SUPPORT}" style="color:#8a8a85;text-decoration:underline;">Support</a>
+              &nbsp;·&nbsp;
+              <a href="mailto:${NOTIFY_CAREERS}" style="color:#8a8a85;text-decoration:underline;">Careers</a>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding-top:10px;text-align:center;color:#8a8a85;font-size:12px;line-height:1.6;">
               NextLevel Hub — helping you find your next scholarship, job, grant, or fellowship.<br />
               You're receiving this because it relates to your NextLevel Hub account activity.
             </td>

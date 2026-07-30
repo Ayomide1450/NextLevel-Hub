@@ -15,17 +15,28 @@ Sentry.init({
   // (always on) only see a genuine uncaught throw, so a soft mismatch like
   // this would otherwise be invisible to error tracking even though it's a
   // real bug (server and client render disagreed about something). React
-  // still logs these via console.error either way, so capturing console
-  // errors is what closes that gap. beforeSend below keeps this from also
-  // turning into a firehose of every unrelated console.error in the app —
-  // real thrown exceptions (Sentry's normal, primary capture path) are
-  // never touched by this filter, only the console-sourced "message" events
-  // this integration produces.
+  // logs these as a plain console.error(string) — no Error object — which is
+  // what captureConsoleIntegration below exists to catch.
+  //
+  // beforeSend's filter logic was wrong in an earlier version of this file:
+  // it assumed console-captured events could be recognized by
+  // `hint.originalException === undefined`, but that's only true when
+  // console.error() is called with a plain string. Checked Sentry's actual
+  // captureConsoleIntegration source (node_modules/@sentry/core) to confirm:
+  // when console.error() is called WITH an Error object as an argument
+  // (extremely common — e.g. NextAuth's own internal `console.error(authErr)`
+  // calls), it routes through captureException, not captureMessage, and
+  // hint.originalException ends up SET, not undefined — so the old check
+  // let every one of those through unfiltered regardless of content. The
+  // reliable signal is event.exception: present for anything that carries a
+  // real Error object (always worth keeping — these are genuine errors,
+  // whether thrown-and-caught or logged via console.error(err)); absent only
+  // for plain-string console.error() calls, which is exactly the narrow
+  // "hydration mismatch warning" case this integration was added for.
   integrations: [Sentry.captureConsoleIntegration({ levels: ["error"] })],
-  beforeSend(event, hint) {
-    const isConsoleCapture = hint?.originalException === undefined && event.logentry;
-    if (!isConsoleCapture) return event; // a real exception — always let it through
-    const text = JSON.stringify(event.logentry).toLowerCase();
+  beforeSend(event) {
+    if (event.exception) return event; // carries a real Error object — always keep
+    const text = (event.message || "").toLowerCase();
     const looksLikeHydrationIssue = text.includes("hydrat") || text.includes("did not match") || text.includes("content does not match");
     return looksLikeHydrationIssue ? event : null;
   },
