@@ -1,6 +1,8 @@
 import { createClient } from "@supabase/supabase-js";
 import crypto from "crypto";
 import sharp from "sharp";
+import dns from "node:dns/promises";
+import net from "node:net";
 
 // The client-supplied filename's extension used to be interpolated directly
 // into the storage path (`${userId}/${Date.now()}.${ext}`) — a name like
@@ -281,5 +283,110 @@ export async function generateOpportunityImage(
   const { data } = supabase.storage
     .from(OPPORTUNITY_IMAGE_BUCKET)
     .getPublicUrl(path);
+  return data.publicUrl;
+}
+
+const MAX_REHOST_IMAGE_BYTES = 8 * 1024 * 1024; // 8MB
+
+function isPrivateOrReservedIp(ip: string): boolean {
+  if (net.isIPv4(ip)) {
+    const [a, b] = ip.split(".").map(Number);
+    // 10/8, 127/8 (loopback), 0/8, 169.254/16 (link-local — covers the AWS/GCP/Azure
+    // 169.254.169.254 metadata endpoint), 172.16/12, 192.168/16, 100.64/10 (CGNAT).
+    if (a === 10 || a === 127 || a === 0) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    return false;
+  }
+  if (net.isIPv6(ip)) {
+    const lower = ip.toLowerCase();
+    if (lower === "::1" || lower === "::") return true;
+    if (lower.startsWith("fe80:")) return true; // link-local
+    if (lower.startsWith("fc") || lower.startsWith("fd")) return true; // unique local, fc00::/7
+    if (lower.startsWith("::ffff:")) {
+      const v4 = lower.split(":").pop();
+      if (v4 && net.isIPv4(v4)) return isPrivateOrReservedIp(v4);
+    }
+    return false;
+  }
+  return true; // couldn't classify it — reject rather than guess
+}
+
+/**
+ * Downloads an admin/recruiter-pasted opportunity image URL server-side,
+ * re-encodes it, and stores our own copy — closing the "open image proxy"
+ * next.config.js's remotePatterns previously left open (any https:// host
+ * was allowed through next/image's /_next/image endpoint indefinitely,
+ * which is an SSRF/DoS surface: the server fetches whatever URL an
+ * admin/recruiter pastes). After this, imageUrl always points at our own
+ * Supabase bucket, so remotePatterns can be scoped back down to just
+ * *.supabase.co.
+ *
+ * DNS is resolved and checked against private/reserved ranges before
+ * fetching, blocking the common cases (localhost, 169.254.169.254 cloud
+ * metadata, internal 10.x/172.16.x/192.168.x hosts). This doesn't close a
+ * DNS-rebinding race (the IP could theoretically change between our lookup
+ * and fetch()'s own connection) — a fully airtight fix needs a pinned-IP
+ * HTTP agent, which is a larger change; documented here as a known,
+ * narrow residual rather than silently unaddressed. Redirects are refused
+ * outright rather than followed, since a redirect target wasn't covered by
+ * the DNS check above.
+ */
+export async function rehostExternalOpportunityImage(sourceUrl: string): Promise<string> {
+  const parsed = new URL(sourceUrl);
+
+  // Already our own bucket (re-saving an opportunity that was rehosted
+  // before, or the AI-generated-image path) — nothing to do.
+  const ownHost = process.env.NEXT_PUBLIC_SUPABASE_URL ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).hostname : null;
+  if (ownHost && parsed.hostname === ownHost) return sourceUrl;
+
+  if (parsed.protocol !== "https:") throw new Error("Only https:// image URLs are supported.");
+  if (parsed.username || parsed.password) throw new Error("Image URL must not contain credentials.");
+
+  const resolved = await dns.lookup(parsed.hostname, { all: true }).catch(() => []);
+  if (resolved.length === 0) throw new Error("Could not resolve that image URL's host.");
+  if (resolved.some(({ address }) => isPrivateOrReservedIp(address))) {
+    throw new Error("That image host resolves to a non-public address and can't be used.");
+  }
+
+  const res = await fetch(parsed.toString(), {
+    redirect: "manual",
+    signal: AbortSignal.timeout(10000),
+    headers: { "User-Agent": "NextLevelHub-ImageFetcher/1.0" },
+  });
+  if (res.status >= 300 && res.status < 400) {
+    throw new Error("That image URL redirects elsewhere — please paste the final direct image link instead.");
+  }
+  if (!res.ok) throw new Error(`Could not fetch that image (HTTP ${res.status}).`);
+
+  const contentType = res.headers.get("content-type") || "";
+  if (!contentType.startsWith("image/")) throw new Error("That URL didn't return an image.");
+
+  const contentLength = Number(res.headers.get("content-length") || "0");
+  if (contentLength > MAX_REHOST_IMAGE_BYTES) throw new Error("That image is too large (max 8MB).");
+
+  const rawBuffer = Buffer.from(await res.arrayBuffer());
+  if (rawBuffer.byteLength > MAX_REHOST_IMAGE_BYTES) throw new Error("That image is too large (max 8MB).");
+
+  // Re-encoding (not just copying the bytes) both normalizes the crop, same
+  // as the AI-generated path above, and strips anything beyond raw pixel
+  // data — a polyglot payload or malformed-metadata exploit hiding in the
+  // original file doesn't survive being decoded and redrawn.
+  const croppedBuffer = await sharp(rawBuffer)
+    .resize(1200, 675, { fit: "cover", position: "attention" })
+    .png()
+    .toBuffer();
+
+  const blob = new Blob([croppedBuffer], { type: "image/png" });
+  const supabase = getAdminClient();
+  const path = `${crypto.randomUUID()}.png`;
+  const { error } = await supabase.storage
+    .from(OPPORTUNITY_IMAGE_BUCKET)
+    .upload(path, blob, { contentType: "image/png", upsert: false });
+  if (error) throw new Error(`Opportunity image upload failed: ${error.message}`);
+
+  const { data } = supabase.storage.from(OPPORTUNITY_IMAGE_BUCKET).getPublicUrl(path);
   return data.publicUrl;
 }

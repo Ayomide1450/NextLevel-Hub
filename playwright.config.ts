@@ -19,7 +19,24 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+    {
+      name: "chromium",
+      use: {
+        ...devices["Desktop Chrome"],
+        // Needed for the AI Voice Interview spec: getUserMedia({ audio: true })
+        // would otherwise hang on a real permission prompt with nothing to
+        // grant it. --use-fake-device-for-media-stream feeds MediaRecorder a
+        // synthetic tone instead of real microphone input (the transcript
+        // itself is meaningless, but that's fine — the spec is a smoke test
+        // of the recording/transcribe/review state machine, not of Groq
+        // Whisper's accuracy). grantPermissions is the Playwright-side half;
+        // the Chromium flag is what actually satisfies the browser API.
+        permissions: ["microphone"],
+        launchOptions: {
+          args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
+        },
+      },
+    },
   ],
   webServer: {
     command: "npm run dev -- -p 3100",

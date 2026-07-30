@@ -100,83 +100,99 @@ function LoginForm() {
     setResendSent(false);
     setLoading(true);
 
-    // Step 1: check credentials + device trust via a plain API call we fully
-    // control the response shape of — NextAuth's own signIn() with
-    // redirect:false does NOT expose which specific reason a Credentials
-    // login failed for (confirmed directly: it always returns the generic
-    // "CredentialsSignin" string, never our custom codes). That's why this
-    // extra step exists instead of reading the reason off signIn() itself.
-    const precheckRes = await fetch("/api/auth/precheck-login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        email,
-        password,
-        code: awaitingCode ? effectiveCode : undefined,
-        twoFactorCode: awaitingTwoFactor ? effectiveTwoFactorCode : undefined,
-      }),
-    });
-    // If a newer submission has started since this one began, this response
-    // is stale — drop it entirely rather than let it clobber a more recent,
-    // more accurate state.
-    if (requestId !== submitRequestId.current) return;
-    const precheck = await precheckRes.json();
-
-    if (!precheck.ok) {
-      setLoading(false);
-      setError(reasonMessage(precheck.reason, precheck.retryAfterMs));
-      setAwaitingCode(precheck.reason === "NEW_DEVICE_CODE_SENT" || precheck.reason === "INVALID_DEVICE_CODE");
-      setAwaitingTwoFactor(precheck.reason === "TWO_FACTOR_REQUIRED" || precheck.reason === "INVALID_TWO_FACTOR_CODE");
-      return;
-    }
-
-    // Step 2: credentials + device are already confirmed good — this call
-    // will simply succeed (authorize() re-checks the same things and finds
-    // them fine, since nothing changed in between). twoFactorCode must still
-    // be passed here explicitly — unlike device-trust (which persists once
-    // trusted in the DB), a 2FA code has to be re-validated on every single
-    // signIn call, so omitting it here would fail even after a successful precheck.
-    const result = await signIn("credentials", {
-      email,
-      password,
-      twoFactorCode: awaitingTwoFactor ? effectiveTwoFactorCode : undefined,
-      redirect: false,
-    });
-
-    if (result?.error) {
-      // Shouldn't normally happen given the precheck just passed, but if it
-      // ever does, don't leave the user stuck on a silent failure.
-      setLoading(false);
-      setError("Something went wrong. Please try again.");
-      return;
-    }
-
-    // Deliberately do NOT setLoading(false) here — the button stays disabled
-    // ("Redirecting...") until the page actually navigates away. Re-enabling
-    // it on success (the previous behavior) created a brief window where a
-    // successful login's button looked clickable again, and someone unsure
-    // whether it "worked" could click it a second time.
-    if (rememberMe) {
-      localStorage.setItem("nlh_remembered_email", email);
-    } else {
-      localStorage.removeItem("nlh_remembered_email");
-    }
-
-    setRedirecting(true);
-
-    // Recruiters land in their own dashboard by default — but respect an
-    // explicit callbackUrl (e.g. middleware bounced them here from a
-    // specific protected page they were actually trying to reach).
-    if (!searchParams.get("callbackUrl")) {
-      const session = await getSession();
-      const role = (session?.user as { role?: string } | undefined)?.role;
-      if (role === "RECRUITER") {
-        router.push("/recruiter/dashboard");
+    try {
+      // Step 1: check credentials + device trust via a plain API call we fully
+      // control the response shape of — NextAuth's own signIn() with
+      // redirect:false does NOT expose which specific reason a Credentials
+      // login failed for (confirmed directly: it always returns the generic
+      // "CredentialsSignin" string, never our custom codes). That's why this
+      // extra step exists instead of reading the reason off signIn() itself.
+      const precheckRes = await fetch("/api/auth/precheck-login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email,
+          password,
+          code: awaitingCode ? effectiveCode : undefined,
+          twoFactorCode: awaitingTwoFactor ? effectiveTwoFactorCode : undefined,
+        }),
+      });
+      // If a newer submission has started since this one began, this response
+      // is stale — drop it entirely rather than let it clobber a more recent,
+      // more accurate state.
+      if (requestId !== submitRequestId.current) return;
+      // precheckRes.json() throws on a non-JSON body (e.g. a 500 with an HTML
+      // error page) — previously uncaught, which left the button stuck on
+      // "loading" forever with no error shown, since nothing downstream of
+      // the throw ever ran to reset it. The try/catch around this whole step
+      // is what actually fixes that, not this .ok check on its own.
+      if (!precheckRes.ok && precheckRes.status >= 500) {
+        setLoading(false);
+        setError("Something went wrong. Please try again.");
         return;
       }
-    }
+      const precheck = await precheckRes.json();
 
-    router.push(callbackUrl);
+      if (!precheck.ok) {
+        setLoading(false);
+        setError(reasonMessage(precheck.reason, precheck.retryAfterMs));
+        setAwaitingCode(precheck.reason === "NEW_DEVICE_CODE_SENT" || precheck.reason === "INVALID_DEVICE_CODE");
+        setAwaitingTwoFactor(precheck.reason === "TWO_FACTOR_REQUIRED" || precheck.reason === "INVALID_TWO_FACTOR_CODE");
+        return;
+      }
+
+      // Step 2: credentials + device are already confirmed good — this call
+      // will simply succeed (authorize() re-checks the same things and finds
+      // them fine, since nothing changed in between). twoFactorCode must still
+      // be passed here explicitly — unlike device-trust (which persists once
+      // trusted in the DB), a 2FA code has to be re-validated on every single
+      // signIn call, so omitting it here would fail even after a successful precheck.
+      const result = await signIn("credentials", {
+        email,
+        password,
+        twoFactorCode: awaitingTwoFactor ? effectiveTwoFactorCode : undefined,
+        redirect: false,
+      });
+
+      if (result?.error) {
+        // Shouldn't normally happen given the precheck just passed, but if it
+        // ever does, don't leave the user stuck on a silent failure.
+        setLoading(false);
+        setError("Something went wrong. Please try again.");
+        return;
+      }
+
+      // Deliberately do NOT setLoading(false) here — the button stays disabled
+      // ("Redirecting...") until the page actually navigates away. Re-enabling
+      // it on success (the previous behavior) created a brief window where a
+      // successful login's button looked clickable again, and someone unsure
+      // whether it "worked" could click it a second time.
+      if (rememberMe) {
+        localStorage.setItem("nlh_remembered_email", email);
+      } else {
+        localStorage.removeItem("nlh_remembered_email");
+      }
+
+      setRedirecting(true);
+
+      // Recruiters land in their own dashboard by default — but respect an
+      // explicit callbackUrl (e.g. middleware bounced them here from a
+      // specific protected page they were actually trying to reach).
+      if (!searchParams.get("callbackUrl")) {
+        const session = await getSession();
+        const role = (session?.user as { role?: string } | undefined)?.role;
+        if (role === "RECRUITER") {
+          router.push("/recruiter/dashboard");
+          return;
+        }
+      }
+
+      router.push(callbackUrl);
+    } catch {
+      if (requestId !== submitRequestId.current) return;
+      setLoading(false);
+      setError("Something went wrong. Please check your connection and try again.");
+    }
   }
 
   async function handleResend() {

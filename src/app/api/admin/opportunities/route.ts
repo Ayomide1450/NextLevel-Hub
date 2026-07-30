@@ -5,6 +5,7 @@ import { updateOpportunityEmbedding } from "@/lib/vector-search";
 import { notifyInstantSubscribers } from "@/lib/notification-engine";
 import { invalidateCache, CACHE_KEYS } from "@/lib/cache";
 import { looksLikeDirectImageUrl } from "@/lib/validate-image-url";
+import { rehostExternalOpportunityImage } from "@/lib/supabase";
 
 // POST /api/admin/opportunities — create a new opportunity (STAFF+)
 export async function POST(request: Request) {
@@ -25,6 +26,15 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "That doesn't look like a direct image link — it should end in .jpg, .png, .webp, etc., not a webpage URL." }, { status: 400 });
   }
 
+  let hostedImageUrl: string | null = null;
+  if (imageUrl) {
+    try {
+      hostedImageUrl = await rehostExternalOpportunityImage(imageUrl);
+    } catch (err) {
+      return NextResponse.json({ error: err instanceof Error ? err.message : "Could not fetch that image URL." }, { status: 400 });
+    }
+  }
+
   const opportunity = await prisma.opportunity.create({
     data: {
       title,
@@ -41,7 +51,7 @@ export async function POST(request: Request) {
       howToApply: howToApply || null,
       documentsNeeded: documentsNeeded || null,
       benefits: benefits || null,
-      imageUrl: imageUrl || null,
+      imageUrl: hostedImageUrl,
       postedByAdminId: admin.id,
       postedByAdminName: admin.name,
     },

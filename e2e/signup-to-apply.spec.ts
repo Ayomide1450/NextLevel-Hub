@@ -76,7 +76,7 @@ test.describe("signup -> apply", () => {
     await page.locator("#login-password").fill(TEST_PASSWORD);
     await page.getByRole("button", { name: "Log in" }).click();
 
-    await expect(page.getByText("Confirm it's you")).toBeVisible();
+    await expect(page.getByText("Confirm it's you")).toBeVisible({ timeout: 20_000 });
     const deviceCode = await getDeviceLoginCode(user.id);
     await page.locator("#login-code").fill(deviceCode);
 

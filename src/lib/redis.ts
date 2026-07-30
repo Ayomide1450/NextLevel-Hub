@@ -20,7 +20,15 @@ async function redisCommand<T = unknown>(command: (string | number)[]): Promise<
       method: "POST",
       headers: { Authorization: `Bearer ${REDIS_TOKEN}`, "Content-Type": "application/json" },
       body: JSON.stringify(command),
-      signal: AbortSignal.timeout(3000), // a slow cache must never make a page slower than no cache at all
+      // 3000ms was too tight in practice: during next dev's on-demand route
+      // compilation (routes can take 10-30s to compile on first hit, and
+      // Node's event loop is largely busy doing that work), this fired
+      // spuriously against a genuinely healthy Upstash endpoint — confirmed
+      // by the same request succeeding in well under a second when run
+      // isolated, outside a busy dev-server process. Still bounded (a slow
+      // cache must never make a page slower than no cache at all), just
+      // less trigger-happy during legitimate cold-start CPU contention.
+      signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) return null;
     const data = await res.json();

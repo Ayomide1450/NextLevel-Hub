@@ -6,6 +6,8 @@ import { assertValidDeletionTransition, buildDeletionUpdate, InvalidDeletionTran
 import { logAdminAction } from "@/lib/admin-audit";
 import { updateOpportunityEmbedding } from "@/lib/vector-search";
 import { logError } from "@/lib/error-log";
+import { looksLikeDirectImageUrl } from "@/lib/validate-image-url";
+import { rehostExternalOpportunityImage } from "@/lib/supabase";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -67,6 +69,17 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   const data: Record<string, unknown> = { deadline: body.deadline ? new Date(body.deadline) : null };
   for (const field of EDITABLE_FIELDS) {
     if (field in body) data[field] = body[field];
+  }
+
+  if (typeof data.imageUrl === "string" && data.imageUrl) {
+    if (!looksLikeDirectImageUrl(data.imageUrl)) {
+      return NextResponse.json({ error: "That doesn't look like a direct image link — it should end in .jpg, .png, .webp, etc., not a webpage URL." }, { status: 400 });
+    }
+    try {
+      data.imageUrl = await rehostExternalOpportunityImage(data.imageUrl);
+    } catch (err) {
+      return NextResponse.json({ error: err instanceof Error ? err.message : "Could not fetch that image URL." }, { status: 400 });
+    }
   }
 
   const updated = await prisma.opportunity.update({ where: { id }, data });
