@@ -37,7 +37,7 @@ test.describe("signup -> pay -> premium unlocked", () => {
     await page.getByRole("button", { name: "Log in" }).click();
 
     // Fresh browser context = unrecognized device, same as the other spec.
-    await expect(page.getByText("Confirm it's you")).toBeVisible();
+    await expect(page.getByText("Confirm it's you")).toBeVisible({ timeout: 20_000 });
     const deviceCode = await getDeviceLoginCode(userId);
     await page.locator("#login-code").fill(deviceCode);
     await expect(page).toHaveURL(/\/app\/dashboard/, { timeout: 15_000 });

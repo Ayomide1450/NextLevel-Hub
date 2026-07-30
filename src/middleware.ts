@@ -20,8 +20,44 @@ const DEVICE_COOKIE_MAX_AGE = 365 * 24 * 60 * 60; // 1 year
 // entirely. A cookie is stable regardless of network changes, which is the
 // actual reason Google/Facebook-style "new device" checks use one instead of
 // the IP address.
+// Per-request nonce-based CSP. Previously script-src carried 'unsafe-inline'
+// 'unsafe-eval' as a blanket allowance because Next.js's own hydration
+// scripts need SOME form of permission and a static, build-time CSP (the old
+// next.config.js headers()) can't hand out a per-request nonce. Middleware
+// runs per-request, so it can: generate a nonce, put it on the response's
+// CSP header, and also forward it on the request headers via x-nonce — that
+// second part is what lets Next.js detect the nonce and stamp it onto its
+// own framework-injected inline scripts (RSC hydration payloads) automatically,
+// documented at https://nextjs.org/docs/app/building-your-application/configuring/content-security-policy.
+// style-src keeps 'unsafe-inline' deliberately — React's `style={{...}}` prop
+// renders as an inline style="" attribute on hundreds of components across
+// this app (not just <style> tags, which nonces DO cover), and auditing every
+// one of those to remove them is a much larger, separate change than this one.
+function buildCspHeader(nonce: string) {
+  const isDev = process.env.NODE_ENV !== "production";
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}'${isDev ? " 'unsafe-eval'" : ""} https://challenges.cloudflare.com https://static.cloudflareinsights.com https://us-assets.i.posthog.com`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' https: data:",
+    "font-src 'self' data:",
+    "connect-src 'self' https://static.cloudflareinsights.com https://cloudflareinsights.com https://us.i.posthog.com https://us-assets.i.posthog.com https://o4511790086684672.ingest.de.sentry.io",
+    "frame-src https://*.daily.co https://meet.jit.si https://challenges.cloudflare.com",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join("; ");
+}
+
 export default auth(async (req) => {
   const { pathname } = req.nextUrl;
+
+  const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
+  const cspHeader = buildCspHeader(nonce);
+  const requestHeaders = new Headers(req.headers);
+  requestHeaders.set("x-nonce", nonce);
+  requestHeaders.set("Content-Security-Policy", cspHeader);
 
   // Maintenance mode — checked first, before anything else. Toggled from
   // /admin/settings (see src/lib/site-config.ts), which writes to Postgres
@@ -43,7 +79,9 @@ export default auth(async (req) => {
     !pathname.startsWith("/api/health") &&
     (await getMaintenanceStateForMiddleware())
   ) {
-    return NextResponse.rewrite(new URL("/maintenance", req.nextUrl.origin));
+    return withDeviceCookie(
+      NextResponse.rewrite(new URL("/maintenance", req.nextUrl.origin), { request: { headers: requestHeaders } })
+    );
   }
 
   // !!req.auth?.user, not !!req.auth — a known next-auth v5 beta issue
@@ -67,6 +105,7 @@ export default auth(async (req) => {
     pathname.startsWith("/recruiter") && pathname !== "/recruiter/signup" && pathname !== "/recruiter/login";
 
   function withDeviceCookie(response: NextResponse) {
+    response.headers.set("Content-Security-Policy", cspHeader);
     if (!req.cookies.get(DEVICE_COOKIE)) {
       response.cookies.set(DEVICE_COOKIE, crypto.randomUUID(), {
         httpOnly: true,
@@ -89,7 +128,8 @@ export default auth(async (req) => {
     // bounced same as any other /admin/* hit.
     if (isLoggedIn && isAdminAccount) return withDeviceCookie(NextResponse.redirect(new URL("/admin", req.nextUrl.origin)));
     if (isLoggedIn && !isAdminAccount) return withDeviceCookie(NextResponse.redirect(new URL("/app/dashboard", req.nextUrl.origin)));
-    return withDeviceCookie(NextResponse.next()); // not logged in — let the admin login page render
+    // not logged in — let the admin login page render
+    return withDeviceCookie(NextResponse.next({ request: { headers: requestHeaders } }));
   }
 
   if (isAppRoute && !isLoggedIn) {
@@ -134,7 +174,7 @@ export default auth(async (req) => {
     return withDeviceCookie(NextResponse.redirect(new URL(isAdminAccount ? "/admin" : "/app/dashboard", req.nextUrl.origin)));
   }
 
-  return withDeviceCookie(NextResponse.next());
+  return withDeviceCookie(NextResponse.next({ request: { headers: requestHeaders } }));
 });
 
 // Widened from just /app, /admin, /recruiter to run on every real page —

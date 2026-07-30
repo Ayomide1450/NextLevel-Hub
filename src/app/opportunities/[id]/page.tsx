@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import Link from "next/link";
 import OpportunityImage from "@/components/ui/OpportunityImage";
 import { notFound } from "next/navigation";
@@ -86,6 +87,7 @@ export default async function PublicOpportunityDetailPage({ params }: { params: 
 
   const isClosed = opportunity.deadline ? opportunity.deadline < new Date() : false;
   const loginRedirect = `/login?callbackUrl=${encodeURIComponent(`/app/opportunities/${opportunity.id}`)}`;
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
 
   return (
     <div>
@@ -93,6 +95,7 @@ export default async function PublicOpportunityDetailPage({ params }: { params: 
       <main>
       <script
         type="application/ld+json"
+        nonce={nonce}
         // title/organization are admin/recruiter free text, so this can't just be JSON.stringify'd
         // directly into the page — escaping "<" stops a literal "</script>" inside either field from
         // closing this tag early and having the rest interpreted as HTML.

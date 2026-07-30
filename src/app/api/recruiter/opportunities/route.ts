@@ -3,6 +3,7 @@ import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { notifyAllAdmins } from "@/lib/admin-notify";
 import { looksLikeDirectImageUrl } from "@/lib/validate-image-url";
+import { rehostExternalOpportunityImage } from "@/lib/supabase";
 
 // GET /api/recruiter/opportunities — the signed-in recruiter's own submissions
 export async function GET() {
@@ -42,6 +43,15 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "That doesn't look like a direct image link — it should end in .jpg, .png, .webp, etc., not a webpage URL." }, { status: 400 });
   }
 
+  let hostedImageUrl: string | null = null;
+  if (imageUrl) {
+    try {
+      hostedImageUrl = await rehostExternalOpportunityImage(imageUrl);
+    } catch (err) {
+      return NextResponse.json({ error: err instanceof Error ? err.message : "Could not fetch that image URL." }, { status: 400 });
+    }
+  }
+
   const opportunity = await prisma.opportunity.create({
     data: {
       title,
@@ -60,7 +70,7 @@ export async function POST(request: Request) {
       howToApply: howToApply || null,
       documentsNeeded: documentsNeeded || null,
       benefits: benefits || null,
-      imageUrl: imageUrl || null,
+      imageUrl: hostedImageUrl,
     },
   });
 

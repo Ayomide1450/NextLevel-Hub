@@ -3,22 +3,16 @@ const { withSentryConfig } = require("@sentry/nextjs");
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   images: {
-    remotePatterns: [
-      { protocol: "https", hostname: "**.supabase.co" },
-      // Opportunity images can be pasted from anywhere (admins/recruiters
-      // provide arbitrary URLs) — broad on purpose, unlike the Supabase
-      // pattern above which is scoped narrowly because it's our own storage.
-      // Still an effectively-open image proxy for any https:// URL (SSRF/DoS
-      // surface via /_next/image) — the real fix is to proxy-and-rehost
-      // admin/recruiter-pasted URLs into the opportunity-images Supabase
-      // bucket at write time (the AI-generated-image path already does this,
-      // see generateOpportunityImage in src/lib/supabase.ts) rather than
-      // trusting next/image to fetch arbitrary third-party hosts forever.
-      // Flagged as a follow-up, not fixed here. http:// removed below since
-      // no legitimate opportunity image source needs plain HTTP and it was
-      // also causing mixed-content fetches from this TLS-only site.
-      { protocol: "https", hostname: "**" },
-    ],
+    // Scoped to just our own storage. Admin/recruiter-pasted opportunity
+    // image URLs used to be allowed through unrestricted (any https:// host)
+    // so next/image's /_next/image endpoint could render them directly —
+    // an effectively-open image proxy (SSRF/DoS surface, since the server
+    // fetches whatever URL is pasted). rehostExternalOpportunityImage in
+    // src/lib/supabase.ts now downloads and re-encodes any pasted URL into
+    // this bucket at write time (same path the AI-generated-image feature
+    // already used), so imageUrl only ever points here by the time it
+    // reaches next/image — nothing else needs to be allowed anymore.
+    remotePatterns: [{ protocol: "https", hostname: "**.supabase.co" }],
   },
   // CORS: deliberately not configured — no Access-Control-Allow-Origin
   // header should be added anywhere, so browsers block cross-origin reads
@@ -47,30 +41,13 @@ const nextConfig = {
           // An unconditional camera=()/microphone=() here silently breaks
           // both features in production with no error a user could act on.
           { key: "Permissions-Policy", value: 'camera=(self "https://*.daily.co"), microphone=(self "https://*.daily.co"), geolocation=()' },
-          // Restricts what this page can load/connect to/embed — scoped
-          // specifically to what's actually used: Turnstile CAPTCHA, Jitsi
-          // video interviews, and this site's own API. 'unsafe-inline' on
-          // scripts/styles is a pragmatic tradeoff — Next.js's own hydration
-          // scripts need it, and a fully strict nonce-based CSP is a bigger,
-          // riskier change to make blind. This still blocks the main threat
-          // CSP exists for: a third-party script being injected and loaded
-          // from somewhere this policy doesn't allow.
-          {
-            key: "Content-Security-Policy",
-            value: [
-              "default-src 'self'",
-              "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://challenges.cloudflare.com https://static.cloudflareinsights.com https://us-assets.i.posthog.com",
-              "style-src 'self' 'unsafe-inline'",
-              "img-src 'self' https: data:",
-              "font-src 'self' data:",
-              "connect-src 'self' https://static.cloudflareinsights.com https://cloudflareinsights.com https://us.i.posthog.com https://us-assets.i.posthog.com https://o4511790086684672.ingest.de.sentry.io",
-              "frame-src https://*.daily.co https://meet.jit.si https://challenges.cloudflare.com",
-              "object-src 'none'",
-              "base-uri 'self'",
-              "form-action 'self'",
-              "frame-ancestors 'none'",
-            ].join("; "),
-          },
+          // Content-Security-Policy is NOT set here on purpose — a static,
+          // build-time header can't hand out a per-request nonce, so it's
+          // generated in src/middleware.ts instead (see buildCspHeader there),
+          // which now uses a nonce on script-src instead of 'unsafe-inline'
+          // 'unsafe-eval'. Setting it in both places would send two
+          // Content-Security-Policy headers, which browsers intersect in
+          // ways that are easy to get wrong — one source of truth only.
           // Forces HTTPS for a year, including subdomains — only meaningful
           // once actually served over HTTPS (Vercel does this by default).
           { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains; preload" },
