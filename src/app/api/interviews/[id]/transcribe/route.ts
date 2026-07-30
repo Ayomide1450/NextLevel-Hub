@@ -11,7 +11,12 @@ const MAX_SIZE = 10 * 1024 * 1024; // 10MB — a few minutes of compressed voice
 // Matches what pickSupportedMimeType() in VoiceInterviewPanel.tsx actually
 // records with — this route previously accepted any file at all under
 // 10MB, unconditionally forwarding it to paid Groq Whisper inference.
-const ALLOWED_AUDIO_TYPES = ["audio/webm", "audio/webm;codecs=opus", "audio/mp4", "audio/ogg", "audio/mpeg", "audio/wav"];
+// Compared against the base type only (everything before ";"): browsers
+// append a codecs parameter inconsistently — iOS Safari/WebKit reports its
+// MediaRecorder mimeType as "audio/mp4;codecs=mp4a.40.2" rather than the
+// bare "audio/mp4", so an exact-string allowlist rejected every iPhone
+// recording with a false "Unsupported audio format" error.
+const ALLOWED_AUDIO_BASE_TYPES = ["audio/webm", "audio/mp4", "audio/ogg", "audio/mpeg", "audio/wav"];
 
 // POST /api/interviews/[id]/transcribe — multipart form: "audio" (the
 // recorded answer clip), "turnIndex" (which turn this answer is for).
@@ -40,7 +45,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!(audio instanceof File)) return NextResponse.json({ error: "No audio provided." }, { status: 400 });
   if (Number.isNaN(turnIndex)) return NextResponse.json({ error: "turnIndex is required." }, { status: 400 });
   if (audio.size > MAX_SIZE) return NextResponse.json({ error: "Recording is too large — 10MB max." }, { status: 400 });
-  if (!ALLOWED_AUDIO_TYPES.includes(audio.type)) {
+  const baseType = audio.type.split(";")[0].trim().toLowerCase();
+  if (!ALLOWED_AUDIO_BASE_TYPES.includes(baseType)) {
     return NextResponse.json({ error: "Unsupported audio format." }, { status: 400 });
   }
 
