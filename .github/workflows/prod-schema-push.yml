@@ -1,0 +1,41 @@
+name: Push Prisma schema to production
+
+# This project uses `prisma db push` (no migration files — see CLAUDE.md), and
+# nothing previously applied a schema.prisma change to the production
+# database automatically: a change could be merged and deployed while the
+# real prod database silently never got the new table/column, which is
+# exactly what happened with the AnnouncementRequest model. This closes that
+# gap for any future schema change, gated behind a dedicated `production-db`
+# environment so the prod DB credentials aren't a bare repo-wide secret.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "prisma/schema.prisma"
+  workflow_dispatch: {} # manual re-run button, e.g. to retry after fixing a secret
+
+jobs:
+  db-push:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: production-db
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+      - run: npm ci
+
+      # DATABASE_URL: Supabase's Transaction pooler (port 6543).
+      # DIRECT_URL: Supabase's Session pooler (port 5432) — NOT "Direct
+      # connection". Supabase's plain direct connection is IPv6-only unless
+      # the IPv4 add-on is purchased, and most CI runners (GitHub-hosted
+      # included) have no IPv6 egress — confirmed the hard way. The Session
+      # pooler serves the same purpose (a non-transaction-pooled connection,
+      # which `db push`'s DDL statements require) over IPv4.
+      - name: Push schema to production database
+        env:
+          DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+          DIRECT_URL: ${{ secrets.PROD_DIRECT_URL }}
+        run: npx prisma db push --skip-generate
