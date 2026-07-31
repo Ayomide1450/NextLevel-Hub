@@ -21,7 +21,16 @@ export default async function AdminUsersPage({
   const { role, page } = await searchParams;
   const roleFilter = role && ["USER", "PREMIUM", "RECRUITER"].includes(role) ? role : undefined;
   const currentPage = Math.max(1, parseInt(page || "1", 10) || 1);
-  const where = roleFilter ? { role: roleFilter as never } : {};
+  // "PREMIUM" isn't purely a role value here — grantPremiumForReference()
+  // (src/lib/premium.ts) only ever extends premiumUntil on a paying
+  // customer, it never flips role. Filtering by role alone hid every real
+  // paying customer from this list (their role stays "USER" forever).
+  const where =
+    roleFilter === "PREMIUM"
+      ? { OR: [{ role: "PREMIUM" as const }, { premiumUntil: { gt: new Date() } }] }
+      : roleFilter
+        ? { role: roleFilter as never }
+        : {};
 
   const [users, total] = await Promise.all([
     prisma.user.findMany({
@@ -77,6 +86,10 @@ export default async function AdminUsersPage({
           <tbody>
             {users.map((u) => {
               const isLocked = u.lockedUntil && u.lockedUntil > new Date();
+              // Paid-but-role-still-"USER" is the normal case (see the
+              // where-clause comment above) — show it here too, not just
+              // when the Premium filter happens to be active.
+              const paidPremium = u.role !== "PREMIUM" && u.premiumUntil != null && u.premiumUntil > new Date();
               return (
                 <tr key={u.id} className="border-t border-line">
                   <td className="px-5 py-3 font-medium text-ink">{u.name || "—"}</td>
@@ -89,7 +102,14 @@ export default async function AdminUsersPage({
                   </td>
                   <td className="px-5 py-3 text-ink/65">{u.email}</td>
                   <td className="px-5 py-3 text-ink/65 font-mono text-xs">{formatDateOnly(u.createdAt)}</td>
-                  <td className="px-5 py-3"><UserRoleSelect id={u.id} role={u.role} /></td>
+                  <td className="px-5 py-3">
+                    <UserRoleSelect id={u.id} role={u.role} />
+                    {paidPremium && (
+                      <span className="block text-[10px] text-teal font-semibold mt-1">
+                        Premium until {formatDateOnly(u.premiumUntil!)}
+                      </span>
+                    )}
+                  </td>
                   <td className="px-5 py-3 text-xs">
                     {u.suspended && <span className="text-coral font-semibold">Suspended</span>}
                     {!u.suspended && isLocked && <span className="text-gold font-semibold">Locked</span>}
