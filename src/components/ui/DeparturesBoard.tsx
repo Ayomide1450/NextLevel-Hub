@@ -1,3 +1,5 @@
+import LiveClock from "./LiveClock";
+
 type Row = {
   dest: string;
   org: string;
@@ -14,7 +16,7 @@ const statusStyles: Record<Row["status"], { label: string; className: string }> 
 
 export default function DeparturesBoard({
   title = "Departures Board",
-  clock = "LAGOS · 14:32 WAT",
+  clock,
   rows,
 }: {
   title?: string;
@@ -25,7 +27,7 @@ export default function DeparturesBoard({
     <div className="bg-ink rounded-[20px] p-5 pb-4 text-white shadow-[0_30px_60px_-30px_rgba(18,32,59,0.55)]">
       <div className="flex items-center justify-between pb-3.5 border-b border-white/10 mb-1.5">
         <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold">{title}</span>
-        <span className="font-mono text-xs text-white/50">{clock}</span>
+        <span className="font-mono text-xs text-white/50">{clock ?? <LiveClock />}</span>
       </div>
 
       <div className="grid grid-cols-[2fr_1fr_1fr] sm:grid-cols-[2.2fr_1.1fr_.9fr_1fr] gap-2.5 py-2 px-1 font-mono text-[10px] uppercase tracking-[0.1em] text-white/55">
