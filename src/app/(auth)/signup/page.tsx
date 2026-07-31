@@ -282,7 +282,7 @@ function SignupForm() {
                 <>
                   <div className="font-display text-[40px] font-semibold text-ink">{matchCount ?? "12,400+"}</div>
                   <p className="text-ink/65 text-sm mt-1">
-                    opportunities matching what you picked{country ? ` in ${country}` : ""}
+                    {matchCount === 1 ? "opportunity" : "opportunities"} matching what you picked{country ? ` in ${country}` : ""}
                   </p>
                 </>
               )}
