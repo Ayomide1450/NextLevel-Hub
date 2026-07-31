@@ -8,6 +8,7 @@ export default function ApplicationMessageThread({ applicationId, myRole }: { ap
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -27,17 +28,22 @@ export default function ApplicationMessageThread({ applicationId, myRole }: { ap
   async function send() {
     if (!input.trim()) return;
     setSending(true);
-    const res = await fetch(`/api/applications/${applicationId}/messages`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ content: input }),
-    });
-    if (res.ok) {
+    setSendError("");
+    try {
+      const res = await fetch(`/api/applications/${applicationId}/messages`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: input }),
+      });
+      if (!res.ok) throw new Error();
       const data = await res.json();
       setMessages((m) => [...m, data.message]);
       setInput("");
+    } catch {
+      setSendError("Couldn't send — check your connection and try again.");
+    } finally {
+      setSending(false);
     }
-    setSending(false);
   }
 
   return (
@@ -59,15 +65,17 @@ export default function ApplicationMessageThread({ applicationId, myRole }: { ap
         })}
         <div ref={bottomRef} />
       </div>
+      {sendError && <p role="alert" aria-live="polite" className="text-coral text-[11px] px-3 pt-2 bg-white">{sendError}</p>}
       <div className="flex items-center gap-2 p-3 border-t border-line bg-white">
         <input
+          aria-label="Write a message"
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && send()}
           placeholder="Write a message..."
           className="flex-1 border border-line-2 rounded-lg px-3 py-2 text-sm outline-none focus:border-ink/30"
         />
-        <button onClick={send} disabled={sending || !input.trim()} className="w-9 h-9 rounded-lg bg-ink text-white flex items-center justify-center disabled:opacity-40 flex-shrink-0">
+        <button onClick={send} disabled={sending || !input.trim()} aria-label="Send message" className="w-9 h-9 rounded-lg bg-ink text-white flex items-center justify-center disabled:opacity-40 flex-shrink-0">
           <Send size={14} />
         </button>
       </div>

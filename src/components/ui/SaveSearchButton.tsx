@@ -5,16 +5,21 @@ import { Bookmark } from "lucide-react";
 export default function SaveSearchButton({ query, category, label }: { query?: string; category?: string; label: string }) {
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(false);
 
   async function handleSave() {
     setSaving(true);
+    setError(false);
     try {
       const res = await fetch("/api/saved-searches", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ query, category, label }),
       });
-      if (res.ok) setSaved(true);
+      if (!res.ok) throw new Error();
+      setSaved(true);
+    } catch {
+      setError(true);
     } finally {
       setSaving(false);
     }
@@ -25,8 +30,11 @@ export default function SaveSearchButton({ query, category, label }: { query?: s
   }
 
   return (
-    <button onClick={handleSave} disabled={saving} className="flex items-center gap-1.5 text-xs font-semibold text-ink/65 hover:text-ink disabled:opacity-50">
-      <Bookmark size={13} /> {saving ? "Saving..." : "Save this search"}
-    </button>
+    <span className="inline-flex items-center gap-2">
+      <button onClick={handleSave} disabled={saving} className="flex items-center gap-1.5 text-xs font-semibold text-ink/65 hover:text-ink disabled:opacity-50">
+        <Bookmark size={13} /> {saving ? "Saving..." : "Save this search"}
+      </button>
+      {error && <span role="alert" className="text-xs text-coral">Couldn&apos;t save — try again.</span>}
+    </span>
   );
 }

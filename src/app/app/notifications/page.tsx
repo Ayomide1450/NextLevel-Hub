@@ -7,13 +7,17 @@ type NotificationItem = { id: string; type: string; message: string; readAt: str
 export default function NotificationsPage() {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [marking, setMarking] = useState(false);
 
   useEffect(() => {
     fetch("/api/notifications")
-      .then((res) => (res.ok ? res.json() : []))
+      .then((res) => {
+        if (!res.ok) throw new Error();
+        return res.json();
+      })
       .then(setNotifications)
-      .catch(() => {})
+      .catch(() => setLoadError(true))
       .finally(() => setLoading(false));
   }, []);
 
@@ -46,6 +50,8 @@ export default function NotificationsPage() {
       <div className="bg-white border border-line rounded-2xl overflow-hidden">
         {loading ? (
           <div className="px-5 py-10 text-center text-sm text-ink/40">Loading...</div>
+        ) : loadError ? (
+          <div role="alert" className="px-5 py-10 text-center text-sm text-coral">Couldn&apos;t load your notifications — check your connection and try again.</div>
         ) : notifications.length === 0 ? (
           <div className="px-5 py-10 text-center text-sm text-ink/40">You&apos;re all caught up — nothing here yet.</div>
         ) : (

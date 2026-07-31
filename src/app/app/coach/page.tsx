@@ -18,8 +18,12 @@ export default function AiCareerCoachPage() {
 
   useEffect(() => {
     fetch("/api/ai/coach")
-      .then((r) => r.json())
-      .then((data) => Array.isArray(data) && setMessages(data));
+      .then((r) => {
+        if (!r.ok) throw new Error();
+        return r.json();
+      })
+      .then((data) => Array.isArray(data) && setMessages(data))
+      .catch(() => setError("Couldn't load your conversation history — check your connection and try refreshing."));
   }, []);
 
   useEffect(() => {

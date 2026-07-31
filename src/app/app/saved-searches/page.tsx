@@ -7,17 +7,30 @@ type Search = { id: string; label: string; query: string | null; category: strin
 
 export default function SavedSearchesPage() {
   const [searches, setSearches] = useState<Search[] | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [deleteError, setDeleteError] = useState(false);
 
   useEffect(() => {
     fetch("/api/saved-searches")
-      .then((res) => res.json())
+      .then((res) => {
+        if (!res.ok) throw new Error();
+        return res.json();
+      })
       .then((data) => setSearches(data.searches))
-      .catch(() => setSearches([]));
+      .catch(() => setLoadError(true));
   }, []);
 
   async function handleDelete(id: string) {
+    setDeleteError(false);
+    const previous = searches;
     setSearches((prev) => prev?.filter((s) => s.id !== id) ?? null);
-    await fetch(`/api/saved-searches/${id}`, { method: "DELETE" });
+    try {
+      const res = await fetch(`/api/saved-searches/${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error();
+    } catch {
+      setSearches(previous);
+      setDeleteError(true);
+    }
   }
 
   function searchUrl(s: Search) {
@@ -32,7 +45,9 @@ export default function SavedSearchesPage() {
       <h2 className="font-display text-2xl text-ink font-semibold mb-1">Saved Searches</h2>
       <p className="text-sm text-ink/65 mb-6">Quickly re-run a search or filter you&apos;ve saved before.</p>
 
-      {searches === null && <p className="text-sm text-ink/40">Loading...</p>}
+      {deleteError && <p role="alert" aria-live="polite" className="text-coral text-xs mb-3">Couldn&apos;t delete that saved search — check your connection and try again.</p>}
+      {searches === null && !loadError && <p className="text-sm text-ink/40">Loading...</p>}
+      {loadError && <p role="alert" className="text-sm text-coral">Couldn&apos;t load your saved searches — check your connection and try again.</p>}
       {searches?.length === 0 && (
         <div className="bg-muted rounded-2xl p-10 text-center text-sm text-ink/40">
           No saved searches yet — go to{" "}

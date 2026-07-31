@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, Suspense } from "react";
+import { useState, useEffect, useRef, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import UpgradeModal from "@/components/ui/UpgradeModal";
 
@@ -16,6 +16,7 @@ function CoverLetterGeneratorForm() {
   const [preview, setPreview] = useState("");
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const opportunityId = searchParams.get("opportunityId");
+  const redirectTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     const title = searchParams.get("title");
@@ -24,6 +25,12 @@ function CoverLetterGeneratorForm() {
       setJobDescription(`${title} at ${org}`);
     }
   }, [searchParams]);
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimeout.current) clearTimeout(redirectTimeout.current);
+    };
+  }, []);
 
   async function generate() {
     setError("");
@@ -46,7 +53,7 @@ function CoverLetterGeneratorForm() {
         return;
       }
       setPreview(data.content);
-      setTimeout(() => router.push(`/app/cover-letters/${data.id}`), 600);
+      redirectTimeout.current = setTimeout(() => router.push(`/app/cover-letters/${data.id}`), 600);
     } catch (err) {
       setError(err instanceof TypeError ? "Your connection dropped before this could finish — check your signal and try again." : "Something went wrong.");
     } finally {

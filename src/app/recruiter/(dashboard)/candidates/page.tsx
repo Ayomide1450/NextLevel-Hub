@@ -2,11 +2,19 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
 
+// Kept in sync with the recruiter-pipeline stages of the ApplicationStatus
+// enum (see ApplicantRow.tsx's STATUSES) — INTERESTED/PREPARING never appear
+// here since those are self-tracked-application-only stages an internal
+// application never enters.
 const STATUS_STYLE: Record<string, string> = {
   APPLIED: "bg-muted text-ink/65",
-  SCREENING: "bg-gold/10 text-gold-deep",
+  UNDER_REVIEW: "bg-muted text-ink/65",
+  SHORTLISTED: "bg-gold/10 text-gold-deep",
+  ASSESSMENT: "bg-gold/10 text-gold-deep",
   INTERVIEW: "bg-teal/10 text-teal",
+  FINAL_INTERVIEW: "bg-teal/10 text-teal",
   OFFER: "bg-teal/15 text-teal",
+  ACCEPTED: "bg-teal/15 text-teal",
   REJECTED: "bg-coral/10 text-coral",
 };
 
