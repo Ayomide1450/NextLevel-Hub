@@ -84,6 +84,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
   const updated = await prisma.opportunity.update({ where: { id }, data });
   updateOpportunityEmbedding(id).catch(() => {});
+  logAdminAction({ adminId: admin.id, adminName: admin.name, action: "EDIT_OPPORTUNITY", targetType: "Opportunity", targetId: id, details: updated.title });
   return NextResponse.json(updated);
 }
 
@@ -128,5 +129,6 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
     where: { id },
     data: buildDeletionUpdate("request", admin.id),
   });
+  logAdminAction({ adminId: admin.id, adminName: admin.name, action: "REQUEST_DELETE_OPPORTUNITY", targetType: "Opportunity", targetId: id, details: existing.title });
   return NextResponse.json({ requested: true, opportunity: updated });
 }

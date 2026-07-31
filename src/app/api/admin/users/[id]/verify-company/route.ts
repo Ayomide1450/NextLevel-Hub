@@ -10,8 +10,21 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!admin) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const { verified } = await request.json();
+  const isVerified = Boolean(verified);
 
-  await prisma.profile.update({ where: { userId: id }, data: { companyVerified: Boolean(verified) } });
+  // companyVerified alone doesn't gate anything — the recruiter dashboard
+  // (src/app/recruiter/(dashboard)/layout.tsx) checks Profile.verificationStatus,
+  // the same field the Company Verifications approve/reject routes write. Keep
+  // both in sync here so this toggle actually does what its label claims:
+  // "Unverify" really does revoke dashboard access (and puts the recruiter back
+  // into the PENDING review queue) rather than only flipping a display badge.
+  await prisma.profile.update({
+    where: { userId: id },
+    data: {
+      companyVerified: isVerified,
+      verificationStatus: isVerified ? "APPROVED" : "PENDING",
+    },
+  });
 
   logAdminAction({
     adminId: admin.id,

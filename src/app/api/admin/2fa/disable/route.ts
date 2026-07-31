@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { verifyTotpCode } from "@/lib/totp";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { logAdminAction } from "@/lib/admin-audit";
 
 // Requires the current TOTP code, same reasoning as the customer-facing
 // route — a live admin session alone previously let anyone with it strip
@@ -24,5 +25,8 @@ export async function POST(request: Request) {
   }
 
   await prisma.adminUser.update({ where: { id: admin.id }, data: { twoFactorEnabled: false, twoFactorSecret: null } });
+
+  logAdminAction({ adminId: admin.id, adminName: admin.name, action: "2FA_DISABLED", targetType: "AdminUser", targetId: admin.id });
+
   return NextResponse.json({ disabled: true });
 }

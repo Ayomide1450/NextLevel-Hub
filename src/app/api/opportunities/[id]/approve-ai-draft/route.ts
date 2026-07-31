@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
+import { logAdminAction } from "@/lib/admin-audit";
 
 // POST — STAFF+ approves an AI-drafted opportunity after reviewing/correcting it.
 // Refuses to approve if the placeholder applyUrl is still in place — the one
@@ -22,5 +23,6 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
   }
 
   const updated = await prisma.opportunity.update({ where: { id }, data: { status: "PUBLISHED" } });
+  logAdminAction({ adminId: admin.id, adminName: admin.name, action: "APPROVE_AI_DRAFT", targetType: "Opportunity", targetId: id, details: updated.title });
   return NextResponse.json({ opportunity: updated });
 }

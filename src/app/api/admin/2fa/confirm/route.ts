@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { verifyTotpCode } from "@/lib/totp";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { logAdminAction } from "@/lib/admin-audit";
 
 // POST /api/admin/2fa/confirm — { code } — verifies the admin's authenticator
 // app is actually generating matching codes before turning 2FA on for real.
@@ -24,5 +25,8 @@ export async function POST(request: Request) {
   }
 
   await prisma.adminUser.update({ where: { id: admin.id }, data: { twoFactorEnabled: true } });
+
+  logAdminAction({ adminId: admin.id, adminName: admin.name, action: "2FA_ENABLED", targetType: "AdminUser", targetId: admin.id });
+
   return NextResponse.json({ enabled: true });
 }

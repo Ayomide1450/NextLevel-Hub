@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { assertValidDeletionTransition, buildDeletionUpdate, InvalidDeletionTransition } from "@/lib/deletion-workflow";
 import { logError } from "@/lib/error-log";
+import { logAdminAction } from "@/lib/admin-audit";
 
 // POST — MANAGER+ can reject a deletion request at either stage, reverting it to published.
 // Previously this had NO status check at all — it would happily "reject" an
@@ -29,5 +30,6 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     where: { id },
     data: buildDeletionUpdate("reject", admin.id),
   });
+  logAdminAction({ adminId: admin.id, adminName: admin.name, action: "REJECT_DELETE_OPPORTUNITY", targetType: "Opportunity", targetId: id, details: updated.title });
   return NextResponse.json({ opportunity: updated });
 }
