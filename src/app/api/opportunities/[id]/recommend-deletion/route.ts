@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { assertValidDeletionTransition, buildDeletionUpdate, InvalidDeletionTransition } from "@/lib/deletion-workflow";
 import { logError } from "@/lib/error-log";
+import { logAdminAction } from "@/lib/admin-audit";
 
 // POST — MANAGER+ reviews a STAFF deletion request and recommends it onward to MASTER.
 export async function POST(_request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -26,5 +27,6 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     where: { id },
     data: buildDeletionUpdate("recommend", admin.id),
   });
+  logAdminAction({ adminId: admin.id, adminName: admin.name, action: "RECOMMEND_DELETE_OPPORTUNITY", targetType: "Opportunity", targetId: id, details: updated.title });
   return NextResponse.json({ opportunity: updated });
 }

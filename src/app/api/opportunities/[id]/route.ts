@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { OpportunityCategory } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
 import { getVerifiedAdmin } from "@/lib/admin-session";
@@ -71,6 +72,10 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     if (field in body) data[field] = body[field];
   }
 
+  if (typeof data.category === "string" && !Object.values(OpportunityCategory).includes(data.category as OpportunityCategory)) {
+    return NextResponse.json({ error: "Invalid category." }, { status: 400 });
+  }
+
   if (typeof data.imageUrl === "string" && data.imageUrl) {
     if (!looksLikeDirectImageUrl(data.imageUrl)) {
       return NextResponse.json({ error: "That doesn't look like a direct image link — it should end in .jpg, .png, .webp, etc., not a webpage URL." }, { status: 400 });
@@ -84,6 +89,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
   const updated = await prisma.opportunity.update({ where: { id }, data });
   updateOpportunityEmbedding(id).catch(() => {});
+  logAdminAction({ adminId: admin.id, adminName: admin.name, action: "EDIT_OPPORTUNITY", targetType: "Opportunity", targetId: id, details: updated.title });
   return NextResponse.json(updated);
 }
 
@@ -128,5 +134,6 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
     where: { id },
     data: buildDeletionUpdate("request", admin.id),
   });
+  logAdminAction({ adminId: admin.id, adminName: admin.name, action: "REQUEST_DELETE_OPPORTUNITY", targetType: "Opportunity", targetId: id, details: existing.title });
   return NextResponse.json({ requested: true, opportunity: updated });
 }

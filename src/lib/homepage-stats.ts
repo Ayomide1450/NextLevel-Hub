@@ -18,15 +18,20 @@ export async function computeHomepageStats(): Promise<HomepageStats> {
     OR: [{ deadline: null }, { deadline: { gte: new Date() } }],
   };
 
-  const [total, categoryGroups, countryRows, applicationsTracked] = await Promise.all([
-    prisma.opportunity.count({ where: activeFilter }),
-    prisma.opportunity.groupBy({ by: ["category"], where: activeFilter, _count: true }),
-    prisma.$queryRaw<{ country: string }[]>`
-      SELECT DISTINCT country FROM "Opportunity"
-      WHERE status = 'PUBLISHED' AND country IS NOT NULL AND TRIM(country) != ''
-    `,
-    prisma.application.count(),
-  ]);
+  // Sequential, not Promise.all: this used to fire 4 queries at once, which
+  // on its own could saturate the whole Prisma connection pool for a single
+  // request (see the homepage connection-pool-exhaustion incident). Cached
+  // for CACHE_TTL.HOMEPAGE_STATS, so the extra round-trip latency here only
+  // hits a cold cache, not every visitor.
+  const categoryGroups = await prisma.opportunity.groupBy({ by: ["category"], where: activeFilter, _count: true });
+  // Total is just the sum of the per-category counts above — same
+  // activeFilter, so this avoids a separate opportunity.count() query entirely.
+  const total = categoryGroups.reduce((sum, g) => sum + g._count, 0);
+  const countryRows = await prisma.$queryRaw<{ country: string }[]>`
+    SELECT DISTINCT country FROM "Opportunity"
+    WHERE status = 'PUBLISHED' AND country IS NOT NULL AND TRIM(country) != ''
+  `;
+  const applicationsTracked = await prisma.application.count();
 
   const countrySet = new Set<string>();
   for (const { country } of countryRows) {

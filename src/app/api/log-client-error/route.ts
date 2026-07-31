@@ -15,10 +15,19 @@ export async function POST(request: Request) {
 
   try {
     const { message, digest, stack, url } = await request.json();
+    // Fully unauthenticated, attacker-controllable input — ErrorLog rows are
+    // later fed verbatim into an LLM prompt by /api/admin/analyze-errors and
+    // src/lib/ops-ai-analysis.ts, so every field is capped and the row is
+    // clearly labeled untrusted, matching the same convention used by
+    // /api/session-replay for its client-reported errors.
+    const safeMessage = String(message || "Unknown client error").slice(0, 500);
+    const safeUrl = String(url || "unknown").slice(0, 500);
+    const safeDigest = String(digest || "none").slice(0, 200);
+    const safeStack = typeof stack === "string" ? stack.slice(0, 2000) : "";
     await prisma.errorLog.create({
       data: {
         source: "client-error",
-        message: `${message || "Unknown client error"} | url: ${url || "unknown"} | digest: ${digest || "none"}${stack ? `\n${stack.slice(0, 2000)}` : ""}`,
+        message: `[client-reported, untrusted] ${safeMessage} | url: ${safeUrl} | digest: ${safeDigest}${safeStack ? `\n${safeStack}` : ""}`,
       },
     });
   } catch (err) {

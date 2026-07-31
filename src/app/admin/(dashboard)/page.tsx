@@ -2,24 +2,21 @@ import { prisma } from "@/lib/prisma";
 import { formatDateTime } from "@/lib/format";
 
 export default async function AdminOverviewPage() {
-  const [
-    userCount, opportunityCount, applicationCount, premiumCount,
-    pendingSubmissions, pendingDeletions, pendingReports, pendingSecurityRequests,
-    pendingAnnouncementRequests, pendingCampaignSends,
-    recentAuditLog,
-  ] = await Promise.all([
-    prisma.user.count(),
-    prisma.opportunity.count(),
-    prisma.application.count(),
-    prisma.user.count({ where: { role: "PREMIUM" } }),
-    prisma.opportunity.count({ where: { status: "PENDING" } }),
-    prisma.opportunity.count({ where: { status: { in: ["PENDING_DELETION", "RECOMMENDED_DELETION"] } } }),
-    prisma.opportunityReport.count({ where: { status: "PENDING" } }),
-    prisma.securityActionRequest.count({ where: { status: "PENDING" } }),
-    prisma.announcementRequest.count({ where: { status: "PENDING" } }),
-    prisma.campaign.count({ where: { status: "PENDING_APPROVAL" } }),
-    prisma.adminAuditLog.findMany({ orderBy: { createdAt: "desc" }, take: 6 }),
-  ]);
+  // Sequential, not Promise.all: this used to fire 11 queries at once on
+  // every single admin page load — the same connection-pool-exhaustion
+  // pattern that caused a production incident on the homepage, but hit far
+  // more often since this is the first page every admin lands on.
+  const userCount = await prisma.user.count();
+  const opportunityCount = await prisma.opportunity.count();
+  const applicationCount = await prisma.application.count();
+  const premiumCount = await prisma.user.count({ where: { role: "PREMIUM" } });
+  const pendingSubmissions = await prisma.opportunity.count({ where: { status: "PENDING" } });
+  const pendingDeletions = await prisma.opportunity.count({ where: { status: { in: ["PENDING_DELETION", "RECOMMENDED_DELETION"] } } });
+  const pendingReports = await prisma.opportunityReport.count({ where: { status: "PENDING" } });
+  const pendingSecurityRequests = await prisma.securityActionRequest.count({ where: { status: "PENDING" } });
+  const pendingAnnouncementRequests = await prisma.announcementRequest.count({ where: { status: "PENDING" } });
+  const pendingCampaignSends = await prisma.campaign.count({ where: { status: "PENDING_APPROVAL" } });
+  const recentAuditLog = await prisma.adminAuditLog.findMany({ orderBy: { createdAt: "desc" }, take: 6 });
 
   const attentionItems = [
     { label: "Submissions to review", value: pendingSubmissions, href: "/admin/submissions" },

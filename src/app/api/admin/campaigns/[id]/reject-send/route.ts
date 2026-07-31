@@ -16,9 +16,13 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     return NextResponse.json({ error: "This campaign is no longer pending approval." }, { status: 400 });
   }
 
+  // `send` moves either a DRAFT or a SCHEDULED campaign to PENDING_APPROVAL
+  // without recording which one it was. Always reverting to DRAFT here
+  // silently drops the schedule intent — scheduledAt itself is never cleared
+  // by `send`, so its presence is enough to restore the right prior status.
   await prisma.campaign.update({
     where: { id },
-    data: { status: "DRAFT", requestedById: null, requestedByName: null },
+    data: { status: campaign.scheduledAt ? "SCHEDULED" : "DRAFT", requestedById: null, requestedByName: null },
   });
 
   logAdminAction({

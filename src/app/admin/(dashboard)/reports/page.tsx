@@ -6,27 +6,18 @@ export default async function AdminReportsPage() {
   const admin = await getVerifiedAdmin("MANAGER");
   if (!admin) redirect("/admin");
 
-  const [
-    userCount,
-    premiumCount,
-    opportunityCount,
-    savedCount,
-    applicationsByStatus,
-    resumeCount,
-    coverLetterCount,
-    coachMessageCount,
-    revenue,
-  ] = await Promise.all([
-    prisma.user.count(),
-    prisma.user.count({ where: { OR: [{ role: "PREMIUM" }, { premiumUntil: { gt: new Date() } }] } }),
-    prisma.opportunity.count({ where: { status: "PUBLISHED" } }),
-    prisma.savedOpportunity.count(),
-    prisma.application.groupBy({ by: ["status"], _count: true }),
-    prisma.resume.count(),
-    prisma.coverLetter.count(),
-    prisma.aiChat.count({ where: { role: "user" } }),
-    prisma.payment.aggregate({ where: { status: "SUCCESS" }, _sum: { amountKobo: true }, _count: true }),
-  ]);
+  // Sequential, not Promise.all: 9 concurrent queries on every load of this
+  // page was the same connection-pool-exhaustion pattern already fixed
+  // elsewhere in the admin panel.
+  const userCount = await prisma.user.count();
+  const premiumCount = await prisma.user.count({ where: { OR: [{ role: "PREMIUM" }, { premiumUntil: { gt: new Date() } }] } });
+  const opportunityCount = await prisma.opportunity.count({ where: { status: "PUBLISHED" } });
+  const savedCount = await prisma.savedOpportunity.count();
+  const applicationsByStatus = await prisma.application.groupBy({ by: ["status"], _count: true });
+  const resumeCount = await prisma.resume.count();
+  const coverLetterCount = await prisma.coverLetter.count();
+  const coachMessageCount = await prisma.aiChat.count({ where: { role: "user" } });
+  const revenue = await prisma.payment.aggregate({ where: { status: "SUCCESS" }, _sum: { amountKobo: true }, _count: true });
 
   const revenueNaira = ((revenue._sum.amountKobo ?? 0) / 100).toLocaleString();
 

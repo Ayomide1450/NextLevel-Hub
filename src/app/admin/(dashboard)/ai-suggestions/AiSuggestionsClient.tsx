@@ -66,8 +66,12 @@ export default function AiSuggestionsClient({ drafts }: { drafts: Draft[] }) {
 
   async function handleDiscard(id: string) {
     setActingId(id);
-    await fetch(`/api/opportunities/${id}/discard-ai-draft`, { method: "POST" });
+    const res = await fetch(`/api/opportunities/${id}/discard-ai-draft`, { method: "POST" });
     setActingId(null);
+    if (!res.ok) {
+      alert((await res.json().catch(() => ({}))).error || "Failed to discard draft.");
+      return;
+    }
     router.refresh();
   }
 

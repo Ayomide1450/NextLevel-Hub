@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { uploadResume, isStorageConfigured } from "@/lib/supabase";
 import { checkFileReputation } from "@/lib/virus-scan";
 import { notifyAllAdmins } from "@/lib/admin-notify";
+import { isSafeHttpUrl } from "@/lib/validate-url";
 
 const MAX_SIZE = 5 * 1024 * 1024;
 const ALLOWED_TYPES = ["application/pdf", "image/jpeg", "image/png"];
@@ -39,6 +40,14 @@ export async function POST(request: Request) {
 
   if (!natureOfBusiness || !businessAddress || !cacNumber || !submitterRole) {
     return NextResponse.json({ error: "Nature of business, business address, CAC number, and your role at the company are all required." }, { status: 400 });
+  }
+  // These are rendered as raw <a href> on the admin review page — a
+  // javascript: value would run in the reviewing admin's browser on click.
+  if (companyWebsite && !isSafeHttpUrl(companyWebsite)) {
+    return NextResponse.json({ error: "Company website must be a valid http(s) URL." }, { status: 400 });
+  }
+  if (companySocialUrl && !isSafeHttpUrl(companySocialUrl)) {
+    return NextResponse.json({ error: "Company social URL must be a valid http(s) URL." }, { status: 400 });
   }
 
   const buffer = Buffer.from(await file.arrayBuffer());

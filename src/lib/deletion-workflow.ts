@@ -29,9 +29,10 @@ export function assertValidDeletionTransition(currentStatus: string, action: Del
 
 /**
  * Returns the Prisma update payload for a transition. "approve" returns an
- * empty object deliberately — that action deletes the row entirely rather
- * than updating a field, so the caller should call prisma.opportunity.delete
- * instead of using this return value.
+ * empty object deliberately — the caller (approve-deletion/route.ts) builds
+ * its own soft-delete payload instead (status: "DELETED", deletedAt: now),
+ * matching this app's project-wide convention of never hard-deleting an
+ * Opportunity from user-facing code.
  */
 export function buildDeletionUpdate(action: DeletionAction, adminId: string): Record<string, unknown> {
   const now = new Date();

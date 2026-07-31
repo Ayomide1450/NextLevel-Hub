@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { OpportunityCategory } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { updateOpportunityEmbedding } from "@/lib/vector-search";
@@ -6,6 +7,7 @@ import { notifyInstantSubscribers } from "@/lib/notification-engine";
 import { invalidateCache, CACHE_KEYS } from "@/lib/cache";
 import { looksLikeDirectImageUrl } from "@/lib/validate-image-url";
 import { rehostExternalOpportunityImage } from "@/lib/supabase";
+import { logAdminAction } from "@/lib/admin-audit";
 
 // POST /api/admin/opportunities — create a new opportunity (STAFF+)
 export async function POST(request: Request) {
@@ -17,6 +19,9 @@ export async function POST(request: Request) {
 
   if (!title || !organization || !description || !category) {
     return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+  }
+  if (!Object.values(OpportunityCategory).includes(category)) {
+    return NextResponse.json({ error: "Invalid category." }, { status: 400 });
   }
   const method = applicationMethod === "INTERNAL" ? "INTERNAL" : "EXTERNAL";
   if (method === "EXTERNAL" && !applyUrl) {
@@ -60,5 +65,6 @@ export async function POST(request: Request) {
   updateOpportunityEmbedding(opportunity.id).catch(() => {});
   notifyInstantSubscribers(opportunity).catch((err) => console.error("Instant subscriber notification failed:", err));
   invalidateCache(CACHE_KEYS.FEATURED_OPPORTUNITIES, CACHE_KEYS.TRENDING_OPPORTUNITIES).catch(() => {});
+  logAdminAction({ adminId: admin.id, adminName: admin.name, action: "CREATE_OPPORTUNITY", targetType: "Opportunity", targetId: opportunity.id, details: title });
   return NextResponse.json(opportunity, { status: 201 });
 }

@@ -37,9 +37,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "An identical announcement is already pending review." }, { status: 409 });
     }
 
-    await prisma.announcementRequest.create({
+    const created = await prisma.announcementRequest.create({
       data: { message, requestedById: admin.id, requestedByName: admin.name },
     });
+
+    logAdminAction({ adminId: admin.id, adminName: admin.name, action: "REQUEST_ANNOUNCEMENT", targetType: "Announcement", targetId: created.id, details: message });
 
     return NextResponse.json({ requested: true, message: "Sent for Master approval — this hasn't gone out yet." });
   }

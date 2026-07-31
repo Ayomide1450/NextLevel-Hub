@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { prisma } from "@/lib/prisma";
-import type { PaymentStatus } from "@prisma/client";
+import { PaymentStatus } from "@prisma/client";
 import { formatDateTime } from "@/lib/format";
 import Pagination from "@/components/ui/Pagination";
 import PaymentsToolbar from "./PaymentsToolbar";
@@ -32,9 +32,12 @@ export default async function AdminPaymentsPage({
 
   const { q, status, provider, page } = await searchParams;
   const currentPage = Math.max(1, parseInt(page || "1", 10) || 1);
+  // A stale/bookmarked/hand-edited ?status= value would otherwise throw an
+  // uncaught Prisma validation error and crash the whole page render.
+  const statusFilter = status && Object.values(PaymentStatus).includes(status as PaymentStatus) ? (status as PaymentStatus) : undefined;
 
   const where = {
-    ...(status ? { status: status as PaymentStatus } : {}),
+    ...(statusFilter ? { status: statusFilter } : {}),
     ...(provider ? { provider } : {}),
     ...(q
       ? {

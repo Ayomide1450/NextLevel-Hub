@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { Prisma } from "@prisma/client";
 import { CheckCircle2, XCircle, AlertTriangle } from "lucide-react";
 import ErrorAnalyzer from "./ErrorAnalyzer";
 import ResolveErrorButton from "./ResolveErrorButton";
@@ -6,13 +7,38 @@ import { getVerifiedAdmin } from "@/lib/admin-session";
 import { redirect } from "next/navigation";
 import { formatDateTime } from "@/lib/format";
 import ReplayViewer from "../session-replays/ReplayViewer";
+import { isRedisConfigured } from "@/lib/redis";
 
-async function checkDb() {
+type DbCheck = { ok: boolean; reachable: boolean; missingTables: string[] };
+
+// A plain `SELECT 1` only proves the connection works — it can't catch a
+// model that exists in schema.prisma (and in the deployed code) but whose
+// table was never actually created in this database, since this project
+// uses `prisma db push` with no migration files and nothing runs that
+// automatically against production. That exact gap caused a real incident
+// (AnnouncementRequest existed in code, not in the DB) that this check
+// would have shown as "Configured" the whole time. Compare Prisma's own
+// expected model list against what's actually in the database instead.
+async function checkDb(): Promise<DbCheck> {
   try {
     await prisma.$queryRaw`SELECT 1`;
-    return true;
   } catch {
-    return false;
+    return { ok: false, reachable: false, missingTables: [] };
+  }
+
+  try {
+    const expectedTables = Prisma.dmmf.datamodel.models.map((m) => m.dbName || m.name);
+    const rows = await prisma.$queryRaw<{ table_name: string }[]>`
+      SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'
+    `;
+    const actualTables = new Set(rows.map((r) => r.table_name));
+    const missingTables = expectedTables.filter((t) => !actualTables.has(t));
+    return { ok: missingTables.length === 0, reachable: true, missingTables };
+  } catch {
+    // Connectivity is confirmed fine at this point — an introspection-query
+    // failure here is a lesser concern than what this check used to cover,
+    // so don't report the DB as down over it.
+    return { ok: true, reachable: true, missingTables: [] };
   }
 }
 
@@ -42,7 +68,7 @@ export default async function AdminHealthPage() {
 
   const NOT_SUCCESS = { message: { not: { startsWith: "SUCCESS:" } }, resolved: false };
 
-  const [dbOk, recentErrors, replaysByErrorLogId, errorCountsBySource24h, errorCountsBySource7d] = await Promise.all([
+  const [dbCheck, recentErrors, replaysByErrorLogId, errorCountsBySource24h, errorCountsBySource7d] = await Promise.all([
     checkDb(),
     prisma.errorLog.findMany({ where: NOT_SUCCESS, orderBy: { createdAt: "desc" }, take: 200 }),
     prisma.sessionReplay
@@ -65,6 +91,7 @@ export default async function AdminHealthPage() {
   const groqOk = Boolean(process.env.GROQ_API_KEY);
   const resendOk = Boolean(process.env.RESEND_API_KEY);
   const supabaseOk = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
+  const redisOk = isRedisConfigured();
   // NOTIFY_ADMIN (lib/email-addresses.ts) always resolves to something —
   // NOTIFY_EMAIL_ADMIN, then the legacy ALERT_EMAIL, then a hardcoded
   // admin@nextlevelhub.xyz default — so the only real blocker for alert
@@ -98,10 +125,21 @@ export default async function AdminHealthPage() {
       <div className="grid md:grid-cols-2 gap-5 mb-8">
         <div className="bg-white border border-line rounded-2xl p-6">
           <h2 className="text-sm font-semibold text-ink mb-1">Connections</h2>
-          <StatusRow label="Database (Supabase Postgres)" ok={dbOk} detail={dbOk ? undefined : "Check if the Supabase project is paused"} />
+          <StatusRow
+            label="Database (Supabase Postgres)"
+            ok={dbCheck.ok}
+            detail={
+              !dbCheck.reachable
+                ? "Check if the Supabase project is paused"
+                : dbCheck.missingTables.length > 0
+                  ? `Schema out of sync — missing table(s): ${dbCheck.missingTables.join(", ")}. Run npx prisma db push against this database.`
+                  : undefined
+            }
+          />
           <StatusRow label="AI (Groq)" ok={groqOk} detail={groqOk ? undefined : "GROQ_API_KEY not set"} />
           <StatusRow label="Email (Resend)" ok={resendOk} detail={resendOk ? undefined : "RESEND_API_KEY not set"} />
           <StatusRow label="File storage (Supabase Storage)" ok={supabaseOk} detail={supabaseOk ? undefined : "Storage env vars not set"} />
+          <StatusRow label="Cache (Upstash Redis)" ok={redisOk} detail={redisOk ? "Optional — degrades to a live DB read on failure" : "Not configured — every request falls back to a live DB read"} />
           <StatusRow label="Email alerts" ok={alertsOk} detail={alertsOk ? `Sent to ${alertDestination}` : "RESEND_API_KEY not set — alerts can't send regardless of destination address"} />
         </div>
 
