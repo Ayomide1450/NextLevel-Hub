@@ -9,7 +9,9 @@ export default async function AdminOverviewPage() {
   const userCount = await prisma.user.count();
   const opportunityCount = await prisma.opportunity.count();
   const applicationCount = await prisma.application.count();
-  const premiumCount = await prisma.user.count({ where: { role: "PREMIUM" } });
+  // role alone misses every real paying customer — grantPremiumForReference()
+  // (src/lib/premium.ts) only ever extends premiumUntil, never flips role.
+  const premiumCount = await prisma.user.count({ where: { OR: [{ role: "PREMIUM" }, { premiumUntil: { gt: new Date() } }] } });
   const pendingSubmissions = await prisma.opportunity.count({ where: { status: "PENDING" } });
   const pendingDeletions = await prisma.opportunity.count({ where: { status: { in: ["PENDING_DELETION", "RECOMMENDED_DELETION"] } } });
   const pendingReports = await prisma.opportunityReport.count({ where: { status: "PENDING" } });
