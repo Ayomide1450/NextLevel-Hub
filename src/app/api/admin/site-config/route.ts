@@ -26,7 +26,12 @@ export async function POST(request: Request) {
 
   const state = await setMaintenanceState(enabled, message || null, admin.name);
 
-  logAdminAction({
+  // Awaited here, unlike the fire-and-forget convention everywhere else —
+  // this is the single highest-blast-radius action in the admin panel (a
+  // full site takedown), and on Vercel's serverless runtime an un-awaited
+  // write can be dropped if the function freezes right after the response
+  // is sent. Worth the extra latency to know the log actually landed.
+  await logAdminAction({
     adminId: admin.id,
     adminName: admin.name,
     action: enabled ? "ENABLE_MAINTENANCE_MODE" : "DISABLE_MAINTENANCE_MODE",

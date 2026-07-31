@@ -27,6 +27,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
       where: { id },
       data: { status: "PENDING_APPROVAL", requestedById: admin.id, requestedByName: admin.name },
     });
+    logAdminAction({ adminId: admin.id, adminName: admin.name, action: "REQUEST_CAMPAIGN_SEND", targetType: "Campaign", targetId: id, details: campaign.title });
     return NextResponse.json({ requested: true });
   }
 

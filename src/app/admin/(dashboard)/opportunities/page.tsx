@@ -1,6 +1,8 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { formatDateOnly } from "@/lib/format";
+import { getVerifiedAdmin } from "@/lib/admin-session";
 import DeleteOpportunityButton from "@/components/ui/DeleteOpportunityButton";
 import Pagination from "@/components/ui/Pagination";
 
@@ -11,6 +13,13 @@ export default async function AdminOpportunitiesPage({
 }: {
   searchParams: Promise<{ page?: string }>;
 }) {
+  // A JWT can outlive the row it points to (e.g. after an admin account is
+  // removed/demoted) — re-verify against the DB like deletion-requests and
+  // opportunity-reports already do, instead of relying solely on the
+  // middleware's JWT-level accountType check.
+  const admin = await getVerifiedAdmin("STAFF");
+  if (!admin) redirect("/admin");
+
   const { page } = await searchParams;
   const currentPage = Math.max(1, parseInt(page || "1", 10) || 1);
 
@@ -57,7 +66,7 @@ export default async function AdminOpportunitiesPage({
                 <td className="px-5 py-3 text-right space-x-3">
                   <Link href={`/admin/opportunities/${o.id}/edit`} className="text-teal font-semibold text-xs">Edit</Link>
                   {o.status === "PUBLISHED" ? (
-                    <DeleteOpportunityButton id={o.id} />
+                    <DeleteOpportunityButton id={o.id} viewerRole={admin.role} />
                   ) : (
                     <span className="text-ink/30 text-xs">Deletion in review</span>
                   )}

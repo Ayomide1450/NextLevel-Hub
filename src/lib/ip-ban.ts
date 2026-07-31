@@ -45,10 +45,12 @@ export async function recordFailedAuthAttempt(scope: string, ip: string): Promis
   const key = failureKey(scope, ip);
   const since = new Date(Date.now() - FIND_WINDOW_MS);
 
-  const [, recentCount] = await Promise.all([
-    prisma.rateLimitEvent.create({ data: { key } }),
-    prisma.rateLimitEvent.count({ where: { key, createdAt: { gte: since } } }),
-  ]);
+  // Sequential, not Promise.all — same reasoning as checkRateLimit() in
+  // rate-limit.ts: running these in parallel lets the count start before
+  // this request's own write commits, undercounting under a concurrent
+  // burst and delaying the ban past MAX_RETRY.
+  await prisma.rateLimitEvent.create({ data: { key } });
+  const recentCount = await prisma.rateLimitEvent.count({ where: { key, createdAt: { gte: since } } });
 
   if (recentCount < MAX_RETRY) return;
 

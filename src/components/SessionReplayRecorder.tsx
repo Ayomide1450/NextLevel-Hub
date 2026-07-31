@@ -81,6 +81,11 @@ export default function SessionReplayRecorder() {
         if (buf.length > MAX_BUFFER_EVENTS) buf.shift();
       },
       maskAllInputs: true,
+      // maskAllInputs only covers form control values (input/textarea/select)
+      // — it does NOT mask contentEditable regions like the admin panel's
+      // rich-text reply editor, which can contain pasted customer PII/dispute
+      // details. Mask any contentEditable text content too.
+      maskTextSelector: "[contenteditable]",
       checkoutEveryNms: 15000,
     });
 

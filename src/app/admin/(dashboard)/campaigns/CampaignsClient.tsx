@@ -34,10 +34,13 @@ export default function CampaignsClient() {
       body: JSON.stringify(form),
     });
     setCreating(false);
-    if (res.ok) {
-      setForm({ title: "", message: "", audience: "ALL", scheduledAt: "" });
-      load();
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      alert(data.error || "Failed to save campaign.");
+      return;
     }
+    setForm({ title: "", message: "", audience: "ALL", scheduledAt: "" });
+    load();
   }
 
   async function handleSend(id: string) {

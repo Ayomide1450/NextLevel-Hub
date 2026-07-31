@@ -3,6 +3,7 @@ import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { notifyAllAdmins } from "@/lib/admin-notify";
 import { looksLikeDirectImageUrl } from "@/lib/validate-image-url";
+import { isSafeHttpUrl } from "@/lib/validate-url";
 import { rehostExternalOpportunityImage } from "@/lib/supabase";
 
 // GET /api/recruiter/opportunities — the signed-in recruiter's own submissions
@@ -38,6 +39,11 @@ export async function POST(request: Request) {
   const method = applicationMethod === "EXTERNAL" ? "EXTERNAL" : "INTERNAL";
   if (method === "EXTERNAL" && !applyUrl) {
     return NextResponse.json({ error: "An application URL is required when applicants apply on your own site." }, { status: 400 });
+  }
+  // Rendered as raw <a href> on the admin Submissions review page — a
+  // javascript: value would run in the reviewing admin's browser on click.
+  if (method === "EXTERNAL" && !isSafeHttpUrl(applyUrl)) {
+    return NextResponse.json({ error: "Application URL must be a valid http(s) URL." }, { status: 400 });
   }
   if (imageUrl && !looksLikeDirectImageUrl(imageUrl)) {
     return NextResponse.json({ error: "That doesn't look like a direct image link — it should end in .jpg, .png, .webp, etc., not a webpage URL." }, { status: 400 });

@@ -10,12 +10,12 @@ export default async function SecurityRequestsPage() {
   const admin = await getVerifiedAdmin("MASTER");
   if (!admin) redirect("/admin");
 
-  const [requests, announcementRequests, pendingCampaigns, bannedIps] = await Promise.all([
-    prisma.securityActionRequest.findMany({ where: { status: "PENDING" }, orderBy: { createdAt: "asc" } }),
-    prisma.announcementRequest.findMany({ where: { status: "PENDING" }, orderBy: { createdAt: "asc" } }),
-    prisma.campaign.findMany({ where: { status: "PENDING_APPROVAL" }, orderBy: { createdAt: "asc" } }),
-    prisma.bannedIp.findMany({ where: { expiresAt: { gt: new Date() } }, orderBy: { bannedAt: "desc" } }),
-  ]);
+  // Sequential, not Promise.all — same connection-pool-exhaustion pattern
+  // already fixed elsewhere in the admin panel.
+  const requests = await prisma.securityActionRequest.findMany({ where: { status: "PENDING" }, orderBy: { createdAt: "asc" } });
+  const announcementRequests = await prisma.announcementRequest.findMany({ where: { status: "PENDING" }, orderBy: { createdAt: "asc" } });
+  const pendingCampaigns = await prisma.campaign.findMany({ where: { status: "PENDING_APPROVAL" }, orderBy: { createdAt: "asc" } });
+  const bannedIps = await prisma.bannedIp.findMany({ where: { expiresAt: { gt: new Date() } }, orderBy: { bannedAt: "desc" } });
 
   const userIds = requests.map((r) => r.targetUserId);
   const users = await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true, email: true } });

@@ -4,7 +4,12 @@
 // typed text never corrupts the column structure downstream in Excel/Sheets.
 export function toCsv(rows: Record<string, string | number | null | undefined>[], columns: string[]): string {
   const escape = (value: string | number | null | undefined): string => {
-    const str = value === null || value === undefined ? "" : String(value);
+    let str = value === null || value === undefined ? "" : String(value);
+    // Formula-injection guard: Excel/Sheets treat a leading =, +, -, or @ as
+    // the start of a formula (e.g. a crafted =HYPERLINK(...) payload run
+    // through this export). A leading single quote forces spreadsheet
+    // software to read the cell as plain text instead of executing it.
+    if (/^[=+\-@]/.test(str)) str = `'${str}`;
     if (/[",\n]/.test(str)) return `"${str.replace(/"/g, '""')}"`;
     return str;
   };

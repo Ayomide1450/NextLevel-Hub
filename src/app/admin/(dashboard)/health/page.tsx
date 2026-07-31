@@ -7,6 +7,7 @@ import { getVerifiedAdmin } from "@/lib/admin-session";
 import { redirect } from "next/navigation";
 import { formatDateTime } from "@/lib/format";
 import ReplayViewer from "../session-replays/ReplayViewer";
+import { isRedisConfigured } from "@/lib/redis";
 
 type DbCheck = { ok: boolean; reachable: boolean; missingTables: string[] };
 
@@ -90,6 +91,7 @@ export default async function AdminHealthPage() {
   const groqOk = Boolean(process.env.GROQ_API_KEY);
   const resendOk = Boolean(process.env.RESEND_API_KEY);
   const supabaseOk = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
+  const redisOk = isRedisConfigured();
   // NOTIFY_ADMIN (lib/email-addresses.ts) always resolves to something —
   // NOTIFY_EMAIL_ADMIN, then the legacy ALERT_EMAIL, then a hardcoded
   // admin@nextlevelhub.xyz default — so the only real blocker for alert
@@ -137,6 +139,7 @@ export default async function AdminHealthPage() {
           <StatusRow label="AI (Groq)" ok={groqOk} detail={groqOk ? undefined : "GROQ_API_KEY not set"} />
           <StatusRow label="Email (Resend)" ok={resendOk} detail={resendOk ? undefined : "RESEND_API_KEY not set"} />
           <StatusRow label="File storage (Supabase Storage)" ok={supabaseOk} detail={supabaseOk ? undefined : "Storage env vars not set"} />
+          <StatusRow label="Cache (Upstash Redis)" ok={redisOk} detail={redisOk ? "Optional — degrades to a live DB read on failure" : "Not configured — every request falls back to a live DB read"} />
           <StatusRow label="Email alerts" ok={alertsOk} detail={alertsOk ? `Sent to ${alertDestination}` : "RESEND_API_KEY not set — alerts can't send regardless of destination address"} />
         </div>
 

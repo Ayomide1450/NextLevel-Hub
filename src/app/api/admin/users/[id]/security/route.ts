@@ -14,9 +14,14 @@ type Action = "suspend" | "unsuspend" | "unlock" | "force-reset" | "logout-every
 const REQUIRES_APPROVAL: Action[] = ["suspend", "force-reset", "logout-everywhere"];
 
 // POST /api/admin/users/[id]/security — { action, reason? } (STAFF+, see above for what needs Master+ approval)
+// The rank floor here is deliberately STAFF, matching the REQUIRES_APPROVAL
+// comment above — Staff can only ever reach the request-filing branch below
+// for suspend/force-reset/logout-everywhere, never the immediate-execution
+// path (that still requires MASTER). It was previously gated at MANAGER,
+// which silently locked Staff out despite this route's own documented design.
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const admin = await getVerifiedAdmin("MANAGER");
+  const admin = await getVerifiedAdmin("STAFF");
   if (!admin) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const { action, reason }: { action: Action; reason?: string } = await request.json();
@@ -40,8 +45,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       return NextResponse.json({ error: "A request for this exact action is already pending review." }, { status: 409 });
     }
 
-    await prisma.securityActionRequest.create({
+    const created = await prisma.securityActionRequest.create({
       data: { targetUserId: id, action, reason, requestedById: admin.id, requestedByName: admin.name },
+    });
+
+    logAdminAction({
+      adminId: admin.id,
+      adminName: admin.name,
+      action: `REQUEST_${action.toUpperCase().replace(/-/g, "_")}`,
+      targetType: "User",
+      targetId: id,
+      details: created.id,
     });
 
     return NextResponse.json({ requested: true, message: "Sent for Master approval — this doesn't take effect until then." });

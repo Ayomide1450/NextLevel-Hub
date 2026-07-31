@@ -28,6 +28,10 @@ export default function ReportRow({
     });
     const data = await res.json().catch(() => null);
     setLoading(false);
+    if (!res.ok) {
+      alert(data?.error || "That action failed.");
+      return;
+    }
     // Staff/Manager admins can't delete a listing or suspend a recruiter
     // immediately — both go to a Master admin for approval instead, same as
     // every other delete/suspend action in the admin panel.
@@ -42,8 +46,12 @@ export default function ReportRow({
 
   async function handleDismiss() {
     setLoading(true);
-    await fetch(`/api/admin/opportunity-reports/${id}/dismiss`, { method: "POST" });
+    const res = await fetch(`/api/admin/opportunity-reports/${id}/dismiss`, { method: "POST" });
     setLoading(false);
+    if (!res.ok) {
+      alert((await res.json().catch(() => ({}))).error || "Failed to dismiss report.");
+      return;
+    }
     router.refresh();
   }
 

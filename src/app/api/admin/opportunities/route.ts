@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { OpportunityCategory } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { updateOpportunityEmbedding } from "@/lib/vector-search";
@@ -18,6 +19,9 @@ export async function POST(request: Request) {
 
   if (!title || !organization || !description || !category) {
     return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+  }
+  if (!Object.values(OpportunityCategory).includes(category)) {
+    return NextResponse.json({ error: "Invalid category." }, { status: 400 });
   }
   const method = applicationMethod === "INTERNAL" ? "INTERNAL" : "EXTERNAL";
   if (method === "EXTERNAL" && !applyUrl) {

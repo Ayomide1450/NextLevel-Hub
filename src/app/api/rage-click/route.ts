@@ -18,6 +18,14 @@ export async function POST(request: Request) {
   if (typeof pageUrl !== "string" || typeof selector !== "string" || typeof clickCount !== "number") {
     return NextResponse.json({ error: "Missing or invalid fields." }, { status: 400 });
   }
+  // Unauthenticated, attacker-controllable — validated as a real URL (same
+  // as /api/session-replay) rather than just capped, since these rows are
+  // later exported verbatim as CSV to an admin.
+  try {
+    new URL(pageUrl);
+  } catch {
+    return NextResponse.json({ error: "Invalid pageUrl." }, { status: 400 });
+  }
 
   try {
     const session = await auth().catch(() => null);

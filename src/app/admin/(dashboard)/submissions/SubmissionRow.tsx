@@ -32,8 +32,12 @@ export default function SubmissionRow({
 
   async function act(action: "approve-submission" | "reject-submission") {
     setLoading(true);
-    await fetch(`/api/opportunities/${id}/${action}`, { method: "POST" });
+    const res = await fetch(`/api/opportunities/${id}/${action}`, { method: "POST" });
     setLoading(false);
+    if (!res.ok) {
+      alert((await res.json().catch(() => ({}))).error || "That action failed.");
+      return;
+    }
     router.refresh();
   }
 

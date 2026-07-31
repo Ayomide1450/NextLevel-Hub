@@ -8,13 +8,17 @@ export default function UserRoleSelect({ id, role }: { id: string; role: string 
 
   async function updateRole(newRole: string) {
     setUpdating(true);
-    await fetch(`/api/admin/users/${id}`, {
+    const res = await fetch(`/api/admin/users/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ role: newRole }),
     });
-    router.refresh();
     setUpdating(false);
+    if (!res.ok) {
+      alert((await res.json().catch(() => ({}))).error || "Failed to update role.");
+      return;
+    }
+    router.refresh();
   }
 
   return (

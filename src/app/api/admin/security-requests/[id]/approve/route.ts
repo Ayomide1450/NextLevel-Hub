@@ -14,6 +14,13 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
   if (!req || req.status !== "PENDING") {
     return NextResponse.json({ error: "This request is no longer pending." }, { status: 400 });
   }
+  // Normally unreachable — Staff/Manager file requests, only Master+ can
+  // approve — but a Manager promoted to Master before their own pending
+  // request is reviewed could otherwise approve it themselves, defeating
+  // the entire point of requiring a second reviewer.
+  if (req.requestedById === admin.id) {
+    return NextResponse.json({ error: "You can't approve a request you filed yourself." }, { status: 400 });
+  }
 
   const dataByAction: Record<string, object> = {
     suspend: { suspended: true },

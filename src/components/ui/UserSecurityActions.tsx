@@ -20,12 +20,16 @@ export default function UserSecurityActions({
   async function act(action: string, confirmMsg?: string) {
     if (confirmMsg && !confirm(confirmMsg)) return;
     setLoading(true);
-    await fetch(`/api/admin/users/${id}/security`, {
+    const res = await fetch(`/api/admin/users/${id}/security`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action }),
     });
     setLoading(false);
+    if (!res.ok) {
+      alert((await res.json().catch(() => ({}))).error || "That action failed.");
+      return;
+    }
     router.refresh();
   }
 

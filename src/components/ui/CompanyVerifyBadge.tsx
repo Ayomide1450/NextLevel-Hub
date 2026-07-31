@@ -9,12 +9,16 @@ export default function CompanyVerifyBadge({ userId, company, verified }: { user
 
   async function toggle() {
     setLoading(true);
-    await fetch(`/api/admin/users/${userId}/verify-company`, {
+    const res = await fetch(`/api/admin/users/${userId}/verify-company`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ verified: !verified }),
     });
     setLoading(false);
+    if (!res.ok) {
+      alert((await res.json().catch(() => ({}))).error || "Failed to update verification status.");
+      return;
+    }
     router.refresh();
   }
 

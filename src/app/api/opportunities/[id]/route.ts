@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { OpportunityCategory } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
 import { getVerifiedAdmin } from "@/lib/admin-session";
@@ -69,6 +70,10 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   const data: Record<string, unknown> = { deadline: body.deadline ? new Date(body.deadline) : null };
   for (const field of EDITABLE_FIELDS) {
     if (field in body) data[field] = body[field];
+  }
+
+  if (typeof data.category === "string" && !Object.values(OpportunityCategory).includes(data.category as OpportunityCategory)) {
+    return NextResponse.json({ error: "Invalid category." }, { status: 400 });
   }
 
   if (typeof data.imageUrl === "string" && data.imageUrl) {
