@@ -55,28 +55,35 @@ export default function AdminAccountsClient({
     <>
       <form onSubmit={handleCreate} className="bg-white border border-line rounded-2xl p-6 mb-8 grid grid-cols-2 gap-3">
         <input
+          aria-label="Full name"
           placeholder="Full name"
           required
+          autoComplete="name"
           value={form.name}
           onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
           className="border border-line-2 rounded-lg px-3 py-2 text-sm"
         />
         <input
+          aria-label="Email"
           type="email"
           placeholder="Email"
           required
+          autoComplete="email"
           value={form.email}
           onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
           className="border border-line-2 rounded-lg px-3 py-2 text-sm"
         />
         <PasswordInput
+          aria-label="Password (8+ characters)"
           placeholder="Password (8+ characters)"
           required
+          autoComplete="new-password"
           value={form.password}
           onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
           className="border border-line-2 rounded-lg px-3 py-2 text-sm"
         />
         <select
+          aria-label="Role"
           value={form.role}
           onChange={(e) => setForm((f) => ({ ...f, role: e.target.value }))}
           className="border border-line-2 rounded-lg px-3 py-2 text-sm bg-white"
@@ -85,7 +92,7 @@ export default function AdminAccountsClient({
           <option value="MANAGER">Manager</option>
           <option value="MASTER">Master Admin</option>
         </select>
-        {error && <p className="col-span-2 text-coral text-sm">{error}</p>}
+        {error && <p role="alert" aria-live="polite" className="col-span-2 text-coral text-sm">{error}</p>}
         <button
           type="submit"
           disabled={creating}
@@ -114,18 +121,27 @@ export default function AdminAccountsClient({
                 </td>
                 <td className="px-5 py-3 text-ink/65">{a.email}</td>
                 <td className="px-5 py-3">
-                  <select
-                    defaultValue={a.role}
-                    onChange={(e) => handleRoleChange(a.id, e.target.value)}
-                    className="font-mono text-[11px] border border-line rounded-md px-2 py-1 bg-white"
-                  >
-                    <option value="STAFF">STAFF</option>
-                    <option value="MANAGER">MANAGER</option>
-                    <option value="MASTER">MASTER</option>
-                  </select>
+                  {a.role === "WEB_MASTER" ? (
+                    // WEB_MASTER is never assignable/changeable through this UI (see
+                    // api/admin/admins/[id]/route.ts) — a plain <select> with no
+                    // matching <option> would silently fall back to the first option,
+                    // making a Web Master's row misleadingly display as "STAFF".
+                    <span aria-label="Role: Web Master (protected)" className="font-mono text-[11px] text-ink/50">WEB_MASTER</span>
+                  ) : (
+                    <select
+                      aria-label={`Role for ${a.name}`}
+                      defaultValue={a.role}
+                      onChange={(e) => handleRoleChange(a.id, e.target.value)}
+                      className="font-mono text-[11px] border border-line rounded-md px-2 py-1 bg-white"
+                    >
+                      <option value="STAFF">STAFF</option>
+                      <option value="MANAGER">MANAGER</option>
+                      <option value="MASTER">MASTER</option>
+                    </select>
+                  )}
                 </td>
                 <td className="px-5 py-3 text-right">
-                  {a.id !== currentAdminId && (
+                  {a.id !== currentAdminId && a.role !== "WEB_MASTER" && (
                     <button onClick={() => handleRemove(a.id)} className="text-coral text-xs font-semibold">
                       Remove
                     </button>

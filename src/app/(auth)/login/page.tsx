@@ -242,7 +242,7 @@ function LoginForm() {
 
       <form onSubmit={handleSubmit} className="space-y-3.5">
         {error && (
-          <div className="bg-coral/10 border border-coral/30 text-coral text-[13px] rounded-lg px-3.5 py-2.5">
+          <div role="alert" aria-live="polite" className="bg-coral/10 border border-coral/30 text-coral text-[13px] rounded-lg px-3.5 py-2.5">
             {error}
             {error.includes("verify your email") && (
               <div className="mt-1.5">
@@ -294,6 +294,7 @@ function LoginForm() {
                 name="email"
                 type="email"
                 required
+                autoComplete="username"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@email.com"
@@ -309,6 +310,7 @@ function LoginForm() {
                 id="login-password"
                 name="password"
                 required
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"

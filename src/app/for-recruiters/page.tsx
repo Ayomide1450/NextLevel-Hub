@@ -1,3 +1,4 @@
+import Link from "next/link";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 
@@ -24,7 +25,7 @@ export default function ForRecruitersPage() {
             </div>
           ))}
         </div>
-        <a href="/recruiter/signup" className="inline-block mt-10 bg-gold text-ink font-semibold text-sm px-6 py-3 rounded-xl">Create a recruiter account</a>
+        <Link href="/recruiter/signup" className="inline-block mt-10 bg-gold text-ink font-semibold text-sm px-6 py-3 rounded-xl">Create a recruiter account</Link>
       </section>
       </main>
       <Footer />

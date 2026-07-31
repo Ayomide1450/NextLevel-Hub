@@ -78,7 +78,7 @@ export default function SubmissionRow({
             <div>
               <p className="text-[11px] font-semibold text-ink/50 uppercase tracking-wide mb-1">Image</p>
               {/* eslint-disable-next-line @next/next/no-img-element -- arbitrary pasted URL, admin-only review context */}
-              <img src={imageUrl} alt="" className="max-h-40 rounded-lg border border-line" />
+              <img src={imageUrl} alt={`Submitted cover image for ${title}`} className="max-h-40 rounded-lg border border-line" />
             </div>
           )}
           <div className="grid sm:grid-cols-2 gap-4 text-xs">

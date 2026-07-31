@@ -56,19 +56,19 @@ export default function RecruiterPostJobPage() {
       <p className="text-sm text-ink/65 mb-6">Every listing is reviewed by our team before it goes live.</p>
 
       <form onSubmit={handleSubmit} className="bg-white border border-line rounded-2xl p-6 grid gap-3.5">
-        {error && <div className="bg-coral/10 border border-coral/30 text-coral text-sm rounded-lg px-3.5 py-2.5">{error}</div>}
-        <input placeholder="Job title" required value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
-        <input placeholder="Company / organization" required value={form.organization} onChange={(e) => setForm((f) => ({ ...f, organization: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
+        {error && <div role="alert" aria-live="polite" className="bg-coral/10 border border-coral/30 text-coral text-sm rounded-lg px-3.5 py-2.5">{error}</div>}
+        <input aria-label="Job title" placeholder="Job title" required value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
+        <input aria-label="Company / organization" placeholder="Company / organization" required value={form.organization} onChange={(e) => setForm((f) => ({ ...f, organization: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
         <div>
-          <label className="text-xs font-semibold text-ink/70 mb-1 block">Description</label>
-          <FormattedTextarea value={form.description} onChange={(v) => setForm((f) => ({ ...f, description: v }))} minHeightClass="min-h-[120px]" />
+          <label htmlFor="post-job-description" className="text-xs font-semibold text-ink/70 mb-1 block">Description</label>
+          <FormattedTextarea id="post-job-description" value={form.description} onChange={(v) => setForm((f) => ({ ...f, description: v }))} minHeightClass="min-h-[120px]" />
         </div>
-        <select value={form.category} onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm bg-white">
+        <select aria-label="Category" value={form.category} onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm bg-white">
           {CATEGORIES.map((c) => <option key={c} value={c}>{c.replace("_", " ")}</option>)}
         </select>
         <div className="grid grid-cols-2 gap-3">
-          <input placeholder="Country (optional)" value={form.country} onChange={(e) => setForm((f) => ({ ...f, country: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
-          <input placeholder="Funding / salary (optional)" value={form.funding} onChange={(e) => setForm((f) => ({ ...f, funding: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
+          <input aria-label="Country (optional)" placeholder="Country (optional)" value={form.country} onChange={(e) => setForm((f) => ({ ...f, country: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
+          <input aria-label="Funding / salary (optional)" placeholder="Funding / salary (optional)" value={form.funding} onChange={(e) => setForm((f) => ({ ...f, funding: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
         </div>
         <label className="flex items-center gap-2 text-sm text-ink">
           <input type="checkbox" checked={form.remote} onChange={(e) => setForm((f) => ({ ...f, remote: e.target.checked }))} />
@@ -97,6 +97,7 @@ export default function RecruiterPostJobPage() {
                 <div key={i} className="flex items-center gap-2">
                   <span className="w-6 h-6 rounded-full bg-ink text-white text-[11px] font-semibold flex items-center justify-center flex-shrink-0">{i + 1}</span>
                   <input
+                    aria-label={`Screening question ${i + 1}`}
                     value={q}
                     onChange={(e) => setScreeningQuestions((qs) => qs.map((prev, idx) => (idx === i ? e.target.value : prev)))}
                     placeholder="e.g. How many years of experience do you have?"
@@ -124,27 +125,27 @@ export default function RecruiterPostJobPage() {
         )}
 
         <div className="grid grid-cols-2 gap-3">
-          <input type="date" value={form.deadline} onChange={(e) => setForm((f) => ({ ...f, deadline: e.target.value }))} placeholder="Deadline (optional)" className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
+          <input aria-label="Deadline (optional)" type="date" value={form.deadline} onChange={(e) => setForm((f) => ({ ...f, deadline: e.target.value }))} placeholder="Deadline (optional)" className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
           {form.applicationMethod === "EXTERNAL" && (
-            <input type="url" placeholder="Application URL" required value={form.applyUrl} onChange={(e) => setForm((f) => ({ ...f, applyUrl: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
+            <input aria-label="Application URL" type="url" placeholder="Application URL" required value={form.applyUrl} onChange={(e) => setForm((f) => ({ ...f, applyUrl: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
           )}
-          <input type="url" placeholder="Image URL (optional)" value={form.imageUrl} onChange={(e) => setForm((f) => ({ ...f, imageUrl: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
+          <input aria-label="Image URL (optional)" type="url" placeholder="Image URL (optional)" value={form.imageUrl} onChange={(e) => setForm((f) => ({ ...f, imageUrl: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
         </div>
         <div>
-          <label className="text-xs font-semibold text-ink/70 mb-1 block">Eligibility (who can apply)</label>
-          <FormattedTextarea value={form.eligibility} onChange={(v) => setForm((f) => ({ ...f, eligibility: v }))} minHeightClass="min-h-[70px]" />
+          <label htmlFor="post-job-eligibility" className="text-xs font-semibold text-ink/70 mb-1 block">Eligibility (who can apply)</label>
+          <FormattedTextarea id="post-job-eligibility" value={form.eligibility} onChange={(v) => setForm((f) => ({ ...f, eligibility: v }))} minHeightClass="min-h-[70px]" />
         </div>
         <div>
-          <label className="text-xs font-semibold text-ink/70 mb-1 block">How to apply</label>
-          <FormattedTextarea value={form.howToApply} onChange={(v) => setForm((f) => ({ ...f, howToApply: v }))} minHeightClass="min-h-[70px]" />
+          <label htmlFor="post-job-how-to-apply" className="text-xs font-semibold text-ink/70 mb-1 block">How to apply</label>
+          <FormattedTextarea id="post-job-how-to-apply" value={form.howToApply} onChange={(v) => setForm((f) => ({ ...f, howToApply: v }))} minHeightClass="min-h-[70px]" />
         </div>
         <div>
-          <label className="text-xs font-semibold text-ink/70 mb-1 block">Documents needed</label>
-          <FormattedTextarea value={form.documentsNeeded} onChange={(v) => setForm((f) => ({ ...f, documentsNeeded: v }))} minHeightClass="min-h-[70px]" />
+          <label htmlFor="post-job-documents" className="text-xs font-semibold text-ink/70 mb-1 block">Documents needed</label>
+          <FormattedTextarea id="post-job-documents" value={form.documentsNeeded} onChange={(v) => setForm((f) => ({ ...f, documentsNeeded: v }))} minHeightClass="min-h-[70px]" />
         </div>
         <div>
-          <label className="text-xs font-semibold text-ink/70 mb-1 block">Benefits</label>
-          <FormattedTextarea value={form.benefits} onChange={(v) => setForm((f) => ({ ...f, benefits: v }))} minHeightClass="min-h-[70px]" />
+          <label htmlFor="post-job-benefits" className="text-xs font-semibold text-ink/70 mb-1 block">Benefits</label>
+          <FormattedTextarea id="post-job-benefits" value={form.benefits} onChange={(v) => setForm((f) => ({ ...f, benefits: v }))} minHeightClass="min-h-[70px]" />
         </div>
         <button type="submit" disabled={loading} className="bg-ink text-white rounded-lg py-3 text-sm font-semibold disabled:opacity-60">
           {loading ? "Submitting..." : "Submit for review"}

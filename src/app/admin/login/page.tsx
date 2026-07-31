@@ -132,17 +132,19 @@ function AdminLoginForm() {
         <div className="bg-white/5 border border-white/10 rounded-2xl p-6">
           <form onSubmit={handleSubmit} className="space-y-3.5">
             {error && (
-              <div className="bg-coral/10 border border-coral/30 text-coral text-[13px] rounded-lg px-3.5 py-2.5">
+              <div role="alert" aria-live="polite" className="bg-coral/10 border border-coral/30 text-coral text-[13px] rounded-lg px-3.5 py-2.5">
                 {error}
               </div>
             )}
             {!awaitingCode ? (
               <>
                 <div>
-                  <label className="text-xs font-semibold text-white/60 mb-1.5 block">Email</label>
+                  <label htmlFor="admin-login-email" className="text-xs font-semibold text-white/60 mb-1.5 block">Email</label>
                   <input
+                    id="admin-login-email"
                     type="email"
                     required
+                    autoComplete="username"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="admin@nextlevelhub.com"
@@ -150,10 +152,12 @@ function AdminLoginForm() {
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-white/60 mb-1.5 block">Password</label>
+                  <label htmlFor="admin-login-password" className="text-xs font-semibold text-white/60 mb-1.5 block">Password</label>
                   <PasswordInput
+                    id="admin-login-password"
                     dark
                     required
+                    autoComplete="current-password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
@@ -162,8 +166,9 @@ function AdminLoginForm() {
               </>
             ) : (
               <div>
-                <label className="text-xs font-semibold text-white/60 mb-1.5 block">6-digit code from your authenticator app</label>
+                <label htmlFor="admin-login-code" className="text-xs font-semibold text-white/60 mb-1.5 block">6-digit code from your authenticator app</label>
                 <CodeInput
+                  id="admin-login-code"
                   dark
                   autoFocus
                   value={code}

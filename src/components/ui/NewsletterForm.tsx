@@ -35,8 +35,10 @@ export default function NewsletterForm() {
     <div className="w-full md:w-auto">
       <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-2.5 w-full md:w-auto">
         <input
+          aria-label="Email address"
           type="email"
           required
+          autoComplete="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="you@email.com"
@@ -50,7 +52,7 @@ export default function NewsletterForm() {
           {loading ? "Joining..." : "Get started →"}
         </button>
       </form>
-      {error && <p className="text-coral text-xs mt-2">{error}</p>}
+      {error && <p role="alert" aria-live="polite" className="text-coral text-xs mt-2">{error}</p>}
     </div>
   );
 }

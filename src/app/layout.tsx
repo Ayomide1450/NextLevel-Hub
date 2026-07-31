@@ -12,6 +12,7 @@ import "@fontsource/ibm-plex-mono/400.css";
 import "@fontsource/ibm-plex-mono/500.css";
 import "@fontsource/ibm-plex-mono/600.css";
 import SessionProviderWrapper from "@/components/SessionProviderWrapper";
+import SkipToContent from "@/components/SkipToContent";
 import HelpWidget from "@/components/HelpWidget";
 import OfflineBanner from "@/components/OfflineBanner";
 import { Suspense } from "react";
@@ -87,6 +88,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="en" style={fontStyle}>
       <body className="font-body bg-paper text-ink antialiased">
+        <SkipToContent />
         <Suspense fallback={null}>
           <PostHogPageView />
         </Suspense>

@@ -201,8 +201,9 @@ export default function SettingsForm({
         <h3 className="text-base font-semibold text-ink mb-4">Account</h3>
         <div className="space-y-3.5">
           <div>
-            <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Full name</label>
+            <label htmlFor="settings-name" className="text-xs font-semibold text-ink/70 mb-1.5 block">Full name</label>
             <input
+              id="settings-name"
               defaultValue={name}
               disabled
               className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm bg-muted text-ink/50"
@@ -212,8 +213,9 @@ export default function SettingsForm({
             </p>
           </div>
           <div>
-            <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Email</label>
+            <label htmlFor="settings-email" className="text-xs font-semibold text-ink/70 mb-1.5 block">Email</label>
             <input
+              id="settings-email"
               defaultValue={email}
               disabled
               className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm bg-muted text-ink/50"
@@ -228,20 +230,24 @@ export default function SettingsForm({
               </button>
             ) : (
               <div className="mt-2.5 p-3.5 bg-muted rounded-xl space-y-2.5">
-                {emailChangeError && <p className="text-xs text-coral">{emailChangeError}</p>}
+                {emailChangeError && <p role="alert" aria-live="polite" className="text-xs text-coral">{emailChangeError}</p>}
                 {emailChangeSent ? (
                   <p className="text-xs text-teal">{emailChangeSent}</p>
                 ) : (
                   <>
                     <input
+                      aria-label="Current password"
                       type="password"
+                      autoComplete="current-password"
                       placeholder="Current password"
                       value={emailChangePassword}
                       onChange={(e) => setEmailChangePassword(e.target.value)}
                       className="w-full border-[1.5px] border-line-2 rounded-lg px-3 py-2 text-sm"
                     />
                     <input
+                      aria-label="New email address"
                       type="email"
+                      autoComplete="email"
                       placeholder="New email address"
                       value={newEmail}
                       onChange={(e) => setNewEmail(e.target.value)}
@@ -271,8 +277,9 @@ export default function SettingsForm({
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Gender</label>
+              <label htmlFor="settings-gender" className="text-xs font-semibold text-ink/70 mb-1.5 block">Gender</label>
               <select
+                id="settings-gender"
                 value={form.gender}
                 onChange={(e) => setForm((f) => ({ ...f, gender: e.target.value }))}
                 className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm bg-white"
@@ -284,8 +291,9 @@ export default function SettingsForm({
               </select>
             </div>
             <div>
-              <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Phone</label>
+              <label htmlFor="settings-phone" className="text-xs font-semibold text-ink/70 mb-1.5 block">Phone</label>
               <PhoneInput
+                id="settings-phone"
                 international
                 defaultCountry="NG"
                 value={form.phone}
@@ -295,8 +303,9 @@ export default function SettingsForm({
             </div>
           </div>
           <div>
-            <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Country</label>
+            <label htmlFor="settings-country" className="text-xs font-semibold text-ink/70 mb-1.5 block">Country</label>
             <select
+              id="settings-country"
               value={form.country}
               onChange={(e) => setForm((f) => ({ ...f, country: e.target.value }))}
               className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm bg-white"
@@ -308,8 +317,9 @@ export default function SettingsForm({
             </select>
           </div>
           <div>
-            <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Highest qualification</label>
+            <label htmlFor="settings-education" className="text-xs font-semibold text-ink/70 mb-1.5 block">Highest qualification</label>
             <select
+              id="settings-education"
               value={form.education}
               onChange={(e) => setForm((f) => ({ ...f, education: e.target.value }))}
               className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm bg-white"
@@ -321,9 +331,11 @@ export default function SettingsForm({
             </select>
           </div>
           <div>
-            <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Portfolio website</label>
+            <label htmlFor="settings-portfolio" className="text-xs font-semibold text-ink/70 mb-1.5 block">Portfolio website</label>
             <input
+              id="settings-portfolio"
               type="url"
+              autoComplete="url"
               value={form.portfolioUrl}
               onChange={(e) => setForm((f) => ({ ...f, portfolioUrl: e.target.value }))}
               placeholder="https://yourportfolio.com"
@@ -331,8 +343,9 @@ export default function SettingsForm({
             />
           </div>
           <div>
-            <label className="text-xs font-semibold text-ink/70 mb-1.5 block">LinkedIn</label>
+            <label htmlFor="settings-linkedin" className="text-xs font-semibold text-ink/70 mb-1.5 block">LinkedIn</label>
             <input
+              id="settings-linkedin"
               type="url"
               value={form.linkedinUrl}
               onChange={(e) => setForm((f) => ({ ...f, linkedinUrl: e.target.value }))}
@@ -358,7 +371,7 @@ export default function SettingsForm({
             </div>
           </div>
         </div>
-        {error && <p className="text-coral text-[13px] mt-3">{error}</p>}
+        {error && <p role="alert" aria-live="polite" className="text-coral text-[13px] mt-3">{error}</p>}
         <button
           onClick={handleSave}
           disabled={saving}

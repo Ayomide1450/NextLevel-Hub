@@ -86,10 +86,12 @@ export default function ContactPage() {
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-3.5">
-            {error && <div className="bg-coral/10 border border-coral/30 text-coral text-sm rounded-lg px-3.5 py-2.5">{error}</div>}
+            {error && <div role="alert" aria-live="polite" className="bg-coral/10 border border-coral/30 text-coral text-sm rounded-lg px-3.5 py-2.5">{error}</div>}
             <input
+              aria-label="Your name"
               placeholder="Your name"
               required
+              autoComplete="name"
               value={form.name}
               onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
               className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm"
@@ -97,6 +99,7 @@ export default function ContactPage() {
             <EmailField id="contact-email" name="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} placeholder="Email" />
             <div className="grid sm:grid-cols-2 gap-3">
               <input
+                aria-label="Subject"
                 placeholder="Subject"
                 required
                 value={form.subject}
@@ -104,6 +107,7 @@ export default function ContactPage() {
                 className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm"
               />
               <select
+                aria-label="Category"
                 value={form.category}
                 onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
                 className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm bg-white"
@@ -116,6 +120,7 @@ export default function ContactPage() {
               </select>
             </div>
             <textarea
+              aria-label="Message"
               placeholder="Message"
               required
               value={form.message}

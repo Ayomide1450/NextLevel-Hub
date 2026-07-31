@@ -1,4 +1,6 @@
-import { Star, BadgeCheck } from "lucide-react";
+"use client";
+import { useState } from "react";
+import { Star, BadgeCheck, Pause, Play } from "lucide-react";
 
 type Testimonial = {
   quote: string;
@@ -42,15 +44,31 @@ function TestimonialCard({ t }: { t: Testimonial }) {
  * and the CSS animation translates exactly -50% (see .animate-marquee in
  * globals.css), so the loop point is invisible: as the first copy scrolls
  * fully offscreen, the second copy is in the exact same position, making it
- * look like it never stops. Pausing on hover is also pure CSS
- * (.marquee-paused:hover) — no JS state needed for either behavior.
+ * look like it never stops. Hover-pause is pure CSS (.marquee-paused:hover);
+ * the explicit pause button below toggles .marquee-force-paused so keyboard
+ * and touch users (who can't "hover") have a way to stop continuously-moving
+ * content per WCAG 2.2.2.
  */
 export default function TestimonialCarousel({ testimonials }: { testimonials: Testimonial[] }) {
+  const [paused, setPaused] = useState(false);
+
   return (
-    <div className="marquee-paused relative overflow-hidden" style={{
-      maskImage: "linear-gradient(to right, transparent, black 5%, black 95%, transparent)",
-      WebkitMaskImage: "linear-gradient(to right, transparent, black 5%, black 95%, transparent)",
-    }}>
+    <div
+      className={`marquee-paused relative overflow-hidden ${paused ? "marquee-force-paused" : ""}`}
+      style={{
+        maskImage: "linear-gradient(to right, transparent, black 5%, black 95%, transparent)",
+        WebkitMaskImage: "linear-gradient(to right, transparent, black 5%, black 95%, transparent)",
+      }}
+    >
+      <button
+        type="button"
+        onClick={() => setPaused((p) => !p)}
+        aria-pressed={paused}
+        aria-label={paused ? "Play testimonial scroll" : "Pause testimonial scroll"}
+        className="absolute top-2 right-2 z-10 w-8 h-8 rounded-full bg-white/80 backdrop-blur border border-line flex items-center justify-center text-ink/70 hover:text-ink"
+      >
+        {paused ? <Play size={14} /> : <Pause size={14} />}
+      </button>
       <div className="animate-marquee flex gap-5 w-max">
         {[...testimonials, ...testimonials].map((t, i) => (
           <TestimonialCard key={i} t={t} />

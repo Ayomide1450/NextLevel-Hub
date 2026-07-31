@@ -25,10 +25,14 @@ export default function FormattedTextarea({
   value,
   onChange,
   minHeightClass = "min-h-[140px]",
+  id,
+  "aria-label": ariaLabel,
 }: {
   value: string;
   onChange: (next: string) => void;
   minHeightClass?: string;
+  id?: string;
+  "aria-label"?: string;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const [mode, setMode] = useState<"write" | "preview">("write");
@@ -119,6 +123,8 @@ export default function FormattedTextarea({
       {mode === "write" ? (
         <textarea
           ref={ref}
+          id={id}
+          aria-label={ariaLabel}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={handleKeyDown}

@@ -1,7 +1,8 @@
 "use client";
+import { useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
-import { GraduationCap } from "lucide-react";
+import { GraduationCap, Menu, X } from "lucide-react";
 
 // Marketing nav — see Document 03, section 3.1.
 //
@@ -12,15 +13,23 @@ import { GraduationCap } from "lucide-react";
 // fully intact underneath. Client component (not `auth()` from lib/prisma)
 // specifically so this can keep being imported directly by "use client"
 // pages like /contact and /support, which a server component can't be.
+const NAV_LINKS = [
+  { href: "/opportunities", label: "Opportunities" },
+  { href: "/how-it-works", label: "How it works" },
+  { href: "/for-recruiters", label: "For Recruiters" },
+  { href: "/pricing", label: "Pricing" },
+];
+
 export default function Navbar() {
   const { data: session, status } = useSession();
   const isAuthed = status === "authenticated";
   const accountType = session?.user?.accountType;
   const role = session?.user?.role;
   const dashboardHref = accountType === "admin" ? "/admin" : role === "RECRUITER" ? "/recruiter/dashboard" : "/app/dashboard";
+  const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
-    <div className="max-w-[1320px] mx-auto px-4 sm:px-8">
+    <div className="max-w-[1320px] mx-auto px-4 sm:px-8 relative">
       <nav className="flex items-center justify-between py-4 sm:py-6 gap-2">
         <Link href="/" className="flex items-center gap-1.5 sm:gap-2.5 font-display font-bold text-base sm:text-lg text-ink shrink-0">
           <span className="w-7 h-7 sm:w-[30px] sm:h-[30px] rounded-lg bg-ink flex items-center justify-center shrink-0">
@@ -29,10 +38,9 @@ export default function Navbar() {
           <span className="hidden sm:inline">NextLevel Hub</span>
         </Link>
         <div className="hidden md:flex gap-9 text-sm font-medium text-ink/65">
-          <Link href="/opportunities" className="hover:text-ink">Opportunities</Link>
-          <Link href="/how-it-works" className="hover:text-ink">How it works</Link>
-          <Link href="/for-recruiters" className="hover:text-ink">For Recruiters</Link>
-          <Link href="/pricing" className="hover:text-ink">Pricing</Link>
+          {NAV_LINKS.map((link) => (
+            <Link key={link.href} href={link.href} className="hover:text-ink">{link.label}</Link>
+          ))}
         </div>
         <div className="flex items-center gap-2.5 sm:gap-5 text-xs sm:text-sm font-semibold shrink-0">
           {isAuthed ? (
@@ -53,8 +61,35 @@ export default function Navbar() {
               </Link>
             </>
           )}
+          <button
+            type="button"
+            onClick={() => setMobileOpen((open) => !open)}
+            aria-expanded={mobileOpen}
+            aria-controls="mobile-nav-menu"
+            aria-label={mobileOpen ? "Close menu" : "Open menu"}
+            className="md:hidden text-ink"
+          >
+            {mobileOpen ? <X size={22} /> : <Menu size={22} />}
+          </button>
         </div>
       </nav>
+      {mobileOpen && (
+        <div
+          id="mobile-nav-menu"
+          className="md:hidden absolute left-4 right-4 top-full mb-4 bg-white border border-line rounded-2xl shadow-lg z-50 flex flex-col py-2"
+        >
+          {NAV_LINKS.map((link) => (
+            <Link
+              key={link.href}
+              href={link.href}
+              onClick={() => setMobileOpen(false)}
+              className="px-5 py-3 text-sm font-medium text-ink/75 hover:text-ink hover:bg-muted/50"
+            >
+              {link.label}
+            </Link>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

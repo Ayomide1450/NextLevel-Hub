@@ -16,6 +16,7 @@ export default function EmailField({
   onChange,
   placeholder = "you@email.com",
   required = true,
+  autoComplete = "email",
 }: {
   id: string;
   name: string;
@@ -23,6 +24,7 @@ export default function EmailField({
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   placeholder?: string;
   required?: boolean;
+  autoComplete?: string;
 }) {
   const touched = value.length > 0;
   const valid = isValidEmail(value);
@@ -34,6 +36,7 @@ export default function EmailField({
         name={name}
         type="email"
         required={required}
+        autoComplete={autoComplete}
         value={value}
         onChange={onChange}
         placeholder={placeholder}

@@ -330,6 +330,7 @@ function SignupForm() {
                 id="signup-name"
                 name="name"
                 required
+                autoComplete="name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Your name"
@@ -346,6 +347,7 @@ function SignupForm() {
                 id="signup-password"
                 name="password"
                 required
+                autoComplete="new-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="8+ characters"
@@ -358,6 +360,7 @@ function SignupForm() {
                 id="signup-confirm-password"
                 name="confirmPassword"
                 required
+                autoComplete="new-password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="••••••••"

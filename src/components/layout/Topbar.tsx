@@ -74,7 +74,7 @@ export default function Topbar({ onMenuClick }: { onMenuClick?: () => void }) {
           // eslint-disable-next-line @next/next/no-img-element -- external Supabase Storage URL, not a local asset
           <img
             src={session.user.image}
-            alt=""
+            alt="Your profile photo"
             className="w-9 h-9 rounded-full object-cover border border-line"
           />
         ) : (

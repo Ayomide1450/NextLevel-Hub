@@ -58,24 +58,24 @@ export default function CareerApplyForm() {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-3">
-      {error && <p className="text-xs text-coral">{error}</p>}
-      <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
-      <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Your email" className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
-      <select value={roleType} onChange={(e) => setRoleType(e.target.value)} className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm bg-white">
+      {error && <p role="alert" aria-live="polite" className="text-xs text-coral">{error}</p>}
+      <input aria-label="Your name" autoComplete="name" required value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
+      <input aria-label="Your email" autoComplete="email" required type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Your email" className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
+      <select aria-label="Role type" value={roleType} onChange={(e) => setRoleType(e.target.value)} className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm bg-white">
         <option value="JOB">Job</option>
         <option value="INTERNSHIP">Internship</option>
         <option value="VOLUNTEER">Volunteer</option>
       </select>
-      <textarea required value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Tell us why you'd be a good fit" className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm min-h-[90px]" />
-      <textarea value={coverLetter} onChange={(e) => setCoverLetter(e.target.value)} placeholder="Cover letter (optional)" className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm min-h-[90px]" />
+      <textarea aria-label="Tell us why you'd be a good fit" required value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Tell us why you'd be a good fit" className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm min-h-[90px]" />
+      <textarea aria-label="Cover letter (optional)" value={coverLetter} onChange={(e) => setCoverLetter(e.target.value)} placeholder="Cover letter (optional)" className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm min-h-[90px]" />
 
       <div className="grid sm:grid-cols-2 gap-3">
-        <input type="url" value={resumeUrl} onChange={(e) => setResumeUrl(e.target.value)} placeholder="Resume link" className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
-        <input type="url" value={portfolioUrl} onChange={(e) => setPortfolioUrl(e.target.value)} placeholder="Portfolio link" className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
-        <input type="url" value={linkedinUrl} onChange={(e) => setLinkedinUrl(e.target.value)} placeholder="LinkedIn URL" className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
-        <input type="url" value={githubUrl} onChange={(e) => setGithubUrl(e.target.value)} placeholder="GitHub URL" className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
+        <input aria-label="Resume link" type="url" value={resumeUrl} onChange={(e) => setResumeUrl(e.target.value)} placeholder="Resume link" className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
+        <input aria-label="Portfolio link" type="url" value={portfolioUrl} onChange={(e) => setPortfolioUrl(e.target.value)} placeholder="Portfolio link" className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
+        <input aria-label="LinkedIn URL" type="url" value={linkedinUrl} onChange={(e) => setLinkedinUrl(e.target.value)} placeholder="LinkedIn URL" className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
+        <input aria-label="GitHub URL" type="url" value={githubUrl} onChange={(e) => setGithubUrl(e.target.value)} placeholder="GitHub URL" className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
       </div>
-      <input type="url" value={personalWebsite} onChange={(e) => setPersonalWebsite(e.target.value)} placeholder="Personal website (optional)" className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
+      <input aria-label="Personal website (optional)" type="url" value={personalWebsite} onChange={(e) => setPersonalWebsite(e.target.value)} placeholder="Personal website (optional)" className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
 
       <button
         type="submit"

@@ -47,7 +47,8 @@ body {
 .animate-marquee {
   animation: marquee-scroll 65s linear infinite;
 }
-.marquee-paused:hover .animate-marquee {
+.marquee-paused:hover .animate-marquee,
+.marquee-force-paused .animate-marquee {
   animation-play-state: paused;
 }
 

@@ -140,6 +140,7 @@ export default function ApplicantRow({
           </div>
 
           <select
+            aria-label={`Status for ${name}`}
             value={status}
             onChange={(e) => {
               if (NOTIFIABLE.includes(e.target.value) && e.target.value !== status) {
@@ -160,6 +161,7 @@ export default function ApplicantRow({
                 Moving to <span className="text-gold-deep">{pendingStatus}</span> — add a message for the candidate (they&apos;ll get this by email):
               </p>
               <textarea
+                aria-label="Message for the candidate"
                 value={messageDraft}
                 onChange={(e) => setMessageDraft(e.target.value)}
                 placeholder={pendingStatus === "REJECTED" ? "Optional — a considerate note goes a long way" : "Optional — e.g. interview details or next steps"}
@@ -214,10 +216,11 @@ export default function ApplicantRow({
               </button>
             ) : (
               <div className="w-full">
-                <label className="text-[11px] font-semibold text-ink/65 mb-1.5 flex items-center gap-1.5">
+                <label htmlFor={`schedule-date-${id}`} className="text-[11px] font-semibold text-ink/65 mb-1.5 flex items-center gap-1.5">
                   <CalendarClock size={13} className="text-ink/40" /> Interview date &amp; time
                 </label>
                 <input
+                  id={`schedule-date-${id}`}
                   type="datetime-local"
                   value={scheduleDate}
                   onChange={(e) => setScheduleDate(e.target.value)}
@@ -234,6 +237,7 @@ export default function ApplicantRow({
           </div>
 
           <input
+            aria-label="Your notes on this candidate"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             onBlur={() => updateApplication({ recruiterNotes: notes })}

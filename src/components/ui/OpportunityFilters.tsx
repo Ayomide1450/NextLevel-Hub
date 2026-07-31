@@ -39,7 +39,7 @@ export default function OpportunityFilters({
 
   return (
     <div className="flex flex-wrap items-center gap-2.5">
-      <select value={category} onChange={(e) => updateParam("category", e.target.value || null)} className={selectClass}>
+      <select aria-label="Filter by category" value={category} onChange={(e) => updateParam("category", e.target.value || null)} className={selectClass}>
         <option value="">All categories</option>
         {Object.entries(categoryLabels).map(([value, label]) => (
           <option key={value} value={value}>{label}</option>
@@ -47,7 +47,7 @@ export default function OpportunityFilters({
       </select>
 
       {countries.length > 0 && (
-        <select value={country} onChange={(e) => updateParam("country", e.target.value || null)} className={selectClass}>
+        <select aria-label="Filter by country" value={country} onChange={(e) => updateParam("country", e.target.value || null)} className={selectClass}>
           <option value="">All countries</option>
           {countries.map((c) => (
             <option key={c} value={c}>{c}</option>
@@ -65,7 +65,7 @@ export default function OpportunityFilters({
         Remote only
       </button>
 
-      <select value={sort} onChange={(e) => updateParam("sort", e.target.value || null)} className={selectClass}>
+      <select aria-label="Sort by" value={sort} onChange={(e) => updateParam("sort", e.target.value || null)} className={selectClass}>
         <option value="">{q ? "Relevance" : "Newest"}</option>
         {q && <option value="newest">Newest</option>}
         <option value="closing">Closing soon</option>

@@ -449,7 +449,7 @@ export default function OpportunityForm({
           // eslint-disable-next-line @next/next/no-img-element -- a quick admin-only preview thumbnail, not worth next/image's optimization overhead for this
           <img
             src={form.imageUrl}
-            alt=""
+            alt={form.title ? `Preview of cover image for ${form.title}` : "Preview of opportunity cover image"}
             className="mt-2 w-full h-28 object-cover rounded-xl border border-line"
           />
         )}

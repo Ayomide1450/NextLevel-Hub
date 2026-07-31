@@ -13,6 +13,8 @@ export default function PasswordInput({
   placeholder,
   required,
   autoFocus,
+  autoComplete,
+  "aria-label": ariaLabel,
   className,
   dark,
 }: {
@@ -23,6 +25,8 @@ export default function PasswordInput({
   placeholder?: string;
   required?: boolean;
   autoFocus?: boolean;
+  autoComplete?: string;
+  "aria-label"?: string;
   className?: string;
   dark?: boolean;
 }) {
@@ -39,6 +43,8 @@ export default function PasswordInput({
         type={visible ? "text" : "password"}
         required={required}
         autoFocus={autoFocus}
+        autoComplete={autoComplete}
+        aria-label={ariaLabel}
         value={value}
         onChange={onChange}
         placeholder={placeholder}

@@ -66,12 +66,14 @@ export default function ResetPasswordPage() {
     <AuthShell title="Set a new password" subtitle="Choose something you haven't used before.">
       <form onSubmit={handleSubmit} className="space-y-3.5">
         {error && (
-          <div className="bg-coral/10 border border-coral/30 text-coral text-[13px] rounded-lg px-3.5 py-2.5">{error}</div>
+          <div role="alert" aria-live="polite" className="bg-coral/10 border border-coral/30 text-coral text-[13px] rounded-lg px-3.5 py-2.5">{error}</div>
         )}
         <div>
-          <label className="text-xs font-semibold text-ink/70 mb-1.5 block">New password</label>
+          <label htmlFor="reset-password-new" className="text-xs font-semibold text-ink/70 mb-1.5 block">New password</label>
           <PasswordInput
+            id="reset-password-new"
             required
+            autoComplete="new-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="8+ characters"
@@ -79,9 +81,11 @@ export default function ResetPasswordPage() {
           <PasswordStrengthChecklist password={password} />
         </div>
         <div>
-          <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Confirm new password</label>
+          <label htmlFor="reset-password-confirm" className="text-xs font-semibold text-ink/70 mb-1.5 block">Confirm new password</label>
           <PasswordInput
+            id="reset-password-confirm"
             required
+            autoComplete="new-password"
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
             placeholder="Re-enter your password"

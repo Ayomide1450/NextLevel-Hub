@@ -117,7 +117,7 @@ export default function ApplyForm({
           <FileWarning size={16} /> Add a resume to apply
         </div>
         <p className="text-sm text-ink/65 mb-3">Recruiters reviewing internal applications expect a resume on file.</p>
-        {error && <p className="text-xs text-coral mb-2">{error}</p>}
+        {error && <p role="alert" aria-live="polite" className="text-xs text-coral mb-2">{error}</p>}
         <label className="block border-2 border-dashed border-gold/40 rounded-xl p-5 cursor-pointer hover:border-gold/70 transition-colors text-center">
           <span className="text-sm font-semibold text-ink/70">{uploadingResume ? "Uploading..." : "Click to upload your resume — PDF or Word"}</span>
           <input
@@ -136,7 +136,7 @@ export default function ApplyForm({
     <div className="bg-white border border-line rounded-2xl overflow-hidden">
       {error && (
         <div className="bg-coral/10 border-b border-coral/20 px-6 py-3">
-          <p className="text-xs text-coral font-medium">{error}</p>
+          <p role="alert" aria-live="polite" className="text-xs text-coral font-medium">{error}</p>
         </div>
       )}
 
@@ -145,7 +145,7 @@ export default function ApplyForm({
           <h3 className="text-sm font-semibold text-ink">Screening questions</h3>
           {questions.map((q, i) => (
             <div key={q.id}>
-              <label className="text-sm text-ink/80 mb-1.5 flex gap-2">
+              <label htmlFor={`apply-question-${q.id}`} className="text-sm text-ink/80 mb-1.5 flex gap-2">
                 <span className="font-mono text-xs text-ink/40 mt-0.5">{i + 1}.</span>
                 <span>
                   {q.question}
@@ -153,6 +153,7 @@ export default function ApplyForm({
                 </span>
               </label>
               <textarea
+                id={`apply-question-${q.id}`}
                 value={answers[q.id] || ""}
                 onChange={(e) => setAnswers((a) => ({ ...a, [q.id]: e.target.value }))}
                 className="w-full border border-line-2 rounded-lg px-3 py-2 text-sm min-h-[70px]"
@@ -163,8 +164,9 @@ export default function ApplyForm({
       )}
 
       <div className="p-6">
-        <label className="text-xs font-semibold text-ink/70 mb-1.5 block">A note for the recruiter (optional)</label>
+        <label htmlFor="apply-note" className="text-xs font-semibold text-ink/70 mb-1.5 block">A note for the recruiter (optional)</label>
         <textarea
+          id="apply-note"
           value={note}
           onChange={(e) => setNote(e.target.value)}
           placeholder="Anything you'd like to add — why you're a fit, availability, etc."

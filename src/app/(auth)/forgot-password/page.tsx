@@ -46,17 +46,19 @@ export default function ForgotPasswordPage() {
       ) : (
         <form onSubmit={handleSubmit} className="space-y-3.5">
           <div>
-            <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Email</label>
+            <label htmlFor="forgot-password-email" className="text-xs font-semibold text-ink/70 mb-1.5 block">Email</label>
             <input
+              id="forgot-password-email"
               type="email"
               required
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@email.com"
               className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm"
             />
           </div>
-          {error && <div className="text-coral text-xs bg-coral/10 border border-coral/30 rounded-lg px-3.5 py-2.5">{error}</div>}
+          {error && <div role="alert" aria-live="polite" className="text-coral text-xs bg-coral/10 border border-coral/30 rounded-lg px-3.5 py-2.5">{error}</div>}
           <button
             type="submit"
             disabled={loading}
