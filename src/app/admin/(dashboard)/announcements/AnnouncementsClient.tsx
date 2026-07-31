@@ -8,6 +8,8 @@ export default function AnnouncementsClient() {
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState(false);
   const [sentCount, setSentCount] = useState<number | null>(null);
+  const [pendingApproval, setPendingApproval] = useState(false);
+  const [error, setError] = useState("");
   const [recent, setRecent] = useState<Notification[]>([]);
 
   useEffect(() => {
@@ -20,6 +22,8 @@ export default function AnnouncementsClient() {
     if (!message.trim()) return;
     setSending(true);
     setSentCount(null);
+    setPendingApproval(false);
+    setError("");
     const res = await fetch("/api/admin/announcements", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -27,16 +31,23 @@ export default function AnnouncementsClient() {
     });
     const data = await res.json();
     setSending(false);
-    if (res.ok) {
-      setSentCount(data.sentTo);
-      setMessage("");
+    if (!res.ok) {
+      setError(data.error || "Something went wrong.");
+      return;
     }
+    if (data.requested) {
+      setPendingApproval(true);
+    } else {
+      setSentCount(data.sentTo);
+    }
+    setMessage("");
   }
 
   return (
     <>
       <div className="bg-white border border-line rounded-2xl p-6 mb-8">
         <textarea
+          aria-label="Announcement text"
           value={message}
           onChange={(e) => setMessage(e.target.value)}
           placeholder="Announcement text..."
@@ -45,6 +56,12 @@ export default function AnnouncementsClient() {
         />
         {sentCount !== null && (
           <p className="text-teal text-sm mb-3">Sent to {sentCount} users.</p>
+        )}
+        {pendingApproval && (
+          <p className="text-gold-deep text-sm mb-3">Sent for Master approval — this hasn&apos;t gone out yet.</p>
+        )}
+        {error && (
+          <p role="alert" aria-live="polite" className="text-coral text-sm mb-3">{error}</p>
         )}
         <button
           onClick={handleSend}

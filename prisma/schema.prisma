@@ -575,6 +575,12 @@ model Payment {
 enum CampaignStatus {
   DRAFT
   SCHEDULED
+  // A STAFF/MANAGER admin hit "Send now" but can't unilaterally broadcast —
+  // same STAFF/MANAGER-requests-MASTER+-approves pattern as the opportunity
+  // deletion chain and SecurityActionRequest, applied here because blasting
+  // every user is just as hard to take back as deleting content or locking
+  // an account.
+  PENDING_APPROVAL
   SENT
 }
 
@@ -582,15 +588,22 @@ enum CampaignStatus {
 // users. Distinct from Announcements (which broadcast one message to
 // everyone immediately) — Campaigns support audience targeting and scheduling.
 model Campaign {
-  id          String         @id @default(cuid())
-  title       String
-  message     String
-  audience    String         @default("ALL") // "ALL", "PREMIUM", "USER"
-  status      CampaignStatus @default(DRAFT)
-  scheduledAt DateTime?
-  sentAt      DateTime?
-  createdBy   String?        // AdminUser.id — plain string, no relation (same reasoning as Opportunity's deletion-chain fields)
-  createdAt   DateTime       @default(now())
+  id                String         @id @default(cuid())
+  title             String
+  message           String
+  audience          String         @default("ALL") // "ALL", "PREMIUM", "USER"
+  status            CampaignStatus @default(DRAFT)
+  scheduledAt       DateTime?
+  sentAt            DateTime?
+  createdBy         String?        // AdminUser.id — plain string, no relation (same reasoning as Opportunity's deletion-chain fields)
+  // Plain string columns, not relations, so an admin account can be
+  // rotated/deleted without cascading into campaign history — same reasoning
+  // as Opportunity's deletion-chain fields and AdminAuditLog's adminName.
+  requestedById     String?
+  requestedByName   String?
+  approvedById      String?
+  approvedByName    String?
+  createdAt         DateTime       @default(now())
 }
 
 // Backs the "Your seat is ready" homepage signup form — not tied to a User
@@ -791,6 +804,25 @@ model SecurityActionRequest {
   reviewedByName   String?
   createdAt        DateTime @default(now())
   reviewedAt       DateTime?
+
+  @@index([status])
+}
+
+// Same STAFF/MANAGER-requests-MASTER+-approves pattern as
+// SecurityActionRequest above, applied to the "Broadcast to all users"
+// Announcements feature — instant, unfiltered access to every user's inbox
+// is just as serious as a suspend/force-reset, so it shouldn't be
+// unilaterally available to every admin rank either.
+model AnnouncementRequest {
+  id              String    @id @default(cuid())
+  message         String
+  status          String    @default("PENDING") // PENDING | APPROVED | REJECTED
+  requestedById   String
+  requestedByName String
+  reviewedById    String?
+  reviewedByName  String?
+  createdAt       DateTime  @default(now())
+  reviewedAt      DateTime?
 
   @@index([status])
 }

@@ -42,8 +42,12 @@ export default function CampaignsClient() {
 
   async function handleSend(id: string) {
     setSendingId(id);
-    await fetch(`/api/admin/campaigns/${id}/send`, { method: "POST" });
+    const res = await fetch(`/api/admin/campaigns/${id}/send`, { method: "POST" });
     setSendingId(null);
+    if (!res.ok) {
+      const data = await res.json();
+      alert(data.error || "Something went wrong.");
+    }
     load();
   }
 
@@ -96,8 +100,11 @@ export default function CampaignsClient() {
           <div>
             <div className="font-semibold text-ink text-sm">{c.title}</div>
             <div className="text-ink/50 text-xs mt-1">{c.audience} · {c.status}</div>
+            {c.status === "PENDING_APPROVAL" && (
+              <div className="text-gold-deep text-xs mt-1">Awaiting Master approval — hasn&apos;t gone out yet.</div>
+            )}
           </div>
-          {c.status !== "SENT" && (
+          {c.status !== "SENT" && c.status !== "PENDING_APPROVAL" && (
             <button
               onClick={() => handleSend(c.id)}
               disabled={sendingId === c.id}

@@ -2,14 +2,18 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import SecurityRequestRow from "./SecurityRequestRow";
+import AnnouncementRequestRow from "./AnnouncementRequestRow";
+import CampaignApprovalRow from "./CampaignApprovalRow";
 import BannedIpRow from "./BannedIpRow";
 
 export default async function SecurityRequestsPage() {
   const admin = await getVerifiedAdmin("MASTER");
   if (!admin) redirect("/admin");
 
-  const [requests, bannedIps] = await Promise.all([
+  const [requests, announcementRequests, pendingCampaigns, bannedIps] = await Promise.all([
     prisma.securityActionRequest.findMany({ where: { status: "PENDING" }, orderBy: { createdAt: "asc" } }),
+    prisma.announcementRequest.findMany({ where: { status: "PENDING" }, orderBy: { createdAt: "asc" } }),
+    prisma.campaign.findMany({ where: { status: "PENDING_APPROVAL" }, orderBy: { createdAt: "asc" } }),
     prisma.bannedIp.findMany({ where: { expiresAt: { gt: new Date() } }, orderBy: { bannedAt: "desc" } }),
   ]);
 
@@ -39,6 +43,37 @@ export default async function SecurityRequestsPage() {
             createdAt={r.createdAt.toISOString()}
             targetName={userMap.get(r.targetUserId)?.name || "Unknown"}
             targetEmail={userMap.get(r.targetUserId)?.email || "Unknown"}
+          />
+        ))}
+      </div>
+
+      <h2 className="font-display text-2xl text-ink font-semibold mb-1 mt-10">Pending Broadcasts</h2>
+      <p className="text-sm text-ink/65 mb-6">
+        Announcements and campaign sends requested by Staff/Manager — messaging every user is gated the same way as suspend/force-reset.
+      </p>
+
+      {announcementRequests.length === 0 && pendingCampaigns.length === 0 && (
+        <div className="bg-muted rounded-2xl p-10 text-center text-sm text-ink/40">Nothing pending review.</div>
+      )}
+
+      <div className="space-y-3">
+        {announcementRequests.map((r) => (
+          <AnnouncementRequestRow
+            key={r.id}
+            id={r.id}
+            message={r.message}
+            requestedByName={r.requestedByName}
+            createdAt={r.createdAt.toISOString()}
+          />
+        ))}
+        {pendingCampaigns.map((c) => (
+          <CampaignApprovalRow
+            key={c.id}
+            id={c.id}
+            title={c.title}
+            message={c.message}
+            audience={c.audience}
+            requestedByName={c.requestedByName}
           />
         ))}
       </div>

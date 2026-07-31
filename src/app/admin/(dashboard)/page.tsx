@@ -5,6 +5,7 @@ export default async function AdminOverviewPage() {
   const [
     userCount, opportunityCount, applicationCount, premiumCount,
     pendingSubmissions, pendingDeletions, pendingReports, pendingSecurityRequests,
+    pendingAnnouncementRequests, pendingCampaignSends,
     recentAuditLog,
   ] = await Promise.all([
     prisma.user.count(),
@@ -15,6 +16,8 @@ export default async function AdminOverviewPage() {
     prisma.opportunity.count({ where: { status: { in: ["PENDING_DELETION", "RECOMMENDED_DELETION"] } } }),
     prisma.opportunityReport.count({ where: { status: "PENDING" } }),
     prisma.securityActionRequest.count({ where: { status: "PENDING" } }),
+    prisma.announcementRequest.count({ where: { status: "PENDING" } }),
+    prisma.campaign.count({ where: { status: "PENDING_APPROVAL" } }),
     prisma.adminAuditLog.findMany({ orderBy: { createdAt: "desc" }, take: 6 }),
   ]);
 
@@ -23,6 +26,7 @@ export default async function AdminOverviewPage() {
     { label: "Deletion requests", value: pendingDeletions, href: "/admin/deletion-requests" },
     { label: "Reported listings", value: pendingReports, href: "/admin/opportunity-reports" },
     { label: "Security requests", value: pendingSecurityRequests, href: "/admin/security-requests" },
+    { label: "Pending broadcasts", value: pendingAnnouncementRequests + pendingCampaignSends, href: "/admin/security-requests" },
   ].filter((i) => i.value > 0);
 
   const stats = [
