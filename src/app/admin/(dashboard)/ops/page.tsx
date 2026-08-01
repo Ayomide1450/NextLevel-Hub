@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
-import { CheckCircle2, XCircle } from "lucide-react";
+import { CheckCircle2, XCircle, ChevronDown } from "lucide-react";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { analyzeIssue } from "@/lib/ops-ai-analysis";
 import { formatDateTime } from "@/lib/format";
@@ -10,6 +10,34 @@ import ErrorAnalyzer from "./ErrorAnalyzer";
 import ResolveErrorButton from "./ResolveErrorButton";
 import ResolveAllButton from "./ResolveAllButton";
 import ReplayViewer from "../session-replays/ReplayViewer";
+
+// Thin per-check signal strip (last N checks, oldest→newest, left→right) —
+// gives the same "is this actually flapping or was it one blip" read a
+// sparkline would, without pulling in a charting library for six bars.
+function SignalStrip({ checks }: { checks: { success: boolean }[] }) {
+  if (checks.length === 0) return null;
+  return (
+    <div className="flex items-end gap-[3px] h-4 mt-2">
+      {checks.map((c, i) => (
+        <span
+          key={i}
+          className={`w-[3px] rounded-full ${c.success ? "h-4 bg-teal-light/70" : "h-4 bg-coral"}`}
+        />
+      ))}
+    </div>
+  );
+}
+
+function MetricTile({ label, value, accent }: { label: string; value: string; accent?: "coral" | "gold" }) {
+  return (
+    <div className="bg-white border border-line rounded-2xl px-5 py-4">
+      <div className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-ink/45">{label}</div>
+      <div className={`font-display text-[26px] font-semibold mt-1 leading-tight ${accent === "coral" ? "text-coral" : accent === "gold" ? "text-gold-deep" : "text-ink"}`}>
+        {value}
+      </div>
+    </div>
+  );
+}
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -133,8 +161,14 @@ export default async function OpsDashboardPage() {
     const uptimePct = forTarget.length > 0 ? Math.round((successCount / forTarget.length) * 1000) / 10 : null;
     const last24h = checks24h.filter((c) => c.target === target);
     const failing24h = last24h.some((c) => !c.success);
-    return { target, uptimePct, totalChecks: forTarget.length, failing24h };
+    const recentForTarget = forTarget
+      .slice()
+      .sort((a, b) => a.checkedAt.getTime() - b.checkedAt.getTime())
+      .slice(-24);
+    return { target, uptimePct, totalChecks: forTarget.length, failing24h, recentForTarget };
   });
+  const uptimePcts = uptimeByTarget.map((t) => t.uptimePct).filter((p): p is number => p !== null);
+  const avgUptime = uptimePcts.length > 0 ? Math.round((uptimePcts.reduce((a, b) => a + b, 0) / uptimePcts.length) * 10) / 10 : null;
 
   // AI analysis only for the most recent 5 errors — keeps this page fast and
   // avoids burning AI calls analyzing the same old errors on every load.
@@ -156,21 +190,35 @@ export default async function OpsDashboardPage() {
   );
   const count7dBySource = Object.fromEntries(errorCountsBySource7d.map((r) => [r.source, r._count]));
   const totalLast24h = errorCountsBySource24h.reduce((sum, r) => sum + r._count, 0);
+  const activeGroupsCount = sourcesSortedByRecency.filter(
+    (source) => Date.now() - errorsBySource.get(source)![0].createdAt.getTime() <= DAY_MS
+  ).length;
 
   const anyFailing24h = uptimeByTarget.some((t) => t.failing24h) || !dbCheck.ok;
 
   return (
     <div>
       <div className="flex items-center gap-2.5 mb-1">
-        <span className="w-1.5 h-1.5 rounded-full bg-gold" />
+        <span className="relative flex w-1.5 h-1.5">
+          <span className={`absolute inline-flex h-full w-full rounded-full ${anyFailing24h ? "bg-coral" : "bg-gold"} opacity-75 animate-ping`} />
+          <span className={`relative inline-flex w-1.5 h-1.5 rounded-full ${anyFailing24h ? "bg-coral" : "bg-gold"}`} />
+        </span>
         <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink/40">Live Operations</span>
       </div>
       <h2 className="font-display text-2xl text-ink font-semibold mb-1">Operations Dashboard</h2>
       <p className="text-sm text-ink/65 mb-6">
         Synthetic checks run automatically roughly every 10 minutes (a scheduled GitHub Action, since Vercel&rsquo;s
-        plan caps native cron at twice a day) plus a daily housekeeping cron for backfills/cleanup. AI analysis
-        below is generated on-demand for recent errors, not stored permanently.
+        plan caps native cron at twice a day) plus a daily housekeeping cron for backfills/cleanup. Every error also
+        gets AI root-cause analysis the moment it&rsquo;s logged — the triage below is a live view, not a report you
+        have to ask for.
       </p>
+
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+        <MetricTile label="Avg 7d uptime" value={avgUptime !== null ? `${avgUptime}%` : "—"} accent={avgUptime !== null && avgUptime < 99 ? "coral" : undefined} />
+        <MetricTile label="Errors (24h)" value={String(totalLast24h)} accent={totalLast24h > 0 ? "gold" : undefined} />
+        <MetricTile label="Active issues" value={String(activeGroupsCount)} accent={activeGroupsCount > 0 ? "coral" : undefined} />
+        <MetricTile label="Checks run (24h)" value={String(checks24h.length)} />
+      </div>
 
       <div className="bg-ink rounded-[20px] p-6 text-white shadow-[0_30px_60px_-30px_rgba(18,32,59,0.55)] mb-8">
         <div className="flex items-center justify-between pb-4 border-b border-white/10 mb-5">
@@ -196,6 +244,7 @@ export default async function OpsDashboardPage() {
                   {t.uptimePct !== null ? `${t.uptimePct}%` : "—"}
                 </div>
                 <div className="text-[11px] text-white/35 mt-0.5">{t.totalChecks} checks recorded</div>
+                <SignalStrip checks={t.recentForTarget} />
               </div>
             ))}
           </div>
@@ -295,9 +344,8 @@ export default async function OpsDashboardPage() {
         </div>
       </div>
 
+      <h2 className="text-base font-semibold text-ink mb-1">All unresolved errors, grouped by page/route</h2>
       <ErrorAnalyzer />
-
-      <h2 className="text-base font-semibold text-ink mb-3">All unresolved errors, grouped by page/route</h2>
       {sourcesSortedByRecency.length === 0 && (
         <div className="bg-white border border-line rounded-2xl p-8 text-center text-sm text-ink/40 mb-8">
           Nothing unresolved — errors from AI routes and auth flows will show up here as they happen.
@@ -312,9 +360,10 @@ export default async function OpsDashboardPage() {
           // Badge it as stale instead of alarming-red once it's gone quiet.
           const isStale = Date.now() - errors[0].createdAt.getTime() > 24 * 60 * 60 * 1000;
           return (
-            <details key={source} className="bg-white border border-line rounded-2xl overflow-hidden">
-              <summary className="cursor-pointer flex justify-between items-center px-5 py-4 gap-3">
+            <details key={source} className="group bg-white border border-line rounded-2xl overflow-hidden">
+              <summary className="cursor-pointer flex justify-between items-center px-5 py-4 gap-3 [&::-webkit-details-marker]:hidden">
                 <span className="flex items-center gap-2 min-w-0">
+                  <ChevronDown size={15} className="text-ink/30 shrink-0 transition-transform group-open:rotate-180" />
                   <span className="font-mono text-sm text-teal font-semibold truncate">{source}</span>
                   {isStale && (
                     <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-ink/40 bg-muted px-2 py-0.5 rounded-full">
@@ -324,7 +373,7 @@ export default async function OpsDashboardPage() {
                 </span>
                 <span className="flex items-center gap-3 text-xs shrink-0">
                   <span className={`font-semibold ${isStale ? "text-ink/40" : "text-coral"}`}>{errors.length} shown</span>
-                  {!isStale && <span className="text-ink/40">most recent {formatDateTime(errors[0].createdAt)}</span>}
+                  {!isStale && <span className="text-ink/40 hidden sm:inline">most recent {formatDateTime(errors[0].createdAt)}</span>}
                   <ResolveAllButton source={source} count={errors.length} />
                 </span>
               </summary>
