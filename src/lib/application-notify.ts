@@ -91,3 +91,18 @@ export async function notifyScreeningRequested(
     `${orgName} requested an AI screening interview for your "${jobTitle}" application.`
   );
 }
+
+// Closes the loop on notifyScreeningRequested above — without this, a
+// recruiter who requests a screening interview has no way to know it's done
+// short of manually reopening that applicant's card later.
+export async function notifyScreeningCompleted(
+  recruiterId: string,
+  candidateName: string,
+  jobTitle: string
+): Promise<void> {
+  await createNotification(
+    recruiterId,
+    "SCREENING_COMPLETED",
+    `${candidateName} completed the AI screening interview you requested for "${jobTitle}".`
+  );
+}
