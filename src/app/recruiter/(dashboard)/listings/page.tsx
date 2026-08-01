@@ -28,7 +28,7 @@ export default async function RecruiterListingsPage() {
       <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 mb-6">
         <div>
           <h2 className="font-display text-2xl text-ink font-semibold">My Listings</h2>
-          <p className="text-sm text-ink/65">{listings.length} posted, {liveCount} live</p>
+          <p className="text-sm text-ink/65">{listings.length} posted, {liveCount} published</p>
         </div>
         <Link href="/recruiter/post-job" className="bg-gold text-ink font-semibold text-sm px-5 py-2.5 rounded-xl text-center hover:-translate-y-0.5 hover:shadow-[0_10px_24px_-8px_rgba(240,162,2,0.5)] transition-all duration-300">
           + Post a job
@@ -37,7 +37,7 @@ export default async function RecruiterListingsPage() {
 
       <div className="grid grid-cols-3 gap-3 sm:gap-4 mb-8">
         <div className="bg-white border border-line rounded-2xl p-4 sm:p-5">
-          <div className="font-mono text-[10px] sm:text-[11px] uppercase text-ink/50">Live</div>
+          <div className="font-mono text-[10px] sm:text-[11px] uppercase text-ink/50">Published</div>
           <div className="font-display text-xl sm:text-[28px] font-semibold text-ink mt-1">{liveCount}</div>
         </div>
         <div className="bg-white border border-line rounded-2xl p-4 sm:p-5">

@@ -40,7 +40,7 @@ export default async function RecruiterDashboardPage() {
         <div className="grid grid-cols-3 gap-3 sm:gap-6 py-5 border-b border-white/10">
           <div>
             <div className="font-display text-[24px] sm:text-[32px] font-semibold leading-none">{published}</div>
-            <div className="font-mono text-[10px] uppercase tracking-wide text-white/40 mt-1.5">Live now</div>
+            <div className="font-mono text-[10px] uppercase tracking-wide text-white/40 mt-1.5">Published</div>
           </div>
           <div>
             <div className="font-mono text-[16px] sm:text-[20px] font-semibold leading-none text-white/70">{pending}</div>
@@ -68,7 +68,7 @@ export default async function RecruiterDashboardPage() {
               <span className="font-mono text-[13px] font-medium truncate">{l.title}</span>
               <span className="font-mono text-xs text-white/75">{l._count.applications}</span>
               <span className={`font-mono text-[11.5px] font-semibold ${l.status === "PUBLISHED" ? "text-teal-light" : "text-gold"}`}>
-                {l.status === "PUBLISHED" ? "Live" : l.status === "PENDING" ? "In Review" : l.status}
+                {l.status === "PUBLISHED" ? "Published" : l.status === "PENDING" ? "In Review" : l.status}
               </span>
             </Link>
           ))
