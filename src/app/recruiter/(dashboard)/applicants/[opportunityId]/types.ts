@@ -1,0 +1,14 @@
+import type { InterviewReport } from "@/lib/voice-interview-ai";
+
+// Shared between KanbanBoard and ApplicantListView — both render the same
+// serialized shape the page builds, just in different layouts.
+export type Application = {
+  id: string; name: string; email: string; gender: string | null; status: string; recruiterNotes: string | null;
+  interviewRound: number; interviewScheduledAt: string | null; interviewScore: number | null;
+  screeningAnswers: { question: string; answer: string }[];
+  skillMatch: { matchedSkills: string[]; totalSkills: number; percentage: number };
+  matchScore: number | null;
+  aiFitSummary: { strengths: string; concerns: string; recommendedNextStep: string } | null;
+  tags: string[];
+  screening: { id: string; status: string; overallScore: number | null; report: InterviewReport | null } | null;
+};

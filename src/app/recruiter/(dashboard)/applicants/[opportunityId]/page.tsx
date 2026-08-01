@@ -6,7 +6,7 @@ import { computeSkillMatch } from "@/lib/skill-match";
 import type { InterviewReport } from "@/lib/voice-interview-ai";
 import { PIPELINE_COLUMNS } from "./pipeline";
 import ApplicantFilters from "./ApplicantFilters";
-import ApplicantRow from "./ApplicantRow";
+import ApplicantListView from "./ApplicantListView";
 import KanbanBoard from "./KanbanBoard";
 import Pagination from "./Pagination";
 
@@ -119,6 +119,7 @@ export default async function RecruiterApplicantsPage({
       skillMatch,
       matchScore: a.matchScore,
       aiFitSummary: a.aiFitSummary as { strengths: string; concerns: string; recommendedNextStep: string } | null,
+      tags: a.tags,
       screening: screening
         ? { id: screening.id, status: screening.status, overallScore: screening.overallScore, report: screening.report as unknown as InterviewReport | null }
         : null,
@@ -141,7 +142,7 @@ export default async function RecruiterApplicantsPage({
         <span className="hidden sm:inline"> — {view === "board" ? "drag a card between columns, or use the status dropdown" : "expand a row to review and update"}</span>
       </p>
 
-      <ApplicantFilters totalCount={totalCount} />
+      <ApplicantFilters totalCount={totalCount} opportunityId={opportunityId} />
 
       {totalCount === 0 ? (
         <div className="bg-muted rounded-2xl p-10 text-center text-sm text-ink/40">No applicants yet.</div>
@@ -150,27 +151,7 @@ export default async function RecruiterApplicantsPage({
       ) : view === "board" ? (
         <KanbanBoard applications={serialized} />
       ) : (
-        <div className="space-y-3">
-          {serialized.map((a) => (
-            <ApplicantRow
-              key={a.id}
-              id={a.id}
-              name={a.name}
-              email={a.email}
-              gender={a.gender}
-              status={a.status}
-              recruiterNotes={a.recruiterNotes}
-              interviewRound={a.interviewRound}
-              interviewScheduledAt={a.interviewScheduledAt}
-              interviewScore={a.interviewScore}
-              screeningAnswers={a.screeningAnswers}
-              skillMatch={a.skillMatch}
-              matchScore={a.matchScore}
-              aiFitSummary={a.aiFitSummary}
-              screening={a.screening}
-            />
-          ))}
-        </div>
+        <ApplicantListView applications={serialized} />
       )}
 
       <Pagination
