@@ -265,6 +265,10 @@ model Opportunity {
   // deadline is filtered on ("still open") and sorted by independently of
   // status/category in several places (e.g. saved-search matching).
   @@index([deadline])
+  // "My listings" / "my candidates" queries (recruiter dashboard, listings
+  // page, candidates page) all filter on submittedBy — was unindexed, a
+  // full table scan on every one of those pages.
+  @@index([submittedBy])
 }
 
 model SavedOpportunity {
@@ -302,6 +306,14 @@ model Application {
   @@unique([userId, opportunityId])
   @@index([userId])
   @@index([opportunityId])
+  // Serves the recruiter pipeline's filtered-by-status view and the
+  // default newest-first sort/pagination in one pass — see
+  // src/app/recruiter/(dashboard)/applicants/[opportunityId]/page.tsx,
+  // which previously loaded every application for an opportunity
+  // unbounded (no take/skip/cursor at all) and would degrade sharply
+  // well before real volume.
+  @@index([opportunityId, status])
+  @@index([opportunityId, updatedAt])
 }
 
 model Resume {

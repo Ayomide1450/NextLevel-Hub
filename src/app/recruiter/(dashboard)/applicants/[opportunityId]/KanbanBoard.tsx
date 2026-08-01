@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import ApplicantRow from "./ApplicantRow";
+import { PIPELINE_COLUMNS } from "./pipeline";
 
 type Application = {
   id: string; name: string; email: string; gender: string | null; status: string; recruiterNotes: string | null;
@@ -10,37 +11,20 @@ type Application = {
   skillMatch: { matchedSkills: string[]; totalSkills: number; percentage: number };
 };
 
-const PIPELINE_COLUMNS = [
-  { key: "APPLIED", label: "Applied", statuses: ["INTERESTED", "PREPARING", "APPLIED"], dropStatus: "APPLIED" },
-  { key: "UNDER_REVIEW", label: "Under Review", statuses: ["UNDER_REVIEW"], dropStatus: "UNDER_REVIEW" },
-  { key: "SHORTLISTED", label: "Shortlisted", statuses: ["SHORTLISTED"], dropStatus: "SHORTLISTED" },
-  { key: "ASSESSMENT", label: "Assessment", statuses: ["ASSESSMENT"], dropStatus: "ASSESSMENT" },
-  { key: "INTERVIEW", label: "Interview", statuses: ["INTERVIEW"], dropStatus: "INTERVIEW" },
-  { key: "FINAL_INTERVIEW", label: "Final Interview", statuses: ["FINAL_INTERVIEW"], dropStatus: "FINAL_INTERVIEW" },
-  { key: "OFFER", label: "Offer", statuses: ["OFFER"], dropStatus: "OFFER" },
-  { key: "ACCEPTED", label: "Accepted", statuses: ["ACCEPTED"], dropStatus: "ACCEPTED" },
-  { key: "REJECTED", label: "Rejected", statuses: ["REJECTED"], dropStatus: "REJECTED" },
-];
-
-// Native HTML5 drag-and-drop — deliberately not a library, since installing
-// one isn't possible in this environment. This IS desktop-only by nature
-// (the HTML5 Drag and Drop API has no real touch-device support), which is
-// exactly why the click-to-move status dropdown inside each card is kept as
-// the universal fallback — mobile recruiters lose nothing, desktop
-// recruiters gain a faster path.
-export default function KanbanBoard({ applications: allApplications }: { applications: Application[] }) {
+// Operates only on whatever page of applicants the server already handed it
+// (see the applicants page's PAGE_SIZE) — gender/status filtering happens
+// server-side now (ApplicantFilters), not here. Native HTML5 drag-and-drop —
+// deliberately not a library, since installing one isn't possible in this
+// environment. This IS desktop-only by nature (the HTML5 Drag and Drop API
+// has no real touch-device support), which is exactly why the click-to-move
+// status dropdown inside each card is kept as the universal fallback —
+// mobile recruiters lose nothing, desktop recruiters gain a faster path.
+export default function KanbanBoard({ applications }: { applications: Application[] }) {
   const router = useRouter();
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOverColumn, setDragOverColumn] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [bulkPending, setBulkPending] = useState(false);
-  const [genderFilter, setGenderFilter] = useState("");
-
-  // Only offer genders actually present among these applicants, not the
-  // full GENDER_OPTIONS list — an empty "Non-binary" filter that always
-  // shows zero results isn't useful.
-  const availableGenders = Array.from(new Set(allApplications.map((a) => a.gender).filter((g): g is string => !!g))).sort();
-  const applications = genderFilter ? allApplications.filter((a) => a.gender === genderFilter) : allApplications;
 
   async function handleBulkReject(applicationIds: string[], columnLabel: string) {
     if (applicationIds.length === 0) return;
@@ -51,18 +35,14 @@ export default function KanbanBoard({ applications: allApplications }: { applica
 
     setBulkPending(true);
     try {
-      const results = await Promise.all(
-        applicationIds.map((id) =>
-          fetch(`/api/recruiter/applications/${id}/update`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ status: "REJECTED" }),
-          }).then((res) => res.ok)
-        )
-      );
-      const failed = results.filter((ok) => !ok).length;
-      if (failed > 0) {
-        alert(`${failed} of ${applicationIds.length} rejections failed to save — please retry those candidates.`);
+      const res = await fetch("/api/recruiter/applications/bulk-update", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ applicationIds, status: "REJECTED" }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        alert(data.error || "Couldn't reject that column — please retry.");
       }
     } catch {
       alert("Couldn't reach the server — check your connection and try again.");
@@ -99,24 +79,9 @@ export default function KanbanBoard({ applications: allApplications }: { applica
 
   return (
     <div>
-      {availableGenders.length > 1 && (
-        <div className="flex items-center gap-2 mb-4">
-          <label className="text-xs font-semibold text-ink/50">Filter by gender</label>
-          <select
-            value={genderFilter}
-            onChange={(e) => setGenderFilter(e.target.value)}
-            className="border border-line-2 rounded-lg px-2.5 py-1.5 text-xs bg-white"
-          >
-            <option value="">All ({allApplications.length})</option>
-            {availableGenders.map((g) => (
-              <option key={g} value={g}>{g} ({allApplications.filter((a) => a.gender === g).length})</option>
-            ))}
-          </select>
-        </div>
-      )}
       <div className="flex gap-4 overflow-x-auto pb-4 -mx-1 px-1">
       {PIPELINE_COLUMNS.map((col) => {
-        const colApplications = applications.filter((a) => col.statuses.includes(a.status));
+        const colApplications = applications.filter((a) => (col.statuses as readonly string[]).includes(a.status));
         const isDragOver = dragOverColumn === col.key;
         return (
           <div

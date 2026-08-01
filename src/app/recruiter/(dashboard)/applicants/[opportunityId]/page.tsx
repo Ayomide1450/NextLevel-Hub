@@ -1,11 +1,29 @@
 import { redirect, notFound } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { Prisma, ApplicationStatus } from "@prisma/client";
 import { computeSkillMatch } from "@/lib/skill-match";
+import { PIPELINE_COLUMNS } from "./pipeline";
+import ApplicantFilters from "./ApplicantFilters";
+import ApplicantRow from "./ApplicantRow";
 import KanbanBoard from "./KanbanBoard";
+import Pagination from "./Pagination";
 
-export default async function RecruiterApplicantsPage({ params }: { params: Promise<{ opportunityId: string }> }) {
+// Bounds every query and every render to a fixed, small slice — this is the
+// actual fix for "the recruiter applicant page falls over at volume": the
+// old version had no take/skip/cursor at all and loaded every application
+// for the opportunity on every render, unbounded.
+const PAGE_SIZE = 50;
+
+export default async function RecruiterApplicantsPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ opportunityId: string }>;
+  searchParams: Promise<{ cursor?: string; prev?: string; status?: string; gender?: string; view?: string }>;
+}) {
   const { opportunityId } = await params;
+  const sp = await searchParams;
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
 
@@ -13,17 +31,37 @@ export default async function RecruiterApplicantsPage({ params }: { params: Prom
   if (!opportunity || opportunity.submittedBy !== session.user.id) notFound();
   if (opportunity.applicationMethod !== "INTERNAL") redirect("/recruiter/listings");
 
-  const applications = await prisma.application.findMany({
-    where: { opportunityId },
-    include: { user: { select: { name: true, email: true, profile: { select: { skills: true, gender: true } } } } },
-    orderBy: { updatedAt: "desc" },
-  });
+  const statusGroup = sp.status ? PIPELINE_COLUMNS.find((c) => c.key === sp.status) : undefined;
 
+  const where: Prisma.ApplicationWhereInput = {
+    opportunityId,
+    ...(statusGroup ? { status: { in: statusGroup.statuses as unknown as ApplicationStatus[] } } : {}),
+    ...(sp.gender ? { user: { profile: { gender: sp.gender } } } : {}),
+  };
+
+  const currentCursor = sp.cursor ?? "";
+  const [totalCount, page] = await Promise.all([
+    prisma.application.count({ where }),
+    prisma.application.findMany({
+      where,
+      include: { user: { select: { name: true, email: true, profile: { select: { skills: true, gender: true } } } } },
+      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+      take: PAGE_SIZE + 1, // one extra row just to know whether a next page exists
+      ...(currentCursor ? { cursor: { id: currentCursor }, skip: 1 } : {}),
+    }),
+  ]);
+
+  const hasNext = page.length > PAGE_SIZE;
+  const applications = page.slice(0, PAGE_SIZE);
+  const nextCursor = hasNext ? applications[applications.length - 1].id : null;
+
+  // Screening answers/questions are now bounded to this page's IDs (at most
+  // PAGE_SIZE), not every applicant across the whole opportunity.
   const questions = await prisma.screeningQuestion.findMany({ where: { opportunityId }, orderBy: { order: "asc" } });
   const questionMap = new Map(questions.map((q) => [q.id, q.question]));
-  const allAnswers = await prisma.screeningAnswer.findMany({
-    where: { applicationId: { in: applications.map((a) => a.id) } },
-  });
+  const allAnswers = applications.length
+    ? await prisma.screeningAnswer.findMany({ where: { applicationId: { in: applications.map((a) => a.id) } } })
+    : [];
   const answersByApplication = new Map<string, { question: string; answer: string }[]>();
   for (const ans of allAnswers) {
     const list = answersByApplication.get(ans.applicationId) || [];
@@ -52,19 +90,57 @@ export default async function RecruiterApplicantsPage({ params }: { params: Prom
     };
   });
 
+  const view = sp.view === "board" ? "board" : "list";
+  const searchParamsForNav = new URLSearchParams();
+  if (sp.status) searchParamsForNav.set("status", sp.status);
+  if (sp.gender) searchParamsForNav.set("gender", sp.gender);
+  if (sp.view) searchParamsForNav.set("view", sp.view);
+  if (sp.prev) searchParamsForNav.set("prev", sp.prev);
+
   return (
     <div>
       <h2 className="font-display text-2xl text-ink font-semibold mb-1">{opportunity.title}</h2>
       <p className="text-sm text-ink/65 mb-6">
-        {applications.length} applicant{applications.length === 1 ? "" : "s"} across the pipeline
-        <span className="hidden sm:inline"> — drag a card between columns, or use the status dropdown</span>
+        {totalCount} applicant{totalCount === 1 ? "" : "s"} across the pipeline
+        <span className="hidden sm:inline"> — {view === "board" ? "drag a card between columns, or use the status dropdown" : "expand a row to review and update"}</span>
       </p>
 
-      {applications.length === 0 ? (
+      <ApplicantFilters totalCount={totalCount} />
+
+      {totalCount === 0 ? (
         <div className="bg-muted rounded-2xl p-10 text-center text-sm text-ink/40">No applicants yet.</div>
-      ) : (
+      ) : applications.length === 0 ? (
+        <div className="bg-muted rounded-2xl p-10 text-center text-sm text-ink/40">No applicants match these filters.</div>
+      ) : view === "board" ? (
         <KanbanBoard applications={serialized} />
+      ) : (
+        <div className="space-y-3">
+          {serialized.map((a) => (
+            <ApplicantRow
+              key={a.id}
+              id={a.id}
+              name={a.name}
+              email={a.email}
+              gender={a.gender}
+              status={a.status}
+              recruiterNotes={a.recruiterNotes}
+              interviewRound={a.interviewRound}
+              interviewScheduledAt={a.interviewScheduledAt}
+              interviewScore={a.interviewScore}
+              screeningAnswers={a.screeningAnswers}
+              skillMatch={a.skillMatch}
+            />
+          ))}
+        </div>
       )}
+
+      <Pagination
+        basePath={`/recruiter/applicants/${opportunityId}`}
+        searchParams={searchParamsForNav}
+        currentCursor={currentCursor}
+        nextCursor={nextCursor}
+        hasNext={hasNext}
+      />
     </div>
   );
 }

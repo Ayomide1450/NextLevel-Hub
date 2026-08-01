@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { sendInterviewScheduledEmail } from "@/lib/email";
 import { createInterviewRoom } from "@/lib/daily";
+import { notifyInterviewScheduled } from "@/lib/application-notify";
 
 // POST /api/recruiter/applications/[id]/schedule-interview — { scheduledAt }
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -52,6 +53,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     dateTimeLabel,
     `${appUrl}/interview/${id}`
   ).catch(() => {});
+  notifyInterviewScheduled(application.userId, application.opportunity.title, application.opportunity.organization, dateTimeLabel);
 
   return NextResponse.json(updated);
 }

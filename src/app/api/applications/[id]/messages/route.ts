@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
+import { notifyNewApplicationMessage } from "@/lib/application-notify";
 
 // Confirms the current session is either the candidate who owns this
 // application, or the recruiter who posted the opportunity it's for —
@@ -47,6 +48,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const message = await prisma.applicationMessage.create({
     data: { applicationId: id, senderType: access.role, senderName: access.senderName, content: content.trim() },
   });
+
+  const recipientUserId = access.role === "CANDIDATE" ? access.application.opportunity.submittedBy : access.application.userId;
+  if (recipientUserId) {
+    notifyNewApplicationMessage(recipientUserId, access.senderName, access.application.opportunity.title);
+  }
 
   return NextResponse.json({ message }, { status: 201 });
 }

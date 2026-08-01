@@ -1,6 +1,7 @@
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
+import Pagination from "../applicants/[opportunityId]/Pagination";
 
 // Kept in sync with the recruiter-pipeline stages of the ApplicationStatus
 // enum (see ApplicantRow.tsx's STATUSES) — INTERESTED/PREPARING never appear
@@ -18,15 +19,40 @@ const STATUS_STYLE: Record<string, string> = {
   REJECTED: "bg-coral/10 text-coral",
 };
 
-export default async function RecruiterCandidatesPage() {
+// Deliberately unbounded further than the per-opportunity applicants page —
+// this is a recent-activity feed across every listing a recruiter owns, not
+// a full pipeline view, so a larger page size than PAGE_SIZE there is fine.
+// Groups can span across a page boundary (a job's applicants split between
+// two pages) at high volume, same trade-off any paginated feed makes.
+const PAGE_SIZE = 100;
+
+export default async function RecruiterCandidatesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ cursor?: string; prev?: string }>;
+}) {
+  const sp = await searchParams;
   const session = await auth();
-  const applications = session?.user?.id
-    ? await prisma.application.findMany({
-        where: { opportunity: { submittedBy: session.user.id, applicationMethod: "INTERNAL" } },
-        include: { user: { select: { name: true, email: true } }, opportunity: { select: { id: true, title: true } } },
-        orderBy: { updatedAt: "desc" },
-      })
-    : [];
+  const currentCursor = sp.cursor ?? "";
+
+  const where = session?.user?.id
+    ? { opportunity: { submittedBy: session.user.id, applicationMethod: "INTERNAL" } }
+    : { id: "__none__" }; // no session — an impossible filter is simpler than branching the whole query away
+
+  const [totalCount, page] = await Promise.all([
+    prisma.application.count({ where }),
+    prisma.application.findMany({
+      where,
+      include: { user: { select: { name: true, email: true } }, opportunity: { select: { id: true, title: true } } },
+      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+      take: PAGE_SIZE + 1,
+      ...(currentCursor ? { cursor: { id: currentCursor }, skip: 1 } : {}),
+    }),
+  ]);
+
+  const hasNext = page.length > PAGE_SIZE;
+  const applications = page.slice(0, PAGE_SIZE);
+  const nextCursor = hasNext ? applications[applications.length - 1].id : null;
 
   const grouped = new Map<string, { title: string; rows: typeof applications }>();
   for (const app of applications) {
@@ -35,10 +61,15 @@ export default async function RecruiterCandidatesPage() {
     grouped.get(key)!.rows.push(app);
   }
 
+  const searchParamsForNav = new URLSearchParams();
+  if (sp.prev) searchParamsForNav.set("prev", sp.prev);
+
   return (
     <div>
       <h2 className="font-display text-2xl text-ink font-semibold mb-1">Candidates</h2>
-      <p className="text-sm text-ink/65 mb-6">Everyone who&apos;s applied to your listings, grouped by job.</p>
+      <p className="text-sm text-ink/65 mb-6">
+        {totalCount} applicant{totalCount === 1 ? "" : "s"} across your listings, most recently updated first.
+      </p>
 
       {grouped.size === 0 && (
         <div className="bg-muted rounded-2xl p-10 text-center text-sm text-ink/40">
@@ -71,6 +102,14 @@ export default async function RecruiterCandidatesPage() {
           </div>
         ))}
       </div>
+
+      <Pagination
+        basePath="/recruiter/candidates"
+        searchParams={searchParamsForNav}
+        currentCursor={currentCursor}
+        nextCursor={nextCursor}
+        hasNext={hasNext}
+      />
     </div>
   );
 }
