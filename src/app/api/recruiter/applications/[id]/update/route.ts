@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { sendApplicationStatusEmail } from "@/lib/email";
+import { notifyApplicationStatusChanged } from "@/lib/application-notify";
 
 const VALID_STATUSES = ["INTERESTED", "PREPARING", "APPLIED", "UNDER_REVIEW", "SHORTLISTED", "ASSESSMENT", "INTERVIEW", "FINAL_INTERVIEW", "OFFER", "REJECTED", "ACCEPTED"];
 const NOTIFIABLE_STATUSES = ["INTERVIEW", "FINAL_INTERVIEW", "OFFER", "REJECTED"] as const;
@@ -37,16 +38,22 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const updated = await prisma.application.update({ where: { id }, data });
 
   // Notify the candidate on a real status transition — not on every save
-  // (e.g. just editing recruiterNotes shouldn't email anyone).
-  if (status && status !== application.status && (NOTIFIABLE_STATUSES as readonly string[]).includes(status)) {
-    sendApplicationStatusEmail(
-      application.user.email,
-      application.user.name || "there",
-      application.opportunity.title,
-      application.opportunity.organization,
-      status as "INTERVIEW" | "FINAL_INTERVIEW" | "OFFER" | "REJECTED",
-      candidateMessage ?? application.candidateMessage
-    ).catch(() => {});
+  // (e.g. just editing recruiterNotes shouldn't notify anyone). Email is
+  // still reserved for the 4 statuses that genuinely warrant an inbox ping;
+  // the in-app notification covers all 11, since every real pipeline move
+  // is worth knowing about even if it doesn't rise to email-worthy.
+  if (status && status !== application.status) {
+    notifyApplicationStatusChanged(application.userId, application.opportunity.title, application.opportunity.organization, status);
+    if ((NOTIFIABLE_STATUSES as readonly string[]).includes(status)) {
+      sendApplicationStatusEmail(
+        application.user.email,
+        application.user.name || "there",
+        application.opportunity.title,
+        application.opportunity.organization,
+        status as "INTERVIEW" | "FINAL_INTERVIEW" | "OFFER" | "REJECTED",
+        candidateMessage ?? application.candidateMessage
+      ).catch(() => {});
+    }
   }
 
   return NextResponse.json(updated);

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { sendApplicationStatusEmail } from "@/lib/email";
+import { notifyApplicationStatusChanged } from "@/lib/application-notify";
 
 const VALID_STATUSES = ["INTERESTED", "PREPARING", "APPLIED", "UNDER_REVIEW", "SHORTLISTED", "ASSESSMENT", "INTERVIEW", "FINAL_INTERVIEW", "OFFER", "REJECTED", "ACCEPTED"];
 const NOTIFIABLE_STATUSES = ["INTERVIEW", "FINAL_INTERVIEW", "OFFER", "REJECTED"] as const;
@@ -52,9 +53,11 @@ export async function POST(request: Request) {
   // ever run against the current page (well under 100), so sequential
   // sending stays comfortably fast without risking the same rate-limit
   // pressure the old N-parallel-client-fetch approach had.
-  if ((NOTIFIABLE_STATUSES as readonly string[]).includes(status)) {
-    for (const app of applications) {
-      if (app.status === status) continue; // no real transition, nothing to notify
+  const notifiable = (NOTIFIABLE_STATUSES as readonly string[]).includes(status);
+  for (const app of applications) {
+    if (app.status === status) continue; // no real transition, nothing to notify
+    notifyApplicationStatusChanged(app.userId, app.opportunity.title, app.opportunity.organization, status);
+    if (notifiable) {
       await sendApplicationStatusEmail(
         app.user.email,
         app.user.name || "there",

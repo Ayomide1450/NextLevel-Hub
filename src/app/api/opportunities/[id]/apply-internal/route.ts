@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
+import { notifyNewApplication } from "@/lib/application-notify";
 
 // POST /api/opportunities/[id]/apply-internal — { note? }
 // The real INTERNAL application submission — creates or updates the
@@ -27,6 +28,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const application = existing
     ? await prisma.application.update({ where: { id: existing.id }, data: { status: "APPLIED", notes: note || undefined } })
     : await prisma.application.create({ data: { userId, opportunityId: id, status: "APPLIED", notes: note || undefined } });
+
+  // Only a genuinely new application, not a re-apply/edit — avoids notifying
+  // the recruiter again every time someone updates their note or reapplies.
+  if (!existing && opportunity.submittedBy) {
+    const candidate = await prisma.user.findUnique({ where: { id: userId }, select: { name: true, email: true } });
+    notifyNewApplication(opportunity.submittedBy, candidate?.name || candidate?.email || "A candidate", opportunity.title);
+  }
 
   if (Array.isArray(answers) && answers.length > 0) {
     // Clear any previous answers first (covers the re-apply/update case) then insert fresh.
