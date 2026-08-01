@@ -8,6 +8,7 @@ import { formatDateTime } from "@/lib/format";
 import { isRedisConfigured } from "@/lib/redis";
 import ErrorAnalyzer from "./ErrorAnalyzer";
 import ResolveErrorButton from "./ResolveErrorButton";
+import ResolveAllButton from "./ResolveAllButton";
 import ReplayViewer from "../session-replays/ReplayViewer";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -305,13 +306,26 @@ export default async function OpsDashboardPage() {
       <div className="space-y-3 mb-8">
         {sourcesSortedByRecency.map((source) => {
           const errors = errorsBySource.get(source)!;
+          // A source that hasn't recurred in a day reads as "still actively
+          // broken" if it's styled identically to one that just happened —
+          // that's the exact confusion a fixed-but-unresolved error causes.
+          // Badge it as stale instead of alarming-red once it's gone quiet.
+          const isStale = Date.now() - errors[0].createdAt.getTime() > 24 * 60 * 60 * 1000;
           return (
             <details key={source} className="bg-white border border-line rounded-2xl overflow-hidden">
-              <summary className="cursor-pointer flex justify-between items-center px-5 py-4">
-                <span className="font-mono text-sm text-teal font-semibold">{source}</span>
-                <span className="flex items-center gap-3 text-xs">
-                  <span className="text-coral font-semibold">{errors.length} shown</span>
-                  <span className="text-ink/40">most recent {formatDateTime(errors[0].createdAt)}</span>
+              <summary className="cursor-pointer flex justify-between items-center px-5 py-4 gap-3">
+                <span className="flex items-center gap-2 min-w-0">
+                  <span className="font-mono text-sm text-teal font-semibold truncate">{source}</span>
+                  {isStale && (
+                    <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-ink/40 bg-muted px-2 py-0.5 rounded-full">
+                      Quiet {formatDateTime(errors[0].createdAt)}
+                    </span>
+                  )}
+                </span>
+                <span className="flex items-center gap-3 text-xs shrink-0">
+                  <span className={`font-semibold ${isStale ? "text-ink/40" : "text-coral"}`}>{errors.length} shown</span>
+                  {!isStale && <span className="text-ink/40">most recent {formatDateTime(errors[0].createdAt)}</span>}
+                  <ResolveAllButton source={source} count={errors.length} />
                 </span>
               </summary>
               <div className="border-t border-line">
