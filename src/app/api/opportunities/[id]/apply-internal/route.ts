@@ -36,6 +36,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     notifyNewApplication(opportunity.submittedBy, candidate?.name || candidate?.email || "A candidate", opportunity.title);
   }
 
+  // Closes the loop on a recruiter-sent invite, if this application came
+  // from one — silently a no-op (updateMany matches 0 rows) otherwise.
+  prisma.candidateInvite.updateMany({
+    where: { opportunityId: id, candidateUserId: userId, status: "PENDING" },
+    data: { status: "APPLIED", respondedAt: new Date() },
+  }).catch(() => {});
+
   if (Array.isArray(answers) && answers.length > 0) {
     // Clear any previous answers first (covers the re-apply/update case) then insert fresh.
     await prisma.screeningAnswer.deleteMany({ where: { applicationId: application.id } });

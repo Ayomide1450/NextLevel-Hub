@@ -113,6 +113,7 @@ model User {
   profile       Profile?
   notificationSubscription NotificationSubscription?
   applications  Application[]
+  candidateInvites CandidateInvite[]
   savedOpps     SavedOpportunity[]
   resumes       Resume[]
   payments      Payment[]
@@ -195,6 +196,19 @@ model Profile {
   portfolioUrl    String?
   linkedinUrl     String?
 
+  // Candidate discovery (recruiter-facing search, mirrors LinkedIn's "Open
+  // to Work" / Indeed's resume-database opt-in) — a candidate must
+  // explicitly turn this on; the default is never-searchable. See
+  // src/lib/candidate-search.ts.
+  discoverableByRecruiters Boolean @default(false)
+  // 768-dim to match Opportunity.embedding's convention (see that field's
+  // comment) — generated from skills/education/careerInterests text via the
+  // same Gemini embedding call, regenerated whenever those fields change or
+  // a resume is re-analyzed. Only meaningful once discoverableByRecruiters
+  // is true, but kept even if later toggled off rather than cleared, so
+  // re-enabling doesn't need to wait on a fresh regeneration.
+  embedding                Unsupported("vector(768)")?
+
   // Set once the post-signup onboarding wizard (/app/onboarding) is finished
   // or explicitly skipped — gates the one-time "complete your profile"
   // redirect a new user gets on their first dashboard visit (see
@@ -246,6 +260,7 @@ model Opportunity {
 
   savedBy      SavedOpportunity[]
   applications Application[]
+  candidateInvites CandidateInvite[]
   coverLetters CoverLetter[]
   postedByAdminId   String?
   postedByAdminName String? // denormalized on purpose — attribution should survive even if the admin account is later deleted
@@ -931,6 +946,32 @@ model ApplicationMessage {
   createdAt     DateTime @default(now())
 
   @@index([applicationId, createdAt])
+}
+
+// A recruiter-initiated invite to a candidate discovered via search (see
+// src/lib/candidate-search.ts) who hasn't applied yet — deliberately NOT an
+// open-ended message thread like ApplicationMessage above, which requires
+// an existing Application. Scoping this to a single "invite to apply"
+// action (rather than free-form messaging to a stranger) keeps the spam
+// surface narrow. recruiterId is a plain string, same reasoning as
+// Opportunity.postedByAdminName elsewhere — it's derivable from the
+// opportunity anyway, and shouldn't need a second FK/relation just for
+// attribution.
+model CandidateInvite {
+  id              String    @id @default(cuid())
+  opportunityId   String
+  candidateUserId String
+  recruiterId     String
+  message         String?
+  status          String    @default("PENDING") // PENDING | APPLIED | DECLINED
+  createdAt       DateTime  @default(now())
+  respondedAt     DateTime?
+
+  opportunity Opportunity @relation(fields: [opportunityId], references: [id])
+  candidate   User        @relation(fields: [candidateUserId], references: [id], onDelete: Cascade)
+
+  @@unique([opportunityId, candidateUserId])
+  @@index([candidateUserId])
 }
 
 // Written directly by the GitHub Actions Crawl4AI script (via a plain

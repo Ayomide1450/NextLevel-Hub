@@ -28,6 +28,7 @@ export default function SettingsForm({
   careerInterests,
   portfolioUrl,
   linkedinUrl,
+  discoverableByRecruiters,
   resumeSignedUrl,
 }: {
   name: string;
@@ -40,10 +41,11 @@ export default function SettingsForm({
   careerInterests: string[];
   portfolioUrl: string;
   linkedinUrl: string;
+  discoverableByRecruiters: boolean;
   resumeSignedUrl: string | null;
 }) {
   const { update: updateSession } = useSession();
-  const [form, setForm] = useState({ gender, phone, country, education, portfolioUrl, linkedinUrl });
+  const [form, setForm] = useState({ gender, phone, country, education, portfolioUrl, linkedinUrl, discoverableByRecruiters });
   const [interests, setInterests] = useState<string[]>(careerInterests);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -369,6 +371,21 @@ export default function SettingsForm({
                 </button>
               ))}
             </div>
+          </div>
+          <div className="pt-1 border-t border-line">
+            <label className="flex items-center gap-3 cursor-pointer pt-3.5">
+              <input
+                type="checkbox"
+                checked={form.discoverableByRecruiters}
+                onChange={(e) => setForm((f) => ({ ...f, discoverableByRecruiters: e.target.checked }))}
+                className="w-[18px] h-[18px] accent-teal flex-shrink-0"
+              />
+              <span className="text-sm font-medium text-ink">Make my profile discoverable to recruiters</span>
+            </label>
+            <p className="text-xs text-ink/40 mt-1.5 ml-[30px]">
+              Off by default. Recruiters can find you in candidate search even before you apply — only your skills,
+              education, and career interests are ever shown, never your contact details.
+            </p>
           </div>
         </div>
         {error && <p role="alert" aria-live="polite" className="text-coral text-[13px] mt-3">{error}</p>}

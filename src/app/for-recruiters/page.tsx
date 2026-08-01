@@ -16,8 +16,8 @@ export default function ForRecruitersPage() {
         <div className="grid md:grid-cols-3 gap-5">
           {[
             { title: "Post a role", desc: "List openings directly to our opportunity board — free for the first 3 listings." },
+            { title: "Search candidates", desc: "Find candidates who've opted in to recruiter search — by skills, education, and career interests — before they've even applied." },
             { title: "Manage your pipeline", desc: "Track applicants through every stage, message candidates directly, and schedule video interviews — all in one place." },
-            { title: "Track performance", desc: "See views, applicants, and conversion rate for every listing you post." },
           ].map((f) => (
             <div key={f.title} className="bg-white border border-line rounded-2xl p-6">
               <h2 className="font-display text-lg text-ink font-semibold mb-2">{f.title}</h2>
