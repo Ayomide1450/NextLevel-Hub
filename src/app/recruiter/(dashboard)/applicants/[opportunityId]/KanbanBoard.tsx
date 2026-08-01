@@ -3,17 +3,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import ApplicantRow from "./ApplicantRow";
 import { PIPELINE_COLUMNS } from "./pipeline";
-import type { InterviewReport } from "@/lib/voice-interview-ai";
-
-type Application = {
-  id: string; name: string; email: string; gender: string | null; status: string; recruiterNotes: string | null;
-  interviewRound: number; interviewScheduledAt: string | null; interviewScore: number | null;
-  screeningAnswers: { question: string; answer: string }[];
-  skillMatch: { matchedSkills: string[]; totalSkills: number; percentage: number };
-  matchScore: number | null;
-  aiFitSummary: { strengths: string; concerns: string; recommendedNextStep: string } | null;
-  screening: { id: string; status: string; overallScore: number | null; report: InterviewReport | null } | null;
-};
+import type { Application } from "./types";
 
 // Operates only on whatever page of applicants the server already handed it
 // (see the applicants page's PAGE_SIZE) — gender/status filtering happens
@@ -29,11 +19,17 @@ export default function KanbanBoard({ applications }: { applications: Applicatio
   const [dragOverColumn, setDragOverColumn] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [bulkPending, setBulkPending] = useState(false);
+  const [bulkTarget, setBulkTarget] = useState<Record<string, string>>({});
 
-  async function handleBulkReject(applicationIds: string[], columnLabel: string) {
-    if (applicationIds.length === 0) return;
+  // Generalized "Reject all" — any column can bulk-move to any other stage,
+  // not just reject. Reuses the same bulk-update endpoint Phase 1 built for
+  // the original reject-all action.
+  async function handleBulkMove(applicationIds: string[], columnKey: string, columnLabel: string, targetStatus: string) {
+    if (applicationIds.length === 0 || !targetStatus) return;
+    const targetLabel = PIPELINE_COLUMNS.find((c) => c.dropStatus === targetStatus)?.label || targetStatus;
     const confirmed = window.confirm(
-      `Reject all ${applicationIds.length} candidate${applicationIds.length === 1 ? "" : "s"} in "${columnLabel}"? Each will get the same rejection email — this can't be undone in bulk.`
+      `Move all ${applicationIds.length} candidate${applicationIds.length === 1 ? "" : "s"} from "${columnLabel}" to "${targetLabel}"?` +
+        (targetStatus === "REJECTED" ? " Each will get the same rejection email — this can't be undone in bulk." : "")
     );
     if (!confirmed) return;
 
@@ -42,16 +38,17 @@ export default function KanbanBoard({ applications }: { applications: Applicatio
       const res = await fetch("/api/recruiter/applications/bulk-update", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ applicationIds, status: "REJECTED" }),
+        body: JSON.stringify({ applicationIds, status: targetStatus }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        alert(data.error || "Couldn't reject that column — please retry.");
+        alert(data.error || "Couldn't move that column — please retry.");
       }
     } catch {
       alert("Couldn't reach the server — check your connection and try again.");
     } finally {
       setBulkPending(false);
+      setBulkTarget((t) => ({ ...t, [columnKey]: "" }));
       router.refresh();
     }
   }
@@ -103,18 +100,30 @@ export default function KanbanBoard({ applications }: { applications: Applicatio
           >
             <div className="flex items-center justify-between mb-3 px-1">
               <h3 className="font-mono text-[11px] uppercase tracking-[0.1em] text-ink/50">{col.label}</h3>
-              <div className="flex items-center gap-2">
-                {colApplications.length > 0 && col.key !== "REJECTED" && col.key !== "ACCEPTED" && (
-                  <button
-                    onClick={() => handleBulkReject(colApplications.map((a) => a.id), col.label)}
-                    disabled={bulkPending}
-                    className="text-[10px] font-semibold text-ink/30 hover:text-coral disabled:opacity-40"
-                    title={`Reject everyone in ${col.label}`}
-                  >
-                    Reject all
-                  </button>
+              <div className="flex items-center gap-1.5">
+                {colApplications.length > 0 && (
+                  <>
+                    <select
+                      aria-label={`Move everyone in ${col.label} to...`}
+                      value={bulkTarget[col.key] || ""}
+                      onChange={(e) => setBulkTarget((t) => ({ ...t, [col.key]: e.target.value }))}
+                      className="text-[10px] border border-line-2 rounded px-1 py-0.5 bg-white text-ink/50 max-w-[90px]"
+                    >
+                      <option value="">Move all to...</option>
+                      {PIPELINE_COLUMNS.filter((c) => c.key !== col.key).map((c) => (
+                        <option key={c.key} value={c.dropStatus}>{c.label}</option>
+                      ))}
+                    </select>
+                    <button
+                      onClick={() => handleBulkMove(colApplications.map((a) => a.id), col.key, col.label, bulkTarget[col.key])}
+                      disabled={bulkPending || !bulkTarget[col.key]}
+                      className="text-[10px] font-semibold text-teal disabled:opacity-30 flex-shrink-0"
+                    >
+                      Go
+                    </button>
+                  </>
                 )}
-                <span className="font-mono text-[11px] font-semibold bg-muted text-ink/65 w-5 h-5 rounded-full flex items-center justify-center">
+                <span className="font-mono text-[11px] font-semibold bg-muted text-ink/65 w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0">
                   {colApplications.length}
                 </span>
               </div>
@@ -147,6 +156,7 @@ export default function KanbanBoard({ applications }: { applications: Applicatio
                     skillMatch={a.skillMatch}
                     matchScore={a.matchScore}
                     aiFitSummary={a.aiFitSummary}
+                    tags={a.tags}
                     screening={a.screening}
                   />
                 </div>

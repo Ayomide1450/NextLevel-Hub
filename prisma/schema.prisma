@@ -128,6 +128,7 @@ model User {
   notifications Notification[]
   aiChats       AiChat[]
   interviewSessions InterviewSession[]
+  recruiterSavedViews RecruiterSavedView[]
 }
 
 // --- Auth.js required models ---
@@ -342,6 +343,12 @@ model Application {
   matchScore    Int?
   aiFitSummary  Json?
 
+  // Free-form recruiter labels (e.g. "Top pick", "Needs follow-up") — distinct
+  // from `status` (the actual pipeline stage) and `recruiterNotes` (private
+  // freeform text). Set via the bulk-tag action on the applicants page, or
+  // removed one at a time from an applicant's own card.
+  tags String[] @default([])
+
   // Recruiter-requested AI screening interviews for this application (see
   // InterviewSession.applicationId) — an array since a recruiter can
   // request a fresh one for a later round, though the request-screening
@@ -362,6 +369,22 @@ model Application {
   // well before real volume.
   @@index([opportunityId, status])
   @@index([opportunityId, updatedAt])
+}
+
+// A recruiter's saved status/gender/sort filter combo for the applicants
+// page — not scoped to one opportunity, since the filter shape (status,
+// gender, sort, view) applies identically to any listing's pipeline. Lets
+// a recruiter re-apply "Shortlisted, sorted by match" in one click instead
+// of re-selecting the same dropdowns on every job.
+model RecruiterSavedView {
+  id          String   @id @default(cuid())
+  recruiterId String
+  name        String
+  filters     Json // { status?, gender?, sort?, view? } — same query-param shape the applicants page already reads
+  createdAt   DateTime @default(now())
+  recruiter   User     @relation(fields: [recruiterId], references: [id], onDelete: Cascade)
+
+  @@index([recruiterId])
 }
 
 model Resume {

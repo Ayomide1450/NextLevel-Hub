@@ -81,7 +81,7 @@ function ScreeningReportCard({ overallScore, report }: { overallScore: number | 
 }
 
 export default function ApplicantRow({
-  id, name, email, gender, status, recruiterNotes, interviewRound, interviewScheduledAt, interviewScore, screeningAnswers, skillMatch, matchScore, aiFitSummary, screening,
+  id, name, email, gender, status, recruiterNotes, interviewRound, interviewScheduledAt, interviewScore, screeningAnswers, skillMatch, matchScore, aiFitSummary, tags, screening, selected, onToggleSelect,
 }: {
   id: string; name: string; email: string; gender?: string | null; status: string; recruiterNotes: string | null;
   interviewRound: number; interviewScheduledAt: string | null; interviewScore: number | null;
@@ -89,7 +89,12 @@ export default function ApplicantRow({
   skillMatch?: { matchedSkills: string[]; totalSkills: number; percentage: number };
   matchScore?: number | null;
   aiFitSummary?: { strengths: string; concerns: string; recommendedNextStep: string } | null;
+  tags?: string[];
   screening?: { id: string; status: string; overallScore: number | null; report: InterviewReport | null } | null;
+  // Multi-select for the list view's bulk-action bar — omitted entirely on
+  // Kanban cards, where drag-and-drop already covers single-card movement.
+  selected?: boolean;
+  onToggleSelect?: () => void;
 }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -144,6 +149,10 @@ export default function ApplicantRow({
     }
   }
 
+  async function removeTag(tag: string) {
+    await updateApplication({ tags: (tags || []).filter((t) => t !== tag) });
+  }
+
   async function handleSchedule() {
     if (!scheduleDate) return;
     setLoading(true);
@@ -166,16 +175,29 @@ export default function ApplicantRow({
   return (
     <div className="bg-white border border-line rounded-2xl overflow-hidden">
       <button onClick={() => setExpanded((v) => !v)} className="w-full flex items-center gap-3 p-4 text-left hover:bg-muted/40 transition-colors">
+        {onToggleSelect && (
+          <input
+            type="checkbox"
+            checked={!!selected}
+            onChange={onToggleSelect}
+            onClick={(e) => e.stopPropagation()}
+            aria-label={`Select ${name}`}
+            className="w-4 h-4 flex-shrink-0 accent-ink"
+          />
+        )}
         <span className="w-9 h-9 rounded-full bg-ink text-white text-[11px] font-semibold flex items-center justify-center flex-shrink-0">
           {initials(name)}
         </span>
         <div className="min-w-0 flex-1">
           <div className="text-sm font-semibold text-ink truncate">{name}</div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 flex-wrap">
             <span className={`w-1.5 h-1.5 rounded-full ${STATUS_DOT[status] || "bg-ink/30"}`} />
             <span className="text-[11px] text-ink/50">{status}</span>
             {gender && <span className="text-[11px] text-ink/30">· {gender}</span>}
             {interviewRound > 0 && <span className="text-[11px] text-ink/30">· Round {interviewRound}</span>}
+            {tags && tags.length > 0 && tags.map((tag) => (
+              <span key={tag} className="font-mono text-[9.5px] font-semibold px-1.5 py-0.5 rounded bg-gold/10 text-gold-deep">{tag}</span>
+            ))}
           </div>
         </div>
         {matchScore != null ? (
@@ -203,6 +225,17 @@ export default function ApplicantRow({
       {expanded && (
         <div className="px-4 pb-4 border-t border-line pt-3">
           <p className="text-xs text-ink/50 mb-3">{email}</p>
+
+          {tags && tags.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 mb-3">
+              {tags.map((tag) => (
+                <span key={tag} className="flex items-center gap-1 font-mono text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-gold/10 text-gold-deep">
+                  {tag}
+                  <button onClick={() => removeTag(tag)} aria-label={`Remove tag ${tag}`} className="text-gold-deep/50 hover:text-coral">×</button>
+                </span>
+              ))}
+            </div>
+          )}
 
           {aiFitSummary && (
             <div className="bg-muted rounded-xl p-3.5 mb-3 space-y-1.5">

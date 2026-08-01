@@ -21,7 +21,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: "Forbidden — you can only manage applicants for your own postings." }, { status: 403 });
   }
 
-  const { status, recruiterNotes, candidateMessage, interviewScore } = await request.json();
+  const { status, recruiterNotes, candidateMessage, interviewScore, tags } = await request.json();
   const data: Record<string, unknown> = {};
   if (status !== undefined) {
     if (!VALID_STATUSES.includes(status)) return NextResponse.json({ error: "Invalid status" }, { status: 400 });
@@ -29,6 +29,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   }
   if (recruiterNotes !== undefined) data.recruiterNotes = recruiterNotes;
   if (candidateMessage !== undefined) data.candidateMessage = candidateMessage;
+  if (tags !== undefined) {
+    if (!Array.isArray(tags)) return NextResponse.json({ error: "tags must be an array" }, { status: 400 });
+    data.tags = tags.map((t: string) => String(t).trim()).filter(Boolean);
+  }
   if (interviewScore !== undefined) {
     const n = Number(interviewScore);
     if (Number.isNaN(n) || n < 1 || n > 10) return NextResponse.json({ error: "Score must be 1-10." }, { status: 400 });
