@@ -5,6 +5,7 @@ import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { getUsageStatus, recordUsage } from "@/lib/usage";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { logError } from "@/lib/error-log";
+import { updateCandidateEmbedding } from "@/lib/candidate-search";
 
 const SYSTEM_PROMPT = `You are an expert resume reviewer for NextLevel Hub. Given resume text, evaluate it
 and respond with ONLY valid JSON (no markdown fences, no commentary) in exactly this shape:
@@ -91,6 +92,10 @@ export async function POST(request: Request) {
       where: { userId },
       update: { skills: parsed.skills },
       create: { userId, skills: parsed.skills },
+    }).then(() => {
+      // Keeps recruiter search relevance current whenever a resume refreshes
+      // this candidate's skills — fire-and-forget, same as the upsert itself.
+      updateCandidateEmbedding(userId).catch(() => {});
     }).catch((err) => {
       console.error("Failed to save extracted skills to profile:", err);
     });

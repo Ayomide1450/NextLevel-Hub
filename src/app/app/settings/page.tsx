@@ -35,6 +35,7 @@ export default async function SettingsPage() {
         careerInterests={user.profile?.careerInterests ?? []}
         portfolioUrl={user.profile?.portfolioUrl ?? ""}
         linkedinUrl={user.profile?.linkedinUrl ?? ""}
+        discoverableByRecruiters={user.profile?.discoverableByRecruiters ?? false}
         resumeSignedUrl={resumeSignedUrl}
       />
       <TwoFactorSettings initialEnabled={user.twoFactorEnabled} />

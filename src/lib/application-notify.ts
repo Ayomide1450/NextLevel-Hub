@@ -67,3 +67,15 @@ export async function notifyNewApplication(
     `${candidateName} applied to "${jobTitle}".`
   );
 }
+
+export async function notifyCandidateInvite(
+  candidateUserId: string,
+  orgName: string,
+  jobTitle: string
+): Promise<void> {
+  await createNotification(
+    candidateUserId,
+    "CANDIDATE_INVITE",
+    `${orgName} invited you to apply for "${jobTitle}".`
+  );
+}

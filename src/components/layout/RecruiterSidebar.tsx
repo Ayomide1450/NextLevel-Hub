@@ -2,13 +2,14 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { LayoutGrid, FilePlus, ListChecks, Users, Settings, BarChart3, Bell, LogOut } from "lucide-react";
+import { LayoutGrid, FilePlus, ListChecks, Users, Search, Settings, BarChart3, Bell, LogOut } from "lucide-react";
 
 const items = [
   { href: "/recruiter/dashboard", label: "Dashboard", icon: LayoutGrid, exact: true },
   { href: "/recruiter/post-job", label: "Post a Job", icon: FilePlus },
   { href: "/recruiter/listings", label: "My Listings", icon: ListChecks },
   { href: "/recruiter/candidates", label: "Candidates", icon: Users },
+  { href: "/recruiter/search", label: "Search Candidates", icon: Search },
   { href: "/recruiter/analytics", label: "Analytics", icon: BarChart3 },
   { href: "/recruiter/notifications", label: "Notifications", icon: Bell },
   { href: "/recruiter/settings", label: "Settings", icon: Settings },

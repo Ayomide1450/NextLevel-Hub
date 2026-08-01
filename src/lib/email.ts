@@ -298,6 +298,27 @@ export async function sendInterviewScheduledEmail(to: string, candidateName: str
   );
 }
 
+// recruiterMessage traces back to a recruiter's own free-text input —
+// escaped, same reasoning as the recruiterMessage handling in
+// sendApplicationStatusEmail above.
+export async function sendCandidateInviteEmail(to: string, candidateName: string, jobTitle: string, orgName: string, opportunityUrl: string, recruiterMessage?: string | null) {
+  const firstName = escapeHtml(candidateName?.split(" ")[0] || "there");
+  const safeMessage = recruiterMessage ? escapeHtml(recruiterMessage) : null;
+  await sendBranded(
+    to,
+    `${orgName} invited you to apply — ${jobTitle}`,
+    `A recruiter found your profile and thinks you'd be a great fit.`,
+    `<h1 style="font-size:20px;color:#12203B;margin:0 0 12px;">You've been invited to apply, ${firstName}</h1>
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">
+       <strong style="color:#12203B;">${escapeHtml(orgName)}</strong> found your profile through candidate search
+       and would like to invite you to apply for <strong style="color:#12203B;">${escapeHtml(jobTitle)}</strong>.
+     </p>
+     ${safeMessage ? `<p style="font-size:14px;color:#4a4a48;line-height:1.6;background:#faf7ee;border-radius:10px;padding:14px 16px;margin:0 0 16px;">${safeMessage}</p>` : ""}
+     ${ctaButton(opportunityUrl, "View the role")}
+     <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:0;">You're receiving this because your profile is set to discoverable in your NextLevel Hub settings — turn it off any time.</p>`
+  );
+}
+
 export async function sendCompanyVerificationEmail(to: string, recruiterName: string, approved: boolean) {
   const firstName = escapeHtml(recruiterName?.split(" ")[0] || "there");
   if (approved) {
