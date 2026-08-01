@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import ApplicantRow from "./ApplicantRow";
 import { PIPELINE_COLUMNS } from "./pipeline";
+import type { InterviewReport } from "@/lib/voice-interview-ai";
 
 type Application = {
   id: string; name: string; email: string; gender: string | null; status: string; recruiterNotes: string | null;
@@ -11,6 +12,7 @@ type Application = {
   skillMatch: { matchedSkills: string[]; totalSkills: number; percentage: number };
   matchScore: number | null;
   aiFitSummary: { strengths: string; concerns: string; recommendedNextStep: string } | null;
+  screening: { id: string; status: string; overallScore: number | null; report: InterviewReport | null } | null;
 };
 
 // Operates only on whatever page of applicants the server already handed it
@@ -145,6 +147,7 @@ export default function KanbanBoard({ applications }: { applications: Applicatio
                     skillMatch={a.skillMatch}
                     matchScore={a.matchScore}
                     aiFitSummary={a.aiFitSummary}
+                    screening={a.screening}
                   />
                 </div>
               ))}

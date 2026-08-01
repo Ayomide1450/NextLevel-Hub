@@ -330,6 +330,12 @@ model Application {
   matchScore    Int?
   aiFitSummary  Json?
 
+  // Recruiter-requested AI screening interviews for this application (see
+  // InterviewSession.applicationId) — an array since a recruiter can
+  // request a fresh one for a later round, though the request-screening
+  // route blocks requesting a second one while one is still IN_PROGRESS.
+  screeningSessions InterviewSession[]
+
   @@unique([userId, opportunityId])
   @@index([userId])
   @@index([opportunityId])
@@ -429,6 +435,20 @@ model InterviewSession {
   type            InterviewType @default(HR)
   role            String?
   industry        String?
+  // Nullable — most sessions are still candidate self-practice with neither
+  // field set. When a recruiter requests a screening interview for a real
+  // applicant (src/app/api/recruiter/applications/[id]/request-screening),
+  // both are set: applicationId links it to that Application so the
+  // resulting report can be surfaced on the applicant's card, and
+  // requestedByRecruiterId is a plain string (User.id), same "denormalized
+  // attribution, no cascade" reasoning as Opportunity.postedByAdminName —
+  // the session and its report should survive the recruiter account being
+  // rotated/deleted later. userId stays the CANDIDATE's id either way, so
+  // the entire existing candidate-side interview-taking flow (auth checks,
+  // /app/interviews/[id]) needs zero changes to support this.
+  applicationId            String?
+  requestedByRecruiterId   String?
+  application     Application? @relation(fields: [applicationId], references: [id], onDelete: SetNull)
   experienceLevel String?  // "entry" | "mid" | "senior" — plain string like Opportunity.applicationMethod, not an enum: the set may grow
   difficulty      String?  // "easy" | "medium" | "hard"
   targetQuestions Int      @default(6) // planned number of top-level questions; follow-ups don't count against this
@@ -456,6 +476,7 @@ model InterviewSession {
   user  User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   turns InterviewTurn[]
 
+  @@index([applicationId]) // "does this application already have a screening session"
   @@index([userId, startedAt]) // history list: "my sessions, most recent first"
   @@index([userId, status])    // resuming: "do I have an IN_PROGRESS session right now"
 }

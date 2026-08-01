@@ -2,8 +2,9 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ChevronDown, CalendarClock } from "lucide-react";
+import { ChevronDown, CalendarClock, Sparkles } from "lucide-react";
 import ApplicationMessageThread from "@/components/ui/ApplicationMessageThread";
+import type { InterviewReport } from "@/lib/voice-interview-ai";
 
 const STATUSES = ["APPLIED", "UNDER_REVIEW", "SHORTLISTED", "ASSESSMENT", "INTERVIEW", "FINAL_INTERVIEW", "OFFER", "ACCEPTED", "REJECTED"];
 const NOTIFIABLE = ["INTERVIEW", "FINAL_INTERVIEW", "OFFER", "REJECTED"];
@@ -15,12 +16,72 @@ const STATUS_DOT: Record<string, string> = {
   REJECTED: "bg-coral",
 };
 
+const SUB_SCORE_LABELS: Record<keyof InterviewReport["subScores"], string> = {
+  contentRelevance: "Content relevance",
+  structureAndClarity: "Structure & clarity",
+  specificityAndExamples: "Specificity & examples",
+  communicationSkills: "Communication skills",
+  confidence: "Confidence (from wording)",
+  roleFit: "Role fit",
+  professionalism: "Professionalism",
+};
+
+function scoreTone(score: number) {
+  if (score >= 80) return "text-teal";
+  if (score >= 60) return "text-gold-deep";
+  return "text-coral";
+}
+
+function barTone(score: number) {
+  if (score >= 80) return "bg-teal";
+  if (score >= 60) return "bg-gold";
+  return "bg-coral";
+}
+
 function initials(name: string) {
   return name.split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase();
 }
 
+// Compact version of the candidate-facing report page's own layout
+// (src/app/app/interviews/[id]/report/page.tsx) — recruiters can't reach
+// that page directly (middleware blocks RECRUITER role from all of /app/*),
+// so this renders the same report data inline on the applicant's card
+// instead of linking out to a page they'd never be able to open.
+function ScreeningReportCard({ overallScore, report }: { overallScore: number | null; report: InterviewReport }) {
+  return (
+    <div className="bg-white border border-line rounded-xl p-3.5">
+      <div className="flex items-center justify-between mb-2.5">
+        <span className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wide text-ink/40">
+          <Sparkles size={12} className="text-teal" /> AI screening interview
+        </span>
+        <span className={`font-display text-lg font-semibold ${scoreTone(overallScore ?? 0)}`}>{overallScore ?? "—"}</span>
+      </div>
+      <div className="space-y-2 mb-3">
+        {(Object.keys(report.subScores) as (keyof InterviewReport["subScores"])[]).map((key) => (
+          <div key={key}>
+            <div className="flex items-center justify-between text-[10.5px] mb-0.5">
+              <span className="text-ink/55">{SUB_SCORE_LABELS[key]}</span>
+              <span className={`font-mono font-semibold ${scoreTone(report.subScores[key])}`}>{report.subScores[key]}</span>
+            </div>
+            <div className="h-1 bg-muted rounded-full overflow-hidden">
+              <div className={`h-full rounded-full ${barTone(report.subScores[key])}`} style={{ width: `${report.subScores[key]}%` }} />
+            </div>
+          </div>
+        ))}
+      </div>
+      {report.strengths.length > 0 && (
+        <p className="text-[11px] text-ink/70 mb-1"><strong className="text-ink">Strengths:</strong> {report.strengths.slice(0, 2).join(" ")}</p>
+      )}
+      {report.weaknesses.length > 0 && (
+        <p className="text-[11px] text-ink/70"><strong className="text-ink">Areas to improve:</strong> {report.weaknesses.slice(0, 2).join(" ")}</p>
+      )}
+      <p className="text-[10px] text-ink/35 mt-2">Confidence is inferred from wording only, not tone of voice — one input among several, not a decision.</p>
+    </div>
+  );
+}
+
 export default function ApplicantRow({
-  id, name, email, gender, status, recruiterNotes, interviewRound, interviewScheduledAt, interviewScore, screeningAnswers, skillMatch, matchScore, aiFitSummary,
+  id, name, email, gender, status, recruiterNotes, interviewRound, interviewScheduledAt, interviewScore, screeningAnswers, skillMatch, matchScore, aiFitSummary, screening,
 }: {
   id: string; name: string; email: string; gender?: string | null; status: string; recruiterNotes: string | null;
   interviewRound: number; interviewScheduledAt: string | null; interviewScore: number | null;
@@ -28,9 +89,12 @@ export default function ApplicantRow({
   skillMatch?: { matchedSkills: string[]; totalSkills: number; percentage: number };
   matchScore?: number | null;
   aiFitSummary?: { strengths: string; concerns: string; recommendedNextStep: string } | null;
+  screening?: { id: string; status: string; overallScore: number | null; report: InterviewReport | null } | null;
 }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
+  const [requestingScreening, setRequestingScreening] = useState(false);
+  const [screeningError, setScreeningError] = useState("");
   const [notes, setNotes] = useState(recruiterNotes || "");
   const [scheduleDate, setScheduleDate] = useState("");
   const [showSchedule, setShowSchedule] = useState(false);
@@ -62,6 +126,21 @@ export default function ApplicantRow({
     } finally {
       setLoading(false);
       router.refresh();
+    }
+  }
+
+  async function handleRequestScreening() {
+    setRequestingScreening(true);
+    setScreeningError("");
+    try {
+      const res = await fetch(`/api/recruiter/applications/${id}/request-screening`, { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Couldn't send the screening interview.");
+      router.refresh();
+    } catch (err) {
+      setScreeningError(err instanceof Error ? err.message : "Couldn't reach the server — check your connection and try again.");
+    } finally {
+      setRequestingScreening(false);
     }
   }
 
@@ -133,6 +212,29 @@ export default function ApplicantRow({
               <p className="text-xs text-ink/80"><strong className="text-ink">Suggested next step:</strong> {aiFitSummary.recommendedNextStep}</p>
             </div>
           )}
+
+          <div className="mb-3">
+            {!screening ? (
+              <>
+                <button
+                  onClick={handleRequestScreening}
+                  disabled={requestingScreening}
+                  className="flex items-center gap-1.5 text-[11px] font-semibold text-teal hover:text-teal-light disabled:opacity-50"
+                >
+                  <Sparkles size={12} /> {requestingScreening ? "Sending..." : "Request AI screening interview"}
+                </button>
+                {screeningError && <p className="text-[11px] text-coral mt-1">{screeningError}</p>}
+              </>
+            ) : screening.status === "IN_PROGRESS" ? (
+              <span className="flex items-center gap-1.5 text-[11px] font-semibold text-gold-deep">
+                <Sparkles size={12} /> AI screening interview sent — awaiting completion
+              </span>
+            ) : screening.report ? (
+              <ScreeningReportCard overallScore={screening.overallScore} report={screening.report} />
+            ) : (
+              <span className="text-[11px] text-ink/40">AI screening interview ended without enough answers to score.</span>
+            )}
+          </div>
 
           {skillMatch && skillMatch.totalSkills > 0 && (
             <div className="flex flex-wrap gap-1.5 mb-3">

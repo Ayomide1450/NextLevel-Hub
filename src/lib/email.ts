@@ -319,6 +319,23 @@ export async function sendCandidateInviteEmail(to: string, candidateName: string
   );
 }
 
+export async function sendScreeningInterviewInviteEmail(to: string, candidateName: string, jobTitle: string, orgName: string, interviewUrl: string) {
+  const firstName = escapeHtml(candidateName?.split(" ")[0] || "there");
+  await sendBranded(
+    to,
+    `Complete a quick AI screening interview — ${jobTitle}`,
+    `${orgName} wants to move your application forward with a short AI-guided interview.`,
+    `<h1 style="font-size:20px;color:#12203B;margin:0 0 12px;">A quick next step, ${firstName}</h1>
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">
+       <strong style="color:#12203B;">${escapeHtml(orgName)}</strong> would like you to complete a short AI-guided
+       screening interview for <strong style="color:#12203B;">${escapeHtml(jobTitle)}</strong> — a few spoken
+       questions, at your own pace, whenever works for you.
+     </p>
+     ${ctaButton(interviewUrl, "Start the interview")}
+     <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:0;">Your answers are scored by AI to help the recruiter triage applications faster — it's one input among several, not an automatic decision.</p>`
+  );
+}
+
 export async function sendCompanyVerificationEmail(to: string, recruiterName: string, approved: boolean) {
   const firstName = escapeHtml(recruiterName?.split(" ")[0] || "there");
   if (approved) {
