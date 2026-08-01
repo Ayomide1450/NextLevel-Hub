@@ -2,6 +2,7 @@ import { Resend } from "resend";
 import { wrapEmailTemplate, toPlainText, ctaButton } from "@/lib/email-template";
 import { FROM_NOREPLY, FROM_SUPPORT, NOTIFY_ADMIN } from "@/lib/email-addresses";
 import { escapeHtml } from "@/lib/html-escape";
+import { buildInterviewIcs, buildGoogleCalendarUrl, DEFAULT_INTERVIEW_DURATION_MINUTES } from "@/lib/ics";
 
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 
@@ -9,12 +10,17 @@ export function isEmailConfigured() {
   return resend !== null || Boolean(process.env.BREVO_API_KEY);
 }
 
+// content is always the RAW (unencoded) file text/bytes as a string — each
+// provider below encodes it however its own API expects, so callers never
+// need to know that Resend wants a Buffer and Brevo wants base64.
+type EmailAttachment = { filename: string; content: string; contentType?: string };
+
 /** Sends a plain (unbranded) email — used for admin alerts where the raw content matters more than design. */
 export async function sendEmail(to: string, subject: string, html: string) {
   await send(to, subject, html, FROM_NOREPLY);
 }
 
-async function sendViaBrevo(to: string, subject: string, html: string, from: string): Promise<boolean> {
+async function sendViaBrevo(to: string, subject: string, html: string, from: string, attachments?: EmailAttachment[]): Promise<boolean> {
   const apiKey = process.env.BREVO_API_KEY;
   if (!apiKey) return false;
 
@@ -32,6 +38,10 @@ async function sendViaBrevo(to: string, subject: string, html: string, from: str
         to: [{ email: to }],
         subject,
         htmlContent: html,
+        // Brevo's v3 API wants attachment content base64-encoded, unlike Resend below.
+        ...(attachments?.length
+          ? { attachment: attachments.map((a) => ({ name: a.filename, content: Buffer.from(a.content, "utf-8").toString("base64") })) }
+          : {}),
       }),
       signal: AbortSignal.timeout(8000),
     });
@@ -52,10 +62,19 @@ async function sendViaBrevo(to: string, subject: string, html: string, from: str
  * provider fallback chain — two free tiers together (100/day + 300/day)
  * give real headroom neither offers alone, at zero cost.
  */
-async function send(to: string, subject: string, html: string, from: string = FROM_NOREPLY) {
+async function send(to: string, subject: string, html: string, from: string = FROM_NOREPLY, attachments?: EmailAttachment[]) {
   if (resend) {
     try {
-      await resend.emails.send({ from, to, subject, html, text: toPlainText(html) });
+      await resend.emails.send({
+        from,
+        to,
+        subject,
+        html,
+        text: toPlainText(html),
+        ...(attachments?.length
+          ? { attachments: attachments.map((a) => ({ filename: a.filename, content: Buffer.from(a.content, "utf-8"), contentType: a.contentType })) }
+          : {}),
+      });
       return;
     } catch (err) {
       console.error("Resend send failed, falling back to Brevo:", err);
@@ -64,15 +83,15 @@ async function send(to: string, subject: string, html: string, from: string = FR
     console.warn(`[email] RESEND_API_KEY not set — trying Brevo fallback for "${subject}" to ${to}`);
   }
 
-  const brevoSucceeded = await sendViaBrevo(to, subject, html, from);
+  const brevoSucceeded = await sendViaBrevo(to, subject, html, from, attachments);
   if (!brevoSucceeded) {
     console.error(`[email] Both Resend and Brevo failed (or neither configured) — "${subject}" to ${to} was NOT sent.`);
   }
 }
 
 /** Sends a branded, templated email — used for every user-facing message (verification, reset, welcome, etc.). */
-async function sendBranded(to: string, subject: string, preheader: string, bodyHtml: string, from: string = FROM_NOREPLY) {
-  await send(to, subject, wrapEmailTemplate({ preheader, bodyHtml }), from);
+async function sendBranded(to: string, subject: string, preheader: string, bodyHtml: string, from: string = FROM_NOREPLY, attachments?: EmailAttachment[]) {
+  await send(to, subject, wrapEmailTemplate({ preheader, bodyHtml }), from, attachments);
 }
 
 export async function sendVerificationEmail(to: string, verifyUrl: string, code: string) {
@@ -279,8 +298,34 @@ export async function sendApplicationStatusEmail(
   );
 }
 
-export async function sendInterviewScheduledEmail(to: string, candidateName: string, jobTitle: string, orgName: string, dateTimeLabel: string, roomUrl: string) {
+// scheduledAt/durationMinutes drive the .ics attachment and "Add to Google
+// Calendar" link — dateTimeLabel stays a separately-formatted string since
+// callers already build it with their own round-number prefix (see
+// schedule-interview/route.ts), and reformatting a Date here would risk
+// disagreeing with what's shown in-app for the same event.
+export async function sendInterviewScheduledEmail(
+  to: string,
+  candidateName: string,
+  jobTitle: string,
+  orgName: string,
+  dateTimeLabel: string,
+  roomUrl: string,
+  scheduledAt: Date,
+  durationMinutes: number = DEFAULT_INTERVIEW_DURATION_MINUTES
+) {
   const firstName = escapeHtml(candidateName?.split(" ")[0] || "there");
+  const icsTitle = `Interview: ${jobTitle} at ${orgName}`;
+  const icsDescription = `Interview for ${jobTitle} at ${orgName}. Join here: ${roomUrl}`;
+  const googleCalendarUrl = buildGoogleCalendarUrl({ title: icsTitle, description: icsDescription, location: roomUrl, start: scheduledAt, durationMinutes });
+  const icsContent = buildInterviewIcs({
+    uid: `interview-${scheduledAt.getTime()}-${to}@nextlevelhub.xyz`,
+    title: icsTitle,
+    description: icsDescription,
+    location: roomUrl,
+    start: scheduledAt,
+    durationMinutes,
+  });
+
   await sendBranded(
     to,
     `Interview scheduled — ${jobTitle}`,
@@ -294,7 +339,10 @@ export async function sendInterviewScheduledEmail(to: string, candidateName: str
        <tr><td style="padding:14px 16px;font-size:14px;color:#12203B;font-weight:600;">${escapeHtml(dateTimeLabel)}</td></tr>
      </table>
      ${ctaButton(roomUrl, "Join the interview")}
-     <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:0;">This link becomes active at your scheduled time — no account or download needed.</p>`
+     <p style="font-size:13px;margin:14px 0 0;"><a href="${googleCalendarUrl}" style="color:#0f766e;font-weight:600;text-decoration:none;">+ Add to Google Calendar</a> — or open the attached invite to add it to Outlook, Apple Calendar, or any other calendar app.</p>
+     <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:14px 0 0;">This link becomes active at your scheduled time — no account or download needed.</p>`,
+    FROM_NOREPLY,
+    [{ filename: "interview.ics", content: icsContent, contentType: "text/calendar; charset=utf-8; method=PUBLISH" }]
   );
 }
 

@@ -319,7 +319,19 @@ model Application {
   deadline      DateTime?
   user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   opportunity   Opportunity       @relation(fields: [opportunityId], references: [id])
+  // Added retroactively for time-to-hire analytics (src/lib/hiring-metrics.ts)
+  // — existing rows as of rollout get the migration timestamp as their
+  // createdAt, not their real application date, so time-to-hire for
+  // already-old applications reads short at first and self-corrects as new
+  // applications flow through (same trade-off as Profile.onboardingCompletedAt).
+  createdAt     DateTime          @default(now())
   updatedAt     DateTime          @updatedAt
+  // Set once, the moment status first transitions to ACCEPTED (cleared if
+  // later moved off ACCEPTED) — deliberately a dedicated timestamp rather
+  // than reusing `updatedAt`, since updatedAt bumps on ANY field change
+  // (e.g. recruiterNotes edited weeks after acceptance), which would silently
+  // corrupt a "time to hire" metric computed from it.
+  acceptedAt    DateTime?
   // --- Recruiter-driven hiring pipeline — only meaningful when
   // opportunity.submittedBy is set (an on-platform recruiter's own posting).
   // For any other opportunity, this row stays exactly the plain
