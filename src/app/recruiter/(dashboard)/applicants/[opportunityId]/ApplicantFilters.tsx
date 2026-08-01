@@ -17,12 +17,13 @@ export default function ApplicantFilters({ totalCount }: { totalCount: number })
   const status = searchParams.get("status") ?? "";
   const gender = searchParams.get("gender") ?? "";
   const view = searchParams.get("view") ?? "list";
+  const sort = searchParams.get("sort") ?? "match";
 
-  function updateFilter(key: "status" | "gender", value: string) {
+  function updateFilter(key: "status" | "gender" | "sort", value: string) {
     const params = new URLSearchParams(searchParams.toString());
     if (value) params.set(key, value);
     else params.delete(key);
-    // A changed filter invalidates the current page position.
+    // A changed filter/sort invalidates the current page position.
     params.delete("cursor");
     params.delete("prev");
     router.push(`${pathname}?${params.toString()}`);
@@ -58,6 +59,16 @@ export default function ApplicantFilters({ totalCount }: { totalCount: number })
         {GENDER_OPTIONS.map((g) => (
           <option key={g} value={g}>{g}</option>
         ))}
+      </select>
+
+      <select
+        value={sort}
+        onChange={(e) => updateFilter("sort", e.target.value)}
+        className="border border-line-2 rounded-lg px-2.5 py-1.5 text-xs bg-white"
+        aria-label="Sort applicants"
+      >
+        <option value="match">Best match first</option>
+        <option value="recent">Most recent first</option>
       </select>
 
       <span className="text-xs text-ink/40 ml-1">{totalCount} match{totalCount === 1 ? "" : "es"}</span>

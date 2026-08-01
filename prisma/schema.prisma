@@ -318,9 +318,24 @@ model Application {
   interviewRoomName    String?   // Jitsi Meet room name (public server, no API key needed — any name works)
   interviewScore       Int?      // recruiter's own 1-10 rating after the interview
 
+  // AI-assisted match ranking (see src/lib/match-score.ts) — computed once,
+  // fire-and-forget, right after the application is submitted (or
+  // recomputed on a re-apply), never on every page load like the older
+  // per-request skill-match % still shown as a secondary signal. Blends
+  // skill overlap, the candidate's latest resume ATS score, and semantic
+  // similarity between their Profile.embedding and the opportunity's own
+  // embedding (same pgvector pattern as everywhere else). Advisory only —
+  // aiFitSummary is a human-readable strengths/concerns/next-step note, not
+  // an auto-reject gate (see that field's own note in match-score.ts).
+  matchScore    Int?
+  aiFitSummary  Json?
+
   @@unique([userId, opportunityId])
   @@index([userId])
   @@index([opportunityId])
+  // Powers "Best match first" sorting — indexed so ORDER BY matchScore DESC
+  // stays fast at any volume instead of relying on an unindexed sort.
+  @@index([opportunityId, matchScore])
   // Serves the recruiter pipeline's filtered-by-status view and the
   // default newest-first sort/pagination in one pass — see
   // src/app/recruiter/(dashboard)/applicants/[opportunityId]/page.tsx,

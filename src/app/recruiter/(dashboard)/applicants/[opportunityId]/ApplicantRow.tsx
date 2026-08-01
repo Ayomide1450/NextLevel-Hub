@@ -20,12 +20,14 @@ function initials(name: string) {
 }
 
 export default function ApplicantRow({
-  id, name, email, gender, status, recruiterNotes, interviewRound, interviewScheduledAt, interviewScore, screeningAnswers, skillMatch,
+  id, name, email, gender, status, recruiterNotes, interviewRound, interviewScheduledAt, interviewScore, screeningAnswers, skillMatch, matchScore, aiFitSummary,
 }: {
   id: string; name: string; email: string; gender?: string | null; status: string; recruiterNotes: string | null;
   interviewRound: number; interviewScheduledAt: string | null; interviewScore: number | null;
   screeningAnswers?: { question: string; answer: string }[];
   skillMatch?: { matchedSkills: string[]; totalSkills: number; percentage: number };
+  matchScore?: number | null;
+  aiFitSummary?: { strengths: string; concerns: string; recommendedNextStep: string } | null;
 }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -97,7 +99,16 @@ export default function ApplicantRow({
             {interviewRound > 0 && <span className="text-[11px] text-ink/30">· Round {interviewRound}</span>}
           </div>
         </div>
-        {skillMatch && skillMatch.totalSkills > 0 && (
+        {matchScore != null ? (
+          <span
+            className={`font-mono text-[10.5px] font-semibold px-2 py-1 rounded-md flex-shrink-0 ${
+              matchScore >= 60 ? "bg-teal/10 text-teal" : matchScore >= 30 ? "bg-gold/10 text-gold-deep" : "bg-muted text-ink/40"
+            }`}
+            title="AI-assisted match score — blends skills, resume, and semantic fit"
+          >
+            {matchScore}% match
+          </span>
+        ) : skillMatch && skillMatch.totalSkills > 0 ? (
           <span
             className={`font-mono text-[10.5px] font-semibold px-2 py-1 rounded-md flex-shrink-0 ${
               skillMatch.percentage >= 60 ? "bg-teal/10 text-teal" : skillMatch.percentage >= 30 ? "bg-gold/10 text-gold-deep" : "bg-muted text-ink/40"
@@ -106,13 +117,22 @@ export default function ApplicantRow({
           >
             {skillMatch.percentage}% match
           </span>
-        )}
+        ) : null}
         <ChevronDown size={15} className={`text-ink/30 flex-shrink-0 transition-transform ${expanded ? "rotate-180" : ""}`} />
       </button>
 
       {expanded && (
         <div className="px-4 pb-4 border-t border-line pt-3">
           <p className="text-xs text-ink/50 mb-3">{email}</p>
+
+          {aiFitSummary && (
+            <div className="bg-muted rounded-xl p-3.5 mb-3 space-y-1.5">
+              <p className="text-[10px] font-mono uppercase tracking-wide text-ink/40 mb-1">AI fit summary — a starting point, not a decision</p>
+              <p className="text-xs text-ink/80"><strong className="text-ink">Strengths:</strong> {aiFitSummary.strengths}</p>
+              <p className="text-xs text-ink/80"><strong className="text-ink">Concerns:</strong> {aiFitSummary.concerns}</p>
+              <p className="text-xs text-ink/80"><strong className="text-ink">Suggested next step:</strong> {aiFitSummary.recommendedNextStep}</p>
+            </div>
+          )}
 
           {skillMatch && skillMatch.totalSkills > 0 && (
             <div className="flex flex-wrap gap-1.5 mb-3">
