@@ -1,10 +1,69 @@
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { Prisma } from "@prisma/client";
+import { CheckCircle2, XCircle } from "lucide-react";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { analyzeIssue } from "@/lib/ops-ai-analysis";
 import { formatDateTime } from "@/lib/format";
+import { isRedisConfigured } from "@/lib/redis";
+import ErrorAnalyzer from "./ErrorAnalyzer";
+import ResolveErrorButton from "./ResolveErrorButton";
+import ReplayViewer from "../session-replays/ReplayViewer";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+type DbCheck = { ok: boolean; reachable: boolean; missingTables: string[] };
+
+// A plain `SELECT 1` only proves the connection works — it can't catch a
+// model that exists in schema.prisma (and in the deployed code) but whose
+// table was never actually created in this database, since this project
+// uses `prisma db push` with no migration files and nothing runs that
+// automatically against production. That exact gap caused a real incident
+// (AnnouncementRequest existed in code, not in the DB) that this check
+// would have shown as "Configured" the whole time. Compare Prisma's own
+// expected model list against what's actually in the database instead.
+async function checkDb(): Promise<DbCheck> {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+  } catch {
+    return { ok: false, reachable: false, missingTables: [] };
+  }
+
+  try {
+    const expectedTables = Prisma.dmmf.datamodel.models.map((m) => m.dbName || m.name);
+    const rows = await prisma.$queryRaw<{ table_name: string }[]>`
+      SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'
+    `;
+    const actualTables = new Set(rows.map((r) => r.table_name));
+    const missingTables = expectedTables.filter((t) => !actualTables.has(t));
+    return { ok: missingTables.length === 0, reachable: true, missingTables };
+  } catch {
+    // Connectivity is confirmed fine at this point — an introspection-query
+    // failure here is a lesser concern than what this check used to cover,
+    // so don't report the DB as down over it.
+    return { ok: true, reachable: true, missingTables: [] };
+  }
+}
+
+function StatusRow({ label, ok, detail }: { label: string; ok: boolean; detail?: string }) {
+  return (
+    <div className="flex items-center justify-between py-3 border-b border-line last:border-0">
+      <div>
+        <p className="text-sm font-medium text-ink">{label}</p>
+        {detail && <p className="text-xs text-ink/40 mt-0.5">{detail}</p>}
+      </div>
+      {ok ? (
+        <span className="flex items-center gap-1.5 text-teal text-xs font-semibold">
+          <CheckCircle2 size={15} /> Configured
+        </span>
+      ) : (
+        <span className="flex items-center gap-1.5 text-coral text-xs font-semibold">
+          <XCircle size={15} /> Missing
+        </span>
+      )}
+    </div>
+  );
+}
 
 export default async function OpsDashboardPage() {
   const admin = await getVerifiedAdmin("MANAGER");
@@ -12,24 +71,58 @@ export default async function OpsDashboardPage() {
 
   const since24h = new Date(Date.now() - DAY_MS);
   const since7d = new Date(Date.now() - 7 * DAY_MS);
+  const NOT_SUCCESS = { message: { not: { startsWith: "SUCCESS:" } }, resolved: false };
 
   const [
+    dbCheck,
     recentChecks,
     checks24h,
     checks7d,
-    recentErrors,
+    recentErrorsForAnalysis,
+    allUnresolvedErrors,
+    replaysByErrorLogId,
+    errorCountsBySource24h,
+    errorCountsBySource7d,
     lockedAccountsCount,
     rateLimitEvents24h,
     recentAuditLog,
   ] = await Promise.all([
+    checkDb(),
     prisma.syntheticCheckResult.findMany({ orderBy: { checkedAt: "desc" }, take: 20 }),
     prisma.syntheticCheckResult.findMany({ where: { checkedAt: { gte: since24h } } }),
     prisma.syntheticCheckResult.findMany({ where: { checkedAt: { gte: since7d } } }),
     prisma.errorLog.findMany({ where: { message: { not: { startsWith: "SUCCESS:" } } }, orderBy: { createdAt: "desc" }, take: 5 }),
+    prisma.errorLog.findMany({ where: NOT_SUCCESS, orderBy: { createdAt: "desc" }, take: 200 }),
+    prisma.sessionReplay
+      .findMany({ where: { errorLogId: { not: null } }, select: { id: true, errorLogId: true } })
+      .then((rows) => new Map(rows.map((r) => [r.errorLogId as string, r.id]))),
+    prisma.errorLog.groupBy({
+      by: ["source"],
+      _count: true,
+      where: { ...NOT_SUCCESS, createdAt: { gte: since24h } },
+      orderBy: { _count: { source: "desc" } },
+    }),
+    prisma.errorLog.groupBy({
+      by: ["source"],
+      _count: true,
+      where: { ...NOT_SUCCESS, createdAt: { gte: since7d } },
+      orderBy: { _count: { source: "desc" } },
+    }),
     prisma.user.count({ where: { lockedUntil: { gt: new Date() } } }),
     prisma.rateLimitEvent.count({ where: { createdAt: { gte: since24h } } }),
     prisma.adminAuditLog.findMany({ orderBy: { createdAt: "desc" }, take: 8 }),
   ]);
+
+  const groqOk = Boolean(process.env.GROQ_API_KEY);
+  const resendOk = Boolean(process.env.RESEND_API_KEY);
+  const supabaseOk = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
+  const redisOk = isRedisConfigured();
+  // NOTIFY_ADMIN (lib/email-addresses.ts) always resolves to something —
+  // NOTIFY_EMAIL_ADMIN, then the legacy ALERT_EMAIL, then a hardcoded
+  // admin@nextlevelhub.xyz default — so the only real blocker for alert
+  // emails actually sending is whether Resend itself is configured.
+  const alertsOk = resendOk;
+  const alertDestination = process.env.NOTIFY_EMAIL_ADMIN || process.env.ALERT_EMAIL || "admin@nextlevelhub.xyz";
 
   // Uptime % per target, over the last 7 days of recorded checks.
   const targets = [...new Set(checks7d.map((c) => c.target))];
@@ -42,16 +135,28 @@ export default async function OpsDashboardPage() {
     return { target, uptimePct, totalChecks: forTarget.length, failing24h };
   });
 
-  // AI analysis only for the most recent 3 errors — keeps this page fast and
+  // AI analysis only for the most recent 5 errors — keeps this page fast and
   // avoids burning AI calls analyzing the same old errors on every load.
   const analyzedErrors = await Promise.all(
-    recentErrors.slice(0, 3).map(async (e) => ({
+    recentErrorsForAnalysis.map(async (e) => ({
       ...e,
       analysis: await analyzeIssue(`Error from source "${e.source}": ${e.message}${e.stack ? `\nStack: ${e.stack.slice(0, 500)}` : ""}`),
     }))
   );
 
-  const anyFailing24h = uptimeByTarget.some((t) => t.failing24h);
+  // Group ALL unresolved error rows by source for the exhaustive, resolvable list below.
+  const errorsBySource = new Map<string, typeof allUnresolvedErrors>();
+  for (const err of allUnresolvedErrors) {
+    if (!errorsBySource.has(err.source)) errorsBySource.set(err.source, []);
+    errorsBySource.get(err.source)!.push(err);
+  }
+  const sourcesSortedByRecency = Array.from(errorsBySource.keys()).sort(
+    (a, b) => errorsBySource.get(b)![0].createdAt.getTime() - errorsBySource.get(a)![0].createdAt.getTime()
+  );
+  const count7dBySource = Object.fromEntries(errorCountsBySource7d.map((r) => [r.source, r._count]));
+  const totalLast24h = errorCountsBySource24h.reduce((sum, r) => sum + r._count, 0);
+
+  const anyFailing24h = uptimeByTarget.some((t) => t.failing24h) || !dbCheck.ok;
 
   return (
     <div>
@@ -61,7 +166,9 @@ export default async function OpsDashboardPage() {
       </div>
       <h2 className="font-display text-2xl text-ink font-semibold mb-1">Operations Dashboard</h2>
       <p className="text-sm text-ink/65 mb-6">
-        Synthetic checks run hourly (see <code className="font-mono bg-muted px-1 rounded">vercel.json</code>). AI analysis is generated on-demand for recent errors, not stored permanently.
+        Synthetic checks run automatically roughly every 10 minutes (a scheduled GitHub Action, since Vercel&rsquo;s
+        plan caps native cron at twice a day) plus a daily housekeeping cron for backfills/cleanup. AI analysis
+        below is generated on-demand for recent errors, not stored permanently.
       </p>
 
       <div className="bg-ink rounded-[20px] p-6 text-white shadow-[0_30px_60px_-30px_rgba(18,32,59,0.55)] mb-8">
@@ -94,9 +201,53 @@ export default async function OpsDashboardPage() {
         )}
       </div>
 
+      <div className="grid md:grid-cols-2 gap-5 mb-8">
+        <div className="bg-white border border-line rounded-2xl p-6">
+          <h2 className="text-sm font-semibold text-ink mb-1">Connections</h2>
+          <StatusRow
+            label="Database (Supabase Postgres)"
+            ok={dbCheck.ok}
+            detail={
+              !dbCheck.reachable
+                ? "Check if the Supabase project is paused"
+                : dbCheck.missingTables.length > 0
+                  ? `Schema out of sync — missing table(s): ${dbCheck.missingTables.join(", ")}. Run npx prisma db push against this database.`
+                  : undefined
+            }
+          />
+          <StatusRow label="AI (Groq)" ok={groqOk} detail={groqOk ? undefined : "GROQ_API_KEY not set"} />
+          <StatusRow label="Email (Resend)" ok={resendOk} detail={resendOk ? undefined : "RESEND_API_KEY not set"} />
+          <StatusRow label="File storage (Supabase Storage)" ok={supabaseOk} detail={supabaseOk ? undefined : "Storage env vars not set"} />
+          <StatusRow label="Cache (Upstash Redis)" ok={redisOk} detail={redisOk ? "Optional — degrades to a live DB read on failure" : "Not configured — every request falls back to a live DB read"} />
+          <StatusRow label="Email alerts" ok={alertsOk} detail={alertsOk ? `Sent to ${alertDestination}` : "RESEND_API_KEY not set — alerts can't send regardless of destination address"} />
+        </div>
+
+        <div className="bg-white border border-line rounded-2xl p-6">
+          <div className="flex justify-between items-baseline mb-3">
+            <h2 className="text-sm font-semibold text-ink">Errors by page/route</h2>
+            <span className="font-mono text-xs text-ink/40">{totalLast24h} in last 24h</span>
+          </div>
+          {errorCountsBySource24h.length === 0 ? (
+            <p className="text-sm text-ink/40 py-6 text-center">No errors logged in the last 24 hours.</p>
+          ) : (
+            <div className="space-y-1">
+              {errorCountsBySource24h.map((row) => (
+                <div key={row.source} className="flex justify-between items-center py-2 text-sm border-b border-line last:border-0">
+                  <span className="text-ink font-mono text-xs">{row.source}</span>
+                  <span className="flex items-center gap-3">
+                    <span className="text-coral font-semibold">{row._count} / 24h</span>
+                    <span className="text-ink/30 text-xs">{count7dBySource[row.source] ?? 0} / 7d</span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
       <div className="flex items-center gap-2 mb-3">
         <span className="w-1 h-1 rounded-full bg-ink/30" />
-        <h3 className="text-sm font-semibold text-ink">Recent errors + AI analysis</h3>
+        <h3 className="text-sm font-semibold text-ink">Most recent errors, AI-triaged</h3>
       </div>
       {analyzedErrors.length === 0 && (
         <div className="bg-muted rounded-xl p-6 text-center text-sm text-ink/40 mb-8">No recent errors logged.</div>
@@ -141,6 +292,50 @@ export default async function OpsDashboardPage() {
           <div className="font-mono text-[11px] uppercase text-ink/50">Rate-limit hits (24h)</div>
           <div className="font-display text-[28px] font-semibold text-ink mt-1">{rateLimitEvents24h}</div>
         </div>
+      </div>
+
+      <ErrorAnalyzer />
+
+      <h2 className="text-base font-semibold text-ink mb-3">All unresolved errors, grouped by page/route</h2>
+      {sourcesSortedByRecency.length === 0 && (
+        <div className="bg-white border border-line rounded-2xl p-8 text-center text-sm text-ink/40 mb-8">
+          Nothing unresolved — errors from AI routes and auth flows will show up here as they happen.
+        </div>
+      )}
+      <div className="space-y-3 mb-8">
+        {sourcesSortedByRecency.map((source) => {
+          const errors = errorsBySource.get(source)!;
+          return (
+            <details key={source} className="bg-white border border-line rounded-2xl overflow-hidden">
+              <summary className="cursor-pointer flex justify-between items-center px-5 py-4">
+                <span className="font-mono text-sm text-teal font-semibold">{source}</span>
+                <span className="flex items-center gap-3 text-xs">
+                  <span className="text-coral font-semibold">{errors.length} shown</span>
+                  <span className="text-ink/40">most recent {formatDateTime(errors[0].createdAt)}</span>
+                </span>
+              </summary>
+              <div className="border-t border-line">
+                {errors.map((e, i) => (
+                  <details key={e.id} className={`px-5 py-4 ${i < errors.length - 1 ? "border-b border-line" : ""}`}>
+                    <summary className="cursor-pointer flex flex-col sm:flex-row sm:justify-between sm:items-center gap-1 text-sm">
+                      <span className="text-ink break-words min-w-0">{e.message}</span>
+                      <span className="flex items-center gap-3 shrink-0 sm:ml-3">
+                        <span className="text-ink/40 text-xs">{formatDateTime(e.createdAt)}</span>
+                        {replaysByErrorLogId.get(e.id) && <ReplayViewer id={replaysByErrorLogId.get(e.id)!} />}
+                        <ResolveErrorButton id={e.id} />
+                      </span>
+                    </summary>
+                    {e.stack && (
+                      <pre className="text-xs text-ink/50 bg-muted rounded-lg p-3 mt-2 overflow-x-auto whitespace-pre-wrap break-all">
+                        {e.stack}
+                      </pre>
+                    )}
+                  </details>
+                ))}
+              </div>
+            </details>
+          );
+        })}
       </div>
 
       <div className="flex items-center gap-2 mb-3">

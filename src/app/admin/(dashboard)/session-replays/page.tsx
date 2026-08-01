@@ -6,7 +6,7 @@ import { formatDateTime } from "@/lib/format";
 import { Download, AlertTriangle } from "lucide-react";
 import ReplayViewer from "./ReplayViewer";
 
-// MASTER-only — same sensitivity level as /admin/health: this shows raw
+// MASTER-only — same sensitivity level session replays always had: this shows raw
 // on-screen content from real user sessions (typed field VALUES are never
 // captured, per SessionReplayRecorder's maskAllInputs, but everything else
 // rendered on screen still is), so it's gated tighter than general oversight.

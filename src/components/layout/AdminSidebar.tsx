@@ -78,7 +78,6 @@ export default function AdminSidebar({ role, onNavigate }: { role: AdminRole; on
     { href: "/admin/campaigns", label: "Campaigns", icon: Send, minRank: "STAFF" as AdminRole },
     { href: "/admin/reports", label: "Reports", icon: BarChart3, minRank: "MANAGER" as AdminRole },
     { href: "/admin/payments", label: "Payments", icon: CreditCard, minRank: "MANAGER" as AdminRole },
-    { href: "/admin/health", label: "System Health", icon: Activity, minRank: "MASTER" as AdminRole },
     { href: "/admin/session-replays", label: "Session Replays", icon: Video, minRank: "MASTER" as AdminRole },
     { href: "/admin/settings", label: "Site Settings", icon: Settings, minRank: "MASTER" as AdminRole },
   ];

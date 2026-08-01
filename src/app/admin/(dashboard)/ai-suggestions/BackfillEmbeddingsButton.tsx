@@ -15,7 +15,7 @@ export default function BackfillEmbeddingsButton() {
       setStatus(data.error || "Failed.");
       return;
     }
-    const failedNote = data.failed > 0 ? ` (${data.failed} failed — check /admin/health)` : "";
+    const failedNote = data.failed > 0 ? ` (${data.failed} failed — check /admin/ops)` : "";
     setStatus(
       data.remaining === 0
         ? `Done — ${data.succeeded} succeeded${failedNote}, all caught up.`

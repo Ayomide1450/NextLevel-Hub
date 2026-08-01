@@ -5,7 +5,7 @@ import { analyzeIssue } from "@/lib/ops-ai-analysis";
 import { backfillMissingEmbeddings } from "@/lib/vector-search";
 import { reconcileOnePayment, STALE_AFTER_MS, GIVE_UP_AFTER_MS } from "@/lib/payment-reconcile";
 import { logError } from "@/lib/error-log";
-import { deleteSessionReplay } from "@/lib/supabase";
+import { deleteSessionReplay, rehostExternalOpportunityImage } from "@/lib/supabase";
 
 const ERROR_AUTO_RESOLVE_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -91,6 +91,44 @@ export async function GET(request: Request) {
     logError("cron/synthetic-checks:embedding-backfill", err);
   }
 
+  // Self-healing fix for opportunity images that silently stopped rendering:
+  // a security fix (see next.config.js remotePatterns) locked next/image to
+  // only accept **.supabase.co, but rows written before that change still
+  // have their original external imageUrl, which next/image now rejects.
+  // New writes already get rehosted at write time (rehostExternalOpportunityImage
+  // in src/lib/supabase.ts) — this catches up any pre-existing rows, a small
+  // batch per run so a slow/dead source URL can't blow out this cron's runtime.
+  let imageBackfill = null;
+  try {
+    const ownHost = process.env.NEXT_PUBLIC_SUPABASE_URL ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).hostname : null;
+    const staleImages = ownHost
+      ? await prisma.opportunity.findMany({
+          where: { imageUrl: { not: null }, NOT: { imageUrl: { contains: ownHost } } },
+          select: { id: true, imageUrl: true },
+          take: 20,
+        })
+      : [];
+    let rehosted = 0, failed = 0;
+    for (const opp of staleImages) {
+      try {
+        const newUrl = await rehostExternalOpportunityImage(opp.imageUrl!);
+        await prisma.opportunity.update({ where: { id: opp.id }, data: { imageUrl: newUrl } });
+        rehosted++;
+      } catch (err) {
+        // Dead/unreachable source URL — clear it rather than leaving a
+        // permanently-broken image; the UI already falls back to a
+        // placeholder gracefully when imageUrl is null.
+        await prisma.opportunity.update({ where: { id: opp.id }, data: { imageUrl: null } });
+        failed++;
+        logError("cron/synthetic-checks:image-backfill", err);
+      }
+    }
+    imageBackfill = { checked: staleImages.length, rehosted, failed };
+  } catch (err) {
+    console.error("Daily opportunity image backfill failed:", err);
+    logError("cron/synthetic-checks:image-backfill", err);
+  }
+
   // Also piggybacks here rather than getting its own cron entry — Vercel's
   // Hobby plan caps a project at 2 cron jobs (this one + send-digests),
   // each at most once a day, so a 3rd entry fails the whole deployment
@@ -174,5 +212,5 @@ export async function GET(request: Request) {
     logError("cron/synthetic-checks:error-auto-resolve", err);
   }
 
-  return NextResponse.json({ checkedAt: new Date().toISOString(), results, embeddingBackfill, paymentReconciliation, replayCleanup, errorAutoResolve });
+  return NextResponse.json({ checkedAt: new Date().toISOString(), results, embeddingBackfill, paymentReconciliation, replayCleanup, errorAutoResolve, imageBackfill });
 }

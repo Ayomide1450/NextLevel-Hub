@@ -1,8 +1,8 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { Bookmark } from "lucide-react";
+import OpportunityImage from "@/components/ui/OpportunityImage";
 
 type Tag = { label: string; tone: "gold" | "teal" | "coral" };
 
@@ -56,30 +56,21 @@ export default function OpportunityCard({
 
   return (
     <article className="flex flex-col sm:flex-row bg-white border border-line rounded-2xl mb-3.5 overflow-hidden">
-      {imageUrl ? (
-        // Mobile: fixed 16:9 box (width is a definite w-full there, so
-        // aspect-ratio resolves height cleanly with no ambiguity). Desktop:
-        // aspect-ratio is cancelled (sm:aspect-auto) and height goes back to
-        // auto so the box stretches to match the row's natural height — same
-        // as every other card element — with a wider 220px width (was 128px)
-        // to cut the crop-severity down without needing a fixed height, which
-        // left gaps above/below on any row taller than the image's own 16:9
-        // slice. object-contain still guarantees the image itself is never
-        // cropped — any leftover height just becomes navy letterbox, which at
-        // 220px wide is far less severe than the old narrow box.
-        <div
-          className="relative w-full aspect-[16/9] sm:aspect-auto sm:w-[220px] sm:h-auto flex-shrink-0"
-          style={{ background: "linear-gradient(135deg, #12203B, #1a2d52)" }}
-        >
-          <Image src={imageUrl} alt={title} fill sizes="(max-width: 640px) 100vw, 220px" className="object-contain" />
-        </div>
-      ) : (
-        <div
-          aria-hidden="true"
-          className="w-full aspect-[16/9] sm:aspect-auto sm:w-[220px] sm:h-auto flex-shrink-0"
-          style={{ background: "linear-gradient(135deg, #12203B, #1a2d52)" }}
-        />
-      )}
+      {/* Mobile: fixed 16:9 box (width is a definite w-full there, so
+          aspect-ratio resolves height cleanly with no ambiguity). Desktop:
+          aspect-ratio is cancelled (sm:aspect-auto) and height goes back to
+          auto so the box stretches to match the row's natural height — same
+          as every other card element — with a wider 220px width (was 128px)
+          to cut the crop-severity down without needing a fixed height, which
+          left gaps above/below on any row taller than the image's own 16:9
+          slice. object-contain still guarantees the image itself is never
+          cropped — any leftover height just becomes navy letterbox, which at
+          220px wide is far less severe than the old narrow box.
+          OpportunityImage handles both "no imageUrl" and "imageUrl set but
+          failed to load" with the same navy gradient placeholder. */}
+      <div className="relative w-full aspect-[16/9] sm:aspect-auto sm:w-[220px] sm:h-auto flex-shrink-0">
+        <OpportunityImage imageUrl={imageUrl ?? null} title={title} sizes="(max-width: 640px) 100vw, 220px" className="object-contain" />
+      </div>
       <div className="flex-1 p-5 min-w-0">
         <Link href={`/app/opportunities/${id}`} className="block">
           <h4 className="text-base font-semibold text-ink mb-1.5 hover:text-teal transition-colors">{title}</h4>

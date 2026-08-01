@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { signOut } from "next-auth/react";
 import {
   LayoutGrid,
   Search,
@@ -15,6 +16,7 @@ import {
   GraduationCap,
   HelpCircle,
   Mic,
+  LogOut,
 } from "lucide-react";
 
 const groups = [
@@ -105,22 +107,36 @@ export default function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         </div>
       ))}
 
-      {isFree && usage && (
-        <div className="mt-auto bg-white/5 border border-white/10 rounded-xl p-4">
-          <div className="font-mono text-[11px] uppercase tracking-wide text-gold">Free plan</div>
-          <p className="text-[12.5px] text-white/60 my-2.5 leading-relaxed">
-            {usage.coach.used}/{usage.coach.limit} AI messages · {usage.resume.used}/{usage.resume.limit} Resume
-            Studio · {usage.coverLetter.used}/{usage.coverLetter.limit} cover letter today.
-          </p>
-          <Link
-            href="/app/upgrade"
-            onClick={onNavigate}
-            className="block w-full text-center bg-gold text-ink font-semibold text-sm py-2.5 rounded-lg"
-          >
-            Upgrade
-          </Link>
-        </div>
-      )}
+      <div className="mt-auto">
+        {isFree && usage && (
+          <div className="bg-white/5 border border-white/10 rounded-xl p-4 mb-4">
+            <div className="font-mono text-[11px] uppercase tracking-wide text-gold">Free plan</div>
+            <p className="text-[12.5px] text-white/60 my-2.5 leading-relaxed">
+              {usage.coach.used}/{usage.coach.limit} AI messages · {usage.resume.used}/{usage.resume.limit} Resume
+              Studio · {usage.coverLetter.used}/{usage.coverLetter.limit} cover letter today.
+            </p>
+            <Link
+              href="/app/upgrade"
+              onClick={onNavigate}
+              className="block w-full text-center bg-gold text-ink font-semibold text-sm py-2.5 rounded-lg"
+            >
+              Upgrade
+            </Link>
+          </div>
+        )}
+        <div className="h-px bg-white/10 mb-2 mx-1" />
+        <button
+          type="button"
+          onClick={() => {
+            onNavigate?.();
+            signOut({ callbackUrl: "/" });
+          }}
+          className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium w-full text-left text-white/50 hover:text-coral hover:bg-white/5 transition-colors"
+        >
+          <LogOut size={17} />
+          Log Out
+        </button>
+      </div>
     </aside>
   );
 }

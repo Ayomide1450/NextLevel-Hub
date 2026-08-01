@@ -13,7 +13,7 @@ const VALID_OUTCOMES = new Set(["SUCCESS", "WRONG_CREDENTIALS", "NOT_ADMIN"]);
 // successful login isn't an error and shouldn't produce one — it was
 // previously routed through logError() for every outcome including
 // "SUCCESS", which meant every routine admin login sent an email that read
-// like a crash report ("Check /admin/health for the full log...").
+// like a crash report ("Check /admin/ops for the full log...").
 // Deliberately open (no auth required) since a failed attempt, by
 // definition, doesn't have a valid session yet.
 // Fully unauthenticated by design (see above), which previously meant

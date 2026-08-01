@@ -14,7 +14,7 @@ import { logError } from "@/lib/error-log";
  * before this runs). But it MUST be logged, not silently swallowed — a
  * previous version used a bare `.catch(() => {})`, which meant "the AI's
  * escalation email isn't reaching admins" had zero trace anywhere to
- * diagnose. Check /admin/health if a notification seems to be missing.
+ * diagnose. Check /admin/ops if a notification seems to be missing.
  */
 export async function notifyAllAdmins(subject: string, bodyHtml: string): Promise<void> {
   const admins = await prisma.adminUser.findMany({ select: { email: true } });

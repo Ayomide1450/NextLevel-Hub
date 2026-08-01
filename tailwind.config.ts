@@ -29,9 +29,11 @@ export default {
       },
       keyframes: {
         pulse2: { "0%,100%": { opacity: "1" }, "50%": { opacity: ".45" } },
+        "loading-bar": { "0%": { transform: "translateX(-100%)" }, "100%": { transform: "translateX(300%)" } },
       },
       animation: {
         pulse2: "pulse2 2.2s ease-in-out infinite",
+        "loading-bar": "loading-bar 1.1s ease-in-out infinite",
       },
     },
   },

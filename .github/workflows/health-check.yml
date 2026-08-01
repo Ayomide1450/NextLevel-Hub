@@ -1,0 +1,24 @@
+name: Frequent health check
+
+# Vercel's Hobby plan caps a project at 2 cron jobs, each at most once a day
+# (see vercel.json — synthetic-checks + send-digests already use both slots),
+# so real-time-ish detection can't come from Vercel Cron. This runs on
+# GitHub's free CI minutes instead (same reasoning as crawl.yml) and just
+# pings the existing /api/cron/synthetic-checks route every 10 minutes —
+# no new endpoint, reuses the same CRON_SECRET auth and the same
+# alerting/backfill logic that route already runs on every hit.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch: {} # lets you also trigger a run manually from the Actions tab
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping synthetic-checks endpoint
+        run: |
+          curl -sf --max-time 60 \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            "${{ secrets.APP_URL }}/api/cron/synthetic-checks"
