@@ -55,6 +55,23 @@ export async function POST(request: Request) {
       where: { id: { in: applications.map((a) => a.id) } },
       data: { status },
     });
+    // acceptedAt needs the same per-row transition logic as the single-
+    // application route (set once on entering ACCEPTED, cleared on leaving
+    // it) — a flat updateMany can't express "only rows not already ACCEPTED,"
+    // so this loops the same way tags do above.
+    if (status === "ACCEPTED") {
+      await Promise.all(
+        applications
+          .filter((a) => a.status !== "ACCEPTED")
+          .map((a) => prisma.application.update({ where: { id: a.id }, data: { acceptedAt: new Date() } }))
+      );
+    } else {
+      await Promise.all(
+        applications
+          .filter((a) => a.status === "ACCEPTED")
+          .map((a) => prisma.application.update({ where: { id: a.id }, data: { acceptedAt: null } }))
+      );
+    }
   }
 
   // Tags need per-row read-modify-write (dedupe on add, filter on remove) —

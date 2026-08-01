@@ -26,6 +26,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (status !== undefined) {
     if (!VALID_STATUSES.includes(status)) return NextResponse.json({ error: "Invalid status" }, { status: 400 });
     data.status = status;
+    // Dedicated timestamp for time-to-hire analytics (src/lib/hiring-metrics.ts)
+    // — set once on the actual transition into ACCEPTED, cleared if later
+    // moved back out, deliberately not reusing updatedAt (see that field's
+    // schema comment for why).
+    if (status === "ACCEPTED" && application.status !== "ACCEPTED") data.acceptedAt = new Date();
+    else if (status !== "ACCEPTED" && application.status === "ACCEPTED") data.acceptedAt = null;
   }
   if (recruiterNotes !== undefined) data.recruiterNotes = recruiterNotes;
   if (candidateMessage !== undefined) data.candidateMessage = candidateMessage;
