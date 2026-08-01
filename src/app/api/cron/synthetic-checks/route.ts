@@ -6,6 +6,7 @@ import { backfillMissingEmbeddings } from "@/lib/vector-search";
 import { reconcileOnePayment, STALE_AFTER_MS, GIVE_UP_AFTER_MS } from "@/lib/payment-reconcile";
 import { logError } from "@/lib/error-log";
 import { deleteSessionReplay, rehostExternalOpportunityImage } from "@/lib/supabase";
+import { computeApplicationMatchScore } from "@/lib/match-score";
 
 const ERROR_AUTO_RESOLVE_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -210,6 +211,27 @@ export async function GET(request: Request) {
   } catch (err) {
     console.error("Daily error auto-resolve failed:", err);
     logError("cron/synthetic-checks:error-auto-resolve", err);
+  }
+
+  // Self-healing catch-up for applications that predate Phase 2's match
+  // scoring, or whose score computation failed the first time (e.g. a
+  // transient AI-provider error) — same "don't depend on someone noticing
+  // and clicking a button" reasoning as the embedding backfill above.
+  let matchScoreBackfill = null;
+  try {
+    const staleApplications = await prisma.application.findMany({
+      where: { matchScore: null, opportunity: { submittedBy: { not: null }, applicationMethod: "INTERNAL" } },
+      select: { id: true },
+      take: 20,
+    });
+    for (const app of staleApplications) {
+      await computeApplicationMatchScore(app.id);
+      await new Promise((r) => setTimeout(r, 300)); // stay well under the AI provider's rate limit
+    }
+    matchScoreBackfill = { processed: staleApplications.length };
+  } catch (err) {
+    console.error("Daily match-score backfill failed:", err);
+    logError("cron/synthetic-checks:match-score-backfill", err);
   }
 
   return NextResponse.json({ checkedAt: new Date().toISOString(), results, embeddingBackfill, paymentReconciliation, replayCleanup, errorAutoResolve, imageBackfill });

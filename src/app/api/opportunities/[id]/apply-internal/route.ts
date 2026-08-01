@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { notifyNewApplication } from "@/lib/application-notify";
+import { computeApplicationMatchScore } from "@/lib/match-score";
 
 // POST /api/opportunities/[id]/apply-internal — { note? }
 // The real INTERNAL application submission — creates or updates the
@@ -51,6 +52,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         .filter((a: { questionId: string; answer: string }) => a.answer?.trim())
         .map((a: { questionId: string; answer: string }) => ({ applicationId: application.id, questionId: a.questionId, answer: a.answer })),
     });
+  }
+
+  // Fire-and-forget — only meaningful for recruiter-owned postings, which is
+  // what INTERNAL effectively always means in practice. Recomputed on a
+  // re-apply too, since the candidate's skills/resume may have changed
+  // since the original submission.
+  if (opportunity.submittedBy) {
+    computeApplicationMatchScore(application.id).catch(() => {});
   }
 
   return NextResponse.json({ application });

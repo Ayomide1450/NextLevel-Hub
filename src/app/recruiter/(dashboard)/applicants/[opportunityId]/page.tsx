@@ -20,7 +20,7 @@ export default async function RecruiterApplicantsPage({
   searchParams,
 }: {
   params: Promise<{ opportunityId: string }>;
-  searchParams: Promise<{ cursor?: string; prev?: string; status?: string; gender?: string; view?: string }>;
+  searchParams: Promise<{ cursor?: string; prev?: string; status?: string; gender?: string; view?: string; sort?: string }>;
 }) {
   const { opportunityId } = await params;
   const sp = await searchParams;
@@ -40,12 +40,22 @@ export default async function RecruiterApplicantsPage({
   };
 
   const currentCursor = sp.cursor ?? "";
+  // "Best match" is the default — turns "find the best candidate" into a
+  // solved sort instead of manual scrolling. Prisma's cursor pagination
+  // only needs a unique field (id) regardless of the orderBy sequence used
+  // to resolve the cursor row's position, so both sort modes share the same
+  // plain id-based cursor from Pagination.tsx without any extra bookkeeping.
+  const sort = sp.sort === "recent" ? "recent" : "match";
+  const orderBy: Prisma.ApplicationOrderByWithRelationInput[] =
+    sort === "recent"
+      ? [{ updatedAt: "desc" }, { id: "desc" }]
+      : [{ matchScore: { sort: "desc", nulls: "last" } }, { updatedAt: "desc" }, { id: "desc" }];
   const [totalCount, page] = await Promise.all([
     prisma.application.count({ where }),
     prisma.application.findMany({
       where,
       include: { user: { select: { name: true, email: true, profile: { select: { skills: true, gender: true } } } } },
-      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+      orderBy,
       take: PAGE_SIZE + 1, // one extra row just to know whether a next page exists
       ...(currentCursor ? { cursor: { id: currentCursor }, skip: 1 } : {}),
     }),
@@ -87,6 +97,8 @@ export default async function RecruiterApplicantsPage({
       interviewScore: a.interviewScore,
       screeningAnswers: answersByApplication.get(a.id) || [],
       skillMatch,
+      matchScore: a.matchScore,
+      aiFitSummary: a.aiFitSummary as { strengths: string; concerns: string; recommendedNextStep: string } | null,
     };
   });
 
@@ -95,6 +107,7 @@ export default async function RecruiterApplicantsPage({
   if (sp.status) searchParamsForNav.set("status", sp.status);
   if (sp.gender) searchParamsForNav.set("gender", sp.gender);
   if (sp.view) searchParamsForNav.set("view", sp.view);
+  if (sp.sort) searchParamsForNav.set("sort", sp.sort);
   if (sp.prev) searchParamsForNav.set("prev", sp.prev);
 
   return (
@@ -129,6 +142,8 @@ export default async function RecruiterApplicantsPage({
               interviewScore={a.interviewScore}
               screeningAnswers={a.screeningAnswers}
               skillMatch={a.skillMatch}
+              matchScore={a.matchScore}
+              aiFitSummary={a.aiFitSummary}
             />
           ))}
         </div>

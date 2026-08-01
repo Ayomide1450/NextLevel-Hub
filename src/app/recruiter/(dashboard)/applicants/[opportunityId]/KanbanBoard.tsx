@@ -9,6 +9,8 @@ type Application = {
   interviewRound: number; interviewScheduledAt: string | null; interviewScore: number | null;
   screeningAnswers: { question: string; answer: string }[];
   skillMatch: { matchedSkills: string[]; totalSkills: number; percentage: number };
+  matchScore: number | null;
+  aiFitSummary: { strengths: string; concerns: string; recommendedNextStep: string } | null;
 };
 
 // Operates only on whatever page of applicants the server already handed it
@@ -141,6 +143,8 @@ export default function KanbanBoard({ applications }: { applications: Applicatio
                     interviewScore={a.interviewScore}
                     screeningAnswers={a.screeningAnswers}
                     skillMatch={a.skillMatch}
+                    matchScore={a.matchScore}
+                    aiFitSummary={a.aiFitSummary}
                   />
                 </div>
               ))}
