@@ -82,7 +82,7 @@ export default async function RecruiterApplicantsPage({
 
   // Matched against the opportunity's own text — title carries more
   // relevance than the long description, so it's included plainly too.
-  const opportunityText = [opportunity.title, opportunity.description, opportunity.eligibility].filter(Boolean).join(" ");
+  const opportunityText = [opportunity.title, opportunity.description, opportunity.eligibility, opportunity.requiredSkills.join(" ")].filter(Boolean).join(" ");
 
   // Recruiter-requested AI screening interviews (Phase 3) — at most one
   // "current" session per application surfaced on its card; orderBy desc +

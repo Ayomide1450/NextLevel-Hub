@@ -226,7 +226,19 @@ model Opportunity {
   category     OpportunityCategory
   country      String?
   remote       Boolean             @default(false)
-  funding      String?
+  funding      String? // free-text, e.g. "Fully Funded" — kept alongside the structured fields below, not replaced by them, since most scholarship/grant listings have no numeric salary at all
+  // Structured pay range, additive to `funding` above — lets cards/detail
+  // pages show a clean "$50,000–$70,000/year" instead of relying on
+  // whatever free text a recruiter happened to type. salaryCurrency/Period
+  // are plain strings (not enums), same reasoning as applicationMethod.
+  salaryMin      Int?
+  salaryMax      Int?
+  salaryCurrency String?
+  salaryPeriod   String? // "YEAR" | "MONTH" | "HOUR" | "PROJECT"
+  // Structured skill list set at posting time — feeds computeSkillMatch()
+  // and match-score.ts directly instead of relying purely on
+  // substring-matching the free-text title/description/eligibility.
+  requiredSkills String[] @default([])
   deadline     DateTime?
   applicationMethod String @default("EXTERNAL") // "INTERNAL" | "EXTERNAL" — the one field that determines the whole apply workflow; independent of category
   applyUrl     String? // required only when applicationMethod is EXTERNAL — enforced in application code, not the schema, since Prisma can't do conditional-required fields

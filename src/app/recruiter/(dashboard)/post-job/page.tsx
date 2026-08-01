@@ -1,24 +1,63 @@
 "use client";
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useEffect, Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import FormattedTextarea from "@/components/ui/FormattedTextarea";
+import SkillsInput from "@/components/ui/SkillsInput";
 
 const CATEGORIES = [
   "SCHOLARSHIP", "REMOTE_JOB", "JOB", "INTERNSHIP", "GRANT", "FELLOWSHIP", "COMPETITION", "CONFERENCE",
   "FREE_TRAINING", "PAID_TRAINING", "UNITED_NATIONS", "LEADERSHIP_PROGRAM",
 ];
 
-export default function RecruiterPostJobPage() {
+const emptyForm = {
+  title: "", organization: "", description: "", category: "REMOTE_JOB",
+  country: "", remote: false, funding: "", deadline: "", applicationMethod: "INTERNAL", applyUrl: "", imageUrl: "",
+  eligibility: "", howToApply: "", documentsNeeded: "", benefits: "",
+  salaryMin: "", salaryMax: "", salaryCurrency: "", salaryPeriod: "",
+};
+
+function PostJobForm() {
   const router = useRouter();
-  const [form, setForm] = useState({
-    title: "", organization: "", description: "", category: "REMOTE_JOB",
-    country: "", remote: false, funding: "", deadline: "", applicationMethod: "INTERNAL", applyUrl: "", imageUrl: "",
-    eligibility: "", howToApply: "", documentsNeeded: "", benefits: "",
-  });
+  const searchParams = useSearchParams();
+  const duplicateId = searchParams.get("duplicate");
+  const [form, setForm] = useState(emptyForm);
+  const [requiredSkills, setRequiredSkills] = useState<string[]>([]);
   const [screeningQuestions, setScreeningQuestions] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
+  const [loadingDuplicate, setLoadingDuplicate] = useState(!!duplicateId);
+
+  // Reposting an existing listing — prefill from the recruiter's own
+  // submissions rather than starting from a blank form. Deadline is
+  // deliberately left blank: a duplicated listing's old deadline has almost
+  // certainly passed, so the recruiter should set a fresh one.
+  useEffect(() => {
+    if (!duplicateId) return;
+    (async () => {
+      try {
+        const res = await fetch("/api/recruiter/opportunities");
+        if (!res.ok) return;
+        const data = await res.json();
+        type Source = typeof emptyForm & { id: string; requiredSkills?: string[]; salaryMin: number | null; salaryMax: number | null };
+        const source = (data.opportunities as Source[] | undefined)?.find((o) => o.id === duplicateId);
+        if (!source) return;
+        setForm({
+          title: source.title || "", organization: source.organization || "", description: source.description || "",
+          category: source.category || "REMOTE_JOB", country: source.country || "", remote: source.remote || false,
+          funding: source.funding || "", deadline: "", applicationMethod: source.applicationMethod || "INTERNAL",
+          applyUrl: source.applyUrl || "", imageUrl: source.imageUrl || "", eligibility: source.eligibility || "",
+          howToApply: source.howToApply || "", documentsNeeded: source.documentsNeeded || "", benefits: source.benefits || "",
+          salaryMin: source.salaryMin != null ? String(source.salaryMin) : "",
+          salaryMax: source.salaryMax != null ? String(source.salaryMax) : "",
+          salaryCurrency: source.salaryCurrency || "", salaryPeriod: source.salaryPeriod || "",
+        });
+        setRequiredSkills(source.requiredSkills || []);
+      } finally {
+        setLoadingDuplicate(false);
+      }
+    })();
+  }, [duplicateId]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -27,7 +66,7 @@ export default function RecruiterPostJobPage() {
     const res = await fetch("/api/recruiter/opportunities", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...form, screeningQuestions: screeningQuestions.map((q) => q.trim()).filter(Boolean) }),
+      body: JSON.stringify({ ...form, requiredSkills, screeningQuestions: screeningQuestions.map((q) => q.trim()).filter(Boolean) }),
     });
     const data = await res.json();
     setLoading(false);
@@ -53,9 +92,12 @@ export default function RecruiterPostJobPage() {
   return (
     <div className="max-w-2xl">
       <h2 className="font-display text-2xl text-ink font-semibold mb-1">Post a job</h2>
-      <p className="text-sm text-ink/65 mb-6">Every listing is reviewed by our team before it goes live.</p>
+      <p className="text-sm text-ink/65 mb-6">
+        {duplicateId ? "Reposting an existing listing — review the details below, then submit." : "Every listing is reviewed by our team before it goes live."}
+      </p>
 
       <form onSubmit={handleSubmit} className="bg-white border border-line rounded-2xl p-6 grid gap-3.5">
+        {loadingDuplicate && <div className="bg-muted text-ink/60 text-sm rounded-lg px-3.5 py-2.5">Loading listing to duplicate...</div>}
         {error && <div role="alert" aria-live="polite" className="bg-coral/10 border border-coral/30 text-coral text-sm rounded-lg px-3.5 py-2.5">{error}</div>}
         <input aria-label="Job title" placeholder="Job title" required value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
         <input aria-label="Company / organization" placeholder="Company / organization" required value={form.organization} onChange={(e) => setForm((f) => ({ ...f, organization: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
@@ -69,6 +111,34 @@ export default function RecruiterPostJobPage() {
         <div className="grid grid-cols-2 gap-3">
           <input aria-label="Country (optional)" placeholder="Country (optional)" value={form.country} onChange={(e) => setForm((f) => ({ ...f, country: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
           <input aria-label="Funding / salary (optional)" placeholder="Funding / salary (optional)" value={form.funding} onChange={(e) => setForm((f) => ({ ...f, funding: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
+        </div>
+        <div>
+          <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Structured salary range (optional)</label>
+          <p className="text-[11px] text-ink/50 mb-2">Shown as a clean range on cards, alongside the free-text funding field above.</p>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <input aria-label="Minimum salary" type="number" min="0" placeholder="Min" value={form.salaryMin} onChange={(e) => setForm((f) => ({ ...f, salaryMin: e.target.value }))} className="border border-line-2 rounded-lg px-3 py-2.5 text-sm" />
+            <input aria-label="Maximum salary" type="number" min="0" placeholder="Max" value={form.salaryMax} onChange={(e) => setForm((f) => ({ ...f, salaryMax: e.target.value }))} className="border border-line-2 rounded-lg px-3 py-2.5 text-sm" />
+            <select aria-label="Salary currency" value={form.salaryCurrency} onChange={(e) => setForm((f) => ({ ...f, salaryCurrency: e.target.value }))} className="border border-line-2 rounded-lg px-3 py-2.5 text-sm bg-white">
+              <option value="">Currency</option>
+              <option value="USD">USD</option>
+              <option value="NGN">NGN</option>
+              <option value="GBP">GBP</option>
+              <option value="EUR">EUR</option>
+              <option value="CAD">CAD</option>
+            </select>
+            <select aria-label="Salary period" value={form.salaryPeriod} onChange={(e) => setForm((f) => ({ ...f, salaryPeriod: e.target.value }))} className="border border-line-2 rounded-lg px-3 py-2.5 text-sm bg-white">
+              <option value="">Per...</option>
+              <option value="YEAR">Year</option>
+              <option value="MONTH">Month</option>
+              <option value="HOUR">Hour</option>
+              <option value="PROJECT">Project</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Required skills (optional)</label>
+          <p className="text-[11px] text-ink/50 mb-2">Improves candidate match scoring — sharper than relying on the description alone.</p>
+          <SkillsInput value={requiredSkills} onChange={setRequiredSkills} />
         </div>
         <label className="flex items-center gap-2 text-sm text-ink">
           <input type="checkbox" checked={form.remote} onChange={(e) => setForm((f) => ({ ...f, remote: e.target.checked }))} />
@@ -152,5 +222,16 @@ export default function RecruiterPostJobPage() {
         </button>
       </form>
     </div>
+  );
+}
+
+// useSearchParams() (used above to prefill from ?duplicate=<id>) requires a
+// Suspense boundary during static generation — without this, `next build`
+// fails outright (same pattern as src/app/app/cover-letters/new/page.tsx).
+export default function RecruiterPostJobPage() {
+  return (
+    <Suspense fallback={null}>
+      <PostJobForm />
+    </Suspense>
   );
 }

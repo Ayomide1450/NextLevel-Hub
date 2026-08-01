@@ -34,6 +34,11 @@ export default async function AdminEditOpportunityPage({ params }: { params: Pro
           howToApply: opportunity.howToApply || "",
           documentsNeeded: opportunity.documentsNeeded || "",
           benefits: opportunity.benefits || "",
+          salaryMin: opportunity.salaryMin,
+          salaryMax: opportunity.salaryMax,
+          salaryCurrency: opportunity.salaryCurrency || "",
+          salaryPeriod: opportunity.salaryPeriod || "",
+          requiredSkills: opportunity.requiredSkills,
         }}
       />
     </div>

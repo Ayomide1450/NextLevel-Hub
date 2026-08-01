@@ -43,13 +43,22 @@ export async function computeApplicationMatchScore(applicationId: string): Promi
       select: {
         userId: true,
         opportunityId: true,
-        opportunity: { select: { title: true, description: true, eligibility: true } },
+        opportunity: { select: { title: true, description: true, eligibility: true, requiredSkills: true } },
         user: { select: { profile: { select: { skills: true } } } },
       },
     });
     if (!application) return;
 
-    const opportunityText = [application.opportunity.title, application.opportunity.description, application.opportunity.eligibility]
+    // requiredSkills is structured (set once at posting time), so folding it
+    // into the same text blob computeSkillMatch() scans lets an exact
+    // required-skill listing match reliably, not just whatever happens to
+    // appear in the free-text title/description/eligibility.
+    const opportunityText = [
+      application.opportunity.title,
+      application.opportunity.description,
+      application.opportunity.eligibility,
+      application.opportunity.requiredSkills.join(" "),
+    ]
       .filter(Boolean)
       .join(" ");
     const candidateSkills = application.user.profile?.skills || [];

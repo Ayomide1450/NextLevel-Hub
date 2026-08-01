@@ -9,6 +9,7 @@ import LiveSearchInput from "@/components/ui/LiveSearchInput";
 import SaveSearchButton from "@/components/ui/SaveSearchButton";
 import { semanticSearchOpportunities } from "@/lib/vector-search";
 import { categoryLabels } from "@/lib/opportunity-category-labels";
+import { formatSalaryRange } from "@/lib/salary";
 
 // Real `country` data is crawled/AI-sourced free text, not a clean enum —
 // duplicates differing only by whitespace/casing ("Nigeria " vs "Nigeria",
@@ -189,7 +190,7 @@ export default async function OpportunitiesSearchPage({
               remote={o.remote}
               categoryLabel={categoryLabels[o.category] ?? o.category}
               deadline={o.deadline}
-              funding={o.funding}
+              funding={formatSalaryRange(o) || o.funding}
               imageUrl={o.imageUrl}
               savedDefault={savedIds.has(o.id)}
             />

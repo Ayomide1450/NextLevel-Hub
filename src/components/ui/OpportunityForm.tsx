@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Sparkles } from "lucide-react";
 import FormattedTextarea from "@/components/ui/FormattedTextarea";
+import SkillsInput from "@/components/ui/SkillsInput";
 import { saveDraft, loadDraft, clearDraft } from "@/lib/form-draft";
 
 const categories = [
@@ -37,6 +38,11 @@ type Initial = {
   howToApply?: string;
   documentsNeeded?: string;
   benefits?: string;
+  salaryMin?: number | null;
+  salaryMax?: number | null;
+  salaryCurrency?: string;
+  salaryPeriod?: string;
+  requiredSkills?: string[];
 };
 
 function buildFormState(initial: Initial) {
@@ -56,6 +62,11 @@ function buildFormState(initial: Initial) {
     howToApply: initial.howToApply || "",
     documentsNeeded: initial.documentsNeeded || "",
     benefits: initial.benefits || "",
+    salaryMin: initial.salaryMin != null ? String(initial.salaryMin) : "",
+    salaryMax: initial.salaryMax != null ? String(initial.salaryMax) : "",
+    salaryCurrency: initial.salaryCurrency || "",
+    salaryPeriod: initial.salaryPeriod || "",
+    requiredSkills: initial.requiredSkills || [],
   };
 }
 
@@ -351,6 +362,59 @@ export default function OpportunityForm({
             className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm"
           />
         </div>
+      </div>
+      <div>
+        <label className="text-xs font-semibold text-ink/70 mb-1.5 block">
+          Structured salary range (optional)
+        </label>
+        <p className="text-[11px] text-ink/40 mb-1.5">Shown as a clean range on cards, alongside the free-text Funding field above.</p>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <input
+            type="number"
+            min="0"
+            placeholder="Min"
+            value={form.salaryMin}
+            onChange={(e) => set("salaryMin", e.target.value)}
+            className="w-full border-[1.5px] border-line-2 rounded-xl px-3 py-2.5 text-sm"
+          />
+          <input
+            type="number"
+            min="0"
+            placeholder="Max"
+            value={form.salaryMax}
+            onChange={(e) => set("salaryMax", e.target.value)}
+            className="w-full border-[1.5px] border-line-2 rounded-xl px-3 py-2.5 text-sm"
+          />
+          <select
+            value={form.salaryCurrency}
+            onChange={(e) => set("salaryCurrency", e.target.value)}
+            className="w-full border-[1.5px] border-line-2 rounded-xl px-3 py-2.5 text-sm bg-white"
+          >
+            <option value="">Currency</option>
+            <option value="USD">USD</option>
+            <option value="NGN">NGN</option>
+            <option value="GBP">GBP</option>
+            <option value="EUR">EUR</option>
+            <option value="CAD">CAD</option>
+          </select>
+          <select
+            value={form.salaryPeriod}
+            onChange={(e) => set("salaryPeriod", e.target.value)}
+            className="w-full border-[1.5px] border-line-2 rounded-xl px-3 py-2.5 text-sm bg-white"
+          >
+            <option value="">Per...</option>
+            <option value="YEAR">Year</option>
+            <option value="MONTH">Month</option>
+            <option value="HOUR">Hour</option>
+            <option value="PROJECT">Project</option>
+          </select>
+        </div>
+      </div>
+      <div>
+        <label className="text-xs font-semibold text-ink/70 mb-1.5 block">
+          Required skills (optional)
+        </label>
+        <SkillsInput value={form.requiredSkills} onChange={(skills) => set("requiredSkills", skills)} />
       </div>
       <div className="grid grid-cols-2 gap-3.5">
         <div>

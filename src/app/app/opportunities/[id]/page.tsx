@@ -9,6 +9,7 @@ import { findSimilarOpportunities } from "@/lib/vector-search";
 import ShareButton from "@/components/ui/ShareButton";
 import { auth } from "@/auth";
 import OpportunityActions from "@/components/ui/OpportunityActions";
+import { formatSalaryRange } from "@/lib/salary";
 
 function formatDate(d: Date | null) {
   if (!d) return "No deadline";
@@ -68,7 +69,7 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-5 border-t border-dashed border-line-2">
             {[
               { label: "Gate (Country)", value: opportunity.country || (opportunity.remote ? "Remote" : "—") },
-              { label: "Class (Funding)", value: opportunity.funding || "—" },
+              { label: "Class (Funding)", value: formatSalaryRange(opportunity) || opportunity.funding || "—" },
               { label: "Boarding (Deadline)", value: formatDate(opportunity.deadline) },
               { label: "Status", value: isClosed ? "Closed" : "Open" },
             ].map((f) => (
@@ -120,6 +121,22 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
                 className="text-[14.5px] text-ink/70 leading-[1.85] [&_strong]:text-ink [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1 [&_p]:mb-3.5"
                 dangerouslySetInnerHTML={{ __html: renderSimpleMarkdown(opportunity.eligibility) }}
               />
+            </div>
+          )}
+
+          {opportunity.requiredSkills.length > 0 && (
+            <div className="bg-white border border-line rounded-2xl p-6">
+              <div className="flex items-center gap-2.5 mb-3.5">
+                <span className="w-8 h-8 rounded-lg bg-teal/10 flex items-center justify-center flex-shrink-0">
+                  <ListChecks size={15} className="text-teal" />
+                </span>
+                <h3 className="text-[15px] font-semibold text-ink">Required skills</h3>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {opportunity.requiredSkills.map((skill) => (
+                  <span key={skill} className="bg-muted text-ink/70 text-xs font-semibold px-2.5 py-1 rounded-full">{skill}</span>
+                ))}
+              </div>
             </div>
           )}
 
