@@ -3,6 +3,7 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { Prisma, ApplicationStatus } from "@prisma/client";
 import { computeSkillMatch } from "@/lib/skill-match";
+import type { InterviewReport } from "@/lib/voice-interview-ai";
 import { PIPELINE_COLUMNS } from "./pipeline";
 import ApplicantFilters from "./ApplicantFilters";
 import ApplicantRow from "./ApplicantRow";
@@ -83,7 +84,26 @@ export default async function RecruiterApplicantsPage({
   // relevance than the long description, so it's included plainly too.
   const opportunityText = [opportunity.title, opportunity.description, opportunity.eligibility].filter(Boolean).join(" ");
 
+  // Recruiter-requested AI screening interviews (Phase 3) — at most one
+  // "current" session per application surfaced on its card; orderBy desc +
+  // first-hit-wins picks the most recent if a candidate was ever
+  // re-screened for a later round.
+  const screeningSessions = applications.length
+    ? await prisma.interviewSession.findMany({
+        where: { applicationId: { in: applications.map((a) => a.id) } },
+        orderBy: { startedAt: "desc" },
+        select: { id: true, applicationId: true, status: true, overallScore: true, report: true },
+      })
+    : [];
+  const screeningByApplication = new Map<string, (typeof screeningSessions)[number]>();
+  for (const s of screeningSessions) {
+    if (s.applicationId && !screeningByApplication.has(s.applicationId)) {
+      screeningByApplication.set(s.applicationId, s);
+    }
+  }
+
   const serialized = applications.map((a) => {
+    const screening = screeningByApplication.get(a.id);
     const skillMatch = computeSkillMatch(a.user.profile?.skills || [], opportunityText);
     return {
       id: a.id,
@@ -99,6 +119,9 @@ export default async function RecruiterApplicantsPage({
       skillMatch,
       matchScore: a.matchScore,
       aiFitSummary: a.aiFitSummary as { strengths: string; concerns: string; recommendedNextStep: string } | null,
+      screening: screening
+        ? { id: screening.id, status: screening.status, overallScore: screening.overallScore, report: screening.report as unknown as InterviewReport | null }
+        : null,
     };
   });
 
@@ -144,6 +167,7 @@ export default async function RecruiterApplicantsPage({
               skillMatch={a.skillMatch}
               matchScore={a.matchScore}
               aiFitSummary={a.aiFitSummary}
+              screening={a.screening}
             />
           ))}
         </div>

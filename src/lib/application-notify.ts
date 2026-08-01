@@ -79,3 +79,15 @@ export async function notifyCandidateInvite(
     `${orgName} invited you to apply for "${jobTitle}".`
   );
 }
+
+export async function notifyScreeningRequested(
+  candidateUserId: string,
+  orgName: string,
+  jobTitle: string
+): Promise<void> {
+  await createNotification(
+    candidateUserId,
+    "SCREENING_REQUESTED",
+    `${orgName} requested an AI screening interview for your "${jobTitle}" application.`
+  );
+}
