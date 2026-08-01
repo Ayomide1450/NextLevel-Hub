@@ -31,7 +31,7 @@ export async function POST(request: Request) {
   }
 
   const body = await request.json();
-  const { title, organization, description, category, country, remote, funding, deadline, applicationMethod, applyUrl, eligibility, howToApply, documentsNeeded, benefits, imageUrl, screeningQuestions } = body;
+  const { title, organization, description, category, country, remote, funding, deadline, applicationMethod, applyUrl, eligibility, howToApply, documentsNeeded, benefits, imageUrl, screeningQuestions, salaryMin, salaryMax, salaryCurrency, salaryPeriod, requiredSkills } = body;
 
   if (!title || !organization || !description || !category) {
     return NextResponse.json({ error: "Missing required fields." }, { status: 400 });
@@ -47,6 +47,15 @@ export async function POST(request: Request) {
   }
   if (imageUrl && !looksLikeDirectImageUrl(imageUrl)) {
     return NextResponse.json({ error: "That doesn't look like a direct image link — it should end in .jpg, .png, .webp, etc., not a webpage URL." }, { status: 400 });
+  }
+
+  const parsedSalaryMin = salaryMin === "" || salaryMin == null ? null : Number(salaryMin);
+  const parsedSalaryMax = salaryMax === "" || salaryMax == null ? null : Number(salaryMax);
+  if ((parsedSalaryMin != null && !Number.isFinite(parsedSalaryMin)) || (parsedSalaryMax != null && !Number.isFinite(parsedSalaryMax))) {
+    return NextResponse.json({ error: "Salary min/max must be numbers." }, { status: 400 });
+  }
+  if (parsedSalaryMin != null && parsedSalaryMax != null && parsedSalaryMin > parsedSalaryMax) {
+    return NextResponse.json({ error: "Minimum salary can't be greater than maximum." }, { status: 400 });
   }
 
   let hostedImageUrl: string | null = null;
@@ -77,6 +86,11 @@ export async function POST(request: Request) {
       documentsNeeded: documentsNeeded || null,
       benefits: benefits || null,
       imageUrl: hostedImageUrl,
+      salaryMin: parsedSalaryMin,
+      salaryMax: parsedSalaryMax,
+      salaryCurrency: salaryCurrency || null,
+      salaryPeriod: salaryPeriod || null,
+      requiredSkills: Array.isArray(requiredSkills) ? requiredSkills.map((s: string) => String(s).trim()).filter(Boolean) : [],
     },
   });
 

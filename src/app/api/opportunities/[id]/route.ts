@@ -59,6 +59,9 @@ const EDITABLE_FIELDS = [
   "documentsNeeded",
   "benefits",
   "imageUrl",
+  "salaryCurrency",
+  "salaryPeriod",
+  "requiredSkills",
 ] as const;
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -70,6 +73,25 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   const data: Record<string, unknown> = { deadline: body.deadline ? new Date(body.deadline) : null };
   for (const field of EDITABLE_FIELDS) {
     if (field in body) data[field] = body[field];
+  }
+
+  // salaryMin/Max come from a controlled text input as strings — handled
+  // separately from the plain-passthrough EDITABLE_FIELDS above (same
+  // reasoning as deadline's Date conversion) since the Int columns need
+  // explicit numeric coercion, not a raw string assignment.
+  if ("salaryMin" in body) data.salaryMin = body.salaryMin === "" || body.salaryMin == null ? null : Number(body.salaryMin);
+  if ("salaryMax" in body) data.salaryMax = body.salaryMax === "" || body.salaryMax == null ? null : Number(body.salaryMax);
+  if (typeof data.salaryMin === "number" && !Number.isFinite(data.salaryMin)) {
+    return NextResponse.json({ error: "Minimum salary must be a number." }, { status: 400 });
+  }
+  if (typeof data.salaryMax === "number" && !Number.isFinite(data.salaryMax)) {
+    return NextResponse.json({ error: "Maximum salary must be a number." }, { status: 400 });
+  }
+  if (typeof data.salaryMin === "number" && typeof data.salaryMax === "number" && data.salaryMin > data.salaryMax) {
+    return NextResponse.json({ error: "Minimum salary can't be greater than maximum." }, { status: 400 });
+  }
+  if (Array.isArray(data.requiredSkills)) {
+    data.requiredSkills = data.requiredSkills.map((s) => String(s).trim()).filter(Boolean);
   }
 
   if (typeof data.category === "string" && !Object.values(OpportunityCategory).includes(data.category as OpportunityCategory)) {

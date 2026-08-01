@@ -6,6 +6,7 @@ import Footer from "@/components/layout/Footer";
 import { prisma } from "@/lib/prisma";
 import { getOrSetCache, CACHE_KEYS, CACHE_TTL } from "@/lib/cache";
 import { boardStatus, closesLabel } from "@/lib/deadline-status";
+import { formatSalaryRange } from "@/lib/salary";
 import { Bookmark } from "lucide-react";
 
 const STATUS_STYLES: Record<"boarding" | "open" | "final", { label: string; badgeClass: string }> = {
@@ -53,6 +54,7 @@ export default async function PublicOpportunitiesPage() {
             {opportunities.map((o) => {
               const status = boardStatus(o.deadline);
               const s = STATUS_STYLES[status];
+              const salaryDisplay = formatSalaryRange(o) || o.funding;
               return (
                 <Link key={o.id} href={`/opportunities/${o.id}`} className="group bg-white border border-line rounded-2xl overflow-hidden hover:border-ink hover:shadow-[0_20px_40px_-24px_rgba(18,32,59,0.25)] transition block">
                   <div className="relative w-full aspect-[16/9]">
@@ -81,7 +83,7 @@ export default async function PublicOpportunitiesPage() {
                     <h3 className="text-base font-semibold text-ink mb-1.5">{o.title}</h3>
                     <div className="text-[12.5px] text-ink/65 mb-3">{o.organization}{o.country ? ` · ${o.country}` : ""}</div>
                     <div className="flex items-center justify-between">
-                      {o.funding && <span className="font-mono text-[11px] font-semibold px-2.5 py-1 rounded-md bg-muted text-ink/65">{o.funding}</span>}
+                      {salaryDisplay && <span className="font-mono text-[11px] font-semibold px-2.5 py-1 rounded-md bg-muted text-ink/65">{salaryDisplay}</span>}
                       <span className="font-mono text-xs text-ink/65 ml-auto">Closes in {closesLabel(o.deadline)}</span>
                     </div>
                   </div>

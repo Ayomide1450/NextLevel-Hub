@@ -68,6 +68,9 @@ export default async function RecruiterListingsPage() {
                 <p className="text-xs text-ink/50">
                   {l.organization} · {l.deadline ? `Deadline ${new Date(l.deadline).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}` : "No deadline"}
                 </p>
+                <Link href={`/recruiter/post-job?duplicate=${l.id}`} className="inline-block text-[11px] font-semibold text-teal hover:underline mt-1">
+                  Duplicate / repost
+                </Link>
               </div>
 
               <div className="flex items-center gap-5 flex-shrink-0">

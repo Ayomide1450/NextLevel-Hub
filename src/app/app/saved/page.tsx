@@ -2,6 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
 import OpportunityCard from "@/components/ui/OpportunityCard";
+import { formatSalaryRange } from "@/lib/salary";
 
 function formatDate(d: Date | null) {
   if (!d) return "No deadline";
@@ -35,21 +36,24 @@ export default async function SavedOpportunitiesPage() {
           Nothing saved yet — <Link href="/app/opportunities" className="text-ink font-semibold underline">browse opportunities</Link> to get started.
         </div>
       ) : (
-        saved.map((s) => (
+        saved.map((s) => {
+          const salaryDisplay = formatSalaryRange(s.opportunity) || s.opportunity.funding;
+          return (
           <OpportunityCard
             key={s.id}
             id={s.opportunity.id}
             title={s.opportunity.title}
             org={s.opportunity.organization}
             tags={[
-              ...(s.opportunity.funding ? [{ label: s.opportunity.funding, tone: "gold" as const }] : []),
+              ...(salaryDisplay ? [{ label: salaryDisplay, tone: "gold" as const }] : []),
               { label: categoryLabels[s.opportunity.category] ?? s.opportunity.category, tone: "teal" as const },
             ]}
             closes={formatDate(s.opportunity.deadline)}
             route={s.opportunity.remote ? "ANY → RMT" : s.opportunity.country?.slice(0, 3).toUpperCase() || "—"}
             savedDefault={true}
           />
-        ))
+          );
+        })
       )}
     </div>
   );
