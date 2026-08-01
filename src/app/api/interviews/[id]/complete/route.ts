@@ -4,6 +4,7 @@ import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { generateReport } from "@/lib/voice-interview-ai";
 import { logError } from "@/lib/error-log";
+import { notifyScreeningCompleted } from "@/lib/application-notify";
 
 export const maxDuration = 60;
 
@@ -17,7 +18,17 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
   const userId = await getVerifiedUserId();
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const session = await prisma.interviewSession.findUnique({ where: { id } });
+  const session = await prisma.interviewSession.findUnique({
+    where: { id },
+    // Only meaningful for a recruiter-requested screening (see
+    // request-screening/route.ts) — a plain self-practice session has
+    // neither applicationId nor requestedByRecruiterId set, so `application`
+    // and `user` below just go unused for those, no extra branching needed.
+    include: {
+      application: { select: { opportunity: { select: { title: true } } } },
+      user: { select: { name: true, email: true } },
+    },
+  });
   if (!session || session.userId !== userId) return NextResponse.json({ error: "Not found" }, { status: 404 });
   if (session.status !== "IN_PROGRESS") {
     return NextResponse.json({ error: "This interview has already ended." }, { status: 400 });
@@ -49,6 +60,18 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
       where: { id },
       data: { status: "COMPLETED", completedAt: new Date(), report: report as object, overallScore: report.overallScore },
     });
+
+    // Closes the loop on a recruiter-requested screening — without this the
+    // recruiter who requested it has no signal it's done short of manually
+    // reopening the applicant's card later (see notifyScreeningRequested's
+    // own comment for the request-side half of this).
+    if (session.requestedByRecruiterId && session.application) {
+      notifyScreeningCompleted(
+        session.requestedByRecruiterId,
+        session.user.name || session.user.email,
+        session.application.opportunity.title
+      ).catch(() => {});
+    }
 
     return NextResponse.json(updated);
   } catch (err) {
