@@ -1,7 +1,12 @@
 "use client";
 import { useState } from "react";
-import { Sparkles } from "lucide-react";
+import { Sparkles, Loader2 } from "lucide-react";
 
+// Deliberately a compact, secondary action now — every individual error
+// already gets AI root-cause analysis automatically the moment it's logged
+// (see src/lib/error-log.ts), so this bulk "summarize everything unresolved
+// and group recurring patterns" pass is a deeper, on-demand tool rather
+// than the primary way to see AI analysis on this page.
 export default function ErrorAnalyzer() {
   const [loading, setLoading] = useState(false);
   const [analysis, setAnalysis] = useState("");
@@ -23,22 +28,20 @@ export default function ErrorAnalyzer() {
   }
 
   return (
-    <div className="bg-white border border-line rounded-2xl p-6 mb-8">
-      <div className="flex items-center justify-between mb-3">
-        <h2 className="text-sm font-semibold text-ink">AI Analysis</h2>
-        <button
-          onClick={handleAnalyze}
-          disabled={loading}
-          className="flex items-center gap-1.5 bg-ink text-white text-xs font-semibold px-3.5 py-2 rounded-lg disabled:opacity-60"
-        >
-          <Sparkles size={13} />
-          {loading ? "Analyzing..." : "Analyze unresolved (last 7 days)"}
-        </button>
-      </div>
-      {error && <p className="text-coral text-sm">{error}</p>}
-      {analysis && <p className="text-sm text-ink whitespace-pre-wrap leading-relaxed">{analysis}</p>}
-      {!analysis && !error && !loading && (
-        <p className="text-sm text-ink/40">Groups recurring errors and suggests likely causes and next steps.</p>
+    <div className="mb-3">
+      <button
+        onClick={handleAnalyze}
+        disabled={loading}
+        className="flex items-center gap-1.5 text-xs font-semibold text-ink/50 hover:text-ink disabled:opacity-60 shrink-0"
+      >
+        {loading ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
+        {loading ? "Summarizing..." : "Bulk AI summary (7d)"}
+      </button>
+      {error && <p className="text-coral text-xs mt-2">{error}</p>}
+      {analysis && (
+        <div className="bg-muted rounded-xl p-4 text-sm text-ink/80 whitespace-pre-wrap leading-relaxed mt-3">
+          {analysis}
+        </div>
       )}
     </div>
   );
