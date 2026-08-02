@@ -160,6 +160,7 @@ export default function KanbanBoard({ applications }: { applications: Applicatio
                     tags={a.tags}
                     viewedAt={a.viewedAt}
                     withdrawnAt={a.withdrawnAt}
+                    currentOffer={a.currentOffer}
                     screening={a.screening}
                   />
                 </div>

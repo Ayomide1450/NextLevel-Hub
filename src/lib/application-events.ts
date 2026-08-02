@@ -12,7 +12,10 @@ export type ApplicationEventType =
   | "VIEWED"
   | "WITHDRAWN"
   | "INTERVIEW_ACCEPTED"
-  | "INTERVIEW_DECLINED";
+  | "INTERVIEW_DECLINED"
+  | "OFFER_SENT"
+  | "OFFER_ACCEPTED"
+  | "OFFER_DECLINED";
 
 export type ApplicationEventActor = "CANDIDATE" | "RECRUITER" | "SYSTEM";
 

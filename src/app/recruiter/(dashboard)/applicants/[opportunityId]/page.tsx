@@ -119,8 +119,24 @@ export default async function RecruiterApplicantsPage({
     }
   }
 
+  // Current (most recent) offer per application, same first-hit-wins
+  // pattern as screening sessions above — a revised offer is a fresh row,
+  // so ordering desc naturally surfaces the latest one.
+  const offers = applications.length
+    ? await prisma.offer.findMany({
+        where: { applicationId: { in: applications.map((a) => a.id) } },
+        orderBy: { createdAt: "desc" },
+        select: { applicationId: true, status: true, amount: true, currency: true, period: true },
+      })
+    : [];
+  const offerByApplication = new Map<string, (typeof offers)[number]>();
+  for (const o of offers) {
+    if (!offerByApplication.has(o.applicationId)) offerByApplication.set(o.applicationId, o);
+  }
+
   const serialized = applications.map((a) => {
     const screening = screeningByApplication.get(a.id);
+    const currentOffer = offerByApplication.get(a.id);
     const skillMatch = computeSkillMatch(a.user.profile?.skills || [], opportunityText);
     return {
       id: a.id,
@@ -140,6 +156,9 @@ export default async function RecruiterApplicantsPage({
       tags: a.tags,
       viewedAt: a.viewedAt?.toISOString() ?? null,
       withdrawnAt: a.withdrawnAt?.toISOString() ?? null,
+      currentOffer: currentOffer
+        ? { status: currentOffer.status, amount: currentOffer.amount, currency: currentOffer.currency, period: currentOffer.period }
+        : null,
       screening: screening
         ? { id: screening.id, status: screening.status, overallScore: screening.overallScore, report: screening.report as unknown as InterviewReport | null }
         : null,

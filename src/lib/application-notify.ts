@@ -124,6 +124,42 @@ export async function notifyInterviewDeclined(
   }
 }
 
+export async function notifyOfferSent(
+  candidateUserId: string,
+  jobTitle: string,
+  orgName: string,
+  applicationId?: string
+): Promise<void> {
+  await createNotification(candidateUserId, "OFFER_SENT", `${orgName} sent you an offer for "${jobTitle}".`);
+  if (applicationId) {
+    recordApplicationEvent({ applicationId, type: "OFFER_SENT", actorType: "RECRUITER", message: "Offer sent" });
+  }
+}
+
+export async function notifyOfferAccepted(
+  recruiterId: string,
+  candidateName: string,
+  jobTitle: string,
+  applicationId?: string
+): Promise<void> {
+  await createNotification(recruiterId, "OFFER_ACCEPTED", `${candidateName} accepted your offer for "${jobTitle}".`);
+  if (applicationId) {
+    recordApplicationEvent({ applicationId, type: "OFFER_ACCEPTED", actorType: "CANDIDATE", actorName: candidateName, message: "Candidate accepted the offer" });
+  }
+}
+
+export async function notifyOfferDeclined(
+  recruiterId: string,
+  candidateName: string,
+  jobTitle: string,
+  applicationId?: string
+): Promise<void> {
+  await createNotification(recruiterId, "OFFER_DECLINED", `${candidateName} declined your offer for "${jobTitle}".`);
+  if (applicationId) {
+    recordApplicationEvent({ applicationId, type: "OFFER_DECLINED", actorType: "CANDIDATE", actorName: candidateName, message: "Candidate declined the offer" });
+  }
+}
+
 export async function notifyApplicationWithdrawn(
   recruiterId: string,
   candidateName: string,
