@@ -34,6 +34,12 @@ test.describe("AI Voice Interview", () => {
   });
 
   test("record an answer, submit it, and complete the interview", async ({ page }) => {
+    // This spec chains two sequential real Groq calls (Whisper transcription,
+    // then a text-completion call for the next question) on top of the
+    // login/device-verification round trips — well past the suite's default
+    // per-test timeout in a slower network environment.
+    test.setTimeout(180_000);
+
     await page.goto("/login");
     await page.locator("#login-email").fill(email);
     await page.locator("#login-password").fill(TEST_PASSWORD);
@@ -66,7 +72,11 @@ test.describe("AI Voice Interview", () => {
     await expect(page.getByRole("button", { name: /Stop/i })).toBeVisible();
     await page.waitForTimeout(1500); // let MediaRecorder actually capture a couple of chunks of the fake tone
 
-    const transcribeResponse = page.waitForResponse((res) => res.url().includes(`/api/interviews/${sessionId}/transcribe`));
+    // Generous timeout: a real, unbounded Groq Whisper API call (no
+    // AbortController/timeout set server-side) sits behind this response.
+    const transcribeResponse = page.waitForResponse((res) => res.url().includes(`/api/interviews/${sessionId}/transcribe`), {
+      timeout: 90_000,
+    });
     await page.getByRole("button", { name: /Stop/i }).click();
     const transcribeRes = await transcribeResponse;
     expect(transcribeRes.ok()).toBe(true);
@@ -85,8 +95,10 @@ test.describe("AI Voice Interview", () => {
     // thinking -> speaking (next question) -> idle first (speak() always
     // lands back in idle within ~6s even if TTS is blocked, via its own
     // fallback timer), so wait for Record Answer to reappear rather than
-    // clicking End Interview immediately.
-    await expect(page.getByRole("button", { name: /Record Answer/i })).toBeVisible({ timeout: 15_000 });
+    // clicking End Interview immediately. Generous timeout: this cycle
+    // includes a second real Groq call (next-question generation) plus the
+    // ~6s TTS fallback.
+    await expect(page.getByRole("button", { name: /Record Answer/i })).toBeVisible({ timeout: 30_000 });
 
     // End here rather than answering all targetQuestions — proves the
     // complete/report path works without needing 4 full record round-trips.

@@ -49,14 +49,18 @@ export default function SessionReplayRecorder() {
     if (!consented) return;
 
     function upload(trigger: "ERROR" | "RAGE_CLICK", errorMessage?: string) {
+      const events = bufferRef.current;
+      // Empty buffer must NOT burn the one-upload budget below — otherwise a
+      // trigger firing before rrweb's first event lands (e.g. an error on
+      // the very first tick of the page) would permanently silence a real,
+      // later trigger on the same page with nothing ever actually uploaded.
+      if (events.length === 0) return;
+
       // Only one capture per pageview — once something's gone wrong and been
       // flagged, re-triggering on the same page doesn't add new information
       // worth a second upload.
       if (uploadedRef.current) return;
       uploadedRef.current = true;
-
-      const events = bufferRef.current;
-      if (events.length === 0) return;
 
       const payload = JSON.stringify({
         sessionLabel: sessionLabelRef.current,
@@ -67,10 +71,21 @@ export default function SessionReplayRecorder() {
         events,
       });
 
+      // None of this recorder's three triggers (window error, unhandled
+      // rejection, rage-click) fire during page unload, so there's no real
+      // need for sendBeacon/keepalive semantics here. That matters because
+      // sendBeacon and fetch(..., {keepalive:true}) share the same
+      // browser-enforced ~64KiB request-body cap — and rrweb's very first
+      // emitted event (a full DOM snapshot) reliably serializes to well over
+      // that on any real page, so the old code silently failed BOTH the
+      // sendBeacon call and its keepalive-fetch fallback on essentially
+      // every real upload, with the rejection swallowed by an empty catch.
+      // Only attempt sendBeacon when the payload could plausibly fit; always
+      // fall back to (or go straight to) a plain fetch, which has no such cap.
       const blob = new Blob([payload], { type: "application/json" });
-      const sent = navigator.sendBeacon?.("/api/session-replay", blob);
+      const sent = blob.size < 60_000 && navigator.sendBeacon?.("/api/session-replay", blob);
       if (!sent) {
-        fetch("/api/session-replay", { method: "POST", body: payload, headers: { "Content-Type": "application/json" }, keepalive: true }).catch(() => {});
+        fetch("/api/session-replay", { method: "POST", body: payload, headers: { "Content-Type": "application/json" } }).catch(() => {});
       }
     }
 
