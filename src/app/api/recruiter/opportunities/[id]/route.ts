@@ -5,6 +5,7 @@ import { notifyAllAdmins } from "@/lib/admin-notify";
 import { looksLikeDirectImageUrl } from "@/lib/validate-image-url";
 import { isSafeHttpUrl } from "@/lib/validate-url";
 import { rehostExternalOpportunityImage } from "@/lib/supabase";
+import { escapeHtml } from "@/lib/html-escape";
 
 // PATCH /api/recruiter/opportunities/[id] — a recruiter editing their OWN
 // listing. Only reachable for PENDING/PUBLISHED listings — a REJECTED or
@@ -115,7 +116,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     notifyAllAdmins(
       "Recruiter edited a published listing — needs re-review",
       `<p>A published listing was edited and needs re-review before it goes live again:</p>
-       <p><strong>${title}</strong> at ${organization}</p>
+       <p><strong>${escapeHtml(title)}</strong> at ${escapeHtml(organization)}</p>
        <p>Review it at /admin/submissions.</p>`
     ).catch(() => {});
   }
