@@ -11,13 +11,20 @@ import { hasAdminRank, type AdminRole } from "@/lib/admin-roles";
  * Use this in every admin server action — middleware only guards page loads,
  * not server actions called directly from a form.
  */
+const PRESENCE_UPDATE_INTERVAL_MS = 60_000; // throttled — this fires on nearly every admin page load and API call
+
 export async function getVerifiedAdmin(minimum: AdminRole = "STAFF"): Promise<{ id: string; role: AdminRole; name: string } | null> {
   const session = await auth();
   const user = session?.user as { id?: string; accountType?: string; role?: string } | undefined;
   if (!user?.id || user.accountType !== "admin") return null;
 
-  const admin = await prisma.adminUser.findUnique({ where: { id: user.id }, select: { id: true, role: true, name: true } });
+  const admin = await prisma.adminUser.findUnique({ where: { id: user.id }, select: { id: true, role: true, name: true, lastActiveAt: true } });
   if (!admin || !hasAdminRank(admin.role, minimum)) return null;
+
+  // Fire-and-forget presence ping — never blocks the actual request on it.
+  if (!admin.lastActiveAt || Date.now() - admin.lastActiveAt.getTime() > PRESENCE_UPDATE_INTERVAL_MS) {
+    prisma.adminUser.update({ where: { id: admin.id }, data: { lastActiveAt: new Date() } }).catch(() => {});
+  }
 
   return admin as { id: string; role: AdminRole; name: string };
 }
