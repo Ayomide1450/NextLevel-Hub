@@ -204,6 +204,7 @@ model Profile {
   skills          String[] // extracted from resume analysis (see api/ai/resume) — not manually editable yet, refreshed each time a resume is analyzed
   resumeUrl       String?
   company         String? // recruiter accounts only — was previously (wrongly) crammed into User.name as "Name (Company)"
+  companyLogoUrl  String? // recruiter accounts only — shown in the recruiter dashboard header; a URL, not an uploaded file (no dedicated storage bucket for this yet)
   companyVerified Boolean  @default(false) // admin manually confirms this is a real, legitimate company
   verificationStatus String @default("APPROVED") // "PENDING" | "APPROVED" | "REJECTED" — defaults to APPROVED so existing recruiter accounts are never retroactively locked out; new signups are explicitly set to PENDING at creation
   companyRegDocUrl String? // CAC registration document, uploaded at recruiter signup

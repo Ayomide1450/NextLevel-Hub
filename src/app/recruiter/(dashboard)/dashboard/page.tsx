@@ -6,7 +6,7 @@ export default async function RecruiterDashboardPage() {
   const session = await auth();
   const userId = session?.user?.id;
 
-  const [total, pending, published, recentListings] = userId
+  const [total, pending, published, recentListings, profile] = userId
     ? await Promise.all([
         prisma.opportunity.count({ where: { submittedBy: userId } }),
         prisma.opportunity.count({ where: { submittedBy: userId, status: "PENDING" } }),
@@ -17,8 +17,9 @@ export default async function RecruiterDashboardPage() {
           take: 5,
           include: { _count: { select: { applications: true } } },
         }),
+        prisma.profile.findUnique({ where: { userId }, select: { company: true, companyLogoUrl: true, companyVerified: true } }),
       ])
-    : [0, 0, 0, []];
+    : [0, 0, 0, [], null];
 
   const totalApplicants = recentListings.reduce((sum, l) => sum + l._count.applications, 0);
 
@@ -28,7 +29,21 @@ export default async function RecruiterDashboardPage() {
         <span className="w-1.5 h-1.5 rounded-full bg-gold" />
         <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink/40">Recruiter Console</span>
       </div>
-      <h2 className="font-display text-2xl text-ink font-semibold mb-1">Welcome back</h2>
+      <div className="flex items-center gap-3 mb-1">
+        {profile?.companyLogoUrl && (
+          // Arbitrary recruiter-pasted URL — deliberately not routed through
+          // next/image (see next.config.js remotePatterns comment on why
+          // that would reopen an SSRF/open-proxy hole).
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={profile.companyLogoUrl} alt="" className="w-9 h-9 rounded-lg object-contain border border-line bg-white" />
+        )}
+        <h2 className="font-display text-2xl text-ink font-semibold">
+          {profile?.company ? `Welcome, ${profile.company}` : "Welcome back"}
+        </h2>
+        {profile?.companyVerified && (
+          <span className="font-mono text-[10px] uppercase tracking-wide text-teal bg-teal/10 px-2 py-1 rounded-full">Verified</span>
+        )}
+      </div>
       <p className="text-sm text-ink/65 mb-6">Here&apos;s how your listings are doing.</p>
 
       <div className="bg-ink rounded-[20px] p-6 text-white shadow-[0_30px_60px_-30px_rgba(18,32,59,0.55)] mb-8">
