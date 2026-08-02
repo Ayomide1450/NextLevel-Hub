@@ -54,10 +54,17 @@ test.describe("signup -> apply", () => {
     // "Check your email" screen — verify via the in-page 6-digit code
     // instead of the separate /verify-email/[token] link, since it's right
     // here and exercises the same /api/auth/verify-email-code endpoint.
-    await expect(page.getByText("Check your email")).toBeVisible();
+    // Generous timeout: registerUser() awaits sendVerificationEmail(),
+    // which tries Resend first — Resend rejects @example.com test addresses
+    // outright, so every run here pays that round trip before falling back
+    // to Brevo (its own internal 8s timeout), routinely pushing this step
+    // past Playwright's 5s default in whatever network sits between this
+    // machine and Supabase/Resend/Brevo.
+    await expect(page.getByText("Check your email")).toBeVisible({ timeout: 20_000 });
     const verificationCode = await getEmailVerificationCode(email);
     await page.locator('input[placeholder="123456"]').fill(verificationCode);
-    await expect(page).toHaveURL(/\/login\?verified=1/);
+    // Same reasoning as above — several sequential DB round trips before the redirect fires.
+    await expect(page).toHaveURL(/\/login\?verified=1/, { timeout: 15_000 });
 
     // This spec is about signup -> apply, not the (separately meaningful)
     // first-login onboarding wizard — skip straight past it by marking
@@ -80,7 +87,8 @@ test.describe("signup -> apply", () => {
     const deviceCode = await getDeviceLoginCode(user.id);
     await page.locator("#login-code").fill(deviceCode);
 
-    await expect(page).toHaveURL(/\/app\/dashboard/, { timeout: 15_000 });
+    // Same reasoning as the other device-code submit timeouts in this suite.
+    await expect(page).toHaveURL(/\/app\/dashboard/, { timeout: 30_000 });
 
     // The actual application
     await page.goto(`/app/opportunities/${opportunityId}/apply`);
