@@ -100,6 +100,30 @@ export async function notifyApplicationViewed(
   }
 }
 
+export async function notifyInterviewAccepted(
+  recruiterId: string,
+  candidateName: string,
+  jobTitle: string,
+  applicationId?: string
+): Promise<void> {
+  await createNotification(recruiterId, "INTERVIEW_ACCEPTED", `${candidateName} confirmed the interview time for "${jobTitle}".`);
+  if (applicationId) {
+    recordApplicationEvent({ applicationId, type: "INTERVIEW_ACCEPTED", actorType: "CANDIDATE", actorName: candidateName, message: "Candidate confirmed the interview time" });
+  }
+}
+
+export async function notifyInterviewDeclined(
+  recruiterId: string,
+  candidateName: string,
+  jobTitle: string,
+  applicationId?: string
+): Promise<void> {
+  await createNotification(recruiterId, "INTERVIEW_DECLINED", `${candidateName} can't make the proposed interview time for "${jobTitle}" — a new time is needed.`);
+  if (applicationId) {
+    recordApplicationEvent({ applicationId, type: "INTERVIEW_DECLINED", actorType: "CANDIDATE", actorName: candidateName, message: "Candidate declined the proposed interview time" });
+  }
+}
+
 export async function notifyApplicationWithdrawn(
   recruiterId: string,
   candidateName: string,

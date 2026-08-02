@@ -10,7 +10,9 @@ export type ApplicationEventType =
   | "TAG_ADDED"
   | "TAG_REMOVED"
   | "VIEWED"
-  | "WITHDRAWN";
+  | "WITHDRAWN"
+  | "INTERVIEW_ACCEPTED"
+  | "INTERVIEW_DECLINED";
 
 export type ApplicationEventActor = "CANDIDATE" | "RECRUITER" | "SYSTEM";
 

@@ -151,6 +151,7 @@ export default function KanbanBoard({ applications }: { applications: Applicatio
                     recruiterNotes={a.recruiterNotes}
                     interviewRound={a.interviewRound}
                     interviewScheduledAt={a.interviewScheduledAt}
+                    interviewConfirmedAt={a.interviewConfirmedAt}
                     interviewScore={a.interviewScore}
                     screeningAnswers={a.screeningAnswers}
                     skillMatch={a.skillMatch}

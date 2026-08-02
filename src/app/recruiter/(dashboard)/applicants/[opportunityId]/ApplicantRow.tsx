@@ -82,10 +82,10 @@ function ScreeningReportCard({ overallScore, report }: { overallScore: number | 
 }
 
 export default function ApplicantRow({
-  id, name, email, gender, status, recruiterNotes, interviewRound, interviewScheduledAt, interviewScore, screeningAnswers, skillMatch, matchScore, aiFitSummary, tags, viewedAt, withdrawnAt, screening, selected, onToggleSelect,
+  id, name, email, gender, status, recruiterNotes, interviewRound, interviewScheduledAt, interviewConfirmedAt, interviewScore, screeningAnswers, skillMatch, matchScore, aiFitSummary, tags, viewedAt, withdrawnAt, screening, selected, onToggleSelect,
 }: {
   id: string; name: string; email: string; gender?: string | null; status: string; recruiterNotes: string | null;
-  interviewRound: number; interviewScheduledAt: string | null; interviewScore: number | null;
+  interviewRound: number; interviewScheduledAt: string | null; interviewConfirmedAt?: string | null; interviewScore: number | null;
   screeningAnswers?: { question: string; answer: string }[];
   skillMatch?: { matchedSkills: string[]; totalSkills: number; percentage: number };
   matchScore?: number | null;
@@ -389,9 +389,27 @@ export default function ApplicantRow({
 
           {interviewRound > 0 && (
             <div className="bg-muted rounded-lg p-3 mb-3 text-xs text-ink/70">
-              Round {interviewRound}{interviewScheduledAt && ` — ${new Date(interviewScheduledAt).toLocaleString()}`}
-              {" · "}
-              <Link href={`/interview/${id}`} className="text-teal font-semibold">Join interview room</Link>
+              Round {interviewRound}
+              {interviewScheduledAt ? (
+                <>
+                  {` — ${new Date(interviewScheduledAt).toLocaleString()}`}
+                  {interviewConfirmedAt ? (
+                    <>
+                      {" · "}
+                      <span className="text-teal font-semibold">✓ Confirmed</span>
+                      {" · "}
+                      <Link href={`/interview/${id}`} className="text-teal font-semibold">Join interview room</Link>
+                    </>
+                  ) : (
+                    <>
+                      {" · "}
+                      <span className="text-gold-deep font-semibold">Awaiting candidate confirmation</span>
+                    </>
+                  )}
+                </>
+              ) : (
+                <> — not currently scheduled</>
+              )}
             </div>
           )}
 
