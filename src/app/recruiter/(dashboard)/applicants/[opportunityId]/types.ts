@@ -12,5 +12,6 @@ export type Application = {
   tags: string[];
   viewedAt: string | null;
   withdrawnAt: string | null;
+  currentOffer: { status: string; amount: number | null; currency: string | null; period: string | null } | null;
   screening: { id: string; status: string; overallScore: number | null; report: InterviewReport | null } | null;
 };

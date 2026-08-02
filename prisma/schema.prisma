@@ -398,6 +398,7 @@ model Application {
   screeningSessions InterviewSession[]
 
   events ApplicationEvent[]
+  offers Offer[]
 
   @@unique([userId, opportunityId])
   @@index([userId])
@@ -431,6 +432,30 @@ model ApplicationEvent {
   actorName     String?
   message       String      // human-readable, same wording as the equivalent in-app notification where one exists
   createdAt     DateTime    @default(now())
+
+  @@index([applicationId, createdAt])
+}
+
+// A structured job offer on one application — not unique per application,
+// since a recruiter may need to revise one (a new row, not an edit, keeps
+// the original offer's history intact); "the current offer" is always
+// whichever row is most recent (see createdAt ordering at every call site).
+// amount/currency/period mirror Opportunity.salaryMin/Currency/Period's
+// exact convention so the same formatSalaryRange-style display logic
+// applies to both.
+model Offer {
+  id            String      @id @default(cuid())
+  applicationId String
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  amount        Int?
+  currency      String?
+  period        String?     // "YEAR" | "MONTH" | "HOUR" | "PROJECT"
+  startDate     DateTime?
+  terms         String?     // free text — additional conditions/benefits
+  status        String      @default("PENDING") // "PENDING" | "ACCEPTED" | "DECLINED"
+  createdByRecruiterId String? // plain string, same denormalized-attribution reasoning as elsewhere (e.g. Opportunity.postedByAdminName)
+  createdAt     DateTime    @default(now())
+  respondedAt   DateTime?
 
   @@index([applicationId, createdAt])
 }

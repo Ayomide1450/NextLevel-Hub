@@ -5,6 +5,8 @@ import Link from "next/link";
 import { ChevronDown, CalendarClock, Sparkles } from "lucide-react";
 import ApplicationMessageThread from "@/components/ui/ApplicationMessageThread";
 import ApplicationTimeline from "@/components/ui/ApplicationTimeline";
+import SendOfferForm from "@/components/ui/SendOfferForm";
+import { formatSalaryRange } from "@/lib/salary";
 import type { InterviewReport } from "@/lib/voice-interview-ai";
 
 const STATUSES = ["APPLIED", "UNDER_REVIEW", "SHORTLISTED", "ASSESSMENT", "INTERVIEW", "FINAL_INTERVIEW", "OFFER", "ACCEPTED", "REJECTED"];
@@ -82,7 +84,7 @@ function ScreeningReportCard({ overallScore, report }: { overallScore: number | 
 }
 
 export default function ApplicantRow({
-  id, name, email, gender, status, recruiterNotes, interviewRound, interviewScheduledAt, interviewConfirmedAt, interviewScore, screeningAnswers, skillMatch, matchScore, aiFitSummary, tags, viewedAt, withdrawnAt, screening, selected, onToggleSelect,
+  id, name, email, gender, status, recruiterNotes, interviewRound, interviewScheduledAt, interviewConfirmedAt, interviewScore, screeningAnswers, skillMatch, matchScore, aiFitSummary, tags, viewedAt, withdrawnAt, currentOffer, screening, selected, onToggleSelect,
 }: {
   id: string; name: string; email: string; gender?: string | null; status: string; recruiterNotes: string | null;
   interviewRound: number; interviewScheduledAt: string | null; interviewConfirmedAt?: string | null; interviewScore: number | null;
@@ -93,6 +95,7 @@ export default function ApplicantRow({
   tags?: string[];
   viewedAt?: string | null;
   withdrawnAt?: string | null;
+  currentOffer?: { status: string; amount: number | null; currency: string | null; period: string | null } | null;
   screening?: { id: string; status: string; overallScore: number | null; report: InterviewReport | null } | null;
   // Multi-select for the list view's bulk-action bar — omitted entirely on
   // Kanban cards, where drag-and-drop already covers single-card movement.
@@ -438,6 +441,20 @@ export default function ApplicantRow({
                 </div>
               </div>
             )}
+          </div>
+
+          <div className="flex flex-wrap gap-2 items-center mb-3">
+            {currentOffer && (
+              <div className="w-full bg-muted rounded-lg p-3 text-xs text-ink/70 mb-1">
+                Offer:{" "}
+                <span className={`font-semibold ${currentOffer.status === "ACCEPTED" ? "text-teal" : currentOffer.status === "DECLINED" ? "text-ink/40" : "text-gold-deep"}`}>
+                  {currentOffer.status}
+                </span>
+                {formatSalaryRange({ salaryMin: currentOffer.amount, salaryMax: currentOffer.amount, salaryCurrency: currentOffer.currency, salaryPeriod: currentOffer.period }) &&
+                  ` — ${formatSalaryRange({ salaryMin: currentOffer.amount, salaryMax: currentOffer.amount, salaryCurrency: currentOffer.currency, salaryPeriod: currentOffer.period })}`}
+              </div>
+            )}
+            {(!currentOffer || currentOffer.status === "DECLINED") && <SendOfferForm applicationId={id} />}
           </div>
 
           <input

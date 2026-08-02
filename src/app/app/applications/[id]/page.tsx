@@ -6,6 +6,8 @@ import ApplicationMessageThread from "@/components/ui/ApplicationMessageThread";
 import ApplicationTimeline from "@/components/ui/ApplicationTimeline";
 import WithdrawApplicationButton from "@/components/ui/WithdrawApplicationButton";
 import InterviewResponseButtons from "@/components/ui/InterviewResponseButtons";
+import OfferResponseButtons from "@/components/ui/OfferResponseButtons";
+import { formatSalaryRange } from "@/lib/salary";
 
 const TERMINAL_STATUSES = ["ACCEPTED", "REJECTED"];
 
@@ -25,6 +27,9 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
   });
 
   if (!application || application.userId !== session.user.id) notFound();
+
+  const offer = await prisma.offer.findFirst({ where: { applicationId: id }, orderBy: { createdAt: "desc" } });
+  const offerSalaryLabel = offer ? formatSalaryRange({ salaryMin: offer.amount, salaryMax: offer.amount, salaryCurrency: offer.currency, salaryPeriod: offer.period }) : null;
 
   return (
     <div>
@@ -86,6 +91,26 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
               ) : (
                 <p className="text-sm text-white/60">Waiting for the recruiter to propose a new time.</p>
               )}
+            </div>
+          )}
+
+          {offer && (
+            <div className="bg-gold/5 border border-gold/25 rounded-2xl p-5">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-base font-semibold text-ink">Offer</h3>
+                <span className={`font-mono text-[10px] font-semibold px-2 py-0.5 rounded-md ${offer.status === "ACCEPTED" ? "bg-teal/10 text-teal" : offer.status === "DECLINED" ? "bg-muted text-ink/40" : "bg-gold/15 text-gold-deep"}`}>
+                  {offer.status}
+                </span>
+              </div>
+              <div className="space-y-2 text-sm mb-4">
+                {offerSalaryLabel && <div><span className="text-ink/50">Compensation: </span><span className="font-medium text-ink">{offerSalaryLabel}</span></div>}
+                {offer.startDate && <div><span className="text-ink/50">Start date: </span><span className="font-medium text-ink">{formatDate(offer.startDate)}</span></div>}
+                {offer.terms && <p className="text-ink/70 text-xs whitespace-pre-line">{offer.terms}</p>}
+              </div>
+              {offer.status === "PENDING" && <OfferResponseButtons applicationId={application.id} />}
+              <Link href={`/app/offers/${application.id}/letter`} className="inline-block text-xs font-semibold text-teal hover:underline mt-3">
+                View offer letter →
+              </Link>
             </div>
           )}
 
