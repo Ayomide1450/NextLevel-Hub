@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
-import { Search, Send } from "lucide-react";
+import { Search, Bookmark } from "lucide-react";
 import { COUNTRIES, EDUCATION_LEVELS } from "@/lib/options";
+import InviteControls from "@/components/ui/InviteCandidateControls";
 
 type CandidateResult = {
   userId: string;
@@ -16,79 +17,30 @@ type CandidateResult = {
 
 type Opportunity = { id: string; title: string };
 
-function InviteControls({ candidate, opportunities }: { candidate: CandidateResult; opportunities: Opportunity[] }) {
-  const [open, setOpen] = useState(false);
-  const [opportunityId, setOpportunityId] = useState(opportunities[0]?.id ?? "");
-  const [message, setMessage] = useState("");
-  const [sending, setSending] = useState(false);
-  const [result, setResult] = useState<"sent" | "error" | "">("");
+function SaveToPoolButton({ candidateUserId }: { candidateUserId: string }) {
+  const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
 
-  async function sendInvite() {
-    if (!opportunityId) return;
-    setSending(true);
-    setResult("");
+  async function handleSave() {
+    setSaving(true);
     try {
-      const res = await fetch("/api/recruiter/candidates/invite", {
+      const res = await fetch("/api/recruiter/talent-pool", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ candidateUserId: candidate.userId, opportunityId, message: message.trim() || undefined }),
+        body: JSON.stringify({ candidateUserId }),
       });
-      setResult(res.ok ? "sent" : "error");
-    } catch {
-      setResult("error");
+      if (res.ok) setSaved(true);
     } finally {
-      setSending(false);
+      setSaving(false);
     }
   }
 
-  if (opportunities.length === 0) {
-    return <p className="text-xs text-ink/40">Post an internal listing first to invite candidates.</p>;
-  }
-
-  if (result === "sent") {
-    return <p className="text-xs font-semibold text-teal">Invite sent ✓</p>;
-  }
-
-  if (!open) {
-    return (
-      <button
-        onClick={() => setOpen(true)}
-        className="flex items-center gap-1.5 text-xs font-semibold text-teal hover:text-teal-light"
-      >
-        <Send size={13} /> Invite to apply
-      </button>
-    );
-  }
+  if (saved) return <span className="flex items-center gap-1 text-xs font-semibold text-teal"><Bookmark size={12} className="fill-teal" /> Saved</span>;
 
   return (
-    <div className="bg-muted rounded-xl p-3.5 space-y-2.5">
-      <select
-        value={opportunityId}
-        onChange={(e) => setOpportunityId(e.target.value)}
-        className="w-full border border-line-2 rounded-lg px-2.5 py-1.5 text-xs bg-white"
-      >
-        {opportunities.map((o) => (
-          <option key={o.id} value={o.id}>{o.title}</option>
-        ))}
-      </select>
-      <textarea
-        value={message}
-        onChange={(e) => setMessage(e.target.value)}
-        placeholder="Optional note — why you think they'd be a good fit"
-        className="w-full border border-line-2 rounded-lg px-3 py-2 text-xs bg-white min-h-[60px]"
-      />
-      {result === "error" && <p className="text-xs text-coral">Couldn&apos;t send that invite — please try again.</p>}
-      <div className="flex gap-2">
-        <button
-          onClick={sendInvite}
-          disabled={sending}
-          className="bg-ink text-white text-xs font-semibold px-3.5 py-2 rounded-lg disabled:opacity-60"
-        >
-          {sending ? "Sending..." : "Send invite"}
-        </button>
-        <button onClick={() => setOpen(false)} className="text-xs text-ink/50">Cancel</button>
-      </div>
-    </div>
+    <button onClick={handleSave} disabled={saving} className="flex items-center gap-1.5 text-xs font-semibold text-ink/50 hover:text-ink disabled:opacity-50">
+      <Bookmark size={13} /> {saving ? "Saving..." : "Save to talent pool"}
+    </button>
   );
 }
 
@@ -174,7 +126,10 @@ export default function CandidateSearch({ opportunities }: { opportunities: Oppo
                   <div className="text-sm font-semibold text-ink">{c.name || "Candidate"}</div>
                   <div className="text-xs text-ink/50">{[c.education, c.country].filter(Boolean).join(" · ")}</div>
                 </div>
-                <InviteControls candidate={c} opportunities={opportunities} />
+                <div className="flex flex-col items-end gap-2">
+                  <SaveToPoolButton candidateUserId={c.userId} />
+                  <InviteControls candidate={c} opportunities={opportunities} />
+                </div>
               </div>
               {c.skills.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 mb-2">
