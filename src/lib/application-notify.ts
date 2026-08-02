@@ -80,6 +80,23 @@ export async function notifyCandidateInvite(
   );
 }
 
+// Fired once, the first time a recruiter opens an applicant's card (see
+// POST /api/recruiter/applications/[id]/mark-viewed) — the "your
+// application was viewed" signal both LinkedIn and Indeed send candidates,
+// which this platform had no equivalent of at all before. Deliberately
+// doesn't name the recruiter, same anonymity LinkedIn's own version uses.
+export async function notifyApplicationViewed(
+  candidateUserId: string,
+  jobTitle: string,
+  orgName: string
+): Promise<void> {
+  await createNotification(
+    candidateUserId,
+    "APPLICATION_VIEWED",
+    `${orgName} viewed your application for "${jobTitle}".`
+  );
+}
+
 export async function notifyScreeningRequested(
   candidateUserId: string,
   orgName: string,

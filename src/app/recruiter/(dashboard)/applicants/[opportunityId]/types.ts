@@ -10,5 +10,6 @@ export type Application = {
   matchScore: number | null;
   aiFitSummary: { strengths: string; concerns: string; recommendedNextStep: string } | null;
   tags: string[];
+  viewedAt: string | null;
   screening: { id: string; status: string; overallScore: number | null; report: InterviewReport | null } | null;
 };

@@ -81,7 +81,7 @@ function ScreeningReportCard({ overallScore, report }: { overallScore: number | 
 }
 
 export default function ApplicantRow({
-  id, name, email, gender, status, recruiterNotes, interviewRound, interviewScheduledAt, interviewScore, screeningAnswers, skillMatch, matchScore, aiFitSummary, tags, screening, selected, onToggleSelect,
+  id, name, email, gender, status, recruiterNotes, interviewRound, interviewScheduledAt, interviewScore, screeningAnswers, skillMatch, matchScore, aiFitSummary, tags, viewedAt, screening, selected, onToggleSelect,
 }: {
   id: string; name: string; email: string; gender?: string | null; status: string; recruiterNotes: string | null;
   interviewRound: number; interviewScheduledAt: string | null; interviewScore: number | null;
@@ -90,6 +90,7 @@ export default function ApplicantRow({
   matchScore?: number | null;
   aiFitSummary?: { strengths: string; concerns: string; recommendedNextStep: string } | null;
   tags?: string[];
+  viewedAt?: string | null;
   screening?: { id: string; status: string; overallScore: number | null; report: InterviewReport | null } | null;
   // Multi-select for the list view's bulk-action bar — omitted entirely on
   // Kanban cards, where drag-and-drop already covers single-card movement.
@@ -98,6 +99,10 @@ export default function ApplicantRow({
 }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
+  // Optimistic — set immediately on first expand rather than waiting on
+  // router.refresh() to bring the real viewedAt back down, so the "Seen"
+  // badge appears right away and a second click can't double-fire the call.
+  const [localViewedAt, setLocalViewedAt] = useState(viewedAt);
   const [requestingScreening, setRequestingScreening] = useState(false);
   const [screeningError, setScreeningError] = useState("");
   const [notes, setNotes] = useState(recruiterNotes || "");
@@ -153,6 +158,18 @@ export default function ApplicantRow({
     await updateApplication({ tags: (tags || []).filter((t) => t !== tag) });
   }
 
+  // The candidate-facing "your application was viewed" signal — fired once,
+  // the first time this card is actually opened (not just visible in a
+  // list), same trigger LinkedIn/Indeed use. Guarded by localViewedAt so a
+  // recruiter re-expanding the same card later never re-fires it.
+  function handleToggleExpand() {
+    setExpanded((v) => !v);
+    if (!localViewedAt) {
+      setLocalViewedAt(new Date().toISOString());
+      fetch(`/api/recruiter/applications/${id}/mark-viewed`, { method: "POST" }).catch(() => {});
+    }
+  }
+
   async function handleSchedule() {
     if (!scheduleDate) return;
     setLoading(true);
@@ -174,7 +191,7 @@ export default function ApplicantRow({
 
   return (
     <div className="bg-white border border-line rounded-2xl overflow-hidden">
-      <button onClick={() => setExpanded((v) => !v)} className="w-full flex items-center gap-3 p-4 text-left hover:bg-muted/40 transition-colors">
+      <button onClick={handleToggleExpand} className="w-full flex items-center gap-3 p-4 text-left hover:bg-muted/40 transition-colors">
         {onToggleSelect && (
           <input
             type="checkbox"
@@ -195,6 +212,7 @@ export default function ApplicantRow({
             <span className="text-[11px] text-ink/50">{status}</span>
             {gender && <span className="text-[11px] text-ink/30">· {gender}</span>}
             {interviewRound > 0 && <span className="text-[11px] text-ink/30">· Round {interviewRound}</span>}
+            {localViewedAt && <span className="text-[11px] text-teal/70">· Seen</span>}
             {tags && tags.length > 0 && tags.map((tag) => (
               <span key={tag} className="font-mono text-[9.5px] font-semibold px-1.5 py-0.5 rounded bg-gold/10 text-gold-deep">{tag}</span>
             ))}
