@@ -13,7 +13,14 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
 
   const session = await prisma.interviewSession.findUnique({
     where: { id },
-    include: { turns: { orderBy: { turnIndex: "asc" } } },
+    include: {
+      turns: { orderBy: { turnIndex: "asc" } },
+      // Only ever set for a recruiter-requested screening (see
+      // request-screening/route.ts) — lets the frontend show a banner
+      // distinguishing a real screening from ordinary self-practice, since
+      // otherwise the two look identical to the candidate.
+      application: { select: { opportunity: { select: { title: true, organization: true } } } },
+    },
   });
 
   // 404, never 403, on an ownership mismatch — so a guessed id can't be

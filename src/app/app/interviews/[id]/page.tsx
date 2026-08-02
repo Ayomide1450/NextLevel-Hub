@@ -1,10 +1,17 @@
 "use client";
 import { useState, useEffect } from "react";
 import { useRouter, useParams } from "next/navigation";
+import { Briefcase } from "lucide-react";
 import VoiceInterviewPanel from "@/components/interview/VoiceInterviewPanel";
 
 type Turn = { turnIndex: number; questionText: string; answerText: string | null };
-type Session = { id: string; status: string; turns: Turn[] };
+type Session = {
+  id: string;
+  status: string;
+  turns: Turn[];
+  applicationId: string | null;
+  application: { opportunity: { title: string; organization: string } } | null;
+};
 
 export default function LiveInterviewPage() {
   const router = useRouter();
@@ -46,6 +53,17 @@ export default function LiveInterviewPage() {
     <div className="max-w-2xl">
       <h2 className="font-display text-2xl text-ink font-semibold mb-1">Voice interview in progress</h2>
       <p className="text-ink/65 text-sm mb-6">Speak naturally — this is a real conversation, not a form.</p>
+
+      {session.application && (
+        <div className="flex items-start gap-3 bg-gold/10 border border-gold/25 rounded-xl px-4 py-3.5 mb-6">
+          <Briefcase size={16} className="text-gold-deep flex-shrink-0 mt-0.5" />
+          <p className="text-sm text-ink/80">
+            This is a real screening interview <strong className="text-ink">{session.application.opportunity.organization}</strong> requested
+            for your <strong className="text-ink">&quot;{session.application.opportunity.title}&quot;</strong> application — not practice.
+            Your answers and this report will be shared with them.
+          </p>
+        </div>
+      )}
 
       <VoiceInterviewPanel
         key={currentTurn.turnIndex}

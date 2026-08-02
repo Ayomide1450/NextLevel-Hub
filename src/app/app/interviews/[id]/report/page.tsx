@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect } from "react";
 import { useParams } from "next/navigation";
-import { ChevronDown, Trophy, TrendingDown, Lightbulb, BookOpen } from "lucide-react";
+import { ChevronDown, Trophy, TrendingDown, Lightbulb, BookOpen, Briefcase } from "lucide-react";
 
 type SubScores = {
   contentRelevance: number;
@@ -23,7 +23,14 @@ type Report = {
 };
 
 type Turn = { turnIndex: number; questionText: string; answerText: string | null };
-type Session = { id: string; role: string | null; type: string; report: Report | null; turns: Turn[] };
+type Session = {
+  id: string;
+  role: string | null;
+  type: string;
+  report: Report | null;
+  turns: Turn[];
+  application: { opportunity: { title: string; organization: string } } | null;
+};
 
 const SUB_SCORE_LABELS: Record<keyof SubScores, string> = {
   contentRelevance: "Content relevance",
@@ -84,6 +91,17 @@ export default function InterviewReportPage() {
         {session.type.replace(/_/g, " ")}
       </p>
       <h2 className="font-display text-2xl text-ink font-semibold mb-6">Interview report</h2>
+
+      {session.application && (
+        <div className="flex items-start gap-3 bg-gold/10 border border-gold/25 rounded-xl px-4 py-3.5 mb-5">
+          <Briefcase size={16} className="text-gold-deep flex-shrink-0 mt-0.5" />
+          <p className="text-sm text-ink/80">
+            This was a real screening interview <strong className="text-ink">{session.application.opportunity.organization}</strong> requested
+            for your <strong className="text-ink">&quot;{session.application.opportunity.title}&quot;</strong> application — this report has
+            been shared with them.
+          </p>
+        </div>
+      )}
 
       <div className="bg-white border border-line rounded-2xl p-7 mb-5 text-center">
         <div className={`font-display text-5xl font-bold ${scoreTone(report.overallScore)}`}>{report.overallScore}</div>
