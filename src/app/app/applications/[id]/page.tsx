@@ -4,6 +4,9 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
 import ApplicationMessageThread from "@/components/ui/ApplicationMessageThread";
 import ApplicationTimeline from "@/components/ui/ApplicationTimeline";
+import WithdrawApplicationButton from "@/components/ui/WithdrawApplicationButton";
+
+const TERMINAL_STATUSES = ["ACCEPTED", "REJECTED"];
 
 function formatDate(d: Date | null) {
   if (!d) return "—";
@@ -28,15 +31,25 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
         ← Back to Applications
       </Link>
 
-      <div className="flex justify-between items-start mb-8">
+      <div className="flex justify-between items-start mb-2">
         <div>
           <h1 className="font-display text-[26px] text-ink font-semibold">{application.opportunity.title}</h1>
           <p className="text-ink/65 text-sm mt-1">{application.opportunity.organization}</p>
         </div>
-        <span className="font-mono text-xs font-semibold px-3 py-1.5 rounded-md bg-gold/15 text-gold-deep">
-          {application.status.charAt(0) + application.status.slice(1).toLowerCase()}
-        </span>
+        {application.withdrawnAt ? (
+          <span className="font-mono text-xs font-semibold px-3 py-1.5 rounded-md bg-muted text-ink/50">Withdrawn</span>
+        ) : (
+          <span className="font-mono text-xs font-semibold px-3 py-1.5 rounded-md bg-gold/15 text-gold-deep">
+            {application.status.charAt(0) + application.status.slice(1).toLowerCase()}
+          </span>
+        )}
       </div>
+
+      {!application.withdrawnAt && !TERMINAL_STATUSES.includes(application.status) && (
+        <div className="mb-6">
+          <WithdrawApplicationButton applicationId={application.id} />
+        </div>
+      )}
 
       <div className="grid lg:grid-cols-[1.6fr_1fr] gap-6">
         <div className="bg-white border border-line rounded-2xl p-5">

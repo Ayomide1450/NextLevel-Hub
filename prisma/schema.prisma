@@ -348,6 +348,14 @@ model Application {
   // LinkedIn/Indeed do this) instead of one every time the recruiter
   // reopens the card while reviewing.
   viewedAt      DateTime?
+  // Candidate-initiated withdrawal of their own INTERNAL application —
+  // deliberately a standalone flag rather than a new pipeline `status`
+  // value, so it doesn't require touching every existing STATUSES/
+  // PIPELINE_COLUMNS list across the recruiter UI (KanbanBoard, filters,
+  // bulk actions, analytics funnel) to add a whole new stage. The row and
+  // its status are left exactly as they were at the moment of withdrawal —
+  // this is purely an informational flag layered on top.
+  withdrawnAt   DateTime?
   // --- Recruiter-driven hiring pipeline — only meaningful when
   // opportunity.submittedBy is set (an on-platform recruiter's own posting).
   // For any other opportunity, this row stays exactly the plain

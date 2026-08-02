@@ -100,6 +100,18 @@ export async function notifyApplicationViewed(
   }
 }
 
+export async function notifyApplicationWithdrawn(
+  recruiterId: string,
+  candidateName: string,
+  jobTitle: string,
+  applicationId?: string
+): Promise<void> {
+  await createNotification(recruiterId, "APPLICATION_WITHDRAWN", `${candidateName} withdrew their application for "${jobTitle}".`);
+  if (applicationId) {
+    recordApplicationEvent({ applicationId, type: "WITHDRAWN", actorType: "CANDIDATE", actorName: candidateName, message: "Candidate withdrew the application" });
+  }
+}
+
 export async function notifyScreeningRequested(
   candidateUserId: string,
   orgName: string,
