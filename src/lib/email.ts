@@ -413,6 +413,30 @@ export async function sendCompanyVerificationEmail(to: string, recruiterName: st
   }
 }
 
+const ADMIN_ROLE_LABELS: Record<string, string> = { STAFF: "Staff", MANAGER: "Manager", MASTER: "Master Admin", WEB_MASTER: "Web Master" };
+
+// Fired from PATCH /api/admin/admins/[id] whenever a Master changes another
+// admin's rank — the target admin previously had no way to find out their
+// permissions changed except by noticing what they could no longer (or could
+// now) do in the panel.
+export async function sendAdminRoleChangedEmail(to: string, adminName: string, oldRole: string, newRole: string) {
+  const firstName = escapeHtml(adminName?.split(" ")[0] || "there");
+  const oldLabel = escapeHtml(ADMIN_ROLE_LABELS[oldRole] || oldRole);
+  const newLabel = escapeHtml(ADMIN_ROLE_LABELS[newRole] || newRole);
+  await sendBranded(
+    to,
+    "Your admin permissions have changed",
+    `You're now ${ADMIN_ROLE_LABELS[newRole] || newRole} on NextLevel Hub.`,
+    `<h1 style="font-size:20px;color:#12203B;margin:0 0 12px;">Hi ${firstName},</h1>
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 20px;">
+       Your admin role on NextLevel Hub was changed from <strong>${oldLabel}</strong> to <strong>${newLabel}</strong>.
+       This changes what you can see and do in the admin panel. If you weren't expecting this, contact another
+       Master Admin right away.
+     </p>
+     ${ctaButton(`${APP_URL}/admin/login`, "Log in to the admin panel")}`
+  );
+}
+
 export async function sendLoginAlertEmail(to: string, reason: "NEW_DEVICE" | "NEW_LOCATION", detail: string) {
   const heading = reason === "NEW_DEVICE" ? "New device added to your account" : "New sign-in location detected";
   // detail is a raw User-Agent header (NEW_DEVICE) or a geo-IP lookup off a

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { logAdminAction } from "@/lib/admin-audit";
+import { sendAdminRoleChangedEmail } from "@/lib/email";
 
 // PATCH /api/admin/admins/[id] — { role } (MASTER only)
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -9,7 +10,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   const admin = await getVerifiedAdmin("MASTER");
   if (!admin) return NextResponse.json({ error: "Forbidden — Master Admin only." }, { status: 403 });
 
-  const target = await prisma.adminUser.findUnique({ where: { id }, select: { role: true } });
+  const target = await prisma.adminUser.findUnique({ where: { id }, select: { role: true, name: true, email: true } });
   if (target?.role === "WEB_MASTER") {
     return NextResponse.json({ error: "Web Master accounts can't be changed through the app — this is intentional." }, { status: 403 });
   }
@@ -32,6 +33,12 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     targetId: id,
     details: `${updated.email} -> ${role}`,
   });
+
+  // Only notify on a real transition — re-saving the same role (if that ever
+  // happens from the client) shouldn't spam an email.
+  if (target && target.role !== role) {
+    sendAdminRoleChangedEmail(target.email, target.name, target.role, role).catch(() => {});
+  }
 
   return NextResponse.json({ id: updated.id, role: updated.role });
 }
