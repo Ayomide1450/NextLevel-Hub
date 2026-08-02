@@ -54,7 +54,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     `${appUrl}/interview/${id}`,
     new Date(scheduledAt)
   ).catch(() => {});
-  notifyInterviewScheduled(application.userId, application.opportunity.title, application.opportunity.organization, dateTimeLabel);
+  notifyInterviewScheduled(application.userId, application.opportunity.title, application.opportunity.organization, dateTimeLabel, id);
 
   return NextResponse.json(updated);
 }

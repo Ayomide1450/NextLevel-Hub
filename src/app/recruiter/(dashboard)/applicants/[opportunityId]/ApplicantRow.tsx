@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ChevronDown, CalendarClock, Sparkles } from "lucide-react";
 import ApplicationMessageThread from "@/components/ui/ApplicationMessageThread";
+import ApplicationTimeline from "@/components/ui/ApplicationTimeline";
 import type { InterviewReport } from "@/lib/voice-interview-ai";
 
 const STATUSES = ["APPLIED", "UNDER_REVIEW", "SHORTLISTED", "ASSESSMENT", "INTERVIEW", "FINAL_INTERVIEW", "OFFER", "ACCEPTED", "REJECTED"];
@@ -110,6 +111,7 @@ export default function ApplicantRow({
   const [showSchedule, setShowSchedule] = useState(false);
   const [showAnswers, setShowAnswers] = useState(false);
   const [showMessages, setShowMessages] = useState(false);
+  const [showActivity, setShowActivity] = useState(false);
   const [pendingStatus, setPendingStatus] = useState("");
   const [messageDraft, setMessageDraft] = useState("");
   // Compact by default (LinkedIn Recruiter-style card) — the full editor
@@ -310,6 +312,9 @@ export default function ApplicantRow({
             <button onClick={() => setShowMessages((v) => !v)} className="text-[11px] font-semibold text-ink/50 hover:text-ink">
               {showMessages ? "Hide" : "Message candidate"}
             </button>
+            <button onClick={() => setShowActivity((v) => !v)} className="text-[11px] font-semibold text-ink/50 hover:text-ink">
+              {showActivity ? "Hide" : "View"} activity
+            </button>
           </div>
 
           <select
@@ -371,6 +376,12 @@ export default function ApplicantRow({
           {showMessages && (
             <div className="mb-3">
               <ApplicationMessageThread applicationId={id} myRole="RECRUITER" />
+            </div>
+          )}
+
+          {showActivity && (
+            <div className="bg-muted rounded-xl p-4 mb-3">
+              <ApplicationTimeline applicationId={id} />
             </div>
           )}
 

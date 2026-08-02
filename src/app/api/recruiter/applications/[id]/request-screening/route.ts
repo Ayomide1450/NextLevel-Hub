@@ -76,7 +76,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       application.opportunity.organization,
       `${appUrl}/app/interviews/${interviewSession.id}`
     ).catch(() => {});
-    notifyScreeningRequested(application.userId, application.opportunity.organization, application.opportunity.title);
+    notifyScreeningRequested(application.userId, application.opportunity.organization, application.opportunity.title, application.id);
 
     return NextResponse.json({ id: interviewSession.id }, { status: 201 });
   } catch (err) {

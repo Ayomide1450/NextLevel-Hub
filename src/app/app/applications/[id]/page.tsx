@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
 import ApplicationMessageThread from "@/components/ui/ApplicationMessageThread";
+import ApplicationTimeline from "@/components/ui/ApplicationTimeline";
 
 function formatDate(d: Date | null) {
   if (!d) return "—";
@@ -75,6 +76,11 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
                 <div><div className="text-ink/50 text-xs font-mono uppercase">Official link</div><a href={application.opportunity.applyUrl} target="_blank" className="font-medium text-teal mt-0.5 block truncate">{application.opportunity.applyUrl}</a></div>
               )}
             </div>
+          </div>
+
+          <div className="bg-white border border-line rounded-2xl p-5 h-fit">
+            <h3 className="text-base font-semibold text-ink mb-4">Activity</h3>
+            <ApplicationTimeline applicationId={application.id} />
           </div>
         </div>
       </div>
