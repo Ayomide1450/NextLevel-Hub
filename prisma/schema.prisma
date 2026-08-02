@@ -123,6 +123,7 @@ model User {
   notificationSubscription NotificationSubscription?
   applications  Application[]
   candidateInvites CandidateInvite[]
+  talentPoolEntries TalentPoolEntry[]
   savedOpps     SavedOpportunity[]
   resumes       Resume[]
   payments      Payment[]
@@ -1151,6 +1152,24 @@ model CandidateInvite {
 
   @@unique([opportunityId, candidateUserId])
   @@index([candidateUserId])
+}
+
+// A recruiter's persistent shortlist of discovered candidates — distinct
+// from CandidateInvite, which is a one-shot "invite to apply" scoped to one
+// specific opportunity. This is scoped to the recruiter instead, meant for
+// "keep this person in mind for whatever I'm hiring for later," not tied
+// to any single job posting.
+model TalentPoolEntry {
+  id              String   @id @default(cuid())
+  recruiterId     String
+  candidateUserId String
+  note            String?  // private — the recruiter's own reason for saving them
+  createdAt       DateTime @default(now())
+
+  candidate User @relation(fields: [candidateUserId], references: [id], onDelete: Cascade)
+
+  @@unique([recruiterId, candidateUserId])
+  @@index([recruiterId])
 }
 
 // Written directly by the GitHub Actions Crawl4AI script (via a plain
