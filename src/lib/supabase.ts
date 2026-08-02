@@ -3,6 +3,21 @@ import crypto from "crypto";
 import sharp from "sharp";
 import dns from "node:dns/promises";
 import net from "node:net";
+import { matchesDeclaredType, FileValidationError } from "@/lib/file-signature";
+
+const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
+
+/** Re-encodes image bytes through sharp — same "decode and redraw" treatment
+ * already applied to opportunity images below, which strips any polyglot
+ * payload hiding past the real pixel data and guarantees the bytes are
+ * genuinely decodable image data, not just something that starts with the
+ * right magic bytes. Always outputs PNG regardless of the source format. */
+async function reencodeImage(buffer: Buffer, maxDimension: number): Promise<Buffer> {
+  return sharp(buffer)
+    .resize(maxDimension, maxDimension, { fit: "inside", withoutEnlargement: true })
+    .png()
+    .toBuffer();
+}
 
 // The client-supplied filename's extension used to be interpolated directly
 // into the storage path (`${userId}/${Date.now()}.${ext}`) — a name like
@@ -44,13 +59,18 @@ export async function uploadResume(
   userId: string,
   file: File
 ): Promise<string> {
+  const buffer = Buffer.from(await file.arrayBuffer());
+  if (!matchesDeclaredType(buffer, file.type)) {
+    throw new FileValidationError("That file's contents don't match its declared type.");
+  }
+
   const supabase = getAdminClient();
   const ext = safeExtension(file.name, "pdf");
   const path = `${userId}/${Date.now()}.${ext}`;
 
   const { error } = await supabase.storage
     .from(RESUME_BUCKET)
-    .upload(path, file, { contentType: file.type, upsert: false });
+    .upload(path, buffer, { contentType: file.type, upsert: false });
 
   if (error) throw new Error(`Resume upload failed: ${error.message}`);
   return path; // stored on Profile.resumeUrl — a storage path, not a public URL
@@ -81,13 +101,20 @@ export async function uploadAvatar(
   userId: string,
   file: File
 ): Promise<string> {
+  const rawBuffer = Buffer.from(await file.arrayBuffer());
+  let pngBuffer: Buffer;
+  try {
+    pngBuffer = await reencodeImage(rawBuffer, 512);
+  } catch {
+    throw new FileValidationError("That file isn't a valid image.");
+  }
+
   const supabase = getAdminClient();
-  const ext = safeExtension(file.name, "jpg");
-  const path = `${userId}/${Date.now()}.${ext}`;
+  const path = `${userId}/${Date.now()}.png`;
 
   const { error } = await supabase.storage
     .from(AVATAR_BUCKET)
-    .upload(path, file, { contentType: file.type, upsert: true });
+    .upload(path, pngBuffer, { contentType: "image/png", upsert: true });
 
   if (error) throw new Error(`Avatar upload failed: ${error.message}`);
 
@@ -116,15 +143,35 @@ export async function uploadContactAttachment(file: File): Promise<string> {
     throw new Error("Attachment must be an image (PNG, JPG, WEBP) or PDF.");
   }
 
+  const rawBuffer = Buffer.from(await file.arrayBuffer());
+  let uploadBuffer: Buffer;
+  let contentType: string;
+  let ext: string;
+  if (IMAGE_TYPES.has(file.type)) {
+    try {
+      uploadBuffer = await reencodeImage(rawBuffer, 2000);
+    } catch {
+      throw new FileValidationError("That file isn't a valid image.");
+    }
+    contentType = "image/png";
+    ext = "png";
+  } else {
+    if (!matchesDeclaredType(rawBuffer, file.type)) {
+      throw new FileValidationError("That file's contents don't match its declared type.");
+    }
+    uploadBuffer = rawBuffer;
+    contentType = file.type;
+    ext = safeExtension(file.name, "pdf");
+  }
+
   const supabase = getAdminClient();
-  const ext = safeExtension(file.name, "png");
   // Not user-scoped like resumes/avatars (contact form is usable while
   // logged out) — a random prefix instead, still unguessable.
   const path = `${crypto.randomUUID()}.${ext}`;
 
   const { error } = await supabase.storage
     .from(CONTACT_ATTACHMENT_BUCKET)
-    .upload(path, file, { contentType: file.type, upsert: false });
+    .upload(path, uploadBuffer, { contentType, upsert: false });
 
   if (error) throw new Error(`Attachment upload failed: ${error.message}`);
   return path;
@@ -146,13 +193,33 @@ export async function uploadApplicationDocument(applicationId: string, file: Fil
     throw new Error("File must be an image (PNG, JPG, WEBP), PDF, or Word document.");
   }
 
+  const rawBuffer = Buffer.from(await file.arrayBuffer());
+  let uploadBuffer: Buffer;
+  let contentType: string;
+  let ext: string;
+  if (IMAGE_TYPES.has(file.type)) {
+    try {
+      uploadBuffer = await reencodeImage(rawBuffer, 2000);
+    } catch {
+      throw new FileValidationError("That file isn't a valid image.");
+    }
+    contentType = "image/png";
+    ext = "png";
+  } else {
+    if (!matchesDeclaredType(rawBuffer, file.type)) {
+      throw new FileValidationError("That file's contents don't match its declared type.");
+    }
+    uploadBuffer = rawBuffer;
+    contentType = file.type;
+    ext = safeExtension(file.name, "pdf");
+  }
+
   const supabase = getAdminClient();
-  const ext = safeExtension(file.name, "pdf");
   const path = `${applicationId}/${Date.now()}.${ext}`;
 
   const { error } = await supabase.storage
     .from(APPLICATION_DOCUMENT_BUCKET)
-    .upload(path, file, { contentType: file.type, upsert: false });
+    .upload(path, uploadBuffer, { contentType, upsert: false });
 
   if (error) throw new Error(`Document upload failed: ${error.message}`);
   return path;

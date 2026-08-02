@@ -4,6 +4,7 @@ import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { uploadApplicationDocument, isStorageConfigured } from "@/lib/supabase";
 import { checkFileReputation } from "@/lib/virus-scan";
 import { notifyDocumentUploaded } from "@/lib/application-notify";
+import { FileValidationError } from "@/lib/file-signature";
 
 // POST /api/applications/[id]/document-request/[requestId]/upload —
 // multipart/form-data with a "file" field. Candidate's own application only.
@@ -58,6 +59,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
     return NextResponse.json({ documentRequest: updated });
   } catch (err) {
+    if (err instanceof FileValidationError) {
+      return NextResponse.json({ error: err.message }, { status: 400 });
+    }
     return NextResponse.json({ error: err instanceof Error ? err.message : "Upload failed." }, { status: 500 });
   }
 }

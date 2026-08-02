@@ -3,6 +3,7 @@ import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { uploadResume, getResumeSignedUrl, isStorageConfigured } from "@/lib/supabase";
 import { checkFileReputation } from "@/lib/virus-scan";
+import { FileValidationError } from "@/lib/file-signature";
 
 const MAX_SIZE = 5 * 1024 * 1024; // 5MB
 const ALLOWED_TYPES = ["application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"];
@@ -48,6 +49,9 @@ export async function POST(request: Request) {
     const signedUrl = await getResumeSignedUrl(storagePath);
     return NextResponse.json({ storagePath, signedUrl });
   } catch (err) {
+    if (err instanceof FileValidationError) {
+      return NextResponse.json({ error: err.message }, { status: 400 });
+    }
     console.error("Resume upload error:", err);
     return NextResponse.json({ error: "Upload failed. Please try again." }, { status: 500 });
   }
