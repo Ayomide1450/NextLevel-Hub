@@ -68,9 +68,16 @@ export default async function RecruiterListingsPage() {
                 <p className="text-xs text-ink/50">
                   {l.organization} · {l.deadline ? `Deadline ${new Date(l.deadline).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}` : "No deadline"}
                 </p>
-                <Link href={`/recruiter/post-job?duplicate=${l.id}`} className="inline-block text-[11px] font-semibold text-teal hover:underline mt-1">
-                  Duplicate / repost
-                </Link>
+                <div className="flex items-center gap-3 mt-1">
+                  {(l.status === "PENDING" || l.status === "PUBLISHED") && (
+                    <Link href={`/recruiter/post-job?edit=${l.id}`} className="text-[11px] font-semibold text-ink/60 hover:text-ink hover:underline">
+                      Edit
+                    </Link>
+                  )}
+                  <Link href={`/recruiter/post-job?duplicate=${l.id}`} className="text-[11px] font-semibold text-teal hover:underline">
+                    Duplicate / repost
+                  </Link>
+                </div>
               </div>
 
               <div className="flex items-center gap-5 flex-shrink-0">
