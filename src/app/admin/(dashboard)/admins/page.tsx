@@ -7,10 +7,22 @@ export default async function AdminAccountsPage() {
   const admin = await getVerifiedAdmin("MASTER");
   if (!admin) redirect("/admin"); // only Master Admins manage other admins
 
-  const admins = await prisma.adminUser.findMany({
-    orderBy: { createdAt: "desc" },
-    select: { id: true, name: true, email: true, role: true, createdAt: true },
-  });
+  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+
+  const [admins, actionCounts] = await Promise.all([
+    prisma.adminUser.findMany({
+      orderBy: { createdAt: "desc" },
+      select: { id: true, name: true, email: true, role: true, createdAt: true, lastActiveAt: true },
+    }),
+    // AdminAuditLog.action is a free-form string (see logAdminAction), so this
+    // is a plain per-admin total rather than a breakdown by action category.
+    prisma.adminAuditLog.groupBy({
+      by: ["adminId"],
+      where: { createdAt: { gte: thirtyDaysAgo } },
+      _count: { _all: true },
+    }),
+  ]);
+  const actionCountByAdminId = new Map(actionCounts.map((c) => [c.adminId, c._count._all]));
 
   return (
     <div>
@@ -20,7 +32,12 @@ export default async function AdminAccountsPage() {
       </p>
       <AdminAccountsClient
         currentAdminId={admin.id}
-        initialAdmins={admins.map((a) => ({ ...a, createdAt: a.createdAt.toISOString() }))}
+        initialAdmins={admins.map((a) => ({
+          ...a,
+          createdAt: a.createdAt.toISOString(),
+          lastActiveAt: a.lastActiveAt?.toISOString() ?? null,
+          actionsLast30d: actionCountByAdminId.get(a.id) ?? 0,
+        }))}
       />
     </div>
   );

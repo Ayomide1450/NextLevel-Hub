@@ -50,6 +50,14 @@ model AdminUser {
   lockoutCount     Int       @default(0) // total times ever locked — never resets, unlike failedLoginCount
   lockedUntil      DateTime? // null = not locked
   suspended        Boolean   @default(false) // reserved for a future suspend-admin action; checked at login now for parity even though nothing sets it yet
+
+  // Presence signal for the admin accounts page ("last active X ago" /
+  // "online now"). Written from getVerifiedAdmin() (src/lib/admin-session.ts)
+  // rather than middleware — middleware runs on the Edge Runtime and can't
+  // use Prisma directly (see CLAUDE.md), while getVerifiedAdmin() already
+  // runs on nearly every admin page load and API call. Throttled there to at
+  // most once/minute per admin so this doesn't add a write to every request.
+  lastActiveAt DateTime?
 }
 
 enum OpportunityCategory {

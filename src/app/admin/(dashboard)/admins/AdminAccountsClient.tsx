@@ -3,7 +3,21 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import PasswordInput from "@/components/ui/PasswordInput";
 
-type AdminRow = { id: string; name: string; email: string; role: string; createdAt: string };
+type AdminRow = { id: string; name: string; email: string; role: string; createdAt: string; lastActiveAt: string | null; actionsLast30d: number };
+
+const ONLINE_WINDOW_MS = 5 * 60 * 1000;
+
+function formatLastActive(lastActiveAt: string | null): { label: string; online: boolean } {
+  if (!lastActiveAt) return { label: "Never", online: false };
+  const ms = Date.now() - new Date(lastActiveAt).getTime();
+  if (ms < ONLINE_WINDOW_MS) return { label: "Online now", online: true };
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes < 60) return { label: `${minutes}m ago`, online: false };
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return { label: `${hours}h ago`, online: false };
+  const days = Math.floor(hours / 24);
+  return { label: `${days}d ago`, online: false };
+}
 
 export default function AdminAccountsClient({
   currentAdminId,
@@ -110,11 +124,15 @@ export default function AdminAccountsClient({
               <th className="px-5 py-3">Name</th>
               <th className="px-5 py-3">Email</th>
               <th className="px-5 py-3">Role</th>
+              <th className="px-5 py-3">Last active</th>
+              <th className="px-5 py-3">Actions (30d)</th>
               <th className="px-5 py-3"></th>
             </tr>
           </thead>
           <tbody>
-            {initialAdmins.map((a) => (
+            {initialAdmins.map((a) => {
+              const activity = formatLastActive(a.lastActiveAt);
+              return (
               <tr key={a.id} className="border-t border-line">
                 <td className="px-5 py-3 font-medium text-ink">
                   {a.name} {a.id === currentAdminId && <span className="text-ink/40 font-normal">(you)</span>}
@@ -140,6 +158,13 @@ export default function AdminAccountsClient({
                     </select>
                   )}
                 </td>
+                <td className="px-5 py-3">
+                  <span className={`font-mono text-[11px] ${activity.online ? "text-teal font-semibold" : "text-ink/50"}`}>
+                    {activity.online && <span className="inline-block w-1.5 h-1.5 rounded-full bg-teal mr-1.5 align-middle" />}
+                    {activity.label}
+                  </span>
+                </td>
+                <td className="px-5 py-3 font-mono text-[11px] text-ink/65">{a.actionsLast30d}</td>
                 <td className="px-5 py-3 text-right">
                   {a.id !== currentAdminId && a.role !== "WEB_MASTER" && (
                     <button onClick={() => handleRemove(a.id)} className="text-coral text-xs font-semibold">
@@ -148,7 +173,8 @@ export default function AdminAccountsClient({
                   )}
                 </td>
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
         </div>
