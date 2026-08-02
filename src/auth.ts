@@ -7,7 +7,17 @@ import { prisma } from "@/lib/prisma";
 import { verifyUserCredentials, verifyAdminCredentials, EmailNotVerified, TwoFactorRequired } from "@/lib/credentials-auth";
 import { computeFingerprint, getDeviceIdFromCookieHeader, isDeviceTrusted, trustDevice, sendDeviceVerificationCode, verifyDeviceCode, sendNewDeviceLoginNotice } from "@/lib/device-trust";
 import { isIpBanned, recordFailedAuthAttempt } from "@/lib/ip-ban";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { authConfig } from "@/auth.config";
+
+// Separate key from precheck-login's own `login:{ip}`/`admin-login:{ip}`
+// limiter (not shared) — a normal browser flow calls the precheck endpoint
+// AND then triggers this authorize() for the same attempt, so sharing a key
+// would count every real login twice against the same budget. This is a
+// backstop for whoever calls signIn()/POSTs the NextAuth callback directly,
+// skipping precheck entirely — same generous tuning, independent bucket.
+const AUTHORIZE_RATE_LIMIT = 10;
+const AUTHORIZE_RATE_WINDOW_MS = 5 * 60 * 1000;
 
 // Auth.js v5 masks any plain `throw new Error(...)` inside authorize() down to
 // a generic "CredentialsSignin" code — it does NOT forward the message to the
@@ -84,6 +94,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
         const ban = await isIpBanned(ip);
         if (ban.banned) throw new IpBannedError();
+        const { allowed } = await checkRateLimit(`login-authorize:${ip}`, AUTHORIZE_RATE_LIMIT, AUTHORIZE_RATE_WINDOW_MS);
+        if (!allowed) throw new IpBannedError(); // reuses the same client-facing "try again later" messaging as an IP ban
 
         let user;
         try {
@@ -171,6 +183,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
         const ban = await isIpBanned(ip);
         if (ban.banned) throw new IpBannedError();
+        const { allowed } = await checkRateLimit(`admin-login-authorize:${ip}`, AUTHORIZE_RATE_LIMIT, AUTHORIZE_RATE_WINDOW_MS);
+        if (!allowed) throw new IpBannedError();
 
         try {
           const admin = await verifyAdminCredentials(credentials.email as string, credentials.password as string, credentials.code as string | undefined);

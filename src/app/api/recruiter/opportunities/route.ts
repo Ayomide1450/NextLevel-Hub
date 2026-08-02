@@ -5,6 +5,7 @@ import { notifyAllAdmins } from "@/lib/admin-notify";
 import { looksLikeDirectImageUrl } from "@/lib/validate-image-url";
 import { isSafeHttpUrl } from "@/lib/validate-url";
 import { rehostExternalOpportunityImage } from "@/lib/supabase";
+import { escapeHtml } from "@/lib/html-escape";
 
 // GET /api/recruiter/opportunities — the signed-in recruiter's own submissions
 export async function GET() {
@@ -102,8 +103,8 @@ export async function POST(request: Request) {
 
   notifyAllAdmins(
     "New recruiter submission awaiting review",
-    `<p><strong>${user.name}</strong> submitted a new opportunity for review:</p>
-     <p><strong>${title}</strong> at ${organization}</p>
+    `<p><strong>${escapeHtml(user.name || "A recruiter")}</strong> submitted a new opportunity for review:</p>
+     <p><strong>${escapeHtml(title)}</strong> at ${escapeHtml(organization)}</p>
      <p>Review it at /admin/submissions.</p>`
   ).catch(() => {}); // best-effort — the submission itself already saved successfully
 

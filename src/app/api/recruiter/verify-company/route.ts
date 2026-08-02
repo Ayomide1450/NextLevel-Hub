@@ -5,6 +5,7 @@ import { uploadResume, isStorageConfigured } from "@/lib/supabase";
 import { checkFileReputation } from "@/lib/virus-scan";
 import { notifyAllAdmins } from "@/lib/admin-notify";
 import { isSafeHttpUrl } from "@/lib/validate-url";
+import { escapeHtml } from "@/lib/html-escape";
 
 const MAX_SIZE = 5 * 1024 * 1024;
 const ALLOWED_TYPES = ["application/pdf", "image/jpeg", "image/png"];
@@ -75,7 +76,7 @@ export async function POST(request: Request) {
 
     notifyAllAdmins(
       "New company verification submitted",
-      `<p><strong>${user.name}</strong> (${user.email}) submitted a CAC document for company verification.</p>
+      `<p><strong>${escapeHtml(user.name || "A recruiter")}</strong> (${escapeHtml(user.email)}) submitted a CAC document for company verification.</p>
        <p>Review it at /admin/company-verifications.</p>`
     ).catch(() => {});
 
