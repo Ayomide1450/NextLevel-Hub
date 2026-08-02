@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { verifyAdminCredentials, TwoFactorRequired, InvalidTwoFactorCode, AccountLocked } from "@/lib/credentials-auth";
+import { verifyAdminCredentials, TwoFactorRequired, InvalidTwoFactorCode, AccountLocked, AccountSuspended } from "@/lib/credentials-auth";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { isIpBanned, recordFailedAuthAttempt } from "@/lib/ip-ban";
 import { logError } from "@/lib/error-log";
@@ -41,6 +41,7 @@ export async function POST(request: Request) {
     if (err instanceof AccountLocked) {
       return NextResponse.json({ ok: false, reason: "ACCOUNT_LOCKED", retryAfterMs: err.retryAfterMs });
     }
+    if (err instanceof AccountSuspended) return NextResponse.json({ ok: false, reason: "ACCOUNT_SUSPENDED" });
     console.error("Admin precheck-login error:", err);
     logError("api/admin/precheck-login", err);
     return NextResponse.json({ ok: false, reason: "WRONG_CREDENTIALS" });

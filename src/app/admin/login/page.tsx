@@ -74,8 +74,16 @@ function AdminLoginForm() {
           return;
         }
         if (precheck.reason === "ACCOUNT_LOCKED") {
+          // AccountLocked now covers two distinct causes (repeated wrong
+          // passwords, or repeated wrong 2FA codes) that share one exception
+          // type — kept generic here rather than guessing which one applies.
           const minutes = precheck.retryAfterMs ? Math.ceil(precheck.retryAfterMs / 60000) : null;
-          setError(`Too many failed authenticator codes. Try again in ${minutes ?? "a few"} minute${minutes === 1 ? "" : "s"}.`);
+          setError(`Too many failed attempts. Try again in ${minutes ?? "a few"} minute${minutes === 1 ? "" : "s"}.`);
+          setLoading(false);
+          return;
+        }
+        if (precheck.reason === "ACCOUNT_SUSPENDED") {
+          setError("This admin account has been suspended.");
           setLoading(false);
           return;
         }

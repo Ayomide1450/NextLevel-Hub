@@ -41,6 +41,15 @@ model AdminUser {
   twoFactorSecret   String?   // base32 secret, only set once 2FA setup is confirmed
   twoFactorEnabled  Boolean   @default(false)
   createdAt         DateTime  @default(now())
+
+  // Brute-force protection — mirrors User's own fields exactly (same names,
+  // same semantics) so credentials-auth.ts's lockout logic reads identically
+  // for both account types. Admin accounts are the higher-value target and
+  // previously had no failed-login lockout at all, unlike customer accounts.
+  failedLoginCount Int       @default(0)
+  lockoutCount     Int       @default(0) // total times ever locked — never resets, unlike failedLoginCount
+  lockedUntil      DateTime? // null = not locked
+  suspended        Boolean   @default(false) // reserved for a future suspend-admin action; checked at login now for parity even though nothing sets it yet
 }
 
 enum OpportunityCategory {

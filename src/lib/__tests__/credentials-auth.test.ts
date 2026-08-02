@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     user: { findUnique: vi.fn(), update: vi.fn() },
-    adminUser: { findUnique: vi.fn() },
+    adminUser: { findUnique: vi.fn(), update: vi.fn() },
   },
 }));
 vi.mock("bcryptjs", () => ({
@@ -24,7 +24,24 @@ import {
 const mockedFindUniqueUser = prisma.user.findUnique as unknown as ReturnType<typeof vi.fn>;
 const mockedUpdateUser = prisma.user.update as unknown as ReturnType<typeof vi.fn>;
 const mockedFindUniqueAdmin = prisma.adminUser.findUnique as unknown as ReturnType<typeof vi.fn>;
+const mockedUpdateAdmin = prisma.adminUser.update as unknown as ReturnType<typeof vi.fn>;
 const mockedCompare = bcrypt.compare as unknown as ReturnType<typeof vi.fn>;
+
+// Baseline fixture with every field verifyAdminCredentials now reads.
+function baseAdmin(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "a1",
+    email: "boss@x.com",
+    name: "Boss",
+    role: "MASTER",
+    passwordHash: "hash",
+    failedLoginCount: 0,
+    lockoutCount: 0,
+    lockedUntil: null,
+    suspended: false,
+    ...overrides,
+  };
+}
 
 // Baseline fixture with every field verifyUserCredentials now reads —
 // individual tests override only what they need to differ.
@@ -155,23 +172,71 @@ describe("verifyAdminCredentials", () => {
   });
 
   it("returns null for a wrong password", async () => {
-    mockedFindUniqueAdmin.mockResolvedValue({ id: "a1", email: "boss@x.com", name: "Boss", role: "MASTER", passwordHash: "hash" });
+    mockedFindUniqueAdmin.mockResolvedValue(baseAdmin());
     mockedCompare.mockResolvedValue(false);
     const result = await verifyAdminCredentials("boss@x.com", "wrong");
     expect(result).toBeNull();
   });
 
   it("returns the admin for correct credentials, with no email-verification concept at all", async () => {
-    mockedFindUniqueAdmin.mockResolvedValue({ id: "a1", email: "boss@x.com", name: "Boss", role: "MASTER", passwordHash: "hash" });
+    mockedFindUniqueAdmin.mockResolvedValue(baseAdmin());
     mockedCompare.mockResolvedValue(true);
     const result = await verifyAdminCredentials("boss@x.com", "correct");
     expect(result).toEqual({ id: "a1", email: "boss@x.com", name: "Boss", role: "MASTER" });
   });
 
   it("checks the AdminUser table, never the User table — these must stay fully separate", async () => {
-    mockedFindUniqueAdmin.mockResolvedValue({ id: "a1", email: "boss@x.com", name: "Boss", role: "STAFF", passwordHash: "hash" });
+    mockedFindUniqueAdmin.mockResolvedValue(baseAdmin({ role: "STAFF" }));
     mockedCompare.mockResolvedValue(true);
     await verifyAdminCredentials("boss@x.com", "correct");
     expect(mockedFindUniqueUser).not.toHaveBeenCalled();
+  });
+
+  it("throws AccountSuspended before even checking the password", async () => {
+    mockedFindUniqueAdmin.mockResolvedValue(baseAdmin({ suspended: true }));
+    await expect(verifyAdminCredentials("boss@x.com", "correct")).rejects.toThrow(AccountSuspended);
+    expect(mockedCompare).not.toHaveBeenCalled();
+  });
+
+  it("throws AccountLocked while lockedUntil is still in the future, without touching the password", async () => {
+    const future = new Date(Date.now() + 5 * 60 * 1000);
+    mockedFindUniqueAdmin.mockResolvedValue(baseAdmin({ lockedUntil: future }));
+    await expect(verifyAdminCredentials("boss@x.com", "correct")).rejects.toThrow(AccountLocked);
+    expect(mockedCompare).not.toHaveBeenCalled();
+  });
+
+  it("does NOT throw AccountLocked once lockedUntil has passed", async () => {
+    const past = new Date(Date.now() - 1000);
+    mockedFindUniqueAdmin.mockResolvedValue(baseAdmin({ lockedUntil: past }));
+    mockedCompare.mockResolvedValue(true);
+    const result = await verifyAdminCredentials("boss@x.com", "correct");
+    expect(result).not.toBeNull();
+  });
+
+  it("locks the admin account on the 5th consecutive wrong password, not before", async () => {
+    mockedFindUniqueAdmin.mockResolvedValue(baseAdmin({ failedLoginCount: 3 }));
+    mockedCompare.mockResolvedValue(false);
+    await verifyAdminCredentials("boss@x.com", "wrong");
+    expect(mockedUpdateAdmin).toHaveBeenCalledWith({
+      where: { id: "a1" },
+      data: { failedLoginCount: 4, lockedUntil: null, lockoutCount: 0 },
+    });
+  });
+
+  it("locks and resets the counter on the 5th consecutive wrong password", async () => {
+    mockedFindUniqueAdmin.mockResolvedValue(baseAdmin({ failedLoginCount: 4, lockoutCount: 1 }));
+    mockedCompare.mockResolvedValue(false);
+    await verifyAdminCredentials("boss@x.com", "wrong");
+    const call = mockedUpdateAdmin.mock.calls[0][0];
+    expect(call.data.failedLoginCount).toBe(0);
+    expect(call.data.lockedUntil).toBeInstanceOf(Date);
+    expect(call.data.lockoutCount).toBe(2);
+  });
+
+  it("clears the failed-login counter on a successful admin login", async () => {
+    mockedFindUniqueAdmin.mockResolvedValue(baseAdmin({ failedLoginCount: 2 }));
+    mockedCompare.mockResolvedValue(true);
+    await verifyAdminCredentials("boss@x.com", "correct");
+    expect(mockedUpdateAdmin).toHaveBeenCalledWith({ where: { id: "a1" }, data: { failedLoginCount: 0 } });
   });
 });
