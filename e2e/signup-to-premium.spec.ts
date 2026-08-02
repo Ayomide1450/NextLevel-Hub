@@ -71,7 +71,11 @@ test.describe("signup -> pay -> premium unlocked", () => {
     expect(webhookRes.ok()).toBe(true);
 
     await page.goto("/app/upgrade");
-    await expect(page.getByText("You're on Premium")).toBeVisible();
+    // Generous timeout: /app/upgrade's own render awaits
+    // reconcileStalePaymentsForUser(), which can make its own outbound
+    // Paystack call before the page responds — same real-network-latency
+    // reasoning as the login/device-verification timeouts fixed earlier.
+    await expect(page.getByText("You're on Premium")).toBeVisible({ timeout: 30_000 });
 
     const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
     expect(user.premiumUntil).not.toBeNull();
