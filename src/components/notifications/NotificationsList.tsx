@@ -9,7 +9,7 @@ type NotificationItem = { id: string; type: string; message: string; readAt: str
 // a recruiter account is a User row too. Kept as one component rather than
 // two copies because customer accounts can't reach /recruiter/* and
 // recruiter accounts are middleware-blocked from /app/* (see
-// src/middleware.ts's RECRUITER redirect), so each surface needs its own
+// proxy.ts's RECRUITER redirect), so each surface needs its own
 // route file even though the UI itself is identical.
 export default function NotificationsList() {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);

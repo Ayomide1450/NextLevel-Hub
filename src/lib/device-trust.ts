@@ -11,7 +11,7 @@ const MAX_CODE_ATTEMPTS = 5;
 const DEVICE_COOKIE = "nlh_device_id";
 
 /**
- * Reads the stable device-id cookie that middleware.ts assigns on every
+ * Reads the stable device-id cookie that proxy.ts assigns on every
  * visit. This is the primary device identifier now — a random value that
  * persists in the browser regardless of IP/network changes, unlike the
  * IP-based fingerprint this replaced (which could change between two

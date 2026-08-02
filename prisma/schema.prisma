@@ -898,7 +898,7 @@ model ContactMessage {
 // flow doesn't have a natural place to insert a "enter this code" step.
 //
 // "fingerprint" holds a stable, random device-id cookie value (assigned by
-// middleware.ts on every visit) — NOT an IP-address hash. An earlier version
+// src/proxy.ts on every visit) — NOT an IP-address hash. An earlier version
 // of this used IP + User-Agent, which turned out to be unreliable on
 // Vercel's edge network and mobile carriers (the same device can report a
 // different IP between two requests) and once caused a real lockout. A

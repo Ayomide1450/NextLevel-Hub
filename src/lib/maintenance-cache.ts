@@ -2,7 +2,7 @@ import { redisGet, redisSetEx } from "@/lib/redis";
 
 /**
  * Edge-safe half of the maintenance-mode toggle — Redis only, no Prisma
- * import at all, so this is safe for middleware.ts to import directly (same
+ * import at all, so this is safe for proxy.ts to import directly (same
  * reasoning as src/auth.config.ts vs src/auth.ts: middleware runs in the
  * Edge Runtime and can't bundle a real Postgres driver). src/lib/site-config.ts
  * holds the Node-only DB read/write side and calls back into this file to

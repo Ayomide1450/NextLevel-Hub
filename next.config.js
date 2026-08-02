@@ -43,7 +43,7 @@ const nextConfig = {
           { key: "Permissions-Policy", value: 'camera=(self "https://*.daily.co"), microphone=(self "https://*.daily.co"), geolocation=()' },
           // Content-Security-Policy is NOT set here on purpose — a static,
           // build-time header can't hand out a per-request nonce, so it's
-          // generated in src/middleware.ts instead (see buildCspHeader there),
+          // generated in src/proxy.ts instead (see buildCspHeader there),
           // which now uses a nonce on script-src instead of 'unsafe-inline'
           // 'unsafe-eval'. Setting it in both places would send two
           // Content-Security-Policy headers, which browsers intersect in

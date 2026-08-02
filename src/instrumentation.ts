@@ -3,7 +3,7 @@ import * as Sentry from "@sentry/nextjs";
 // Runs once when the server starts (Next.js 15's instrumentation hook).
 // IMPORTANT: this file, not a root-level instrumentation.ts, is the one
 // Next.js actually loads — a project using the src/ directory convention
-// (this one does: src/app, src/middleware.ts, etc.) resolves
+// (this one does: src/app, src/proxy.ts, etc.) resolves
 // instrumentation.ts from src/ too. A duplicate root instrumentation.ts
 // previously held the Sentry.init()/onRequestError logic and was silently
 // dead code — Next.js never loaded it, so Sentry.init() never actually ran

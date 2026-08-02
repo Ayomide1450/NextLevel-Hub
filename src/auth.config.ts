@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
  * The Edge-safe subset of the full auth config in src/auth.ts — no
  * Credentials providers here, since their authorize() functions pull in
  * bcryptjs and Node's crypto module (via device-trust.ts), neither of
- * which run in the Edge Runtime that middleware.ts executes in.
+ * which run in the Edge Runtime that proxy.ts executes in.
  *
  * This is purely additive: nothing in src/auth.ts changes, removes, or
  * duplicates logic differently — it imports and spreads THIS object, then

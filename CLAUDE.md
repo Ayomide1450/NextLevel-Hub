@@ -50,7 +50,7 @@ if all three pass. Match that locally before pushing: `npm run lint && npm run t
   level by `token.accountType` (`"admin"` vs `"user"`), set based on which Credentials provider fired.
 
 `src/auth.config.ts` vs `src/auth.ts`: the config file holds only the Edge-safe subset (JWT/session
-callbacks, zero providers) because `middleware.ts` runs in the Edge Runtime and can't bundle
+callbacks, zero providers) because `proxy.ts` runs in the Edge Runtime and can't bundle
 bcryptjs/Node crypto. `src/auth.ts` spreads that config and adds the full provider list (Google,
 LinkedIn, two Credentials providers, plus duplicate `google-login`/`linkedin-login` provider IDs used
 only by the login page — Auth.js's `signIn` callback can't tell which *page* triggered a sign-in, so
@@ -58,7 +58,8 @@ distinguishing "let Google create a new account from signup, but not from login"
 the provider twice under different IDs). If you touch the `jwt`/`session` callbacks or the `pages`/
 `session` config, keep both files in sync — they're copied verbatim by design, not shared by import.
 
-`src/middleware.ts` is the single access-control chokepoint for `/app/*`, `/admin/*`, `/recruiter/*`. It
+`src/proxy.ts` (renamed from `middleware.ts` — Next.js 16's naming convention, same Edge Runtime behavior)
+is the single access-control chokepoint for `/app/*`, `/admin/*`, `/recruiter/*`. It
 also assigns a long-lived device-id cookie (`nlh_device_id`) on every non-API page visit, and enforces
 maintenance mode (`MAINTENANCE_MODE=true` env var). A `Role: RECRUITER` user hitting `/app/*` gets
 redirected to `/recruiter/dashboard` — this exists specifically because recruiter is a role on the same

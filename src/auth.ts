@@ -118,7 +118,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         // let the real credentials through. Better to occasionally skip an
         // extra check than to ever brick someone's own account.
         try {
-          // Primary: the stable cookie middleware.ts assigns on every visit —
+          // Primary: the stable cookie proxy.ts assigns on every visit —
           // survives IP/network changes entirely. Fallback: the old IP+UA
           // hash, only for the rare case the cookie didn't make it through
           // (e.g. a client blocking cookies) — still wrapped in the fail-open

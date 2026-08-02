@@ -1,7 +1,7 @@
 import { GraduationCap, Wrench } from "lucide-react";
 import { getMaintenanceState } from "@/lib/site-config";
 
-// Shown for every request while maintenance mode is on — see middleware.ts
+// Shown for every request while maintenance mode is on — see proxy.ts
 // and /admin/settings. The Help Assistant chat widget (mounted in the root
 // layout) still renders on top of this page and its API routes are excluded
 // from the middleware's matcher, so visitors can still reach support even

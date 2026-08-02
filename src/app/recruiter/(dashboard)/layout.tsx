@@ -3,7 +3,7 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import RecruiterShellClient from "@/components/layout/RecruiterShellClient";
 
-// Recruiter shell — gated to Role.RECRUITER only. middleware.ts already blocks
+// Recruiter shell — gated to Role.RECRUITER only. proxy.ts already blocks
 // this at the edge based on the JWT's role claim, but that can't see whether
 // the User row still exists or its role changed since the token was issued —
 // same reasoning as the /app and /admin layouts' own DB-verification checks.
