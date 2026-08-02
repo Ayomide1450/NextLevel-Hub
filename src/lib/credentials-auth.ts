@@ -126,8 +126,34 @@ export async function verifyAdminCredentials(email: string, password: string, co
   const admin = await prisma.adminUser.findUnique({ where: { email: email.toLowerCase() } });
   if (!admin) return null;
 
+  if (admin.suspended) throw new AccountSuspended();
+
+  if (admin.lockedUntil && admin.lockedUntil > new Date()) {
+    throw new AccountLocked(admin.lockedUntil.getTime() - Date.now());
+  }
+
   const isValid = await bcrypt.compare(password, admin.passwordHash);
-  if (!isValid) return null;
+
+  if (!isValid) {
+    const newCount = admin.failedLoginCount + 1;
+    const shouldLock = newCount >= MAX_FAILED_ATTEMPTS;
+
+    await prisma.adminUser.update({
+      where: { id: admin.id },
+      data: {
+        failedLoginCount: shouldLock ? 0 : newCount,
+        lockedUntil: shouldLock ? new Date(Date.now() + LOCKOUT_DURATION_MS) : admin.lockedUntil,
+        lockoutCount: shouldLock ? admin.lockoutCount + 1 : admin.lockoutCount,
+      },
+    });
+
+    return null;
+  }
+
+  // Correct password — clear any prior failure count.
+  if (admin.failedLoginCount > 0) {
+    await prisma.adminUser.update({ where: { id: admin.id }, data: { failedLoginCount: 0 } });
+  }
 
   if (admin.twoFactorEnabled) {
     if (!code) throw new TwoFactorRequired();
