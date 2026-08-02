@@ -7,6 +7,9 @@ import { ImageResponse } from "next/og";
 // end result (a real, on-brand preview image) using only code.
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
+// See opengraph-image.tsx — same route type, same Turbopack build-time
+// static-prerendering quirk, same fix.
+export const dynamic = "force-dynamic";
 
 export default async function OpengraphImage() {
   return new ImageResponse(

@@ -3,7 +3,7 @@ import AdminShellClient from "@/components/layout/AdminShellClient";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 
 // Separate shell from the user app (see Document 03, 3.3 Admin nav).
-// middleware.ts already blocks non-admin-session access to /admin/* at the
+// proxy.ts already blocks non-admin-session access to /admin/* at the
 // edge, but that only checks the JWT's accountType flag — it can't see
 // whether the AdminUser row still exists in the DB. This extra check closes
 // that gap (same reasoning as the /app/* layout's getVerifiedUserId call):

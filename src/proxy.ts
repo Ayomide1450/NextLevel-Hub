@@ -80,7 +80,7 @@ export default auth(async (req) => {
   // /support and the maintenance page itself are excluded so a user who's
   // locked out of everything else can still reach help (the floating Help
   // Assistant widget also still works everywhere — its own API routes are
-  // under /api/, which this middleware never touches at all, see the
+  // under /api/, which this proxy file never touches at all, see the
   // matcher below); /_next and /api/health keep working so the app can
   // still load its own assets and report healthy.
   if (
@@ -103,7 +103,7 @@ export default auth(async (req) => {
   // safe either way (they gate on isAdminAccount/role, which come out
   // undefined from an error object), but /app/* would fall through to
   // NextResponse.next() — only saved by the DB-verified check in
-  // src/app/app/layout.tsx, not by this middleware itself. This one check
+  // src/app/app/layout.tsx, not by this proxy file itself. This one check
   // closes the gap at the source regardless of the exact library version.
   const isLoggedIn = !!req.auth?.user;
   const accountType = (req.auth?.user as { accountType?: string } | undefined)?.accountType;

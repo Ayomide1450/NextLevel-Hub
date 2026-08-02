@@ -4,7 +4,7 @@ import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { logError } from "@/lib/error-log";
 
 // POST /api/csp-report — the report-uri target set on the CSP header in
-// src/middleware.ts. Browsers POST here automatically whenever a page
+// src/proxy.ts. Browsers POST here automatically whenever a page
 // blocks something under our Content-Security-Policy — including, notably,
 // the exact "cached HTML + fresh per-request nonce" mismatch that caused a
 // blank homepage in production: every affected visitor's browser would have

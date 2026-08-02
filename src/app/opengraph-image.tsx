@@ -7,6 +7,15 @@ import { ImageResponse } from "next/og";
 // end result (a real, on-brand preview image) using only code.
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
+// Forces this to render per-request instead of being baked into a static
+// file at build time. Turbopack's static-prerendering pass for this route
+// hits a sharp/libvips native-binding error during `next build` that does
+// NOT reproduce at request time (verified: a live dev-server request returns
+// a correct 1200x630 RGBA PNG) — a build-time-only Next 16/Turbopack quirk,
+// not a bug in this code. OG image crawlers (Twitter/Facebook/etc.) always
+// fetch this live over HTTP anyway, so there's no real difference in what
+// they see, only that it's generated on request instead of pre-baked.
+export const dynamic = "force-dynamic";
 
 export default async function OpengraphImage() {
   return new ImageResponse(
