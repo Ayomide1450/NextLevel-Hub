@@ -157,6 +157,7 @@ export default function KanbanBoard({ applications }: { applications: Applicatio
                     matchScore={a.matchScore}
                     aiFitSummary={a.aiFitSummary}
                     tags={a.tags}
+                    viewedAt={a.viewedAt}
                     screening={a.screening}
                   />
                 </div>

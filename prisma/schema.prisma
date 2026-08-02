@@ -332,6 +332,13 @@ model Application {
   // (e.g. recruiterNotes edited weeks after acceptance), which would silently
   // corrupt a "time to hire" metric computed from it.
   acceptedAt    DateTime?
+  // Set once, the first time the recruiter actually opens this applicant's
+  // card (see POST .../mark-viewed) — deliberately one-shot, not a
+  // last-viewed timestamp that updates on every open, so the candidate gets
+  // exactly one "your application was viewed" notification (matching how
+  // LinkedIn/Indeed do this) instead of one every time the recruiter
+  // reopens the card while reviewing.
+  viewedAt      DateTime?
   // --- Recruiter-driven hiring pipeline — only meaningful when
   // opportunity.submittedBy is set (an on-platform recruiter's own posting).
   // For any other opportunity, this row stays exactly the plain
