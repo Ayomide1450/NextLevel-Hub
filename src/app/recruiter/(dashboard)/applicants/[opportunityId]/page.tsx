@@ -21,7 +21,7 @@ export default async function RecruiterApplicantsPage({
   searchParams,
 }: {
   params: Promise<{ opportunityId: string }>;
-  searchParams: Promise<{ cursor?: string; prev?: string; status?: string; gender?: string; view?: string; sort?: string }>;
+  searchParams: Promise<{ cursor?: string; prev?: string; status?: string; gender?: string; view?: string; sort?: string; q?: string }>;
 }) {
   const { opportunityId } = await params;
   const sp = await searchParams;
@@ -33,11 +33,28 @@ export default async function RecruiterApplicantsPage({
   if (opportunity.applicationMethod !== "INTERNAL") redirect("/recruiter/listings");
 
   const statusGroup = sp.status ? PIPELINE_COLUMNS.find((c) => c.key === sp.status) : undefined;
+  const q = sp.q?.trim();
+
+  // gender and q both filter on the related `user` — combined into a single
+  // Prisma.UserWhereInput rather than two separate `user:` spreads, which
+  // would silently overwrite each other (a later object-spread key wins)
+  // and drop whichever filter was written first.
+  const userWhere: Prisma.UserWhereInput = {
+    ...(sp.gender ? { profile: { gender: sp.gender } } : {}),
+    ...(q
+      ? {
+          OR: [
+            { name: { contains: q, mode: "insensitive" as const } },
+            { email: { contains: q, mode: "insensitive" as const } },
+          ],
+        }
+      : {}),
+  };
 
   const where: Prisma.ApplicationWhereInput = {
     opportunityId,
     ...(statusGroup ? { status: { in: statusGroup.statuses as unknown as ApplicationStatus[] } } : {}),
-    ...(sp.gender ? { user: { profile: { gender: sp.gender } } } : {}),
+    ...(Object.keys(userWhere).length > 0 ? { user: userWhere } : {}),
   };
 
   const currentCursor = sp.cursor ?? "";
@@ -134,6 +151,7 @@ export default async function RecruiterApplicantsPage({
   if (sp.view) searchParamsForNav.set("view", sp.view);
   if (sp.sort) searchParamsForNav.set("sort", sp.sort);
   if (sp.prev) searchParamsForNav.set("prev", sp.prev);
+  if (q) searchParamsForNav.set("q", q);
 
   return (
     <div>

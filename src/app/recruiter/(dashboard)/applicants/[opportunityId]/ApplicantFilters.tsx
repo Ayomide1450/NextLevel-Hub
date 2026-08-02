@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { GENDER_OPTIONS } from "@/lib/options";
 import { PIPELINE_COLUMNS } from "./pipeline";
-import { LayoutList, KanbanSquare, Download, Bookmark, X } from "lucide-react";
+import { LayoutList, KanbanSquare, Download, Bookmark, X, Search } from "lucide-react";
 
 type SavedView = { id: string; name: string; filters: { status?: string; gender?: string; sort?: string; view?: string } };
 
@@ -21,10 +21,33 @@ export default function ApplicantFilters({ totalCount, opportunityId }: { totalC
   const gender = searchParams.get("gender") ?? "";
   const view = searchParams.get("view") ?? "list";
   const sort = searchParams.get("sort") ?? "match";
+  const q = searchParams.get("q") ?? "";
 
   const [savedViews, setSavedViews] = useState<SavedView[]>([]);
   const [savingView, setSavingView] = useState(false);
   const [newViewName, setNewViewName] = useState("");
+  // Local draft, debounced into the URL — typing shouldn't trigger a
+  // server re-query on every keystroke the way the dropdowns' onChange does.
+  const [searchDraft, setSearchDraft] = useState(q);
+
+  useEffect(() => {
+    setSearchDraft(q); // stay in sync if the URL changes from elsewhere (e.g. a saved view)
+  }, [q]);
+
+  useEffect(() => {
+    const trimmed = searchDraft.trim();
+    if (trimmed === q) return;
+    const timeout = setTimeout(() => {
+      const params = new URLSearchParams(searchParams.toString());
+      if (trimmed) params.set("q", trimmed);
+      else params.delete("q");
+      params.delete("cursor");
+      params.delete("prev");
+      router.push(`${pathname}?${params.toString()}`);
+    }, 350);
+    return () => clearTimeout(timeout);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchDraft]);
 
   const loadSavedViews = useCallback(() => {
     fetch("/api/recruiter/saved-views")
@@ -94,6 +117,7 @@ export default function ApplicantFilters({ totalCount, opportunityId }: { totalC
     if (status) params.set("status", status);
     if (gender) params.set("gender", gender);
     if (sort) params.set("sort", sort);
+    if (q) params.set("q", q);
     const qs = params.toString();
     return `/api/recruiter/applicants/${opportunityId}/export${qs ? `?${qs}` : ""}`;
   })();
@@ -101,6 +125,17 @@ export default function ApplicantFilters({ totalCount, opportunityId }: { totalC
   return (
     <div className="mb-4">
       <div className="flex flex-wrap items-center gap-2 mb-2">
+        <div className="relative">
+          <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink/30 pointer-events-none" />
+          <input
+            value={searchDraft}
+            onChange={(e) => setSearchDraft(e.target.value)}
+            placeholder="Search name or email..."
+            aria-label="Search applicants by name or email"
+            className="border border-line-2 rounded-lg pl-7 pr-2.5 py-1.5 text-xs bg-white w-48"
+          />
+        </div>
+
         <select
           value={status}
           onChange={(e) => updateFilter("status", e.target.value)}

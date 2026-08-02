@@ -23,13 +23,28 @@ export async function GET(request: Request, { params }: { params: Promise<{ oppo
   const { searchParams } = new URL(request.url);
   const status = searchParams.get("status") ?? "";
   const gender = searchParams.get("gender") ?? "";
+  const q = searchParams.get("q")?.trim() ?? "";
   const sort = searchParams.get("sort") === "recent" ? "recent" : "match";
   const statusGroup = status ? PIPELINE_COLUMNS.find((c) => c.key === status) : undefined;
+
+  // Combined into one Prisma.UserWhereInput — see the applicants page's own
+  // comment for why gender and q can't each be their own `user:` spread.
+  const userWhere: Prisma.UserWhereInput = {
+    ...(gender ? { profile: { gender } } : {}),
+    ...(q
+      ? {
+          OR: [
+            { name: { contains: q, mode: "insensitive" as const } },
+            { email: { contains: q, mode: "insensitive" as const } },
+          ],
+        }
+      : {}),
+  };
 
   const where: Prisma.ApplicationWhereInput = {
     opportunityId,
     ...(statusGroup ? { status: { in: statusGroup.statuses as unknown as ApplicationStatus[] } } : {}),
-    ...(gender ? { user: { profile: { gender } } } : {}),
+    ...(Object.keys(userWhere).length > 0 ? { user: userWhere } : {}),
   };
   const orderBy: Prisma.ApplicationOrderByWithRelationInput[] =
     sort === "recent"
