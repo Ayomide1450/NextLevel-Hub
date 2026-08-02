@@ -1,5 +1,4 @@
 "use client";
-import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
@@ -37,25 +36,16 @@ const ROLE_LABEL: Record<AdminRole, string> = {
   WEB_MASTER: "Web Master",
 };
 
-export default function AdminSidebar({ role, onNavigate }: { role: AdminRole; onNavigate?: () => void }) {
+export default function AdminSidebar({
+  role,
+  onNavigate,
+  waitingCount = 0,
+}: {
+  role: AdminRole;
+  onNavigate?: () => void;
+  waitingCount?: number;
+}) {
   const pathname = usePathname();
-  const [waitingCount, setWaitingCount] = useState(0);
-
-  useEffect(() => {
-    async function poll() {
-      try {
-        const res = await fetch("/api/admin/live-chat");
-        if (!res.ok) return;
-        const data = await res.json();
-        setWaitingCount((data.conversations ?? []).filter((c: { status: string }) => c.status === "WAITING").length);
-      } catch {
-        // non-fatal — the badge just won't update this cycle
-      }
-    }
-    poll();
-    const interval = setInterval(poll, 5000);
-    return () => clearInterval(interval);
-  }, []);
 
   const items = [
     { href: "/admin", label: "Overview", icon: LayoutGrid, exact: true, minRank: "STAFF" as AdminRole },
