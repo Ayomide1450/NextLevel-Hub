@@ -20,13 +20,15 @@ function PostJobForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const duplicateId = searchParams.get("duplicate");
+  const editId = searchParams.get("edit");
   const [form, setForm] = useState(emptyForm);
   const [requiredSkills, setRequiredSkills] = useState<string[]>([]);
   const [screeningQuestions, setScreeningQuestions] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
-  const [loadingDuplicate, setLoadingDuplicate] = useState(!!duplicateId);
+  const [loadingSource, setLoadingSource] = useState(!!duplicateId || !!editId);
+  const [wasPublished, setWasPublished] = useState(false);
 
   // Reposting an existing listing — prefill from the recruiter's own
   // submissions rather than starting from a blank form. Deadline is
@@ -54,17 +56,51 @@ function PostJobForm() {
         });
         setRequiredSkills(source.requiredSkills || []);
       } finally {
-        setLoadingDuplicate(false);
+        setLoadingSource(false);
       }
     })();
   }, [duplicateId]);
+
+  // Editing an existing listing in place — prefills EVERYTHING including
+  // the deadline and screening questions, unlike duplicate mode above,
+  // since this is the same listing, not a fresh repost.
+  useEffect(() => {
+    if (!editId) return;
+    (async () => {
+      try {
+        const res = await fetch(`/api/opportunities/${editId}`);
+        if (!res.ok) return;
+        type Source = typeof emptyForm & {
+          id: string; status: string; requiredSkills?: string[]; salaryMin: number | null; salaryMax: number | null;
+          deadline: string | null; screeningQuestions?: string[];
+        };
+        const source: Source = await res.json();
+        setForm({
+          title: source.title || "", organization: source.organization || "", description: source.description || "",
+          category: source.category || "REMOTE_JOB", country: source.country || "", remote: source.remote || false,
+          funding: source.funding || "", deadline: source.deadline ? source.deadline.slice(0, 10) : "",
+          applicationMethod: source.applicationMethod || "INTERNAL",
+          applyUrl: source.applyUrl || "", imageUrl: source.imageUrl || "", eligibility: source.eligibility || "",
+          howToApply: source.howToApply || "", documentsNeeded: source.documentsNeeded || "", benefits: source.benefits || "",
+          salaryMin: source.salaryMin != null ? String(source.salaryMin) : "",
+          salaryMax: source.salaryMax != null ? String(source.salaryMax) : "",
+          salaryCurrency: source.salaryCurrency || "", salaryPeriod: source.salaryPeriod || "",
+        });
+        setRequiredSkills(source.requiredSkills || []);
+        setScreeningQuestions(source.screeningQuestions || []);
+        setWasPublished(source.status === "PUBLISHED");
+      } finally {
+        setLoadingSource(false);
+      }
+    })();
+  }, [editId]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
     setLoading(true);
-    const res = await fetch("/api/recruiter/opportunities", {
-      method: "POST",
+    const res = await fetch(editId ? `/api/recruiter/opportunities/${editId}` : "/api/recruiter/opportunities", {
+      method: editId ? "PATCH" : "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...form, requiredSkills, screeningQuestions: screeningQuestions.map((q) => q.trim()).filter(Boolean) }),
     });
@@ -81,9 +117,13 @@ function PostJobForm() {
   if (done) {
     return (
       <div className="max-w-xl bg-white border border-line rounded-2xl p-8 text-center">
-        <h2 className="font-display text-xl font-semibold text-ink mb-2">Submitted for review</h2>
+        <h2 className="font-display text-xl font-semibold text-ink mb-2">
+          {editId && !wasPublished ? "Changes saved" : "Submitted for review"}
+        </h2>
         <p className="text-sm text-ink/65">
-          Our team reviews every listing before it goes live — you&apos;ll be able to track its status on My Listings.
+          {editId && wasPublished
+            ? "Since this listing was already live, your changes need a quick re-review before it's visible again — you'll be able to track its status on My Listings."
+            : "Our team reviews every listing before it goes live — you'll be able to track its status on My Listings."}
         </p>
       </div>
     );
@@ -91,13 +131,19 @@ function PostJobForm() {
 
   return (
     <div className="max-w-2xl">
-      <h2 className="font-display text-2xl text-ink font-semibold mb-1">Post a job</h2>
+      <h2 className="font-display text-2xl text-ink font-semibold mb-1">{editId ? "Edit listing" : "Post a job"}</h2>
       <p className="text-sm text-ink/65 mb-6">
-        {duplicateId ? "Reposting an existing listing — review the details below, then submit." : "Every listing is reviewed by our team before it goes live."}
+        {editId
+          ? wasPublished
+            ? "This listing is already live — saving changes will send it back for a quick re-review before it's visible again."
+            : "Update the details below, then save."
+          : duplicateId
+            ? "Reposting an existing listing — review the details below, then submit."
+            : "Every listing is reviewed by our team before it goes live."}
       </p>
 
       <form onSubmit={handleSubmit} className="bg-white border border-line rounded-2xl p-6 grid gap-3.5">
-        {loadingDuplicate && <div className="bg-muted text-ink/60 text-sm rounded-lg px-3.5 py-2.5">Loading listing to duplicate...</div>}
+        {loadingSource && <div className="bg-muted text-ink/60 text-sm rounded-lg px-3.5 py-2.5">{editId ? "Loading listing..." : "Loading listing to duplicate..."}</div>}
         {error && <div role="alert" aria-live="polite" className="bg-coral/10 border border-coral/30 text-coral text-sm rounded-lg px-3.5 py-2.5">{error}</div>}
         <input aria-label="Job title" placeholder="Job title" required value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
         <input aria-label="Company / organization" placeholder="Company / organization" required value={form.organization} onChange={(e) => setForm((f) => ({ ...f, organization: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
@@ -218,7 +264,7 @@ function PostJobForm() {
           <FormattedTextarea id="post-job-benefits" value={form.benefits} onChange={(v) => setForm((f) => ({ ...f, benefits: v }))} minHeightClass="min-h-[70px]" />
         </div>
         <button type="submit" disabled={loading} className="bg-ink text-white rounded-lg py-3 text-sm font-semibold disabled:opacity-60">
-          {loading ? "Submitting..." : "Submit for review"}
+          {loading ? "Saving..." : editId ? "Save changes" : "Submit for review"}
         </button>
       </form>
     </div>

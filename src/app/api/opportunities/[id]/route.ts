@@ -33,7 +33,16 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     }
   }
 
-  return NextResponse.json(opportunity);
+  // Only meaningful for INTERNAL listings, and only actually consumed by the
+  // recruiter/admin edit forms — harmless (and cheap) to include for
+  // everyone else, since it's just an empty array for anything else.
+  const screeningQuestions = await prisma.screeningQuestion.findMany({
+    where: { opportunityId: id },
+    orderBy: { order: "asc" },
+    select: { question: true },
+  });
+
+  return NextResponse.json({ ...opportunity, screeningQuestions: screeningQuestions.map((q) => q.question) });
 }
 
 // Admin-only (STAFF+): update an opportunity's editorial content. Explicitly
