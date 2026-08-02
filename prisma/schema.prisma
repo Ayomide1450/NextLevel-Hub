@@ -383,6 +383,8 @@ model Application {
   // route blocks requesting a second one while one is still IN_PROGRESS.
   screeningSessions InterviewSession[]
 
+  events ApplicationEvent[]
+
   @@unique([userId, opportunityId])
   @@index([userId])
   @@index([opportunityId])
@@ -397,6 +399,26 @@ model Application {
   // well before real volume.
   @@index([opportunityId, status])
   @@index([opportunityId, updatedAt])
+}
+
+// One row per meaningful thing that happened on an application — status
+// changes, messages, interview scheduling, screening requests/completions,
+// tag edits, the recruiter viewing it. Deliberately append-only (no row is
+// ever updated/deleted) so it's a genuine audit trail, not just a "last
+// event" cache. actorName is denormalized (not a User/AdminUser relation)
+// for the same reason Opportunity.postedByAdminName is — an event should
+// still read correctly after the actor's account is later changed/deleted.
+model ApplicationEvent {
+  id            String      @id @default(cuid())
+  applicationId String
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  type          String      // "CREATED" | "STATUS_CHANGED" | "MESSAGE" | "INTERVIEW_SCHEDULED" | "SCREENING_REQUESTED" | "SCREENING_COMPLETED" | "TAG_ADDED" | "TAG_REMOVED" | "VIEWED"
+  actorType     String      // "CANDIDATE" | "RECRUITER" | "SYSTEM"
+  actorName     String?
+  message       String      // human-readable, same wording as the equivalent in-app notification where one exists
+  createdAt     DateTime    @default(now())
+
+  @@index([applicationId, createdAt])
 }
 
 // A recruiter's saved status/gender/sort filter combo for the applicants

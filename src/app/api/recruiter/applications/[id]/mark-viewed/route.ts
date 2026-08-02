@@ -28,7 +28,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
 
   const viewedAt = new Date();
   await prisma.application.update({ where: { id }, data: { viewedAt } });
-  notifyApplicationViewed(application.userId, application.opportunity.title, application.opportunity.organization).catch(() => {});
+  notifyApplicationViewed(application.userId, application.opportunity.title, application.opportunity.organization, id).catch(() => {});
 
   return NextResponse.json({ viewedAt });
 }

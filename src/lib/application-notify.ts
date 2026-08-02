@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { recordApplicationEvent } from "@/lib/application-events";
 
 /**
  * In-app notifications for the hiring pipeline — the `Notification` model
@@ -22,38 +23,40 @@ export async function notifyApplicationStatusChanged(
   candidateUserId: string,
   jobTitle: string,
   orgName: string,
-  status: string
+  status: string,
+  applicationId?: string
 ): Promise<void> {
-  await createNotification(
-    candidateUserId,
-    "APPLICATION_STATUS",
-    `Your application for "${jobTitle}" at ${orgName} is now ${humanizeStatus(status)}.`
-  );
+  const message = `Your application for "${jobTitle}" at ${orgName} is now ${humanizeStatus(status)}.`;
+  await createNotification(candidateUserId, "APPLICATION_STATUS", message);
+  if (applicationId) {
+    recordApplicationEvent({ applicationId, type: "STATUS_CHANGED", actorType: "RECRUITER", message: `Moved to ${humanizeStatus(status)}` });
+  }
 }
 
 export async function notifyNewApplicationMessage(
   recipientUserId: string,
   senderName: string,
-  jobTitle: string
+  jobTitle: string,
+  applicationId?: string,
+  senderRole?: "CANDIDATE" | "RECRUITER"
 ): Promise<void> {
-  await createNotification(
-    recipientUserId,
-    "APPLICATION_MESSAGE",
-    `${senderName} sent you a message about "${jobTitle}".`
-  );
+  await createNotification(recipientUserId, "APPLICATION_MESSAGE", `${senderName} sent you a message about "${jobTitle}".`);
+  if (applicationId && senderRole) {
+    recordApplicationEvent({ applicationId, type: "MESSAGE", actorType: senderRole, actorName: senderName, message: `${senderName} sent a message` });
+  }
 }
 
 export async function notifyInterviewScheduled(
   candidateUserId: string,
   jobTitle: string,
   orgName: string,
-  dateTimeLabel: string
+  dateTimeLabel: string,
+  applicationId?: string
 ): Promise<void> {
-  await createNotification(
-    candidateUserId,
-    "INTERVIEW_SCHEDULED",
-    `Interview scheduled for "${jobTitle}" at ${orgName} — ${dateTimeLabel}.`
-  );
+  await createNotification(candidateUserId, "INTERVIEW_SCHEDULED", `Interview scheduled for "${jobTitle}" at ${orgName} — ${dateTimeLabel}.`);
+  if (applicationId) {
+    recordApplicationEvent({ applicationId, type: "INTERVIEW_SCHEDULED", actorType: "RECRUITER", message: `Interview scheduled — ${dateTimeLabel}` });
+  }
 }
 
 export async function notifyNewApplication(
@@ -88,25 +91,25 @@ export async function notifyCandidateInvite(
 export async function notifyApplicationViewed(
   candidateUserId: string,
   jobTitle: string,
-  orgName: string
+  orgName: string,
+  applicationId?: string
 ): Promise<void> {
-  await createNotification(
-    candidateUserId,
-    "APPLICATION_VIEWED",
-    `${orgName} viewed your application for "${jobTitle}".`
-  );
+  await createNotification(candidateUserId, "APPLICATION_VIEWED", `${orgName} viewed your application for "${jobTitle}".`);
+  if (applicationId) {
+    recordApplicationEvent({ applicationId, type: "VIEWED", actorType: "RECRUITER", message: "Recruiter viewed the application" });
+  }
 }
 
 export async function notifyScreeningRequested(
   candidateUserId: string,
   orgName: string,
-  jobTitle: string
+  jobTitle: string,
+  applicationId?: string
 ): Promise<void> {
-  await createNotification(
-    candidateUserId,
-    "SCREENING_REQUESTED",
-    `${orgName} requested an AI screening interview for your "${jobTitle}" application.`
-  );
+  await createNotification(candidateUserId, "SCREENING_REQUESTED", `${orgName} requested an AI screening interview for your "${jobTitle}" application.`);
+  if (applicationId) {
+    recordApplicationEvent({ applicationId, type: "SCREENING_REQUESTED", actorType: "RECRUITER", message: "AI screening interview requested" });
+  }
 }
 
 // Closes the loop on notifyScreeningRequested above — without this, a
@@ -115,11 +118,11 @@ export async function notifyScreeningRequested(
 export async function notifyScreeningCompleted(
   recruiterId: string,
   candidateName: string,
-  jobTitle: string
+  jobTitle: string,
+  applicationId?: string
 ): Promise<void> {
-  await createNotification(
-    recruiterId,
-    "SCREENING_COMPLETED",
-    `${candidateName} completed the AI screening interview you requested for "${jobTitle}".`
-  );
+  await createNotification(recruiterId, "SCREENING_COMPLETED", `${candidateName} completed the AI screening interview you requested for "${jobTitle}".`);
+  if (applicationId) {
+    recordApplicationEvent({ applicationId, type: "SCREENING_COMPLETED", actorType: "CANDIDATE", actorName: candidateName, message: "AI screening interview completed" });
+  }
 }

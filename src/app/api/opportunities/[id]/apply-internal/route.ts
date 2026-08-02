@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { notifyNewApplication } from "@/lib/application-notify";
 import { computeApplicationMatchScore } from "@/lib/match-score";
+import { recordApplicationEvent } from "@/lib/application-events";
 
 // POST /api/opportunities/[id]/apply-internal — { note? }
 // The real INTERNAL application submission — creates or updates the
@@ -35,6 +36,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!existing && opportunity.submittedBy) {
     const candidate = await prisma.user.findUnique({ where: { id: userId }, select: { name: true, email: true } });
     notifyNewApplication(opportunity.submittedBy, candidate?.name || candidate?.email || "A candidate", opportunity.title);
+    recordApplicationEvent({ applicationId: application.id, type: "CREATED", actorType: "CANDIDATE", message: "Applied" });
   }
 
   // Closes the loop on a recruiter-sent invite, if this application came

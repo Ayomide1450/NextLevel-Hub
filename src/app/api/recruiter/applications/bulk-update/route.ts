@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { sendApplicationStatusEmail } from "@/lib/email";
 import { notifyApplicationStatusChanged } from "@/lib/application-notify";
+import { recordApplicationEvent } from "@/lib/application-events";
 
 const VALID_STATUSES = ["INTERESTED", "PREPARING", "APPLIED", "UNDER_REVIEW", "SHORTLISTED", "ASSESSMENT", "INTERVIEW", "FINAL_INTERVIEW", "OFFER", "REJECTED", "ACCEPTED"];
 const NOTIFIABLE_STATUSES = ["INTERVIEW", "FINAL_INTERVIEW", "OFFER", "REJECTED"] as const;
@@ -79,17 +80,17 @@ export async function POST(request: Request) {
   // duplicate a tag already present on some of them, so this loops instead,
   // same reasoning as the notification loop below.
   if (trimmedAddTag) {
-    await Promise.all(
-      applications
-        .filter((a) => !a.tags.includes(trimmedAddTag))
-        .map((a) => prisma.application.update({ where: { id: a.id }, data: { tags: { push: trimmedAddTag } } }))
-    );
+    const targets = applications.filter((a) => !a.tags.includes(trimmedAddTag));
+    await Promise.all(targets.map((a) => prisma.application.update({ where: { id: a.id }, data: { tags: { push: trimmedAddTag } } })));
+    for (const a of targets) {
+      recordApplicationEvent({ applicationId: a.id, type: "TAG_ADDED", actorType: "RECRUITER", message: `Tagged "${trimmedAddTag}"` });
+    }
   } else if (trimmedRemoveTag) {
-    await Promise.all(
-      applications
-        .filter((a) => a.tags.includes(trimmedRemoveTag))
-        .map((a) => prisma.application.update({ where: { id: a.id }, data: { tags: a.tags.filter((t) => t !== trimmedRemoveTag) } }))
-    );
+    const targets = applications.filter((a) => a.tags.includes(trimmedRemoveTag));
+    await Promise.all(targets.map((a) => prisma.application.update({ where: { id: a.id }, data: { tags: a.tags.filter((t) => t !== trimmedRemoveTag) } })));
+    for (const a of targets) {
+      recordApplicationEvent({ applicationId: a.id, type: "TAG_REMOVED", actorType: "RECRUITER", message: `Removed tag "${trimmedRemoveTag}"` });
+    }
   }
 
   // Sequential, not Promise.all — this is a real transition affecting up to
@@ -101,7 +102,7 @@ export async function POST(request: Request) {
     const notifiable = (NOTIFIABLE_STATUSES as readonly string[]).includes(status);
     for (const app of applications) {
       if (app.status === status) continue; // no real transition, nothing to notify
-      notifyApplicationStatusChanged(app.userId, app.opportunity.title, app.opportunity.organization, status);
+      notifyApplicationStatusChanged(app.userId, app.opportunity.title, app.opportunity.organization, status, app.id);
       if (notifiable) {
         await sendApplicationStatusEmail(
           app.user.email,

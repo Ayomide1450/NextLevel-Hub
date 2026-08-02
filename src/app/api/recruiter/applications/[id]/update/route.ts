@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { sendApplicationStatusEmail } from "@/lib/email";
 import { notifyApplicationStatusChanged } from "@/lib/application-notify";
+import { recordApplicationEvent } from "@/lib/application-events";
 
 const VALID_STATUSES = ["INTERESTED", "PREPARING", "APPLIED", "UNDER_REVIEW", "SHORTLISTED", "ASSESSMENT", "INTERVIEW", "FINAL_INTERVIEW", "OFFER", "REJECTED", "ACCEPTED"];
 const NOTIFIABLE_STATUSES = ["INTERVIEW", "FINAL_INTERVIEW", "OFFER", "REJECTED"] as const;
@@ -47,13 +48,27 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   const updated = await prisma.application.update({ where: { id }, data });
 
+  // tags here is a full replace (used by the single-tag "×" remove button
+  // on an applicant's card), not add/remove semantics like the bulk route —
+  // diff old vs new to know what actually changed for the timeline.
+  if (Array.isArray(data.tags)) {
+    const before = application.tags;
+    const after = data.tags as string[];
+    for (const t of after.filter((t) => !before.includes(t))) {
+      recordApplicationEvent({ applicationId: id, type: "TAG_ADDED", actorType: "RECRUITER", message: `Tagged "${t}"` });
+    }
+    for (const t of before.filter((t) => !after.includes(t))) {
+      recordApplicationEvent({ applicationId: id, type: "TAG_REMOVED", actorType: "RECRUITER", message: `Removed tag "${t}"` });
+    }
+  }
+
   // Notify the candidate on a real status transition — not on every save
   // (e.g. just editing recruiterNotes shouldn't notify anyone). Email is
   // still reserved for the 4 statuses that genuinely warrant an inbox ping;
   // the in-app notification covers all 11, since every real pipeline move
   // is worth knowing about even if it doesn't rise to email-worthy.
   if (status && status !== application.status) {
-    notifyApplicationStatusChanged(application.userId, application.opportunity.title, application.opportunity.organization, status);
+    notifyApplicationStatusChanged(application.userId, application.opportunity.title, application.opportunity.organization, status, id);
     if ((NOTIFIABLE_STATUSES as readonly string[]).includes(status)) {
       sendApplicationStatusEmail(
         application.user.email,

@@ -69,7 +69,8 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
       notifyScreeningCompleted(
         session.requestedByRecruiterId,
         session.user.name || session.user.email,
-        session.application.opportunity.title
+        session.application.opportunity.title,
+        session.applicationId!
       ).catch(() => {});
     }
 

@@ -51,7 +51,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   const recipientUserId = access.role === "CANDIDATE" ? access.application.opportunity.submittedBy : access.application.userId;
   if (recipientUserId) {
-    notifyNewApplicationMessage(recipientUserId, access.senderName, access.application.opportunity.title);
+    notifyNewApplicationMessage(recipientUserId, access.senderName, access.application.opportunity.title, id, access.role);
   }
 
   return NextResponse.json({ message }, { status: 201 });
