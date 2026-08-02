@@ -32,7 +32,13 @@ export async function GET() {
   const sessions = await prisma.interviewSession.findMany({
     where: { userId },
     orderBy: { startedAt: "desc" },
-    select: { id: true, type: true, role: true, status: true, overallScore: true, startedAt: true, completedAt: true },
+    select: {
+      id: true, type: true, role: true, status: true, overallScore: true, startedAt: true, completedAt: true,
+      // Distinguishes a recruiter-requested screening from ordinary
+      // self-practice in the history list — see the [id] route's own
+      // comment for why this matters to the candidate.
+      application: { select: { opportunity: { select: { title: true, organization: true } } } },
+    },
   });
 
   return NextResponse.json({ sessions });

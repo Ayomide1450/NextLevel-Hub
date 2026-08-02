@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { Mic, ArrowRight, Sparkles } from "lucide-react";
+import { Mic, ArrowRight, Sparkles, Briefcase } from "lucide-react";
 import UpgradeModal from "@/components/ui/UpgradeModal";
 
 type SessionSummary = {
@@ -12,6 +12,7 @@ type SessionSummary = {
   overallScore: number | null;
   startedAt: string;
   completedAt: string | null;
+  application: { opportunity: { title: string; organization: string } } | null;
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -112,6 +113,11 @@ export default function InterviewsDashboardPage() {
                 <div className="text-xs text-ink/40 mt-0.5">
                   {STATUS_LABEL[s.status] ?? s.status} · {new Date(s.startedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
                 </div>
+                {s.application && (
+                  <div className="flex items-center gap-1 text-[11px] font-semibold text-gold-deep mt-1">
+                    <Briefcase size={11} /> Screening for {s.application.opportunity.organization}
+                  </div>
+                )}
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <span className={`font-display font-semibold text-lg ${scoreTone(s.overallScore)}`}>{s.overallScore ?? "—"}</span>
