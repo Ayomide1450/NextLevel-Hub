@@ -81,9 +81,19 @@ enum ApplicationStatus {
   // ignores non-ok responses).
   UNDER_REVIEW
   SHORTLISTED
+  // Added alongside REFERENCE_CHECK below to close two gaps found comparing
+  // this pipeline against LinkedIn/Indeed/Greenhouse/Lever/Ashby — both are
+  // pure enum additions (non-destructive; every existing row keeps its
+  // current value untouched) rather than the larger, separate question of
+  // per-recruiter/org *configurable* stages, which would mean moving off a
+  // fixed enum entirely and touches match scoring, analytics, and every
+  // status-keyed email/notification — a real product decision, not
+  // something to guess at without the person who'd actually use it weighing in.
+  SCREENING
   ASSESSMENT
   INTERVIEW
   FINAL_INTERVIEW
+  REFERENCE_CHECK
   OFFER
   REJECTED
   ACCEPTED

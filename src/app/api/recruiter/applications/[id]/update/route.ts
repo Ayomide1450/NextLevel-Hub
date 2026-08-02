@@ -5,7 +5,7 @@ import { sendApplicationStatusEmail } from "@/lib/email";
 import { notifyApplicationStatusChanged } from "@/lib/application-notify";
 import { recordApplicationEvent } from "@/lib/application-events";
 
-const VALID_STATUSES = ["INTERESTED", "PREPARING", "APPLIED", "UNDER_REVIEW", "SHORTLISTED", "ASSESSMENT", "INTERVIEW", "FINAL_INTERVIEW", "OFFER", "REJECTED", "ACCEPTED"];
+const VALID_STATUSES = ["INTERESTED", "PREPARING", "APPLIED", "UNDER_REVIEW", "SHORTLISTED", "SCREENING", "ASSESSMENT", "INTERVIEW", "FINAL_INTERVIEW", "REFERENCE_CHECK", "OFFER", "REJECTED", "ACCEPTED"];
 const NOTIFIABLE_STATUSES = ["INTERVIEW", "FINAL_INTERVIEW", "OFFER", "REJECTED"] as const;
 
 // POST /api/recruiter/applications/[id]/update — { status?, recruiterNotes?, candidateMessage?, interviewScore? }
