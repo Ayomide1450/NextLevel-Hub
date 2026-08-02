@@ -40,6 +40,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       interviewRound: nextRound,
       interviewScheduledAt: new Date(scheduledAt),
       interviewRoomName: roomUrl, // now stores the full Daily.co room URL, not a bare Jitsi room name
+      interviewConfirmedAt: null, // a fresh proposal always needs a fresh confirmation
     },
   });
 

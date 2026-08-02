@@ -364,6 +364,12 @@ model Application {
   candidateMessage     String? // shown TO the candidate (e.g. a rejection note) — deliberately separate from the private notes above
   interviewRound       Int       @default(0) // 0 = none scheduled yet; 1, 2, 3... for successive rounds
   interviewScheduledAt DateTime?
+  // Null while interviewScheduledAt is set = "proposed, awaiting the
+  // candidate's response" — the candidate must explicitly accept or decline
+  // (see POST .../interview/accept|decline) rather than a time just being
+  // imposed unilaterally. Reset to null again whenever a fresh time is set
+  // (a new proposal always needs a fresh confirmation).
+  interviewConfirmedAt DateTime?
   interviewRoomName    String?   // Jitsi Meet room name (public server, no API key needed — any name works)
   interviewScore       Int?      // recruiter's own 1-10 rating after the interview
 

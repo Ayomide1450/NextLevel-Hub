@@ -131,6 +131,7 @@ export default async function RecruiterApplicantsPage({
       recruiterNotes: a.recruiterNotes,
       interviewRound: a.interviewRound,
       interviewScheduledAt: a.interviewScheduledAt?.toISOString() ?? null,
+      interviewConfirmedAt: a.interviewConfirmedAt?.toISOString() ?? null,
       interviewScore: a.interviewScore,
       screeningAnswers: answersByApplication.get(a.id) || [],
       skillMatch,

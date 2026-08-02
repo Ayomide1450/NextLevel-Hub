@@ -5,6 +5,7 @@ import { auth } from "@/auth";
 import ApplicationMessageThread from "@/components/ui/ApplicationMessageThread";
 import ApplicationTimeline from "@/components/ui/ApplicationTimeline";
 import WithdrawApplicationButton from "@/components/ui/WithdrawApplicationButton";
+import InterviewResponseButtons from "@/components/ui/InterviewResponseButtons";
 
 const TERMINAL_STATUSES = ["ACCEPTED", "REJECTED"];
 
@@ -68,12 +69,23 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
           {application.interviewRound > 0 && (
             <div className="bg-ink text-white rounded-2xl p-5">
               <div className="font-mono text-[11px] uppercase text-white/50 mb-1">Interview — Round {application.interviewRound}</div>
-              {application.interviewScheduledAt && (
-                <div className="text-sm mb-3">{application.interviewScheduledAt.toLocaleString()}</div>
+              {application.interviewScheduledAt ? (
+                <>
+                  <div className="text-sm mb-3">{application.interviewScheduledAt.toLocaleString()}</div>
+                  {application.interviewConfirmedAt ? (
+                    <>
+                      <div className="text-[11px] text-teal-light font-semibold mb-3">✓ Confirmed</div>
+                      <Link href={`/interview/${application.id}`} className="inline-block bg-gold text-ink font-semibold text-sm px-4 py-2 rounded-lg">
+                        Join interview room →
+                      </Link>
+                    </>
+                  ) : (
+                    <InterviewResponseButtons applicationId={application.id} />
+                  )}
+                </>
+              ) : (
+                <p className="text-sm text-white/60">Waiting for the recruiter to propose a new time.</p>
               )}
-              <Link href={`/interview/${application.id}`} className="inline-block bg-gold text-ink font-semibold text-sm px-4 py-2 rounded-lg">
-                Join interview room →
-              </Link>
             </div>
           )}
 
