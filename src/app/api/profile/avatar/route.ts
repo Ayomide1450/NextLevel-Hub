@@ -3,6 +3,7 @@ import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { uploadAvatar, isStorageConfigured } from "@/lib/supabase";
 import { checkFileReputation } from "@/lib/virus-scan";
+import { FileValidationError } from "@/lib/file-signature";
 
 const MAX_SIZE = 3 * 1024 * 1024; // 3MB
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -43,6 +44,9 @@ export async function POST(request: Request) {
     await prisma.user.update({ where: { id: userId }, data: { image: publicUrl } });
     return NextResponse.json({ url: publicUrl });
   } catch (err) {
+    if (err instanceof FileValidationError) {
+      return NextResponse.json({ error: err.message }, { status: 400 });
+    }
     console.error("Avatar upload error:", err);
     return NextResponse.json({ error: "Upload failed. Please try again." }, { status: 500 });
   }

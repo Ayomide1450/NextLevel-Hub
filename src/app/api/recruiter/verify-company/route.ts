@@ -3,6 +3,7 @@ import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { uploadResume, isStorageConfigured } from "@/lib/supabase";
 import { checkFileReputation } from "@/lib/virus-scan";
+import { FileValidationError } from "@/lib/file-signature";
 import { notifyAllAdmins } from "@/lib/admin-notify";
 import { isSafeHttpUrl } from "@/lib/validate-url";
 import { escapeHtml } from "@/lib/html-escape";
@@ -82,6 +83,9 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ submitted: true });
   } catch (err) {
+    if (err instanceof FileValidationError) {
+      return NextResponse.json({ error: err.message }, { status: 400 });
+    }
     console.error("CAC upload error:", err);
     return NextResponse.json({ error: "Upload failed. Please try again." }, { status: 500 });
   }
