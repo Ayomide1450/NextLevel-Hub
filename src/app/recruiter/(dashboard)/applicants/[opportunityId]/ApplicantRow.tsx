@@ -11,12 +11,12 @@ import DocumentRequestsList from "@/components/ui/DocumentRequestsList";
 import { formatSalaryRange } from "@/lib/salary";
 import type { InterviewReport } from "@/lib/voice-interview-ai";
 
-const STATUSES = ["APPLIED", "UNDER_REVIEW", "SHORTLISTED", "ASSESSMENT", "INTERVIEW", "FINAL_INTERVIEW", "OFFER", "ACCEPTED", "REJECTED"];
+const STATUSES = ["APPLIED", "UNDER_REVIEW", "SHORTLISTED", "SCREENING", "ASSESSMENT", "INTERVIEW", "FINAL_INTERVIEW", "REFERENCE_CHECK", "OFFER", "ACCEPTED", "REJECTED"];
 const NOTIFIABLE = ["INTERVIEW", "FINAL_INTERVIEW", "OFFER", "REJECTED"];
 
 const STATUS_DOT: Record<string, string> = {
-  APPLIED: "bg-ink/40", UNDER_REVIEW: "bg-ink/50", SHORTLISTED: "bg-gold/70",
-  ASSESSMENT: "bg-gold", INTERVIEW: "bg-teal", FINAL_INTERVIEW: "bg-teal",
+  APPLIED: "bg-ink/40", UNDER_REVIEW: "bg-ink/50", SHORTLISTED: "bg-gold/70", SCREENING: "bg-gold/70",
+  ASSESSMENT: "bg-gold", INTERVIEW: "bg-teal", FINAL_INTERVIEW: "bg-teal", REFERENCE_CHECK: "bg-teal",
   OFFER: "bg-teal", ACCEPTED: "bg-teal",
   REJECTED: "bg-coral",
 };
