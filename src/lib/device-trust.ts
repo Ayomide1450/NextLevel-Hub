@@ -1,7 +1,33 @@
 import crypto from "crypto";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { sendEmail } from "@/lib/email";
 import { escapeHtml } from "@/lib/html-escape";
+
+// Both trustDevice() and sendDeviceVerificationCode() below upsert a row
+// whose `create` branch has a foreign key on userId, immediately after the
+// caller already confirmed that same user exists (a fresh findUnique in
+// verifyUserCredentials). This has been observed to occasionally throw a
+// P2003 foreign-key violation anyway — reproduced-for real via logs, but NOT
+// reproducible on demand via a direct script (same-connection and
+// separate-process repro attempts both succeeded every time), pointing at a
+// transient Supabase/PgBouncer pooling hiccup under real concurrent load
+// rather than a stale/wrong userId in the app code itself. Since Postgres
+// itself guarantees read-your-writes consistency once a transaction commits,
+// there's nothing sequencing-related to fix here — a short retry is the
+// honest, defensible mitigation for a transient infra blip, not a root-cause
+// fix for a bug that isn't in this code.
+async function upsertWithFkRetry<T>(write: () => Promise<T>): Promise<T> {
+  try {
+    return await write();
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2003") {
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      return write();
+    }
+    throw err;
+  }
+}
 
 const TRUST_DURATION_MS = 60 * 24 * 60 * 60 * 1000; // 60 days
 const CODE_EXPIRY_MS = 15 * 60 * 1000; // 15 minutes
@@ -44,11 +70,13 @@ export async function isDeviceTrusted(userId: string, fingerprint: string): Prom
 
 /** Marks a device trusted (or refreshes its lastUsedAt if already trusted). Records IP/user-agent so the Settings "trusted devices" list has something meaningful to show. */
 export async function trustDevice(userId: string, fingerprint: string, meta?: { ip?: string; userAgent?: string }): Promise<void> {
-  await prisma.trustedDevice.upsert({
-    where: { userId_fingerprint: { userId, fingerprint } },
-    update: { lastUsedAt: new Date(), ...(meta?.ip ? { lastIp: meta.ip } : {}), ...(meta?.userAgent ? { userAgent: meta.userAgent } : {}) },
-    create: { userId, fingerprint, lastIp: meta?.ip, userAgent: meta?.userAgent },
-  });
+  await upsertWithFkRetry(() =>
+    prisma.trustedDevice.upsert({
+      where: { userId_fingerprint: { userId, fingerprint } },
+      update: { lastUsedAt: new Date(), ...(meta?.ip ? { lastIp: meta.ip } : {}), ...(meta?.userAgent ? { userAgent: meta.userAgent } : {}) },
+      create: { userId, fingerprint, lastIp: meta?.ip, userAgent: meta?.userAgent },
+    })
+  );
 }
 
 /**
@@ -94,11 +122,13 @@ export async function sendDeviceVerificationCode(userId: string, fingerprint: st
 
   const code = String(crypto.randomInt(100000, 999999));
 
-  await prisma.loginVerificationCode.upsert({
-    where: { userId_fingerprint: { userId, fingerprint } },
-    update: { code, attempts: 0, expiresAt: new Date(Date.now() + CODE_EXPIRY_MS), createdAt: new Date() },
-    create: { userId, fingerprint, code, expiresAt: new Date(Date.now() + CODE_EXPIRY_MS) },
-  });
+  await upsertWithFkRetry(() =>
+    prisma.loginVerificationCode.upsert({
+      where: { userId_fingerprint: { userId, fingerprint } },
+      update: { code, attempts: 0, expiresAt: new Date(Date.now() + CODE_EXPIRY_MS), createdAt: new Date() },
+      create: { userId, fingerprint, code, expiresAt: new Date(Date.now() + CODE_EXPIRY_MS) },
+    })
+  );
 
   await sendEmail(
     email,

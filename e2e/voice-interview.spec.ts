@@ -42,7 +42,12 @@ test.describe("AI Voice Interview", () => {
     await expect(page.getByText("Confirm it's you")).toBeVisible({ timeout: 20_000 });
     const deviceCode = await getDeviceLoginCode(userId);
     await page.locator("#login-code").fill(deviceCode);
-    await expect(page).toHaveURL(/\/app\/dashboard/, { timeout: 15_000 });
+    // Generous timeout: this submit round-trips through verifyDeviceCode,
+    // trustDevice, then a second full authorize() pass inside the real
+    // signIn() call — each a real DB round trip, measured at ~9-10s total in
+    // a slower network environment, same reasoning as signup-to-apply's
+    // "Check your email" timeout.
+    await expect(page).toHaveURL(/\/app\/dashboard/, { timeout: 30_000 });
 
     // Starting via the real API (not the setup wizard UI) — the wizard's
     // own type/role picker is a separate, form-only concern; this spec's

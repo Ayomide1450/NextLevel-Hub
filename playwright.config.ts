@@ -13,7 +13,14 @@ export default defineConfig({
   retries: 0,
   workers: 1,
   reporter: [["list"]],
-  timeout: 60_000,
+  // Specs that sign in do several sequential real DB round trips per step
+  // (credential check, device-trust lookup, verification-code upsert, an
+  // awaited email send that tries Resend then falls back to Brevo) — each
+  // measured at ~9-10s in a slower network environment. A single spec can
+  // easily do three or four of these in sequence, which the previous 60s
+  // budget didn't leave enough room for once individual assertion timeouts
+  // were bumped to accommodate the same latency.
+  timeout: 120_000,
   use: {
     baseURL: "http://localhost:3100",
     trace: "retain-on-failure",
