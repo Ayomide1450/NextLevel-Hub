@@ -6,6 +6,8 @@ import { ChevronDown, CalendarClock, Sparkles } from "lucide-react";
 import ApplicationMessageThread from "@/components/ui/ApplicationMessageThread";
 import ApplicationTimeline from "@/components/ui/ApplicationTimeline";
 import SendOfferForm from "@/components/ui/SendOfferForm";
+import RequestDocumentForm from "@/components/ui/RequestDocumentForm";
+import DocumentRequestsList from "@/components/ui/DocumentRequestsList";
 import { formatSalaryRange } from "@/lib/salary";
 import type { InterviewReport } from "@/lib/voice-interview-ai";
 
@@ -116,6 +118,7 @@ export default function ApplicantRow({
   const [showAnswers, setShowAnswers] = useState(false);
   const [showMessages, setShowMessages] = useState(false);
   const [showActivity, setShowActivity] = useState(false);
+  const [showDocuments, setShowDocuments] = useState(false);
   const [pendingStatus, setPendingStatus] = useState("");
   const [messageDraft, setMessageDraft] = useState("");
   // Compact by default (LinkedIn Recruiter-style card) — the full editor
@@ -320,6 +323,9 @@ export default function ApplicantRow({
             <button onClick={() => setShowActivity((v) => !v)} className="text-[11px] font-semibold text-ink/50 hover:text-ink">
               {showActivity ? "Hide" : "View"} activity
             </button>
+            <button onClick={() => setShowDocuments((v) => !v)} className="text-[11px] font-semibold text-ink/50 hover:text-ink">
+              {showDocuments ? "Hide" : "View"} documents
+            </button>
           </div>
 
           <select
@@ -387,6 +393,13 @@ export default function ApplicantRow({
           {showActivity && (
             <div className="bg-muted rounded-xl p-4 mb-3">
               <ApplicationTimeline applicationId={id} />
+            </div>
+          )}
+
+          {showDocuments && (
+            <div className="bg-muted rounded-xl p-4 mb-3 space-y-3">
+              <DocumentRequestsList applicationId={id} viewerRole="RECRUITER" />
+              <RequestDocumentForm applicationId={id} />
             </div>
           )}
 

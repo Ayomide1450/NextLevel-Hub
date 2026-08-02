@@ -399,6 +399,7 @@ model Application {
 
   events ApplicationEvent[]
   offers Offer[]
+  documentRequests DocumentRequest[]
 
   @@unique([userId, opportunityId])
   @@index([userId])
@@ -456,6 +457,24 @@ model Offer {
   createdByRecruiterId String? // plain string, same denormalized-attribution reasoning as elsewhere (e.g. Opportunity.postedByAdminName)
   createdAt     DateTime    @default(now())
   respondedAt   DateTime?
+
+  @@index([applicationId, createdAt])
+}
+
+// A recruiter's one-off request for a specific document (transcript, ID,
+// portfolio, etc.) on an application — fileUrl is a private Supabase
+// storage path (like Profile.resumeUrl), resolved to a short-lived signed
+// URL on read, never a permanent public link.
+model DocumentRequest {
+  id            String      @id @default(cuid())
+  applicationId String
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  label         String      // e.g. "Transcript", "Government ID", "Portfolio"
+  status        String      @default("REQUESTED") // "REQUESTED" | "UPLOADED"
+  fileUrl       String?
+  requestedByRecruiterId String?
+  createdAt     DateTime    @default(now())
+  uploadedAt    DateTime?
 
   @@index([applicationId, createdAt])
 }

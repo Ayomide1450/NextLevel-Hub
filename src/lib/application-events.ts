@@ -15,7 +15,9 @@ export type ApplicationEventType =
   | "INTERVIEW_DECLINED"
   | "OFFER_SENT"
   | "OFFER_ACCEPTED"
-  | "OFFER_DECLINED";
+  | "OFFER_DECLINED"
+  | "DOCUMENT_REQUESTED"
+  | "DOCUMENT_UPLOADED";
 
 export type ApplicationEventActor = "CANDIDATE" | "RECRUITER" | "SYSTEM";
 
