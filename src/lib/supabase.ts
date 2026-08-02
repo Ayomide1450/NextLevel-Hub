@@ -130,6 +130,45 @@ export async function uploadContactAttachment(file: File): Promise<string> {
   return path;
 }
 
+const APPLICATION_DOCUMENT_BUCKET = "application-documents";
+const MAX_APPLICATION_DOCUMENT_SIZE = 10 * 1024 * 1024; // 10MB — a scanned transcript/ID can be larger than a screenshot
+
+// A candidate's response to a recruiter's document request (transcript, ID,
+// portfolio, etc.) — private like resumes, scoped by applicationId rather
+// than userId since it's meaningful in the context of one specific
+// application, not the candidate's account generally.
+export async function uploadApplicationDocument(applicationId: string, file: File): Promise<string> {
+  if (file.size > MAX_APPLICATION_DOCUMENT_SIZE) {
+    throw new Error("File must be under 10MB.");
+  }
+  const allowedTypes = ["image/png", "image/jpeg", "image/webp", "application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"];
+  if (!allowedTypes.includes(file.type)) {
+    throw new Error("File must be an image (PNG, JPG, WEBP), PDF, or Word document.");
+  }
+
+  const supabase = getAdminClient();
+  const ext = safeExtension(file.name, "pdf");
+  const path = `${applicationId}/${Date.now()}.${ext}`;
+
+  const { error } = await supabase.storage
+    .from(APPLICATION_DOCUMENT_BUCKET)
+    .upload(path, file, { contentType: file.type, upsert: false });
+
+  if (error) throw new Error(`Document upload failed: ${error.message}`);
+  return path;
+}
+
+export async function getApplicationDocumentSignedUrl(storagePath: string): Promise<string | null> {
+  if (!isStorageConfigured()) return null;
+  const supabase = getAdminClient();
+  const { data, error } = await supabase.storage
+    .from(APPLICATION_DOCUMENT_BUCKET)
+    .createSignedUrl(storagePath, 60 * 60);
+
+  if (error) return null;
+  return data.signedUrl;
+}
+
 export async function getContactAttachmentSignedUrl(
   storagePath: string
 ): Promise<string | null> {

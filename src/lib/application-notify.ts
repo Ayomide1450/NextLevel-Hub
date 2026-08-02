@@ -160,6 +160,32 @@ export async function notifyOfferDeclined(
   }
 }
 
+export async function notifyDocumentRequested(
+  candidateUserId: string,
+  jobTitle: string,
+  orgName: string,
+  label: string,
+  applicationId?: string
+): Promise<void> {
+  await createNotification(candidateUserId, "DOCUMENT_REQUESTED", `${orgName} requested "${label}" for your "${jobTitle}" application.`);
+  if (applicationId) {
+    recordApplicationEvent({ applicationId, type: "DOCUMENT_REQUESTED", actorType: "RECRUITER", message: `Requested "${label}"` });
+  }
+}
+
+export async function notifyDocumentUploaded(
+  recruiterId: string,
+  candidateName: string,
+  jobTitle: string,
+  label: string,
+  applicationId?: string
+): Promise<void> {
+  await createNotification(recruiterId, "DOCUMENT_UPLOADED", `${candidateName} uploaded "${label}" for their "${jobTitle}" application.`);
+  if (applicationId) {
+    recordApplicationEvent({ applicationId, type: "DOCUMENT_UPLOADED", actorType: "CANDIDATE", actorName: candidateName, message: `Uploaded "${label}"` });
+  }
+}
+
 export async function notifyApplicationWithdrawn(
   recruiterId: string,
   candidateName: string,

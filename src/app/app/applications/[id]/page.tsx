@@ -7,6 +7,7 @@ import ApplicationTimeline from "@/components/ui/ApplicationTimeline";
 import WithdrawApplicationButton from "@/components/ui/WithdrawApplicationButton";
 import InterviewResponseButtons from "@/components/ui/InterviewResponseButtons";
 import OfferResponseButtons from "@/components/ui/OfferResponseButtons";
+import DocumentRequestsList from "@/components/ui/DocumentRequestsList";
 import { formatSalaryRange } from "@/lib/salary";
 
 const TERMINAL_STATUSES = ["ACCEPTED", "REJECTED"];
@@ -67,6 +68,13 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
           <div className="bg-white border border-line rounded-2xl p-5 mt-6 lg:mt-0 lg:col-start-1">
             <h3 className="text-base font-semibold text-ink mb-3">Messages with the recruiter</h3>
             <ApplicationMessageThread applicationId={application.id} myRole="CANDIDATE" />
+          </div>
+        )}
+
+        {application.opportunity.applicationMethod === "INTERNAL" && (
+          <div className="bg-white border border-line rounded-2xl p-5 mt-6 lg:col-start-1">
+            <h3 className="text-base font-semibold text-ink mb-3">Requested documents</h3>
+            <DocumentRequestsList applicationId={application.id} viewerRole="CANDIDATE" />
           </div>
         )}
 
