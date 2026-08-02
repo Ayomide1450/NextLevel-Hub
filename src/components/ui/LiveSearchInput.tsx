@@ -24,7 +24,6 @@ export default function LiveSearchInput({ placeholder = "Search opportunities...
       if (value.trim()) params.set("q", value.trim());
       else params.delete("q");
       router.push(`${pathname}?${params.toString()}`, { scroll: false });
-      // eslint-disable-next-line react-hooks/exhaustive-deps
     }, 400);
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
