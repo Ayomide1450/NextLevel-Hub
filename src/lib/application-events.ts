@@ -9,7 +9,8 @@ export type ApplicationEventType =
   | "SCREENING_COMPLETED"
   | "TAG_ADDED"
   | "TAG_REMOVED"
-  | "VIEWED";
+  | "VIEWED"
+  | "WITHDRAWN";
 
 export type ApplicationEventActor = "CANDIDATE" | "RECRUITER" | "SYSTEM";
 

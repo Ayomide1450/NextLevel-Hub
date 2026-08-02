@@ -127,6 +127,7 @@ export default function ApplicantListView({ applications }: { applications: Appl
             aiFitSummary={a.aiFitSummary}
             tags={a.tags}
             viewedAt={a.viewedAt}
+            withdrawnAt={a.withdrawnAt}
             screening={a.screening}
             selected={selected.has(a.id)}
             onToggleSelect={() => toggle(a.id)}

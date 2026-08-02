@@ -138,6 +138,7 @@ export default async function RecruiterApplicantsPage({
       aiFitSummary: a.aiFitSummary as { strengths: string; concerns: string; recommendedNextStep: string } | null,
       tags: a.tags,
       viewedAt: a.viewedAt?.toISOString() ?? null,
+      withdrawnAt: a.withdrawnAt?.toISOString() ?? null,
       screening: screening
         ? { id: screening.id, status: screening.status, overallScore: screening.overallScore, report: screening.report as unknown as InterviewReport | null }
         : null,

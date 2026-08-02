@@ -11,5 +11,6 @@ export type Application = {
   aiFitSummary: { strengths: string; concerns: string; recommendedNextStep: string } | null;
   tags: string[];
   viewedAt: string | null;
+  withdrawnAt: string | null;
   screening: { id: string; status: string; overallScore: number | null; report: InterviewReport | null } | null;
 };

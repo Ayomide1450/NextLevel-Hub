@@ -82,7 +82,7 @@ function ScreeningReportCard({ overallScore, report }: { overallScore: number | 
 }
 
 export default function ApplicantRow({
-  id, name, email, gender, status, recruiterNotes, interviewRound, interviewScheduledAt, interviewScore, screeningAnswers, skillMatch, matchScore, aiFitSummary, tags, viewedAt, screening, selected, onToggleSelect,
+  id, name, email, gender, status, recruiterNotes, interviewRound, interviewScheduledAt, interviewScore, screeningAnswers, skillMatch, matchScore, aiFitSummary, tags, viewedAt, withdrawnAt, screening, selected, onToggleSelect,
 }: {
   id: string; name: string; email: string; gender?: string | null; status: string; recruiterNotes: string | null;
   interviewRound: number; interviewScheduledAt: string | null; interviewScore: number | null;
@@ -92,6 +92,7 @@ export default function ApplicantRow({
   aiFitSummary?: { strengths: string; concerns: string; recommendedNextStep: string } | null;
   tags?: string[];
   viewedAt?: string | null;
+  withdrawnAt?: string | null;
   screening?: { id: string; status: string; overallScore: number | null; report: InterviewReport | null } | null;
   // Multi-select for the list view's bulk-action bar — omitted entirely on
   // Kanban cards, where drag-and-drop already covers single-card movement.
@@ -215,6 +216,7 @@ export default function ApplicantRow({
             {gender && <span className="text-[11px] text-ink/30">· {gender}</span>}
             {interviewRound > 0 && <span className="text-[11px] text-ink/30">· Round {interviewRound}</span>}
             {localViewedAt && <span className="text-[11px] text-teal/70">· Seen</span>}
+            {withdrawnAt && <span className="text-[11px] font-semibold text-coral">· Withdrawn</span>}
             {tags && tags.length > 0 && tags.map((tag) => (
               <span key={tag} className="font-mono text-[9.5px] font-semibold px-1.5 py-0.5 rounded bg-gold/10 text-gold-deep">{tag}</span>
             ))}
