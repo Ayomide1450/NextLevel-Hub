@@ -142,6 +142,62 @@ deliberate, to avoid a new signup/API key/cost. `SupportConversation` / `Support
 customer-to-admin support; `ApplicationMessage` is the analogous but separate thread scoped to one
 recruiter/candidate application (not general chat).
 
+### Internal admin team chat platform
+
+`/admin/team-chat` is a real multi-channel/DM chat platform (`Channel`, `ChannelMember`,
+`ChannelMessage`, `ChannelMessageReaction`, `ChannelAttachment`, `AdminTask`/`AdminTaskComment` in
+`prisma/schema.prisma`) — it replaced an earlier single-shared-channel scaffold (`AdminMessage`) via a
+clean-cutover schema change rather than a data migration, since only test messages existed at the time.
+Distinct from the customer-facing support chat above. Same polling-based pattern as everywhere else in
+this app, no realtime service: every client component (`ChannelView.tsx`, `ThreadPanel.tsx`) does
+full-list GET + POST-append on a `setInterval`.
+
+**Channel structure follows rank, not invented departments** — this app has no department concept
+anywhere. Five built-in channels are seeded via `prisma/seed-team-chat-channels.ts` (`general`,
+`announcements`, `managers`, `masters`, `web-master`), gated by `Channel.minRank` and `hasAdminRank()`
+exactly like every other rank check in the app; `announcements` is read-for-everyone but
+post-for-Manager+ only (route-level gate in `POST /api/admin/channels/[id]/messages`, mirroring the
+existing Announcement broadcast feature's rank gate). MANAGER+ can also create arbitrary custom channels
+and DMs (`isCustom`/`isDm` on `Channel`), which are gated purely by an explicit `ChannelMember` row rather
+than rank — there is no rank that grants access to a private channel/DM someone wasn't invited into. See
+`src/lib/channel-access.ts` for the single shared visibility check (`getAccessibleChannel`) every
+channel/message/attachment/task route calls.
+
+Threads are just `ChannelMessage` rows with `parentMessageId` set (a self-relation, no separate model);
+reactions are one row per `(messageId, adminId, emoji)` rather than a JSON blob, so toggling is a plain
+upsert/delete instead of a read-modify-write race. Messages are soft-deleted (`deletedAt`, content
+blanked) — anyone can delete their own, MANAGER+ can delete anyone's (audit-logged via
+`logAdminAction`), matching this app's no-hard-delete convention elsewhere. Files (images/video/PDF/
+Word/Excel, 25MB cap) go through a new `team-chat-files` Supabase bucket (`uploadTeamChatFile` in
+`src/lib/supabase.ts`, following the same private-bucket-plus-signed-URL shape as
+`application-documents`), validated through the existing `matchesDeclaredType` + `checkFileReputation`
+chain. `AdminTask` is a lightweight action-item tracker (TODO/IN_PROGRESS/WAITING_REVIEW/COMPLETED/
+CANCELLED) that reuses the same `ChannelAttachment` model for its own attachments — MANAGER+ create and
+assign, the assignee can only change `status` on their own task.
+
+Unread state is a per-`ChannelMember.lastReadAt` sliding cursor (replacing the old single
+`AdminUser.lastReadAdminMessageAt` column) — same "created after the cursor" trick digest emails use, just
+keyed per channel instead of one column on the admin row. `AdminShellClient` polls the aggregate
+`/api/admin/channels/unread` panel-wide (not just on the team-chat page) so a sidebar badge and an audible
+ring (`src/lib/ring-tone.ts`, the same synthesized tone Live Chat uses) fire once per channel that gets a
+new message while the admin isn't actively viewing it, regardless of which admin page is open. `HelpWidget`
+(the customer help assistant) is explicitly hidden on `/admin/*` routes — it's rendered from the root
+layout for every route, but admins use Team Chat instead.
+
+**Explicitly out of scope for now** (see the handoff/plan history for the full reasoning): voice/video
+calls, screen sharing, and meeting recording — if built, these should be a third-party embed (Daily.co/
+LiveKit/Jitsi) rather than in-house WebRTC, since this app has zero realtime media infrastructure today.
+AI features (summaries, smart search, draft replies, translation) should route through `src/lib/ai.ts`'s
+existing multi-provider fallback when built. Meeting scheduling/calendar, admin-specific device/session
+management (`TrustedDevice`/`LoginVerificationCode` are hard-FK'd to `User` only today, not polymorphic),
+and file version history are all undesigned greenfield work, not partially-built gaps.
+
+Every admin account now requires a profile photo (`AdminUser.image`, uploaded via
+`/api/admin/profile/avatar` into the same Supabase `avatars` bucket `uploadAvatar()` already serves for
+customer accounts). `AdminShellClient` redirects any admin without one to `/admin/profile` until they set
+one — enforced client-side in the shell, not the DB, since the column has to stay nullable for admins who
+haven't uploaded yet.
+
 ### Directory map
 
 - `src/app/(auth)/*` — public login/signup/password-reset pages

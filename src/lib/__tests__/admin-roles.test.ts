@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { hasAdminRank } from "@/lib/admin-roles";
+import { hasAdminRank, resolveDisplayName } from "@/lib/admin-roles";
 
 describe("hasAdminRank", () => {
   it("allows a role to act at its own rank", () => {
@@ -28,5 +28,17 @@ describe("hasAdminRank", () => {
     // Case matters — this catches a regression where "staff" (lowercase, e.g.
     // from an un-normalized form input) would silently fail every check.
     expect(hasAdminRank("staff", "STAFF")).toBe(false);
+  });
+});
+
+describe("resolveDisplayName", () => {
+  it("prefers the display name when one is set", () => {
+    expect(resolveDisplayName({ name: "Samuel Okonkwo", displayName: "Sam" })).toBe("Sam");
+  });
+
+  it("falls back to the full name when displayName is null, undefined, or blank", () => {
+    expect(resolveDisplayName({ name: "Samuel Okonkwo", displayName: null })).toBe("Samuel Okonkwo");
+    expect(resolveDisplayName({ name: "Samuel Okonkwo" })).toBe("Samuel Okonkwo");
+    expect(resolveDisplayName({ name: "Samuel Okonkwo", displayName: "   " })).toBe("Samuel Okonkwo");
   });
 });

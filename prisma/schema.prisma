@@ -58,6 +58,194 @@ model AdminUser {
   // runs on nearly every admin page load and API call. Throttled there to at
   // most once/minute per admin so this doesn't add a write to every request.
   lastActiveAt DateTime?
+
+  // Every admin is now required to set a profile photo (enforced by a
+  // redirect-to-/admin/profile gate in the dashboard shell, not a DB
+  // constraint — existing admins have `image: null` until they upload one,
+  // so this has to stay nullable). Stored the same way as User.image: a
+  // permanent public URL in the "avatars" Supabase bucket via uploadAvatar().
+  image String?
+
+  // Preferred display name — how the admin wants to appear in team chat
+  // (e.g. "Sam" instead of legal name "Samuel Okonkwo"). Falls back to
+  // `name` everywhere it's shown when unset; see resolveDisplayName() in
+  // admin-roles.ts.
+  displayName String?
+}
+
+// ---------------------------------------------------------------------------
+// Internal team chat platform — replaces the earlier single-channel
+// AdminMessage scaffold with real multi-channel/DM structure. Built-in
+// channels (general/announcements/managers/masters/web-master) mirror the
+// real AdminRole hierarchy 1:1 — this app has no department concept anywhere,
+// so channel structure follows rank instead of inventing org units. Custom
+// channels and DMs are gated purely by ChannelMember rows (explicit
+// invite-only membership), not by rank, so private conversations stay
+// invisible to anyone not added.
+//
+// Read state is a per-membership sliding cursor (ChannelMember.lastReadAt),
+// the same "unread = created after this timestamp" idiom used everywhere
+// else in this schema (NotificationSubscription.lastSentAt), just keyed per
+// channel instead of one column on AdminUser.
+model Channel {
+  id            String    @id @default(cuid())
+  slug          String?   @unique // "general" | "announcements" | "managers" | "masters" | "web-master" — null for custom/DM channels
+  name          String
+  topic         String?
+  isCustom      Boolean   @default(false)
+  isDm          Boolean   @default(false) // true for 1:1/group DMs — never shown in the channel browser, only under "Direct Messages"
+  minRank       AdminRole? // built-in channels only: minimum rank that can even see this channel exists. Null for custom/DM channels, which rely on ChannelMember instead.
+  createdById   String?
+  createdByName String?
+  archivedAt    DateTime? // soft — matches this app's no-hard-delete convention (e.g. Opportunity.deletedAt)
+  createdAt     DateTime  @default(now())
+
+  members     ChannelMember[]
+  messages    ChannelMessage[]
+
+  @@index([isCustom, archivedAt])
+}
+
+// Explicit join table required once custom/DM channels exist. For built-in
+// rank-gated channels this row is created lazily on first visit (not
+// pre-seeded for every admin), so it doubles as the per-channel read cursor
+// without a backfill step whenever a new admin is created.
+model ChannelMember {
+  id         String    @id @default(cuid())
+  channelId  String
+  channel    Channel   @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  adminId    String
+  adminName  String    // denormalized so the member list renders without a join
+  role       String    @default("MEMBER") // "MEMBER" | "OWNER" — OWNER = channel creator, only one who can rename/archive beyond normal rank privileges
+  lastReadAt DateTime? // null = never opened
+  mutedAt    DateTime? // per-channel "don't ring me for this one"
+  joinedAt   DateTime  @default(now())
+
+  @@unique([channelId, adminId])
+  @@index([adminId])
+}
+
+// senderId/senderName/senderRole stay denormalized plain columns (same
+// reasoning as Opportunity.postedByAdminName) so history survives an admin
+// being removed. parentMessageId is the thread/reply mechanism — a
+// self-relation, not a separate model. pinnedAt/deletedAt/editedAt are all
+// in-place markers (no separate Pin/history table — a message is pinned or
+// isn't, and a soft-deleted message's content is blanked, not the row
+// removed, so a reference mid-poll doesn't 404).
+model ChannelMessage {
+  id                String    @id @default(cuid())
+  channelId         String
+  channel           Channel   @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  senderId          String
+  senderName        String
+  senderRole        AdminRole
+  content           String
+  parentMessageId   String?
+  parentMessage     ChannelMessage?  @relation("ThreadReplies", fields: [parentMessageId], references: [id], onDelete: Cascade)
+  replies           ChannelMessage[] @relation("ThreadReplies")
+  mentionedAdminIds String[] @default([]) // @mention targets parsed at send time — a plain array is enough unless per-mention lifecycle is ever needed
+  pinnedAt          DateTime?
+  pinnedById        String?
+  pinnedByName      String?
+  editedAt          DateTime?
+  deletedAt         DateTime? // soft delete — content is blanked by the route, row stays
+  deletedById       String?
+  createdAt         DateTime  @default(now())
+
+  attachments ChannelAttachment[]
+  reactions   ChannelMessageReaction[]
+
+  @@index([channelId, createdAt])
+  @@index([parentMessageId])
+  @@index([channelId, pinnedAt])
+}
+
+// One row per (message, admin, emoji) rather than a JSON blob — makes
+// "did I already react" a single indexed lookup and toggling a plain
+// upsert/delete instead of a read-modify-write race on an array column.
+model ChannelMessageReaction {
+  id        String   @id @default(cuid())
+  messageId String
+  message   ChannelMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  adminId   String
+  adminName String
+  emoji     String   // free string, no fixed enum — matches this app's free-string-discriminator convention (e.g. Notification.type)
+  createdAt DateTime @default(now())
+
+  @@unique([messageId, adminId, emoji])
+  @@index([messageId])
+}
+
+// Generic attachment row shared by both channel messages and tasks —
+// messageId/taskId are optional and mutually exclusive by route-level
+// convention (not a DB constraint). channelId is always set even for a task
+// attachment so a channel's "Files" tab can query with one indexed lookup
+// instead of joining through two different parent tables.
+model ChannelAttachment {
+  id             String    @id @default(cuid())
+  messageId      String?
+  message        ChannelMessage? @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  taskId         String?
+  task           AdminTask? @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  channelId      String
+  storagePath    String    // Supabase "team-chat-files" bucket path, e.g. `${channelId}/${cuid()}.${ext}`
+  filename       String    // original filename for display only — never used to derive the storage path
+  contentType    String
+  sizeBytes      Int
+  uploadedById   String
+  uploadedByName String
+  createdAt      DateTime  @default(now())
+
+  @@index([channelId, createdAt])
+  @@index([messageId])
+  @@index([taskId])
+}
+
+enum AdminTaskStatus {
+  TODO
+  IN_PROGRESS
+  WAITING_REVIEW
+  COMPLETED
+  CANCELLED
+}
+
+// Lightweight task/action-item tracker — assignedTo/createdBy are
+// denormalized (same reasoning as everywhere else in this schema: survives
+// an admin being deleted). channelId/sourceMessageId are plain strings, not
+// relations, so archiving a channel never cascades into deleting its tasks.
+model AdminTask {
+  id             String          @id @default(cuid())
+  title          String
+  description    String?
+  status         AdminTaskStatus @default(TODO)
+  assignedToId   String?
+  assignedToName String?
+  createdById    String
+  createdByName  String
+  channelId      String?
+  sourceMessageId String?
+  dueDate        DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  comments    AdminTaskComment[]
+  attachments ChannelAttachment[]
+
+  @@index([assignedToId, status])
+  @@index([channelId])
+  @@index([status, dueDate])
+}
+
+model AdminTaskComment {
+  id        String   @id @default(cuid())
+  taskId    String
+  task      AdminTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  authorId  String
+  authorName String
+  content   String
+  createdAt DateTime @default(now())
+
+  @@index([taskId, createdAt])
 }
 
 enum OpportunityCategory {

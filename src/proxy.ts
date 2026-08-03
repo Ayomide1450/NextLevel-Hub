@@ -70,6 +70,11 @@ export default auth(async (req) => {
   const requestHeaders = new Headers(req.headers);
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("Content-Security-Policy", cspHeader);
+  // Server Components have no direct pathname API (unlike usePathname on the
+  // client) — this is the standard workaround: middleware forwards it as a
+  // request header, read back via next/headers in the /admin layout so the
+  // profile-photo mandate can redirect server-side instead of only client-side.
+  requestHeaders.set("x-pathname", pathname);
 
   // Maintenance mode — checked first, before anything else. Toggled from
   // /admin/settings (see src/lib/site-config.ts), which writes to Postgres

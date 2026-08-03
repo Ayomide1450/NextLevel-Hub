@@ -10,6 +10,7 @@ import {
   Megaphone,
   Mail,
   MessageCircle,
+  MessageSquareText,
   Flag,
   BadgeCheck,
   KeyRound,
@@ -26,6 +27,7 @@ import {
   Settings,
   Video,
   History,
+  UserRound,
 } from "lucide-react";
 import { hasAdminRank, type AdminRole } from "@/lib/admin-roles";
 
@@ -40,10 +42,12 @@ export default function AdminSidebar({
   role,
   onNavigate,
   waitingCount = 0,
+  teamChatUnread = 0,
 }: {
   role: AdminRole;
   onNavigate?: () => void;
   waitingCount?: number;
+  teamChatUnread?: number;
 }) {
   const pathname = usePathname();
 
@@ -65,6 +69,7 @@ export default function AdminSidebar({
     { href: "/admin/company-verifications", label: "Company Verifications", icon: BadgeCheck, minRank: "MANAGER" as AdminRole },
     { href: "/admin/2fa", label: "Two-Factor Auth", icon: KeyRound, minRank: "STAFF" as AdminRole },
     { href: "/admin/live-chat", label: "Live Chat", icon: MessageCircle, minRank: "STAFF" as AdminRole },
+    { href: "/admin/team-chat", label: "Team Chat", icon: MessageSquareText, minRank: "STAFF" as AdminRole },
     { href: "/admin/campaigns", label: "Campaigns", icon: Send, minRank: "STAFF" as AdminRole },
     { href: "/admin/reports", label: "Reports", icon: BarChart3, minRank: "MANAGER" as AdminRole },
     { href: "/admin/payments", label: "Payments", icon: CreditCard, minRank: "MANAGER" as AdminRole },
@@ -104,18 +109,35 @@ export default function AdminSidebar({
                     {waitingCount}
                   </span>
                 )}
+                {item.href === "/admin/team-chat" && teamChatUnread > 0 && (
+                  <span className="ml-auto bg-teal text-white text-[10px] font-bold rounded-full w-5 h-5 flex items-center justify-center">
+                    {teamChatUnread > 9 ? "9+" : teamChatUnread}
+                  </span>
+                )}
               </Link>
             );
           })}
       </nav>
 
-      <button
-        onClick={() => signOut({ callbackUrl: "/admin/login" })}
-        className="flex items-center gap-2.5 px-3 py-2.5 text-sm text-white/50 hover:text-coral border-t border-white/10 pt-4 mt-4"
-      >
-        <LogOut size={16} />
-        Log out
-      </button>
+      <div className="border-t border-white/10 pt-4 mt-4">
+        <Link
+          href="/admin/profile"
+          onClick={onNavigate}
+          className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium mb-0.5 ${
+            pathname === "/admin/profile" ? "bg-white/10 text-white" : "text-white/60 hover:text-white"
+          }`}
+        >
+          <UserRound size={16} />
+          My Profile
+        </Link>
+        <button
+          onClick={() => signOut({ callbackUrl: "/admin/login" })}
+          className="flex items-center gap-2.5 px-3 py-2.5 text-sm text-white/50 hover:text-coral"
+        >
+          <LogOut size={16} />
+          Log out
+        </button>
+      </div>
     </aside>
   );
 }
