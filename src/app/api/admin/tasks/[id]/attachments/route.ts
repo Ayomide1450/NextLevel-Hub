@@ -55,7 +55,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     uploadResult = await uploadTeamChatFile(pathScope, file);
   } catch (err) {
     if (err instanceof FileValidationError) return NextResponse.json({ error: err.message }, { status: 400 });
-    return NextResponse.json({ error: err instanceof Error ? err.message : "Upload failed." }, { status: 400 });
+    console.error("Task attachment upload error:", err);
+    return NextResponse.json({ error: "Upload failed. Please try again." }, { status: 400 });
   }
 
   const attachment = await prisma.channelAttachment.create({

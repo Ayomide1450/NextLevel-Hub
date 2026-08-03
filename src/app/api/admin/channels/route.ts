@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { hasAdminRank, resolveDisplayName } from "@/lib/admin-roles";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 const MAX_NAME_LENGTH = 80;
 const MAX_TOPIC_LENGTH = 200;
@@ -94,6 +95,11 @@ export async function GET() {
 export async function POST(request: Request) {
   const admin = await getVerifiedAdmin("MANAGER");
   if (!admin) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
+  const { allowed, retryAfterMs } = await checkRateLimit(`channel-create:${admin.id}`, 10, 60 * 60_000);
+  if (!allowed) {
+    return NextResponse.json({ error: "You're creating channels too quickly — slow down a bit.", retryAfterMs }, { status: 429 });
+  }
 
   const body = await request.json();
   const name = typeof body?.name === "string" ? body.name.trim() : "";
