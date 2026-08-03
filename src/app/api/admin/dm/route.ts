@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
+import { resolveDisplayName } from "@/lib/admin-roles";
 
 const MAX_GROUP_SIZE = 10; // sane cap — the spec doesn't restrict group DM size, but unbounded growth isn't a real use case for an internal admin team
 
@@ -91,7 +92,7 @@ export async function POST(request: Request) {
 
   const participants = await prisma.adminUser.findMany({
     where: { id: { in: otherIds } },
-    select: { id: true, name: true },
+    select: { id: true, name: true, displayName: true },
   });
   if (participants.length !== otherIds.length) {
     return NextResponse.json({ error: "One or more admins weren't found." }, { status: 404 });
@@ -112,14 +113,14 @@ export async function POST(request: Request) {
 
   const channel = await prisma.channel.create({
     data: {
-      name: participants.map((p) => p.name).join(", "),
+      name: participants.map((p) => resolveDisplayName(p)).join(", "),
       isDm: true,
       createdById: admin.id,
-      createdByName: admin.name,
+      createdByName: resolveDisplayName(admin),
       members: {
         create: [
-          { adminId: admin.id, adminName: admin.name },
-          ...participants.map((p) => ({ adminId: p.id, adminName: p.name })),
+          { adminId: admin.id, adminName: resolveDisplayName(admin) },
+          ...participants.map((p) => ({ adminId: p.id, adminName: resolveDisplayName(p) })),
         ],
       },
     },

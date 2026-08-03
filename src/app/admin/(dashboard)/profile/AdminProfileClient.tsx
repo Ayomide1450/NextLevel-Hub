@@ -1,8 +1,8 @@
 "use client";
 import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { UserRound, UploadCloud } from "lucide-react";
-import type { AdminRole } from "@/lib/admin-roles";
+import { UserRound, UploadCloud, Pencil, Check, X } from "lucide-react";
+import { ROLE_DOT, type AdminRole } from "@/lib/admin-roles";
 
 const ROLE_LABEL: Record<AdminRole, string> = {
   STAFF: "Staff",
@@ -15,16 +15,23 @@ export default function AdminProfileClient({
   name,
   role,
   initialImage,
+  initialDisplayName,
 }: {
   name: string;
   role: AdminRole;
   initialImage: string | null;
+  initialDisplayName: string | null;
 }) {
   const router = useRouter();
   const [image, setImage] = useState(initialImage);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const [displayName, setDisplayName] = useState(initialDisplayName ?? "");
+  const [editingDisplayName, setEditingDisplayName] = useState(false);
+  const [displayNameDraft, setDisplayNameDraft] = useState(initialDisplayName ?? "");
+  const [savingDisplayName, setSavingDisplayName] = useState(false);
 
   async function handleFile(file: File) {
     setError("");
@@ -44,6 +51,25 @@ export default function AdminProfileClient({
     }
   }
 
+  async function saveDisplayName() {
+    setSavingDisplayName(true);
+    try {
+      const res = await fetch("/api/admin/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ displayName: displayNameDraft }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setDisplayName(data.displayName ?? "");
+        setEditingDisplayName(false);
+        router.refresh(); // so chat/sidebar pick up the new name on next render
+      }
+    } finally {
+      setSavingDisplayName(false);
+    }
+  }
+
   return (
     <div className="bg-white border border-line rounded-2xl p-6 max-w-md">
       <div className="flex items-center gap-5 mb-5">
@@ -55,9 +81,47 @@ export default function AdminProfileClient({
             <UserRound size={32} className="text-ink/30" />
           )}
         </div>
-        <div>
-          <div className="text-sm font-semibold text-ink">{name}</div>
-          <div className="text-xs text-ink/50">{ROLE_LABEL[role]}</div>
+        <div className="min-w-0">
+          <div className="text-sm font-semibold text-ink truncate">{name}</div>
+
+          {editingDisplayName ? (
+            <div className="flex items-center gap-1.5 mt-1">
+              <input
+                value={displayNameDraft}
+                onChange={(e) => setDisplayNameDraft(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && saveDisplayName()}
+                placeholder="What should we call you?"
+                maxLength={40}
+                autoFocus
+                className="text-xs border border-line-2 rounded-md px-2 py-1 w-36"
+              />
+              <button onClick={saveDisplayName} disabled={savingDisplayName} className="text-teal shrink-0">
+                <Check size={14} />
+              </button>
+              <button
+                onClick={() => {
+                  setDisplayNameDraft(displayName);
+                  setEditingDisplayName(false);
+                }}
+                className="text-ink/40 shrink-0"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          ) : (
+            <button
+              onClick={() => setEditingDisplayName(true)}
+              className="flex items-center gap-1 text-xs text-ink/50 hover:text-ink mt-0.5"
+            >
+              Display Name: {displayName || <span className="italic text-ink/35">not set</span>}
+              <Pencil size={11} className="shrink-0" />
+            </button>
+          )}
+
+          <div className="flex items-center gap-1.5 mt-1">
+            <span className={`w-2 h-2 rounded-full shrink-0 ${ROLE_DOT[role]}`} />
+            <span className="text-xs text-ink/50">{ROLE_LABEL[role]}</span>
+          </div>
         </div>
       </div>
 

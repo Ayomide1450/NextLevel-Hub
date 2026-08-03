@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
-import { hasAdminRank } from "@/lib/admin-roles";
+import { hasAdminRank, resolveDisplayName } from "@/lib/admin-roles";
 
 const MAX_NAME_LENGTH = 80;
 const MAX_TOPIC_LENGTH = 200;
@@ -107,7 +107,7 @@ export async function POST(request: Request) {
   if (topic && topic.length > MAX_TOPIC_LENGTH) return NextResponse.json({ error: "Topic is too long." }, { status: 400 });
 
   const invitees = memberAdminIds.length
-    ? await prisma.adminUser.findMany({ where: { id: { in: memberAdminIds } }, select: { id: true, name: true } })
+    ? await prisma.adminUser.findMany({ where: { id: { in: memberAdminIds } }, select: { id: true, name: true, displayName: true } })
     : [];
 
   const channel = await prisma.channel.create({
@@ -116,11 +116,11 @@ export async function POST(request: Request) {
       topic,
       isCustom: true,
       createdById: admin.id,
-      createdByName: admin.name,
+      createdByName: resolveDisplayName(admin),
       members: {
         create: [
-          { adminId: admin.id, adminName: admin.name, role: "OWNER" },
-          ...invitees.map((i) => ({ adminId: i.id, adminName: i.name, role: "MEMBER" })),
+          { adminId: admin.id, adminName: resolveDisplayName(admin), role: "OWNER" },
+          ...invitees.map((i) => ({ adminId: i.id, adminName: resolveDisplayName(i), role: "MEMBER" })),
         ],
       },
     },

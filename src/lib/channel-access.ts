@@ -1,8 +1,8 @@
 import { prisma } from "@/lib/prisma";
-import { hasAdminRank, type AdminRole } from "@/lib/admin-roles";
+import { hasAdminRank, resolveDisplayName, type AdminRole } from "@/lib/admin-roles";
 import type { Channel } from "@prisma/client";
 
-type Admin = { id: string; role: AdminRole; name: string };
+type Admin = { id: string; role: AdminRole; name: string; displayName?: string | null };
 
 /**
  * Central visibility check for every channel/message/attachment/task route.
@@ -36,7 +36,7 @@ export async function ensureMembership(channelId: string, admin: Admin): Promise
   await prisma.channelMember.upsert({
     where: { channelId_adminId: { channelId, adminId: admin.id } },
     update: {},
-    create: { channelId, adminId: admin.id, adminName: admin.name },
+    create: { channelId, adminId: admin.id, adminName: resolveDisplayName(admin) },
   });
 }
 

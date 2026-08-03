@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
-import { hasAdminRank } from "@/lib/admin-roles";
+import { hasAdminRank, resolveDisplayName } from "@/lib/admin-roles";
 import { logAdminAction } from "@/lib/admin-audit";
 
 const MAX_TITLE_LENGTH = 200;
@@ -49,10 +49,10 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     if ("assignedToId" in (body ?? {})) {
       const assignedToId = typeof body.assignedToId === "string" ? body.assignedToId : null;
       if (assignedToId) {
-        const assignee = await prisma.adminUser.findUnique({ where: { id: assignedToId }, select: { name: true } });
+        const assignee = await prisma.adminUser.findUnique({ where: { id: assignedToId }, select: { name: true, displayName: true } });
         if (!assignee) return NextResponse.json({ error: "Assignee not found." }, { status: 404 });
         data.assignedToId = assignedToId;
-        data.assignedToName = assignee.name;
+        data.assignedToName = resolveDisplayName(assignee);
       } else {
         data.assignedToId = null;
         data.assignedToName = null;

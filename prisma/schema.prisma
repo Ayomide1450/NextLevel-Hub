@@ -65,6 +65,12 @@ model AdminUser {
   // so this has to stay nullable). Stored the same way as User.image: a
   // permanent public URL in the "avatars" Supabase bucket via uploadAvatar().
   image String?
+
+  // Preferred display name — how the admin wants to appear in team chat
+  // (e.g. "Sam" instead of legal name "Samuel Okonkwo"). Falls back to
+  // `name` everywhere it's shown when unset; see resolveDisplayName() in
+  // admin-roles.ts.
+  displayName String?
 }
 
 // ---------------------------------------------------------------------------

@@ -4,6 +4,7 @@ import { useSession } from "next-auth/react";
 import { Send, Paperclip, Pin, MoreHorizontal, Pencil, Trash2, MessageSquareText, Search, Users, ListTodo, X, FileText, Image as ImageIcon, Video } from "lucide-react";
 import type { ChannelMessage } from "./types";
 import { ROLE_LABEL } from "./types";
+import { ROLE_DOT } from "@/lib/admin-roles";
 import ThreadPanel from "./ThreadPanel";
 import ChannelFilesTab from "./ChannelFilesTab";
 import ChannelMembersModal from "./ChannelMembersModal";
@@ -219,17 +220,27 @@ export default function ChannelView({
         <ChannelFilesTab channelId={channel.id} />
       ) : (
         <>
-          <div className="flex-1 overflow-y-auto p-4 space-y-3">
+          <div className="flex-1 overflow-y-auto p-4 space-y-0.5">
             {messages.length === 0 && <p className="text-xs text-ink/40">No messages yet — say hello.</p>}
-            {messages.map((m) => {
+            {messages.map((m, index) => {
               const own = m.senderId === selfId;
               const isPinned = !!m.pinnedAt;
               const isDeleted = !!m.deletedAt;
+              // Consecutive messages from the same sender within 5 minutes are
+              // grouped: no repeated name/role header, tighter spacing — the
+              // same visual convention Slack/Teams use to cut down clutter.
+              const prev = messages[index - 1];
+              const grouped =
+                !!prev &&
+                prev.senderId === m.senderId &&
+                new Date(m.createdAt).getTime() - new Date(prev.createdAt).getTime() < 5 * 60 * 1000;
               return (
-                <div key={m.id} className={`group max-w-[75%] ${own ? "ml-auto" : ""}`}>
-                  {!own && (
-                    <div className="text-[11px] text-ink/50 font-semibold mb-0.5">
-                      {m.senderName} <span className="font-normal text-ink/35">· {ROLE_LABEL[m.senderRole] ?? m.senderRole}</span>
+                <div key={m.id} className={`group max-w-[65%] ${own ? "ml-auto" : ""} ${grouped ? "mt-0.5" : "mt-3"}`}>
+                  {!own && !grouped && (
+                    <div className="flex items-center gap-1.5 text-[11px] text-ink/50 font-semibold mb-1">
+                      {m.senderName}
+                      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${ROLE_DOT[m.senderRole] ?? "bg-ink/30"}`} />
+                      <span className="font-normal text-ink/35">{ROLE_LABEL[m.senderRole] ?? m.senderRole}</span>
                     </div>
                   )}
                   <div className="relative">

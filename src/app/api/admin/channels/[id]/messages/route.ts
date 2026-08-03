@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { getAccessibleChannel, ensureMembership } from "@/lib/channel-access";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { hasAdminRank } from "@/lib/admin-roles";
+import { hasAdminRank, resolveDisplayName } from "@/lib/admin-roles";
 
 const MAX_MESSAGE_LENGTH = 4000;
 const PAGE_SIZE = 200; // matches the cap the single-channel Team Chat used, per-channel now instead of global
@@ -88,7 +88,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     data: {
       channelId: id,
       senderId: admin.id,
-      senderName: admin.name,
+      senderName: resolveDisplayName(admin),
       senderRole: admin.role,
       content: trimmed,
       parentMessageId,

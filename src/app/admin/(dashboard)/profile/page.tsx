@@ -13,7 +13,7 @@ export default async function AdminProfilePage() {
         A profile photo is now required for every admin account — it appears in the team chat and next to your
         actions in the audit log.
       </p>
-      <AdminProfileClient name={admin.name} role={admin.role} initialImage={admin.image} />
+      <AdminProfileClient name={admin.name} role={admin.role} initialImage={admin.image} initialDisplayName={admin.displayName} />
     </div>
   );
 }

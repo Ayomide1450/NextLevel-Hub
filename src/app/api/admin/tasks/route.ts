@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
-import { hasAdminRank } from "@/lib/admin-roles";
+import { hasAdminRank, resolveDisplayName } from "@/lib/admin-roles";
 import { logAdminAction } from "@/lib/admin-audit";
 import type { Prisma } from "@prisma/client";
 
@@ -57,9 +57,9 @@ export async function POST(request: Request) {
 
   let assignedToName: string | null = null;
   if (assignedToId) {
-    const assignee = await prisma.adminUser.findUnique({ where: { id: assignedToId }, select: { name: true } });
+    const assignee = await prisma.adminUser.findUnique({ where: { id: assignedToId }, select: { name: true, displayName: true } });
     if (!assignee) return NextResponse.json({ error: "Assignee not found." }, { status: 404 });
-    assignedToName = assignee.name;
+    assignedToName = resolveDisplayName(assignee);
   }
 
   const task = await prisma.adminTask.create({
@@ -69,7 +69,7 @@ export async function POST(request: Request) {
       assignedToId,
       assignedToName,
       createdById: admin.id,
-      createdByName: admin.name,
+      createdByName: resolveDisplayName(admin),
       channelId,
       sourceMessageId,
       dueDate,

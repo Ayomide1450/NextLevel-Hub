@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
-import { hasAdminRank } from "@/lib/admin-roles";
+import { hasAdminRank, resolveDisplayName } from "@/lib/admin-roles";
 import { uploadTeamChatFile, getTeamChatFileSignedUrl, isStorageConfigured } from "@/lib/supabase";
 import { checkFileReputation } from "@/lib/virus-scan";
 import { FileValidationError } from "@/lib/file-signature";
@@ -67,7 +67,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       contentType: uploadResult.contentType,
       sizeBytes: file.size,
       uploadedById: admin.id,
-      uploadedByName: admin.name,
+      uploadedByName: resolveDisplayName(admin),
     },
   });
 

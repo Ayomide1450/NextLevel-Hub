@@ -6,6 +6,7 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { uploadTeamChatFile, getTeamChatFileSignedUrl, isStorageConfigured } from "@/lib/supabase";
 import { checkFileReputation } from "@/lib/virus-scan";
 import { FileValidationError } from "@/lib/file-signature";
+import { resolveDisplayName } from "@/lib/admin-roles";
 
 const MAX_CONTENT_LENGTH = 4000;
 
@@ -61,7 +62,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     data: {
       channelId: id,
       senderId: admin.id,
-      senderName: admin.name,
+      senderName: resolveDisplayName(admin),
       senderRole: admin.role,
       content,
     },
@@ -76,7 +77,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       contentType: uploadResult.contentType,
       sizeBytes: file.size,
       uploadedById: admin.id,
-      uploadedByName: admin.name,
+      uploadedByName: resolveDisplayName(admin),
     },
   });
 

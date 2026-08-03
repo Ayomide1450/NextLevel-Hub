@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
-import { hasAdminRank } from "@/lib/admin-roles";
+import { hasAdminRank, resolveDisplayName } from "@/lib/admin-roles";
 
 const MAX_COMMENT_LENGTH = 2000;
 
@@ -39,7 +39,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (content.length > MAX_COMMENT_LENGTH) return NextResponse.json({ error: "Comment is too long." }, { status: 400 });
 
   const comment = await prisma.adminTaskComment.create({
-    data: { taskId: id, authorId: admin.id, authorName: admin.name, content },
+    data: { taskId: id, authorId: admin.id, authorName: resolveDisplayName(admin), content },
   });
 
   return NextResponse.json({ comment });

@@ -12,3 +12,16 @@ export function hasAdminRank(role: string | undefined | null, minimum: AdminRole
   if (!role || !(role in RANK)) return false;
   return RANK[role as AdminRole] >= RANK[minimum];
 }
+
+/** The name an admin should appear under (team chat, member lists, task assignments) — their preferred display name if they've set one, else their full name. */
+export function resolveDisplayName(admin: { name: string; displayName?: string | null }): string {
+  return admin.displayName?.trim() || admin.name;
+}
+
+/** Rank → color, so a role badge/dot reads consistently on the profile page and next to chat messages. */
+export const ROLE_DOT: Record<string, string> = {
+  STAFF: "bg-ink/40",
+  MANAGER: "bg-teal",
+  MASTER: "bg-gold",
+  WEB_MASTER: "bg-coral",
+};

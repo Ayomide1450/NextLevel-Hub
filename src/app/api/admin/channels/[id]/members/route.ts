@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
-import { hasAdminRank } from "@/lib/admin-roles";
+import { hasAdminRank, resolveDisplayName } from "@/lib/admin-roles";
 import { getAccessibleChannel } from "@/lib/channel-access";
 import { logAdminAction } from "@/lib/admin-audit";
 
@@ -46,13 +46,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const targetId = typeof body?.adminId === "string" ? body.adminId : "";
   if (!targetId) return NextResponse.json({ error: "adminId is required." }, { status: 400 });
 
-  const target = await prisma.adminUser.findUnique({ where: { id: targetId }, select: { id: true, name: true } });
+  const target = await prisma.adminUser.findUnique({ where: { id: targetId }, select: { id: true, name: true, displayName: true } });
   if (!target) return NextResponse.json({ error: "Admin not found." }, { status: 404 });
 
   await prisma.channelMember.upsert({
     where: { channelId_adminId: { channelId: id, adminId: target.id } },
     update: {},
-    create: { channelId: id, adminId: target.id, adminName: target.name },
+    create: { channelId: id, adminId: target.id, adminName: resolveDisplayName(target) },
   });
 
   await logAdminAction({
@@ -61,7 +61,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     action: "ADD_CHANNEL_MEMBER",
     targetType: "Channel",
     targetId: id,
-    details: `Added ${target.name} to "${channel.name}"`,
+    details: `Added ${resolveDisplayName(target)} to "${channel.name}"`,
   });
 
   return NextResponse.json({ ok: true });
