@@ -13,5 +13,5 @@ export default async function AdminDashboardLayout({ children }: { children: Rea
   const admin = await getVerifiedAdmin();
   if (!admin) redirect("/admin/login");
 
-  return <AdminShellClient role={admin.role}>{children}</AdminShellClient>;
+  return <AdminShellClient role={admin.role} hasProfilePhoto={!!admin.image}>{children}</AdminShellClient>;
 }

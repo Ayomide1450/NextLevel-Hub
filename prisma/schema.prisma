@@ -58,6 +58,36 @@ model AdminUser {
   // runs on nearly every admin page load and API call. Throttled there to at
   // most once/minute per admin so this doesn't add a write to every request.
   lastActiveAt DateTime?
+
+  // Every admin is now required to set a profile photo (enforced by a
+  // redirect-to-/admin/profile gate in the dashboard shell, not a DB
+  // constraint — existing admins have `image: null` until they upload one,
+  // so this has to stay nullable). Stored the same way as User.image: a
+  // permanent public URL in the "avatars" Supabase bucket via uploadAvatar().
+  image String?
+
+  // Sliding read cursor for the internal admin team chat (AdminMessage
+  // below) — same pattern as NotificationSubscription.lastSentAt: "unread"
+  // is just "sent after this timestamp," no separate per-message read table
+  // needed. Null means this admin has never opened the team chat.
+  lastReadAdminMessageAt DateTime?
+}
+
+// Internal admin-to-admin messaging — one shared channel every Staff+ admin
+// posts to and reads (reports, status updates, handoffs), distinct from
+// SupportConversation/SupportMessage which is customer-facing live chat.
+// senderId/senderName/senderRole are plain columns rather than a relation to
+// AdminUser (same reasoning as Opportunity.postedByAdminName elsewhere) so
+// message history survives an admin account being removed later.
+model AdminMessage {
+  id         String    @id @default(cuid())
+  senderId   String
+  senderName String
+  senderRole AdminRole
+  content    String
+  createdAt  DateTime  @default(now())
+
+  @@index([createdAt])
 }
 
 enum OpportunityCategory {

@@ -142,6 +142,24 @@ deliberate, to avoid a new signup/API key/cost. `SupportConversation` / `Support
 customer-to-admin support; `ApplicationMessage` is the analogous but separate thread scoped to one
 recruiter/candidate application (not general chat).
 
+### Internal admin team chat
+
+`AdminMessage` (`/admin/team-chat`) is a single shared channel every Staff+ admin posts to and reads —
+reports, handoffs, status updates — distinct from the customer-facing support chat above. Same
+polling-based pattern, no realtime service. Unread state is a sliding read cursor
+(`AdminUser.lastReadAdminMessageAt`), the same "created after the cursor" trick digest emails use, rather
+than a per-message read table. `AdminShellClient` polls `/api/admin/messages/unread` panel-wide (not just
+on the team-chat page) so a badge on the sidebar and an audible ring (`src/lib/ring-tone.ts`, the same
+synthesized tone Live Chat uses) both fire regardless of which admin page is open. `HelpWidget` (the
+customer help assistant) is explicitly hidden on `/admin/*` routes — it's rendered from the root layout
+for every route, but admins use Team Chat instead.
+
+Every admin account now requires a profile photo (`AdminUser.image`, uploaded via
+`/api/admin/profile/avatar` into the same Supabase `avatars` bucket `uploadAvatar()` already serves for
+customer accounts). `AdminShellClient` redirects any admin without one to `/admin/profile` until they set
+one — enforced client-side in the shell, not the DB, since the column has to stay nullable for admins who
+haven't uploaded yet.
+
 ### Directory map
 
 - `src/app/(auth)/*` — public login/signup/password-reset pages

@@ -1,6 +1,7 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
 import { useSession } from "next-auth/react";
+import { usePathname } from "next/navigation";
 import { MessageCircleQuestion, X, Send, UserRound } from "lucide-react";
 import { renderSimpleMarkdown } from "@/lib/simple-markdown";
 
@@ -15,6 +16,7 @@ const POLL_INTERVAL_MS = 3000;
 
 export default function HelpWidget() {
   const { data: session } = useSession();
+  const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [turns, setTurns] = useState<Turn[]>([
@@ -125,6 +127,11 @@ export default function HelpWidget() {
       body: JSON.stringify({ content }),
     });
   }
+
+  // Customer-facing help chat only — admins get the internal Team Chat
+  // instead (see /admin/team-chat), so this widget shouldn't float over the
+  // admin panel at all, even though the root layout renders it globally.
+  if (pathname?.startsWith("/admin")) return null;
 
   return (
     <div className="fixed bottom-6 right-6 z-50">
