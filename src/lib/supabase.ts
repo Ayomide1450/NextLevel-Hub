@@ -249,6 +249,97 @@ export async function getContactAttachmentSignedUrl(
   return data.signedUrl;
 }
 
+const TEAM_CHAT_FILE_BUCKET = "team-chat-files";
+const MAX_TEAM_CHAT_FILE_SIZE = 25 * 1024 * 1024; // 25MB — comfortably covers images/PDFs/docs; anything bigger (long screen recordings etc.) should be linked externally instead of uploaded
+const TEAM_CHAT_ALLOWED_TYPES = [
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+  "video/mp4",
+  "video/webm",
+  "video/quicktime",
+  "application/pdf",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.ms-excel",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+];
+
+// Shared file storage for the internal Team Chat platform (channel messages
+// and task attachments both funnel through this one bucket — see
+// ChannelAttachment.channelId/messageId/taskId). Private like resumes/
+// application-documents, scoped by channelId rather than userId (an
+// attachment belongs to a channel's history, not any one admin's account),
+// signed URL generated fresh on read rather than stored permanently.
+// Images get the same re-encode treatment as everywhere else in this file;
+// videos/PDFs/docs are stored as-is behind matchesDeclaredType +
+// checkFileReputation (called by the route, not here, since virus-scan.ts
+// is a separate concern this module doesn't otherwise depend on).
+export async function uploadTeamChatFile(
+  channelId: string,
+  file: File
+): Promise<{ path: string; contentType: string }> {
+  if (file.size > MAX_TEAM_CHAT_FILE_SIZE) {
+    throw new Error("File must be under 25MB.");
+  }
+  if (!TEAM_CHAT_ALLOWED_TYPES.includes(file.type)) {
+    throw new Error("That file type isn't supported. Try an image, video, PDF, Word, or Excel file.");
+  }
+
+  const rawBuffer = Buffer.from(await file.arrayBuffer());
+  let uploadBuffer: Buffer;
+  let contentType: string;
+  let ext: string;
+  if (IMAGE_TYPES.has(file.type)) {
+    try {
+      uploadBuffer = await reencodeImage(rawBuffer, 2000);
+    } catch {
+      throw new FileValidationError("That file isn't a valid image.");
+    }
+    contentType = "image/png";
+    ext = "png";
+  } else {
+    // GIFs and videos aren't re-encoded (sharp doesn't preserve GIF
+    // animation, and video re-encoding is out of scope for this feature) —
+    // matchesDeclaredType still checks magic bytes where it recognizes the
+    // format, and passes unknown-but-allowlisted formats through.
+    if (!matchesDeclaredType(rawBuffer, file.type)) {
+      throw new FileValidationError("That file's contents don't match its declared type.");
+    }
+    uploadBuffer = rawBuffer;
+    contentType = file.type;
+    ext = safeExtension(file.name, "bin");
+  }
+
+  const supabase = getAdminClient();
+  const path = `${channelId}/${crypto.randomUUID()}.${ext}`;
+
+  const { error } = await supabase.storage
+    .from(TEAM_CHAT_FILE_BUCKET)
+    .upload(path, uploadBuffer, { contentType, upsert: false });
+
+  if (error) throw new Error(`File upload failed: ${error.message}`);
+  return { path, contentType };
+}
+
+export async function getTeamChatFileSignedUrl(storagePath: string): Promise<string | null> {
+  if (!isStorageConfigured()) return null;
+  const supabase = getAdminClient();
+  const { data, error } = await supabase.storage
+    .from(TEAM_CHAT_FILE_BUCKET)
+    .createSignedUrl(storagePath, 60 * 60);
+
+  if (error) return null;
+  return data.signedUrl;
+}
+
+export async function deleteTeamChatFile(storagePath: string): Promise<void> {
+  if (!isStorageConfigured()) return;
+  const supabase = getAdminClient();
+  await supabase.storage.from(TEAM_CHAT_FILE_BUCKET).remove([storagePath]);
+}
+
 const SESSION_REPLAY_BUCKET = "session-replays";
 
 // The rrweb event-stream JSON for one captured session (see

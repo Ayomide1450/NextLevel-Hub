@@ -5,12 +5,14 @@ import { MessageSquareText, X, BellOff } from "lucide-react";
 export default function AdminMessageBanner({
   count,
   latest,
+  channelId,
   muted,
   onToggleMute,
   onDismiss,
 }: {
   count: number;
   latest: { senderName: string; content: string } | null;
+  channelId?: string;
   muted: boolean;
   onToggleMute: () => void;
   onDismiss: () => void;
@@ -28,7 +30,7 @@ export default function AdminMessageBanner({
         </p>
       </div>
       <button
-        onClick={() => router.push("/admin/team-chat")}
+        onClick={() => router.push(channelId ? `/admin/team-chat?channel=${channelId}` : "/admin/team-chat")}
         className="bg-white text-teal text-xs font-semibold px-4 py-2 rounded-lg shrink-0"
       >
         View

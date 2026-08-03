@@ -1,6 +1,6 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Menu } from "lucide-react";
 import AdminSidebar from "./AdminSidebar";
 import IncomingCallBanner from "./IncomingCallBanner";
@@ -9,7 +9,7 @@ import { playRingTone } from "@/lib/ring-tone";
 import type { AdminRole } from "@/lib/admin-roles";
 
 type WaitingConversation = { id: string; userName: string; userEmail: string; createdAt: string };
-type LatestMessage = { senderName: string; content: string } | null;
+type ChannelUnread = { channelId: string; channelName: string; isDm: boolean; count: number; latest: { senderName: string; content: string; createdAt: string } | null };
 
 const POLL_INTERVAL_MS = 5000;
 const RE_RING_INTERVAL_MS = 15000; // still-unclaimed conversations ring again periodically, not just once on arrival
@@ -26,7 +26,9 @@ export default function AdminShellClient({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const router = useRouter();
+  const activeChannelId = pathname === "/admin/team-chat" ? searchParams.get("channel") : null;
   const [mobileOpen, setMobileOpen] = useState(false);
   const [waiting, setWaiting] = useState<WaitingConversation[]>([]);
   const [muted, setMuted] = useState(false);
@@ -35,13 +37,21 @@ export default function AdminShellClient({
   const mutedRef = useRef(muted);
   mutedRef.current = muted;
 
-  const [unreadMessages, setUnreadMessages] = useState(0);
-  const [latestMessage, setLatestMessage] = useState<LatestMessage>(null);
+  const [unreadChannels, setUnreadChannels] = useState<ChannelUnread[]>([]);
   const [messagesMuted, setMessagesMuted] = useState(false);
   const [messageBannerDismissed, setMessageBannerDismissed] = useState(false);
-  const knownUnreadCount = useRef(0);
+  const knownCountByChannel = useRef<Map<string, number>>(new Map());
   const messagesMutedRef = useRef(messagesMuted);
   messagesMutedRef.current = messagesMuted;
+  const activeChannelRef = useRef(activeChannelId);
+  activeChannelRef.current = activeChannelId;
+
+  const totalUnread = unreadChannels.reduce((sum, c) => sum + c.count, 0);
+  const mostRecent = unreadChannels.reduce<ChannelUnread | null>((latest, c) => {
+    if (!c.latest) return latest;
+    if (!latest || !latest.latest) return c;
+    return new Date(c.latest.createdAt) > new Date(latest.latest.createdAt) ? c : latest;
+  }, null);
 
   // Every admin must have a profile photo before using the rest of the
   // panel — redirect anywhere else back to /admin/profile until one is set.
@@ -82,27 +92,33 @@ export default function AdminShellClient({
     return () => clearInterval(interval);
   }, []);
 
-  // Separate poll for the admin team chat's unread count — deliberately a
-  // lightweight endpoint (count + latest only) rather than reusing the full
-  // message list, since this runs panel-wide on every admin page, not just
-  // the team chat page itself.
+  // Panel-wide poll for per-channel/DM unread counts — deliberately a
+  // lightweight aggregate endpoint (one query pass, not full message lists)
+  // since this runs on every admin page, not just the team chat page.
+  // Rings once per channel that crosses from 0→N (or increases) while the
+  // admin isn't actively viewing that specific channel right now.
   useEffect(() => {
     if (!hasProfilePhoto) return; // gated behind the profile-photo requirement above
     async function poll() {
       try {
-        const res = await fetch("/api/admin/messages/unread");
+        const res = await fetch("/api/admin/channels/unread");
         if (!res.ok) return;
         const data = await res.json();
-        const count: number = data.count ?? 0;
-        setUnreadMessages(count);
-        setLatestMessage(data.latest ?? null);
+        const channels: ChannelUnread[] = data.channels ?? [];
+        setUnreadChannels(channels);
 
-        const onTeamChatPage = window.location.pathname === "/admin/team-chat";
-        if (!messagesMutedRef.current && !onTeamChatPage && count > knownUnreadCount.current) {
+        let shouldRing = false;
+        for (const c of channels) {
+          const previous = knownCountByChannel.current.get(c.channelId) ?? 0;
+          const isViewingThisChannel = pathname === "/admin/team-chat" && activeChannelRef.current === c.channelId;
+          if (c.count > previous && !isViewingThisChannel) shouldRing = true;
+        }
+        knownCountByChannel.current = new Map(channels.map((c) => [c.channelId, c.count]));
+
+        if (shouldRing && !messagesMutedRef.current) {
           playRingTone();
           setMessageBannerDismissed(false);
         }
-        knownUnreadCount.current = count;
       } catch {
         // non-fatal — badge just won't update this cycle
       }
@@ -110,7 +126,7 @@ export default function AdminShellClient({
     poll();
     const interval = setInterval(poll, POLL_INTERVAL_MS);
     return () => clearInterval(interval);
-  }, [hasProfilePhoto]);
+  }, [hasProfilePhoto, pathname]);
 
   return (
     <div className="md:grid md:grid-cols-[220px_1fr] min-h-dvh bg-paper">
@@ -127,15 +143,16 @@ export default function AdminShellClient({
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <AdminSidebar role={role} onNavigate={() => setMobileOpen(false)} waitingCount={waiting.length} teamChatUnread={unreadMessages} />
+        <AdminSidebar role={role} onNavigate={() => setMobileOpen(false)} waitingCount={waiting.length} teamChatUnread={totalUnread} />
       </div>
 
       <div className="min-w-0">
         <IncomingCallBanner waiting={waiting} muted={muted} onToggleMute={() => setMuted((m) => !m)} />
-        {!messageBannerDismissed && pathname !== "/admin/team-chat" && (
+        {!messageBannerDismissed && mostRecent && (
           <AdminMessageBanner
-            count={unreadMessages}
-            latest={latestMessage}
+            count={totalUnread}
+            latest={mostRecent.latest}
+            channelId={mostRecent.channelId}
             muted={messagesMuted}
             onToggleMute={() => setMessagesMuted((m) => !m)}
             onDismiss={() => setMessageBannerDismissed(true)}
