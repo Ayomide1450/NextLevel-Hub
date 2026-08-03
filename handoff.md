@@ -19,15 +19,14 @@ of the other Claude session's `85ef680` with no conflicts. Two unrelated untrack
 working tree (`NextLevel-Hub-Production-Readiness-Report.pdf`, `NextLevel-Hub-Zoho-Reply-Template.html`)
 were deliberately left out of the commit — they predate this work and aren't part of it.
 
-Interactive browser verification of the login → team chat → ring → photo-gate flow was **not** completed
-(see Failed Attempts below). Everything else (server behavior, page rendering, gating logic) was verified
-via `curl`, direct HTML inspection, and code review.
+Interactive browser verification of the login → team chat → ring → photo-gate flow is now **complete**
+(this session). Full click-through, two-admin round trip, all passed — see section 7 below for details
+and for a real root cause on the earlier browser-automation failures (it was never an app bug).
 
-The local dev server that was running for testing has been **stopped** — a second Claude session was
-found to be actively working in this same repo directory with its own dev server running concurrently,
-and the two were racing on the same `.next` build cache (corrupted a generated, gitignored types file —
-harmless, but confirms real collision risk). Don't run a dev server here without checking whether that
-other session still has one up.
+The local dev server started for this session's testing has been **stopped** again afterwards. The repo
+was confirmed idle (no other node/dev-server processes, clean `git status`) before starting it this time,
+so there was no cache-collision risk this round — but the general caution from the prior session (don't
+run a second concurrent dev server against this checkout without checking) still stands.
 
 ## 3. Active files
 
@@ -103,12 +102,43 @@ Reference-only (not modified, but relevant precedent this work follows):
 
 ## 6. Next steps
 
-1. Log in as a real admin and manually click through: the `/admin/profile` redirect gate for a fresh
-   admin with no photo, uploading a photo, Team Chat send/receive between two admin sessions, and the
-   ring/badge/banner firing on a new message.
+1. ~~Log in as a real admin and manually click through...~~ **Done — see section 7.**
 2. Decide whether Team Chat should stay a single shared channel or later grow into per-admin DMs — current
    implementation is deliberately the simpler "one channel for everyone" design.
-3. Committed and pushed to `origin/dev` (`37892e8`) — open a PR into `main` when ready, per this repo's
-   normal workflow.
-4. Confirm with whoever is running the other concurrent Claude session before starting another local dev
-   server against this same checkout, to avoid another `.next` cache collision.
+3. Committed and pushed to `origin/dev` (`37892e8`, `553838b`) — open a PR into `main` when ready, per this
+   repo's normal workflow. No new code changes this session, so nothing further to commit.
+4. Confirm with whoever is running any other concurrent Claude session before starting another local dev
+   server against this same checkout, to avoid a `.next` cache collision.
+
+## 7. Interactive verification (this session)
+
+Created two temporary admins via a one-off script (`AdminUser.upsert`, deleted afterward along with their
+test messages — nothing left in the DB): `qa-verify-1` (WEB_MASTER, no photo, to test the gate) and
+`qa-verify-2` (STAFF, pre-set placeholder photo). Ran the dev server, drove Chrome through the full flow,
+and confirmed every piece works:
+
+- **Photo gate**: fresh WEB_MASTER admin with `image: null` logging in is redirected client-side to
+  `/admin/profile` from anywhere else in the panel; "You need a profile photo to continue" shown; after
+  uploading (`POST /api/admin/profile/avatar`, real Supabase URL returned), the gate clears and `/admin`
+  renders normally on next load.
+- **Team Chat**: sent a message as admin1 (`Aug 3, 12:47 PM`), confirmed it renders with sender
+  name/role. Logged in separately as admin2 — got the unread badge ("1") on the Team Chat nav item, and
+  the `AdminMessageBanner` fired at the top ("New team message — QA Verify One: ..."). Clicking the
+  banner's "View" button navigated to Team Chat, the message loaded, and the badge cleared (read cursor
+  advanced). Admin2 replied; logged back in as admin1 and got the banner for admin2's reply immediately —
+  confirms the sliding read-cursor and cross-admin notification both work correctly in both directions.
+- **HelpWidget**: not re-checked directly this session (already covered by code review + the `pathname`
+  check being trivially correct), but nothing in this session's testing contradicts it.
+
+**Root cause of the previous session's browser-login failures (not an app bug):** reproduced the exact
+symptom (email/password fields silently reverting to empty, native `GET` form submission instead of the
+React-handled POST) on `http://127.0.0.1:3000`. Server logs showed why: `⚠ Blocked cross-origin request to
+Next.js dev resource /_next/webpack-hmr from "127.0.0.1"` — Turbopack's dev client refuses HMR websocket
+connections from `127.0.0.1` unless it's added to `allowedDevOrigins`, and losing that connection was
+enough to make the login page's client-side form handling flaky/unhydrated-feeling (later clicks landed as
+plain native submits). Switching to `http://localhost:3000` for all further navigation fixed it completely
+— real React click handling, real `fetch` calls, no reverted fields, no reload loops. The earlier
+`localhost` concern (Chrome address-bar prediction hijacking navigation) turned out to only apply to
+*typing* a URL into the omnibox; it doesn't affect a browser-automation tool driving `navigate` directly.
+**Recommendation for next time**: always drive this app's dev server via `localhost`, not `127.0.0.1`,
+when doing interactive browser verification.
