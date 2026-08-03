@@ -13,9 +13,11 @@ Add an internal admin messaging platform to the admin panel:
 
 All code changes are written, typecheck/lint/test all pass, and the schema has already been pushed to the
 shared dev database via `npx prisma db push` (additive only — new nullable columns + one new table, no
-data loss). Nothing has been committed or staged to git — all changes are sitting as unstaged
-modifications / untracked files on the `dev` branch, per this repo's convention of not committing unless
-asked.
+data loss). Committed and pushed to `origin/dev` as commit `37892e8` ("Add internal admin team chat,
+required profile photos, and hide customer help widget from admin panel"), fast-forwarded cleanly on top
+of the other Claude session's `85ef680` with no conflicts. Two unrelated untracked files present in the
+working tree (`NextLevel-Hub-Production-Readiness-Report.pdf`, `NextLevel-Hub-Zoho-Reply-Template.html`)
+were deliberately left out of the commit — they predate this work and aren't part of it.
 
 Interactive browser verification of the login → team chat → ring → photo-gate flow was **not** completed
 (see Failed Attempts below). Everything else (server behavior, page rendering, gating logic) was verified
@@ -106,7 +108,7 @@ Reference-only (not modified, but relevant precedent this work follows):
    ring/badge/banner firing on a new message.
 2. Decide whether Team Chat should stay a single shared channel or later grow into per-admin DMs — current
    implementation is deliberately the simpler "one channel for everyone" design.
-3. Nothing is staged or committed — review the diff and commit when ready (this repo's convention:
-   feature work on `dev`, PR into `main`).
+3. Committed and pushed to `origin/dev` (`37892e8`) — open a PR into `main` when ready, per this repo's
+   normal workflow.
 4. Confirm with whoever is running the other concurrent Claude session before starting another local dev
    server against this same checkout, to avoid another `.next` cache collision.
