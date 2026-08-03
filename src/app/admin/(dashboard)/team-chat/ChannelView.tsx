@@ -2,7 +2,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useSession } from "next-auth/react";
 import { Send, Paperclip, Pin, MoreHorizontal, Pencil, Trash2, MessageSquareText, Search, Users, ListTodo, X, FileText, Image as ImageIcon, Video } from "lucide-react";
-import type { ChannelMessage } from "./types";
+import type { ChannelMessage, DmReceipt } from "./types";
 import { ROLE_LABEL } from "./types";
 import { ROLE_DOT } from "@/lib/admin-roles";
 import ThreadPanel from "./ThreadPanel";
@@ -35,6 +35,7 @@ export default function ChannelView({
   const { data: session } = useSession();
   const selfId = session?.user?.id;
   const [messages, setMessages] = useState<ChannelMessage[]>([]);
+  const [dmReceipts, setDmReceipts] = useState<DmReceipt[]>([]);
   const [pinned, setPinned] = useState<ChannelMessage[]>([]);
   const [showPinned, setShowPinned] = useState(false);
   const [input, setInput] = useState("");
@@ -58,6 +59,13 @@ export default function ChannelView({
 
   const canPost = !(channel.slug === "announcements" && !canModerate);
 
+  // Read receipt shown once, on the most recent message the current admin
+  // sent — same "Seen" convention as iMessage/WhatsApp rather than a marker
+  // on every bubble. Reuses ChannelMember.lastReadAt (fetched as
+  // `dmReceipts` alongside messages), so there's no separate per-message
+  // read model to maintain.
+  const lastOwnMessageId = isDm ? [...messages].reverse().find((m) => m.senderId === selfId && !m.deletedAt)?.id ?? null : null;
+
   const loadMessages = useCallback(async () => {
     const requestedChannelId = channel.id;
     const res = await fetch(`/api/admin/channels/${requestedChannelId}/messages`);
@@ -65,6 +73,7 @@ export default function ChannelView({
     const data = await res.json();
     if (activeChannelIdRef.current !== requestedChannelId) return;
     setMessages(data.messages ?? []);
+    setDmReceipts(data.dmReceipts ?? []);
   }, [channel.id]);
 
   const loadPinned = useCallback(async () => {
@@ -347,6 +356,15 @@ export default function ChannelView({
                     {new Date(m.createdAt).toLocaleString([], { hour: "2-digit", minute: "2-digit", month: "short", day: "numeric" })}
                     {m.editedAt && " (edited)"}
                   </div>
+                  {m.id === lastOwnMessageId && (() => {
+                    const seenBy = dmReceipts.filter((r) => r.lastReadAt && new Date(r.lastReadAt) >= new Date(m.createdAt));
+                    if (seenBy.length === 0) return null;
+                    return (
+                      <div className="text-[10px] text-ink/35 text-right mt-0.5">
+                        {seenBy.length === dmReceipts.length ? "Seen" : `Seen by ${seenBy.map((r) => r.adminName).join(", ")}`}
+                      </div>
+                    );
+                  })()}
                 </div>
               );
             })}

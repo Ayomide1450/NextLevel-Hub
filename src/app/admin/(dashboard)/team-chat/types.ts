@@ -21,6 +21,8 @@ export type DmSummary = {
 
 export type Reaction = { id: string; adminId: string; adminName: string; emoji: string };
 
+export type DmReceipt = { adminId: string; adminName: string; lastReadAt: string | null };
+
 export type ChannelMessage = {
   id: string;
   channelId: string;

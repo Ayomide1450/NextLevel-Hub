@@ -45,7 +45,19 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     },
   });
 
-  return NextResponse.json({ messages: recent.reverse() });
+  // Read receipts reuse the same ChannelMember.lastReadAt cursor the unread
+  // badge is built on — no new model. Only fetched for DMs (small, fixed
+  // membership) so regular channels don't pay for a query nobody reads.
+  let dmReceipts: { adminId: string; adminName: string; lastReadAt: string | null }[] | undefined;
+  if (channel.isDm) {
+    const others = await prisma.channelMember.findMany({
+      where: { channelId: id, adminId: { not: admin.id } },
+      select: { adminId: true, adminName: true, lastReadAt: true },
+    });
+    dmReceipts = others.map((o) => ({ adminId: o.adminId, adminName: o.adminName, lastReadAt: o.lastReadAt?.toISOString() ?? null }));
+  }
+
+  return NextResponse.json({ messages: recent.reverse(), dmReceipts });
 }
 
 // POST /api/admin/channels/[id]/messages — { content, parentMessageId? } —
