@@ -20,15 +20,19 @@ async function redisCommand<T = unknown>(command: (string | number)[]): Promise<
       method: "POST",
       headers: { Authorization: `Bearer ${REDIS_TOKEN}`, "Content-Type": "application/json" },
       body: JSON.stringify(command),
-      // 3000ms was too tight in practice: during next dev's on-demand route
-      // compilation (routes can take 10-30s to compile on first hit, and
-      // Node's event loop is largely busy doing that work), this fired
-      // spuriously against a genuinely healthy Upstash endpoint — confirmed
-      // by the same request succeeding in well under a second when run
-      // isolated, outside a busy dev-server process. Still bounded (a slow
-      // cache must never make a page slower than no cache at all), just
-      // less trigger-happy during legitimate cold-start CPU contention.
-      signal: AbortSignal.timeout(8000),
+      // Was 8000ms — that figure came from working around next dev's
+      // on-demand route compilation stealing the event loop (10-30s
+      // compiles blocking a genuinely healthy Upstash endpoint from
+      // responding in time). That reasoning doesn't hold in production:
+      // every serverless/edge invocation gets its own isolated event loop,
+      // so a healthy REST call to Upstash returns in well under a second
+      // even cross-region. 8s meant every real Redis outage cost 8 full
+      // seconds per request on the hottest paths in the app (this is on
+      // proxy.ts's maintenance check, which runs on every single page
+      // load) — confirmed live: 2000+ timeouts over 11 days, each one an
+      // 8s stall before falling back. Still generous for a REST KV call,
+      // just no longer an 8x tax on top of a real outage.
+      signal: AbortSignal.timeout(1500),
     });
     if (!res.ok) return null;
     const data = await res.json();
