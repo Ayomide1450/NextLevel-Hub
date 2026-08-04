@@ -144,13 +144,43 @@ opportunities grid) so this is low-risk, just not independently screenshotted he
 
 **Not committed or pushed yet** — sitting locally on `dev`, uncommitted, as of this note.
 
+Round 3 committed and pushed to `dev` as `ccacb18`.
+
+## Round 4: motion redesign for the public opportunity detail page, still on `dev`
+
+Audited `src/app/opportunities/[id]/page.tsx` live (the `commonwealth-scholarship` and
+`daad-scholarship` sample opportunities) — another "boarding pass" ticket-themed page (dashed
+perforation strip, `NEXTLEVEL AIR`/`REF:`/`BOARDING`/`CLOSED` labeling), well-built already, no bugs
+found this round. Sample seed data is sparse — every opportunity checked only had the `Overview`
+section populated (`eligibility`/`requiredSkills`/`documentsNeeded`/`benefits` are all optional fields,
+none set on the seeded rows), so the multi-block stagger reveal is verified structurally (lint/typecheck
++ confirmed the ticket header and Overview/CTA/similar-destinations sections render correctly) but not
+visually confirmed with more than one content block populated at once. Low risk — same `Stagger`/
+`StaggerItem` pattern already proven elsewhere.
+
+Applied:
+- Ticket header card gets a `FadeInSection` entrance (single hero element, not a grid — matches how
+  `FadeInSection` vs `Stagger` are already differentiated elsewhere in this codebase)
+- The conditional content blocks (Overview, Who can apply, Required skills, Documents, How to apply,
+  What you get) plus the CTA button row and the Share/Report row now stagger in together as one
+  `Stagger` group in the left column
+- "Similar destinations" sidebar list staggers in per-row, wrapped in its own `FadeInSection` (delayed
+  after the header) so it doesn't compete with the left column's reveal
+- All three CTA buttons (Apply on Platform / Visit Official Website / Log in to apply, both the main
+  ones and the ticket sidebar's logged-out variant) now get `MotionTap` press feedback
+
+Verified: lint (0 errors) + typecheck clean, confirmed live in browser on two different opportunities —
+layout intact, `FadeInSection` entrance visibly caught mid-fade on one load, no regressions.
+
+**Not committed or pushed yet** — sitting locally on `dev`, uncommitted, as of this note.
+
 ## Next step
 
-1. Commit + push this round's dashboard motion changes to `dev` (ask first — that's been the pattern
-   each round so far, not auto-committed).
-2. Keep iterating per the open-ended "redesign" ask, or decide with the user whether to PR the
-   accumulated `dev` work (landing page + opportunity cards + dashboard motion, three rounds now) to
-   `main`/deploy at some point rather than letting it grow indefinitely.
+1. Commit + push this round's opportunity-detail-page motion changes to `dev` (ask first — that's been
+   the pattern every round so far, not auto-committed).
+2. Keep iterating per the open-ended "redesign" ask (four rounds now: landing page, opportunity cards,
+   dashboard, opportunity detail page), or decide with the user whether to PR the accumulated `dev` work
+   to `main`/deploy at some point rather than letting it grow indefinitely.
 3. Longer-running open threads, still untouched: the Upstash Redis root-cause investigation (only the
    timeout blast-radius was mitigated, not why it's intermittently unreachable), and the Google OAuth
    preview/production client split (user is handling the Google Cloud Console + Vercel env var side
