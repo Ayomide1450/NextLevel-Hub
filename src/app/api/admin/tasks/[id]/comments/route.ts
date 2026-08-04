@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { hasAdminRank, resolveDisplayName } from "@/lib/admin-roles";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 const MAX_COMMENT_LENGTH = 2000;
 
@@ -32,6 +33,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const task = await prisma.adminTask.findUnique({ where: { id } });
   if (!task) return NextResponse.json({ error: "Not found" }, { status: 404 });
   if (!canAccessTask(task, admin)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
+  const { allowed, retryAfterMs } = await checkRateLimit(`task-comment:${admin.id}`, 30, 60_000);
+  if (!allowed) {
+    return NextResponse.json({ error: "You're commenting too quickly — slow down a bit.", retryAfterMs }, { status: 429 });
+  }
 
   const body = await request.json();
   const content = typeof body?.content === "string" ? body.content.trim() : "";

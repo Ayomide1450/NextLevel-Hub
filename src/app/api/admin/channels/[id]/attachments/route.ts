@@ -53,7 +53,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     uploadResult = await uploadTeamChatFile(id, file);
   } catch (err) {
     if (err instanceof FileValidationError) return NextResponse.json({ error: err.message }, { status: 400 });
-    return NextResponse.json({ error: err instanceof Error ? err.message : "Upload failed." }, { status: 400 });
+    console.error("Team chat file upload error:", err);
+    return NextResponse.json({ error: "Upload failed. Please try again." }, { status: 400 });
   }
 
   await ensureMembership(id, admin);

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { hasAdminRank, resolveDisplayName } from "@/lib/admin-roles";
 import { logAdminAction } from "@/lib/admin-audit";
+import { checkRateLimit } from "@/lib/rate-limit";
 import type { Prisma } from "@prisma/client";
 
 const MAX_TITLE_LENGTH = 200;
@@ -42,6 +43,11 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const admin = await getVerifiedAdmin("MANAGER");
   if (!admin) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
+  const { allowed, retryAfterMs } = await checkRateLimit(`task-create:${admin.id}`, 30, 60 * 60_000);
+  if (!allowed) {
+    return NextResponse.json({ error: "You're creating tasks too quickly — slow down a bit.", retryAfterMs }, { status: 429 });
+  }
 
   const body = await request.json();
   const title = typeof body?.title === "string" ? body.title.trim() : "";

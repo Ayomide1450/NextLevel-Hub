@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { resolveDisplayName } from "@/lib/admin-roles";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 const MAX_GROUP_SIZE = 10; // sane cap — the spec doesn't restrict group DM size, but unbounded growth isn't a real use case for an internal admin team
 
@@ -83,6 +84,11 @@ export async function GET() {
 export async function POST(request: Request) {
   const admin = await getVerifiedAdmin("STAFF");
   if (!admin) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
+  const { allowed, retryAfterMs } = await checkRateLimit(`dm-create:${admin.id}`, 20, 60 * 60_000);
+  if (!allowed) {
+    return NextResponse.json({ error: "You're starting DMs too quickly — slow down a bit.", retryAfterMs }, { status: 429 });
+  }
 
   const body = await request.json();
   const rawIds: unknown[] = Array.isArray(body?.memberAdminIds) ? body.memberAdminIds : [];
