@@ -37,12 +37,19 @@ function buildCspHeader(nonce: string) {
   const isDev = process.env.NODE_ENV !== "production";
   return [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}'${isDev ? " 'unsafe-eval'" : ""} https://challenges.cloudflare.com https://static.cloudflareinsights.com https://us-assets.i.posthog.com`,
-    "style-src 'self' 'unsafe-inline'",
+    // https://vercel.live is Vercel's own preview-deployment toolbar
+    // (feedback/comments widget, auto-injected on *.vercel.app preview
+    // URLs — not something this app's code loads). It needs script-src for
+    // its bundle, connect-src for its Pusher-backed live-comments socket,
+    // frame-src for the comment popover, and style-src/font-src for its UI.
+    // Harmless to allow in production too since Vercel only injects the
+    // widget on preview deployments.
+    `script-src 'self' 'nonce-${nonce}'${isDev ? " 'unsafe-eval'" : ""} https://challenges.cloudflare.com https://static.cloudflareinsights.com https://us-assets.i.posthog.com https://vercel.live`,
+    "style-src 'self' 'unsafe-inline' https://vercel.live",
     "img-src 'self' https: data:",
-    "font-src 'self' data:",
-    "connect-src 'self' https://static.cloudflareinsights.com https://cloudflareinsights.com https://us.i.posthog.com https://us-assets.i.posthog.com https://o4511790086684672.ingest.de.sentry.io",
-    "frame-src https://*.daily.co https://meet.jit.si https://challenges.cloudflare.com",
+    "font-src 'self' data: https://vercel.live",
+    "connect-src 'self' https://static.cloudflareinsights.com https://cloudflareinsights.com https://us.i.posthog.com https://us-assets.i.posthog.com https://o4511790086684672.ingest.de.sentry.io https://vercel.live wss://ws-us3.pusher.com",
+    "frame-src https://*.daily.co https://meet.jit.si https://challenges.cloudflare.com https://vercel.live",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
