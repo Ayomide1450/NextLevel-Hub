@@ -48,7 +48,14 @@ function buildCspHeader(nonce: string) {
     "style-src 'self' 'unsafe-inline' https://vercel.live",
     "img-src 'self' https: data:",
     "font-src 'self' data: https://vercel.live",
-    "connect-src 'self' https://static.cloudflareinsights.com https://cloudflareinsights.com https://us.i.posthog.com https://us-assets.i.posthog.com https://o4511790086684672.ingest.de.sentry.io https://vercel.live wss://ws-us3.pusher.com",
+    // https://challenges.cloudflare.com is Turnstile's own challenge-platform
+    // endpoint — the widget's script was already allowed via script-src, but
+    // it also makes its own XHR/fetch calls (not just <script> loads) to
+    // finish a challenge, which connect-src (not script-src) gates. Without
+    // this, Turnstile fails to complete and falls back to a broken
+    // "troubleshoot" error state in its iframe on any page that renders it
+    // (signup, login, etc).
+    "connect-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com https://cloudflareinsights.com https://us.i.posthog.com https://us-assets.i.posthog.com https://o4511790086684672.ingest.de.sentry.io https://vercel.live wss://ws-us3.pusher.com",
     "frame-src https://*.daily.co https://meet.jit.si https://challenges.cloudflare.com https://vercel.live",
     "object-src 'none'",
     "base-uri 'self'",
