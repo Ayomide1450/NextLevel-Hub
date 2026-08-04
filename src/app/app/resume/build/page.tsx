@@ -249,7 +249,7 @@ function ResumePreview({ data, template }: { data: ResumeData; template: "classi
 
   if (template === "modern") {
     return (
-      <div className="bg-white shadow-lg mx-auto" style={{ width: "100%", maxWidth: "680px", minHeight: "880px", fontFamily: "Georgia, serif" }}>
+      <div className="bg-white shadow-lg mx-auto w-full max-w-[680px] min-h-[880px] font-[Georgia,serif]">
         <div className="bg-ink text-white p-8">
           <h1 className="text-3xl font-bold">{data.fullName || "Your Name"}</h1>
           <p className="text-white/70 text-sm mt-1">{[data.email, data.phone, data.location].filter(Boolean).join(" · ")}</p>
@@ -289,7 +289,7 @@ function ResumePreview({ data, template }: { data: ResumeData; template: "classi
 
   if (template === "minimal") {
     return (
-      <div className="bg-white shadow-lg mx-auto p-10" style={{ width: "100%", maxWidth: "680px", minHeight: "880px", fontFamily: "Helvetica, Arial, sans-serif" }}>
+      <div className="bg-white shadow-lg mx-auto p-10 w-full max-w-[680px] min-h-[880px] font-[Helvetica,Arial,sans-serif]">
         <h1 className="text-2xl font-light text-gray-900">{data.fullName || "Your Name"}</h1>
         <p className="text-gray-500 text-xs mt-1 mb-8">{[data.email, data.phone, data.location].filter(Boolean).join(" · ")}</p>
         {data.summary && <p className="text-sm text-gray-600 leading-6 mb-8">{data.summary}</p>}
@@ -323,7 +323,7 @@ function ResumePreview({ data, template }: { data: ResumeData; template: "classi
 
   // classic
   return (
-    <div className="bg-white shadow-lg mx-auto p-10" style={{ width: "100%", maxWidth: "680px", minHeight: "880px", fontFamily: "Georgia, serif" }}>
+    <div className="bg-white shadow-lg mx-auto p-10 w-full max-w-[680px] min-h-[880px] font-[Georgia,serif]">
       <div className="text-center border-b-2 border-gray-800 pb-4 mb-6">
         <h1 className="text-2xl font-bold text-gray-900">{data.fullName || "Your Name"}</h1>
         <p className="text-gray-600 text-sm mt-1">{[data.email, data.phone, data.location].filter(Boolean).join(" · ")}</p>

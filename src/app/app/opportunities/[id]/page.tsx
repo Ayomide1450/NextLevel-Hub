@@ -87,7 +87,7 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
               {isClosed ? "CLOSED" : "BOARDING"}
             </div>
           </div>
-          <div className="w-full h-[42px]" style={{ background: "repeating-linear-gradient(90deg, #fff 0 2px, transparent 2px 5px)" }} />
+          <div className="w-full h-[42px] ticket-perforation" />
           {!isClosed && (
             <OpportunityActions opportunityId={opportunity.id} applyUrl={opportunity.applyUrl} applicationMethod={opportunity.applicationMethod} savedDefault={!!savedRow} />
           )}

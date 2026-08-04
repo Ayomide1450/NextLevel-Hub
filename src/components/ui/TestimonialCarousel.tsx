@@ -54,11 +54,7 @@ export default function TestimonialCarousel({ testimonials }: { testimonials: Te
 
   return (
     <div
-      className={`marquee-paused relative overflow-hidden ${paused ? "marquee-force-paused" : ""}`}
-      style={{
-        maskImage: "linear-gradient(to right, transparent, black 5%, black 95%, transparent)",
-        WebkitMaskImage: "linear-gradient(to right, transparent, black 5%, black 95%, transparent)",
-      }}
+      className={`marquee-paused testimonial-fade-mask relative overflow-hidden ${paused ? "marquee-force-paused" : ""}`}
     >
       <button
         type="button"

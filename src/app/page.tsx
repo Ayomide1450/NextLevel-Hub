@@ -108,8 +108,7 @@ export default async function LandingPage() {
         {/* Ambient animated glow — pure decoration, sits behind everything, never interactive */}
         <div
           aria-hidden="true"
-          className="animate-gradient-drift pointer-events-none absolute -top-40 left-1/2 -translate-x-1/2 w-[900px] h-[600px] rounded-full opacity-[0.15] blur-3xl"
-          style={{ background: "linear-gradient(120deg, #F0A202, #12203B, #2AA1A1)" }}
+          className="animate-gradient-drift brand-gradient-blob pointer-events-none absolute -top-40 left-1/2 -translate-x-1/2 w-[900px] h-[600px] rounded-full opacity-[0.15] blur-3xl"
         />
         {/* Floating decorative accents — subtle, GPU-accelerated transforms only */}
         <div aria-hidden="true" className="animate-float-slow pointer-events-none absolute top-24 right-[8%] hidden lg:block">
