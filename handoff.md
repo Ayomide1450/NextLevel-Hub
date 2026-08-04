@@ -203,13 +203,87 @@ card hover-lift visually (shadow + lift on the hovered card, flat siblings unaff
 test applications are also still in the local DB, tied to `dashboardtest@example.com` — harmless,
 useful for testing this page again later.
 
+Round 5 committed and pushed to `dev` as `e5211a9`.
+
+## Round 6: full structural redesign of the Application tracker (`/app/applications`), still on `dev`
+
+User flagged the round-5 motion polish wasn't enough — the underlying page had two real, structural
+problems the motion work didn't touch: (1) 13 fixed Kanban columns with **zero cap/pagination**, so any
+status with 10+ applications becomes unusably tall, and (2) the columns were borrowed wholesale from the
+*recruiter's* pipeline (`src/app/recruiter/(dashboard)/applicants/[opportunityId]/pipeline.ts`), which
+manages many candidates for one job — wrong mental model for one candidate's many jobs — plus zero
+filtering by `Opportunity.category` (12 values) or `applicationMethod` (internal/external), both
+explicitly called out as missing. User asked for real research into how other platforms handle this.
+
+This went through **plan mode** (Explore agent read the actual data model + found a near-identical
+problem already solved on the recruiter side of this same app; separately did real web research —
+Huntr/Teal HQ/GigForge/JobApplyTracker — confirming candidate-facing trackers use far fewer/broader
+stages than recruiter ATS pipelines, ~4-6 not 13, and commonly offer both Kanban+List views; a Plan
+agent then designed the concrete file-level approach; two design decisions confirmed with the user via
+AskUserQuestion — Accepted/Rejected stay separate columns, not merged; Board stays the default view).
+Full plan is saved at `C:\Users\Arktech_Designs\.claude\plans\whimsical-stirring-hanrahan.md` if useful
+for context on the reasoning.
+
+**What shipped** (all under `src/app/app/applications/` unless noted):
+- `pipeline.ts` (new) — 6 candidate-facing groups (Saved/Applied/Interviewing/Offer/Accepted/Rejected)
+  covering all 13 raw `ApplicationStatus` values, plus a derived `STATUS_GROUP_FOR` reverse lookup. The
+  5 recruiter-only statuses (schema-confirmed: UNDER_REVIEW/SHORTLISTED/SCREENING/FINAL_INTERVIEW/
+  REFERENCE_CHECK) fold into Applied/Interviewing rather than getting their own column.
+- `page.tsx` (rewritten) — server-side cursor pagination (same `take: PAGE_SIZE+1`/`cursor`/`skip:1`
+  trick as the recruiter page, `PAGE_SIZE=20`), filters (status group, category, applicationMethod, `q`
+  search on title/org), sort (recently updated / deadline soonest), and a `groupBy` query for **true**
+  per-group counts independent of what's actually rendered — this is the real fix for "10+ in one
+  column."
+- `ApplicationBoard.tsx` (new) — the 6 grouped columns, each capped at `CARD_CAP=6` rendered cards with
+  the true count as the badge; when a group has more, a "View all N in [Group] →" link hands off to the
+  List view pre-filtered to that group. No drag-and-drop/bulk-move (recruiter-only actions on other
+  people's applications) — a candidate already has the per-card status `<select>`.
+- `ApplicationListView.tsx` (new) — the full-detail, sortable/filterable/paginated alternative for
+  actually handling volume.
+- `ApplicationFilters.tsx` (new) — lightweight filter bar styled after `OpportunityFilters.tsx`'s compact
+  selects (not the recruiter's heavier saved-views/CSV-export tooling), plus the List/Board toggle.
+- `Pagination.tsx` (new) — candidate-local copy of the recruiter's cursor pagination component (already
+  fully generic via props; duplicated rather than cross-imported across the recruiter/candidate route
+  boundary, per the plan).
+- `src/components/ui/ApplicationMethodBadge.tsx` (new) — shared internal/external + withdrawn indicator,
+  used by both `ApplicationCard.tsx` (small addition, otherwise unchanged) and the new list rows, so the
+  `applicationMethod === "INTERNAL"` branch condition exists in exactly one place.
+- Zero changes needed to `/api/applications/[id]/route.ts` or the Prisma schema — verified by reading the
+  PATCH route directly; it already blocks status writes on INTERNAL applications server-side, and the
+  new grouping is a pure display-layer concept.
+
+**Real bug found and fixed during live verification** (not from the original audit — found by actually
+exercising the new List/Board toggle repeatedly, which no prior round's testing had done): switching the
+tracker's view via the toggle button worked on the *first* transition but left content stuck at
+`opacity:0` (confirmed via `read_page` accessibility tree — the data was correctly server-rendered and
+present, just visually invisible) on the *second+* same-route transition. Root cause: `Stagger`'s
+`whileInView`/IntersectionObserver-based reveal has a known race with Next.js App Router's client-side
+transitions when the same route re-renders with only `searchParams` changing — none of the other 4
+places `Stagger` is used (landing page, dashboard, both opportunity pages) have in-page filter controls
+that trigger this kind of same-route navigation, so the bug never surfaced in rounds 1-5's testing.
+Fixed by adding a `viewTriggered` prop to `src/components/ui/Stagger.tsx` (defaults to `true`, preserving
+every existing usage exactly as-is) — when `false`, it switches from `whileInView` to plain mount-
+triggered `animate`, which doesn't depend on intersection-timing at all. Set `viewTriggered={false}` on
+both `ApplicationBoard`/`ApplicationListView`. Verified fixed by toggling Board→List→Board→List multiple
+times live in the browser after the fix.
+
+Verified end-to-end: lint (0 errors) + typecheck clean; live-tested with the seeded local test account —
+8 applications forced into the Saved group (throwaway script, deleted after) to actually exercise the
+overflow cap, confirmed the "View all 8 in Saved →" link appears at exactly the cap boundary and
+correctly navigates to `?status=SAVED&view=list` with the right filter pre-selected; confirmed repeated
+Board/List toggling now works reliably in both directions.
+
+**Not committed or pushed yet** — sitting locally on `dev`, uncommitted, as of this note. Note: the 8
+test applications seeded this round overwrote the more varied 5-status test data from round 5's seeding
+(all 8 are now INTERESTED/"Saved") — still useful for testing, just less status diversity than before if
+picking this back up.
+
 ## Next step
 
-1. Commit + push this round's applications-page motion changes to `dev` (ask first — every round so far
-   has been committed only on explicit request, not automatically).
-2. Keep iterating per the open-ended "redesign" ask (five rounds now: landing page, opportunity cards,
-   dashboard, opportunity detail page, application tracker), or decide with the user whether to PR the
-   accumulated `dev` work to `main`/deploy at some point rather than letting it grow indefinitely.
+1. Commit + push this round's application-tracker redesign to `dev` (ask first, same pattern as every
+   round so far).
+2. Keep iterating per the open-ended "redesign" ask (six rounds now), or decide with the user whether to
+   PR the accumulated `dev` work to `main`/deploy — this has been growing for a while without merging.
 3. Longer-running open threads, still untouched: the Upstash Redis root-cause investigation (only the
    timeout blast-radius was mitigated, not why it's intermittently unreachable), and the Google OAuth
    preview/production client split (user is handling the Google Cloud Console + Vercel env var side
