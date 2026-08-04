@@ -88,6 +88,22 @@ function buildCspHeader(nonce: string) {
 export default auth(async (req) => {
   const { pathname } = req.nextUrl;
 
+  // App Router page routes (unlike route handlers, which only export the
+  // methods they explicitly define) don't method-gate themselves at all —
+  // Next.js renders full page content for ANY HTTP method, including
+  // OPTIONS/PUT/DELETE, since a page.tsx has no concept of "GET only" the
+  // way an exported GET() in route.ts does. Confirmed live: OPTIONS / was
+  // returning 200 with the full page HTML. Safe to flatly reject anything
+  // but GET/HEAD here — this app has zero Server Actions (no "use server"
+  // directives anywhere; every mutation goes through an explicit /api/*
+  // route handler instead), so no legitimate request to a page route is
+  // ever anything but GET/HEAD in the first place. /api/* routes are
+  // unaffected — this proxy's own matcher already excludes them, and they
+  // already correctly 405 unlisted methods on their own.
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    return new NextResponse(null, { status: req.method === "OPTIONS" ? 204 : 405 });
+  }
+
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const cspHeader = buildCspHeader(nonce);
   const requestHeaders = new Headers(req.headers);

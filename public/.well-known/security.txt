@@ -1,0 +1,5 @@
+Contact: mailto:support@nextlevelhub.xyz
+Expires: 2027-08-04T00:00:00.000Z
+Preferred-Languages: en
+Canonical: https://www.nextlevelhub.xyz/.well-known/security.txt
+Policy: https://www.nextlevelhub.xyz/contact
