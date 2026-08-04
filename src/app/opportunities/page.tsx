@@ -8,6 +8,7 @@ import { getOrSetCache, CACHE_KEYS, CACHE_TTL } from "@/lib/cache";
 import { boardStatus, closesLabel } from "@/lib/deadline-status";
 import { formatSalaryRange } from "@/lib/salary";
 import { Bookmark } from "lucide-react";
+import { Stagger, StaggerItem } from "@/components/ui/Stagger";
 
 const STATUS_STYLES: Record<"boarding" | "open" | "final", { label: string; badgeClass: string }> = {
   final: { label: "Closing soon", badgeClass: "bg-coral text-white" },
@@ -50,13 +51,14 @@ export default async function PublicOpportunitiesPage() {
             No opportunities yet — run <code className="font-mono bg-white px-1.5 py-0.5 rounded">npx prisma db seed</code> to load sample data.
           </div>
         ) : (
-          <div className="grid md:grid-cols-2 gap-4">
+          <Stagger className="grid md:grid-cols-2 gap-4">
             {opportunities.map((o) => {
               const status = boardStatus(o.deadline);
               const s = STATUS_STYLES[status];
               const salaryDisplay = formatSalaryRange(o) || o.funding;
               return (
-                <Link key={o.id} href={`/opportunities/${o.id}`} className="group bg-white border border-line rounded-2xl overflow-hidden hover:border-ink hover:shadow-[0_20px_40px_-24px_rgba(18,32,59,0.25)] transition block">
+                <StaggerItem key={o.id}>
+                <Link href={`/opportunities/${o.id}`} className="group bg-white border border-line rounded-2xl overflow-hidden hover:border-ink hover:shadow-[0_20px_40px_-24px_rgba(18,32,59,0.25)] transition block">
                   <div className="relative w-full aspect-[16/9]">
                     <OpportunityImage
                       imageUrl={o.imageUrl}
@@ -84,13 +86,14 @@ export default async function PublicOpportunitiesPage() {
                     <div className="text-[12.5px] text-ink/65 mb-3">{o.organization}{o.country ? ` · ${o.country}` : ""}</div>
                     <div className="flex items-center justify-between">
                       {salaryDisplay && <span className="font-mono text-[11px] font-semibold px-2.5 py-1 rounded-md bg-muted text-ink/65">{salaryDisplay}</span>}
-                      <span className="font-mono text-xs text-ink/65 ml-auto">Closes in {closesLabel(o.deadline)}</span>
+                      <span className="font-mono text-xs text-ink/65 ml-auto">{o.deadline ? `Closes in ${closesLabel(o.deadline)}` : "No deadline"}</span>
                     </div>
                   </div>
                 </Link>
+                </StaggerItem>
               );
             })}
-          </div>
+          </Stagger>
         )}
 
         <div className="bg-ink rounded-2xl p-10 text-center mt-10">
