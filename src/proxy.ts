@@ -1,6 +1,7 @@
 import { auth } from "@/auth.config";
 import { NextResponse } from "next/server";
 import { getMaintenanceStateForMiddleware } from "@/lib/maintenance-cache";
+import { parseDsnOrigin } from "@/lib/sentry-dsn";
 
 const DEVICE_COOKIE = "nlh_device_id";
 const DEVICE_COOKIE_MAX_AGE = 365 * 24 * 60 * 60; // 1 year
@@ -35,6 +36,14 @@ const DEVICE_COOKIE_MAX_AGE = 365 * 24 * 60 * 60; // 1 year
 // one of those to remove them is a much larger, separate change than this one.
 function buildCspHeader(nonce: string) {
   const isDev = process.env.NODE_ENV !== "production";
+  // Computed from whatever Sentry DSN is actually configured instead of a
+  // hardcoded ingest hostname — the client SDK tunnels events through
+  // next.config.js's `tunnelRoute` by default (a same-origin path, already
+  // covered by 'self' below) so this normally isn't even needed, but it's
+  // kept as a safety net for any direct request the SDK makes outside the
+  // tunnel, and means a DSN/project rotation never requires touching this
+  // file again.
+  const errorTrackingOrigin = parseDsnOrigin(process.env.NEXT_PUBLIC_SENTRY_DSN);
   return [
     "default-src 'self'",
     // https://vercel.live is Vercel's own preview-deployment toolbar
@@ -55,7 +64,7 @@ function buildCspHeader(nonce: string) {
     // this, Turnstile fails to complete and falls back to a broken
     // "troubleshoot" error state in its iframe on any page that renders it
     // (signup, login, etc).
-    "connect-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com https://cloudflareinsights.com https://us.i.posthog.com https://us-assets.i.posthog.com https://o4511790086684672.ingest.de.sentry.io https://vercel.live wss://ws-us3.pusher.com",
+    `connect-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com https://cloudflareinsights.com https://us.i.posthog.com https://us-assets.i.posthog.com${errorTrackingOrigin ? ` ${errorTrackingOrigin}` : ""} https://vercel.live wss://ws-us3.pusher.com`,
     "frame-src https://*.daily.co https://meet.jit.si https://challenges.cloudflare.com https://vercel.live",
     "object-src 'none'",
     "base-uri 'self'",
@@ -78,6 +87,22 @@ function buildCspHeader(nonce: string) {
 
 export default auth(async (req) => {
   const { pathname } = req.nextUrl;
+
+  // App Router page routes (unlike route handlers, which only export the
+  // methods they explicitly define) don't method-gate themselves at all —
+  // Next.js renders full page content for ANY HTTP method, including
+  // OPTIONS/PUT/DELETE, since a page.tsx has no concept of "GET only" the
+  // way an exported GET() in route.ts does. Confirmed live: OPTIONS / was
+  // returning 200 with the full page HTML. Safe to flatly reject anything
+  // but GET/HEAD here — this app has zero Server Actions (no "use server"
+  // directives anywhere; every mutation goes through an explicit /api/*
+  // route handler instead), so no legitimate request to a page route is
+  // ever anything but GET/HEAD in the first place. /api/* routes are
+  // unaffected — this proxy's own matcher already excludes them, and they
+  // already correctly 405 unlisted methods on their own.
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    return new NextResponse(null, { status: req.method === "OPTIONS" ? 204 : 405 });
+  }
 
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const cspHeader = buildCspHeader(nonce);

@@ -61,6 +61,15 @@ const nextConfig = {
 module.exports = withSentryConfig(nextConfig, {
   org: process.env.SENTRY_ORG,
   project: process.env.SENTRY_PROJECT,
+  // Routes client-side Sentry envelopes through this same-origin path instead
+  // of POSTing to Sentry's ingest host directly, so ad blockers that block
+  // anything "sentry"/"ingest"-looking (common on real blocklists) don't
+  // silently drop error reports. Deliberately placed under /api/ — this
+  // repo's Turbopack build has a documented incompatibility where client-side
+  // event recording breaks if src/proxy.ts's middleware intercepts the tunnel
+  // route, and proxy.ts's own matcher already excludes everything under
+  // /api/, so this needs no middleware changes to be safe.
+  tunnelRoute: "/api/monitoring-tunnel",
   silent: !process.env.CI, // only print Sentry's build-time logs in CI, not on every local npm run build
   // This wrapper always applies, but is harmless without SENTRY_AUTH_TOKEN
   // set — it simply skips uploading source maps rather than failing the build.

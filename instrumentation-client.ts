@@ -9,6 +9,13 @@ Sentry.init({
   dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
   tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
   enabled: Boolean(process.env.NEXT_PUBLIC_SENTRY_DSN),
+  // Requires "Automatically expose System Environment Variables" enabled in
+  // Vercel's project settings — without it these are undefined and Sentry
+  // just omits the tags, non-fatal either way. Lets the issue list
+  // distinguish a preview-deployment error from a real production one, and
+  // tie an error back to the exact commit that shipped it.
+  environment: process.env.NEXT_PUBLIC_VERCEL_ENV || process.env.NODE_ENV,
+  release: process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA,
   // React 18 can "recover" from a hydration mismatch by silently discarding
   // the server HTML and re-rendering client-side, without ever throwing a
   // catchable exception — Sentry's default global error/rejection listeners

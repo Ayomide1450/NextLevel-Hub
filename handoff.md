@@ -1,5 +1,62 @@
 # Handoff (scratch memory only — not part of the project, safe to overwrite/delete)
 
+## Standing directive — the guide for how everything below gets built
+
+The marginal cost of completeness is near zero with AI. Do the whole thing. Do it right. Do it with
+tests. Do it with documentation. Do it so well the user is genuinely impressed, not politely satisfied —
+actually impressed.
+
+Never offer to "table this for later" when the permanent solve is within reach. Never leave a dangling
+thread when tying it off takes five more minutes. Never present a workaround when the real fix exists.
+The standard isn't "good enough", it's "holy shit, that's done." Search before building. Test before
+shipping. Ship the complete thing.
+
+When the user asks for something, the answer is the finished product, not a plan to build it. Time is
+not an excuse. Fatigue is not an excuse. Complexity is not an excuse. Boil the ocean.
+
+## Round 7: explored self-hosted GlitchTip, then reverted to plain Sentry per user decision — still on `dev`
+
+User's Sentry trial was expiring in 3 days with no budget. Fully built a self-hosted **GlitchTip**
+migration first (DSN-parsing lib mirroring `@sentry/core`'s own algorithm verified against the installed
+SDK source, a hand-rolled ad-blocker-bypass tunnel route since `@sentry/nextjs`'s built-in `tunnelRoute`
+option turned out — confirmed via research, not assumed — to only work with real sentry.io, and a full
+production-ready `infra/glitchtip/` Docker Compose stack with Oracle Cloud Always Free deploy docs), then
+the user asked "do I actually need this?" On reflection: this app already has its own error-visibility
+system independent of Sentry entirely (`src/lib/error-log.ts` + `/api/log-client-error` → `ErrorLog` table
+→ AI analysis → throttled email alert, wired into every error boundary already). After walking through
+that tradeoff, user chose to **stick with Sentry's free tier instead of self-hosting** — so the GlitchTip
+infra was removed again and the SDK wiring simplified back down to plain Sentry, keeping only the parts
+that were genuinely provider-agnostic improvements:
+
+**Reverted/removed:** `infra/glitchtip/` (entire directory), `src/app/api/glitchtip-tunnel/route.ts` (the
+hand-rolled tunnel — no longer needed now that real sentry.io is the target, so the *official*
+`tunnelRoute` next.config.js option covers the same ad-blocker-bypass need with less custom code to
+maintain), the `BrowserSession` integration filter in `instrumentation-client.ts` (GlitchTip has no
+session-tracking concept, but real Sentry does — Crash Free Rate/release health — so filtering it out
+would have thrown away a real Sentry feature for no reason), `sentryUrl` in `next.config.js`, and the
+GlitchTip `CLAUDE.md`/`.gitignore` entries.
+
+**Kept (genuinely useful regardless of provider):**
+- `src/lib/sentry-dsn.ts` (renamed from `glitchtip.ts`, dropped the now-unused `buildEnvelopeIngestUrl`) —
+  DSN parsing mirroring `@sentry/core`'s own algorithm, used by `src/proxy.ts` to compute the CSP
+  `connect-src` origin dynamically instead of the old hardcoded `o4511790086684672.ingest.de.sentry.io`
+  (stale the moment the DSN rotates). 16 unit tests.
+- `environment`/`release` tagging in both `instrumentation.ts` and `instrumentation-client.ts` (Vercel env
+  vars) — real Sentry uses these too, for the same reason (distinguish preview vs. production, tie an
+  error to the exact commit).
+- `next.config.js` now sets `tunnelRoute: "/api/monitoring-tunnel"` — Sentry's own officially-maintained
+  ad-blocker-bypass mechanism, placed under `/api/` deliberately: this repo builds with Turbopack, which
+  has a documented bug where the tunnel breaks if `src/proxy.ts`'s middleware intercepts it, and `/api/*`
+  is already excluded by proxy.ts's existing matcher — so this needed no middleware changes to be safe.
+
+Verified after the revert: `npm run lint` (0 errors, same 29 pre-existing warnings), `npm run typecheck`
+clean, `npm run test` (155/155 passing).
+
+**Not committed or pushed yet** — sitting locally on `dev`, uncommitted, as of this note. **Still open**:
+the app's `SENTRY_DSN`/`NEXT_PUBLIC_SENTRY_DSN`/`SENTRY_ORG`/`SENTRY_PROJECT`/`SENTRY_AUTH_TOKEN` env vars
+in Vercel need to actually point at a real (or renewed-to-free-tier) Sentry project — not verified this
+session, since it's an account-side action only the user can take.
+
 ## Where things stand
 
 This session (2026-08-04) worked a chain of production/ops issues surfaced by automated CSP-violation
@@ -278,13 +335,31 @@ test applications seeded this round overwrote the more varied 5-status test data
 (all 8 are now INTERESTED/"Saved") — still useful for testing, just less status diversity than before if
 picking this back up.
 
+## Round 6 wrap-up: merged to `main` and deployed to production
+
+All 6 rounds (landing page, dashboard, opportunity detail, application tracker motion, application
+tracker structural redesign) were already committed to `dev` as of the last note (final commit
+`221068f`) — the handoff just hadn't been updated to say so. This session: ran `npm run lint && npm run
+typecheck && npm run test` locally (0 lint errors/29 pre-existing warnings, typecheck clean, 139/139
+tests passing) to match CI, opened **PR #58** (`dev`→`main`), waited for all required GitHub Actions
+checks (lint/typecheck/test/build) to pass on both the initial and a re-triggered run, then merged with
+a merge commit (`14ec316`, matching this repo's established PR-merge pattern). Vercel's git integration
+auto-deployed the merge commit to production — confirmed via the Vercel MCP plugin: deployment
+`dpl_7hrYGLRs5U7y8zfNfHfgJQX2rr8J` reached `readyState: READY` with no `aliasError`, aliased to both
+`nextlevelhub.xyz` and `www.nextlevelhub.xyz`. `main` and `dev` are in sync as of `14ec316`.
+
 ## Next step
 
-1. Commit + push this round's application-tracker redesign to `dev` (ask first, same pattern as every
-   round so far).
-2. Keep iterating per the open-ended "redesign" ask (six rounds now), or decide with the user whether to
-   PR the accumulated `dev` work to `main`/deploy — this has been growing for a while without merging.
+1. Spot-check the live production site (`nextlevelhub.xyz`) for the redesigned surfaces — this session
+   confirmed the Vercel deployment succeeded and is aliased correctly, but did not re-verify the UI live
+   in a browser against production (all UI verification happened locally in earlier rounds).
+2. Decide whether to continue the open-ended "redesign" ask further (six rounds done) or consider this
+   phase complete.
 3. Longer-running open threads, still untouched: the Upstash Redis root-cause investigation (only the
    timeout blast-radius was mitigated, not why it's intermittently unreachable), and the Google OAuth
    preview/production client split (user is handling the Google Cloud Console + Vercel env var side
    manually — no code changes needed on this end unless they hit something).
+4. Unrelated stray changes sitting in the working tree, not part of this session's work and not yet
+   discussed with the user: modified `.gitignore`/`next-env.d.ts`/`tsconfig.tsbuildinfo`, and untracked
+   `NextLevel-Hub-Production-Readiness-Report.pdf`, `NextLevel-Hub-Zoho-Reply-Template.html`,
+   `SECURITY-AUDIT-2026-08-03.md`, `skills-lock.json`. Left alone — ask the user before touching.

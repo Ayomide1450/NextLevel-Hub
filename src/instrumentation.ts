@@ -17,6 +17,13 @@ export async function register() {
       dsn: process.env.SENTRY_DSN,
       tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
       enabled: Boolean(process.env.SENTRY_DSN),
+      // VERCEL_ENV/VERCEL_GIT_COMMIT_SHA need no NEXT_PUBLIC_ prefix here —
+      // unlike the client bundle, server/edge runtimes always have every
+      // Vercel system env var available directly. Lets GlitchTip's issue
+      // list distinguish a preview-deployment error from a real production
+      // one, and tie an error back to the exact commit that shipped it.
+      environment: process.env.VERCEL_ENV || process.env.NODE_ENV,
+      release: process.env.VERCEL_GIT_COMMIT_SHA,
     });
   }
 
