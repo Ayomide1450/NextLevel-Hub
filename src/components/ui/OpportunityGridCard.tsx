@@ -2,6 +2,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Bookmark } from "lucide-react";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import OpportunityImage from "@/components/ui/OpportunityImage";
 import { boardStatus, closesLabel, STATUS_STYLES } from "@/lib/deadline-status";
 
@@ -44,6 +45,7 @@ export default function OpportunityGridCard({
   const [pending, setPending] = useState(false);
   const status = boardStatus(deadline);
   const s = STATUS_STYLES[status];
+  const reduceMotion = useReducedMotion();
 
   async function toggleSave() {
     setPending(true);
@@ -66,7 +68,11 @@ export default function OpportunityGridCard({
   }
 
   return (
-    <article className="group relative bg-white border border-line rounded-2xl overflow-hidden hover:border-ink hover:shadow-[0_20px_40px_-24px_rgba(18,32,59,0.25)] transition">
+    <motion.article
+      className="group relative bg-white border border-line rounded-2xl overflow-hidden hover:border-ink hover:shadow-[0_20px_40px_-24px_rgba(18,32,59,0.25)] transition"
+      whileHover={reduceMotion ? undefined : { y: -4 }}
+      transition={{ type: "spring", stiffness: 300, damping: 24 }}
+    >
       <Link href={`/app/opportunities/${id}`} className="block">
         <div className="relative w-full aspect-[16/9]">
           <OpportunityImage
@@ -95,19 +101,31 @@ export default function OpportunityGridCard({
             ) : (
               <span />
             )}
-            <span className="font-mono text-xs text-ink/65 ml-auto whitespace-nowrap">Closes in {closesLabel(deadline)}</span>
+            <span className="font-mono text-xs text-ink/65 ml-auto whitespace-nowrap">{deadline ? `Closes in ${closesLabel(deadline)}` : "No deadline"}</span>
           </div>
         </div>
       </Link>
 
-      <button
+      <motion.button
         aria-label={saved ? "Remove from saved" : "Save opportunity"}
         onClick={toggleSave}
         disabled={pending}
-        className="absolute top-3 right-3 w-7 h-7 rounded-full bg-white/90 flex items-center justify-center text-ink/60 hover:text-ink transition"
+        whileTap={reduceMotion ? undefined : { scale: 0.85 }}
+        className="absolute top-3 right-3 w-7 h-7 rounded-full bg-white/90 flex items-center justify-center text-ink/60 hover:text-ink transition overflow-hidden"
       >
-        <Bookmark size={14} className={saved ? "fill-gold stroke-gold-deep" : "fill-none"} />
-      </button>
-    </article>
+        <AnimatePresence mode="popLayout" initial={false}>
+          <motion.span
+            key={saved ? "saved" : "unsaved"}
+            initial={reduceMotion ? undefined : { scale: 0.4, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            exit={reduceMotion ? undefined : { scale: 0.4, opacity: 0 }}
+            transition={{ type: "spring", stiffness: 500, damping: 22 }}
+            className="flex"
+          >
+            <Bookmark size={14} className={saved ? "fill-gold stroke-gold-deep" : "fill-none"} />
+          </motion.span>
+        </AnimatePresence>
+      </motion.button>
+    </motion.article>
   );
 }

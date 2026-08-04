@@ -6,6 +6,8 @@ import NewsletterForm from "@/components/ui/NewsletterForm";
 import FadeInSection from "@/components/ui/FadeInSection";
 import TestimonialCarousel from "@/components/ui/TestimonialCarousel";
 import DeparturesBoard from "@/components/ui/DeparturesBoard";
+import { Stagger, StaggerItem } from "@/components/ui/Stagger";
+import MotionTap from "@/components/ui/MotionTap";
 import { getOrSetCache, CACHE_KEYS, CACHE_TTL } from "@/lib/cache";
 import { computeHomepageStats, roundedCount } from "@/lib/homepage-stats";
 import {
@@ -134,12 +136,16 @@ export default async function LandingPage() {
             </FadeInSection>
             <FadeInSection delayMs={240}>
               <div className="flex flex-col sm:flex-row gap-3 sm:gap-3.5 mb-8">
-                <Link href="/signup" className="group inline-flex items-center justify-center gap-2 font-semibold text-sm px-[22px] py-3 rounded-xl bg-gold text-ink hover:-translate-y-0.5 hover:shadow-[0_12px_28px_-8px_rgba(240,162,2,0.55)] transition-all duration-300">
-                  Get matched — it&apos;s free
-                </Link>
-                <Link href="/opportunities" className="inline-flex items-center justify-center gap-2 font-semibold text-sm px-[22px] py-3 rounded-xl border-[1.5px] border-line-2 text-ink hover:border-ink hover:-translate-y-0.5 transition-all duration-300">
-                  Browse opportunities →
-                </Link>
+                <MotionTap>
+                  <Link href="/signup" className="group inline-flex items-center justify-center gap-2 font-semibold text-sm px-[22px] py-3 rounded-xl bg-gold text-ink hover:-translate-y-0.5 hover:shadow-[0_12px_28px_-8px_rgba(240,162,2,0.55)] transition-all duration-300">
+                    Get matched — it&apos;s free
+                  </Link>
+                </MotionTap>
+                <MotionTap>
+                  <Link href="/opportunities" className="inline-flex items-center justify-center gap-2 font-semibold text-sm px-[22px] py-3 rounded-xl border-[1.5px] border-line-2 text-ink hover:border-ink hover:-translate-y-0.5 transition-all duration-300">
+                    Browse opportunities →
+                  </Link>
+                </MotionTap>
               </div>
             </FadeInSection>
             <FadeInSection delayMs={320}>
@@ -172,15 +178,15 @@ export default async function LandingPage() {
           <h2 className="font-display text-[36px] mt-3 text-ink font-semibold">Four gates to your next level.</h2>
           <p className="text-ink/65 mt-3 text-[15.5px]">Most sites stop at listing opportunities. We stay with you from discovery through arrival.</p>
         </FadeInSection>
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 border-t-[1.5px] border-b-[1.5px] border-ink">
+        <Stagger className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 border-t-[1.5px] border-b-[1.5px] border-ink">
           {gates.map((g, i) => (
-            <div key={g.title} className={`p-6 ${i < gates.length - 1 ? "md:border-r-[1.5px] border-ink" : ""}`}>
+            <StaggerItem key={g.title} className={`p-6 ${i < gates.length - 1 ? "md:border-r-[1.5px] border-ink" : ""}`}>
               <div className="font-mono text-xs text-gold-deep font-semibold">{g.num}</div>
               <h3 className="font-display text-lg mt-2.5 mb-2 text-ink font-semibold">{g.title}</h3>
               <p className="text-[13.5px] text-ink/65">{g.desc}</p>
-            </div>
+            </StaggerItem>
           ))}
-        </div>
+        </Stagger>
       </section>
 
       {/* ---------------- CATEGORIES ---------------- */}
@@ -189,9 +195,9 @@ export default async function LandingPage() {
           <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">Where you can go</div>
           <h2 className="font-display text-[36px] mt-3 text-ink font-semibold">Every kind of opportunity, one terminal.</h2>
         </FadeInSection>
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+        <Stagger className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
           {categories.map((c) => (
-            <div key={c.name} className="bg-white border border-line rounded-2xl p-5 flex items-center gap-3.5 hover:border-ink hover:-translate-y-0.5 transition">
+            <StaggerItem key={c.name} className="bg-white border border-line rounded-2xl p-5 flex items-center gap-3.5 hover:border-ink hover:-translate-y-0.5 transition">
               <span className="w-10 h-10 rounded-xl bg-muted flex items-center justify-center flex-shrink-0">
                 <c.icon size={20} className="text-ink" />
               </span>
@@ -201,9 +207,9 @@ export default async function LandingPage() {
                   {roundedCount(c.categories.reduce((sum, cat) => sum + (homepageStats.categoryCounts[cat] ?? 0), 0))} open
                 </span>
               </div>
-            </div>
+            </StaggerItem>
           ))}
-        </div>
+        </Stagger>
       </section>
 
       {/* ---------------- AI CO-PILOT ---------------- */}
@@ -214,17 +220,17 @@ export default async function LandingPage() {
             <h2 className="font-display text-[26px] sm:text-[36px] lg:text-[40px] mt-3 text-white font-semibold">AI that works the application with you.</h2>
             <p className="text-white/60 mt-3 text-[14px] sm:text-[15.5px]">Not a chatbot bolted onto a job board — tools built around actually winning the opportunity.</p>
           </div>
-          <div className="grid sm:grid-cols-2 md:grid-cols-4 gap-4">
+          <Stagger className="grid sm:grid-cols-2 md:grid-cols-4 gap-4">
             {aiFeatures.map((f) => (
-              <div key={f.title} className="bg-white/5 border border-white/10 rounded-2xl p-5 sm:p-6">
+              <StaggerItem key={f.title} className="bg-white/5 border border-white/10 rounded-2xl p-5 sm:p-6">
                 <span className="w-9 h-9 rounded-lg bg-gold flex items-center justify-center mb-4">
                   <f.icon size={18} className="text-ink" />
                 </span>
                 <h3 className="text-white text-base font-semibold mb-2">{f.title}</h3>
                 <p className="text-white/55 text-[13.5px]">{f.desc}</p>
-              </div>
+              </StaggerItem>
             ))}
-          </div>
+          </Stagger>
         </div>
       </section>
 

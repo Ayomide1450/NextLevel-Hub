@@ -2,41 +2,289 @@
 
 ## Where things stand
 
-Team Chat platform (multi-channel/DM/tasks) is built and out for review: **PR #53** (`dev` → `main`,
-https://github.com/Ayomide1450/NextLevel-Hub/pull/53), OPEN. Four rounds of work on `dev` so far:
+This session (2026-08-04) worked a chain of production/ops issues surfaced by automated CSP-violation
+alerts and a live Redis investigation, all on `dev`:
 
-1. **Round 1** (`b70c2f2`): full channels/DMs/threads/reactions/pins/tasks/files platform.
-2. **Round 2** (`5f9e0ea`): UI/UX polish — narrower bubbles, role-color dots, editable
-   `AdminUser.displayName` wired through chat, consecutive-message grouping.
-3. **Round 3** (this session, `8516741`) — the two items round 2 had explicitly deferred:
-   - **DM read receipts**: no new model — the DM messages GET route
-     (`/api/admin/channels/[id]/messages`) now also returns other members' `ChannelMember.lastReadAt`
-     as `dmReceipts`; `ChannelView.tsx` shows a "Seen" / "Seen by X" line under the most recent message
-     the current admin sent in a DM (once per conversation, not per bubble — same convention as
-     iMessage/WhatsApp). Piggybacks entirely on the read-cursor POST that already fires on every poll,
-     so no new write path either.
-   - **Profile-photo mandate hardened**: it was previously enforced only by a client `useEffect`
-     redirect in `AdminShellClient.tsx`, which meant a photo-less admin's page still rendered (and sent
-     to the browser) before the bounce — a real gap, not just a cosmetic one, since a blocked/slow
-     script would let it stick. Fixed by having `proxy.ts` forward the request pathname as an
-     `x-pathname` header (Server Components have no native pathname API — this is the standard
-     workaround), read back in `src/app/admin/(dashboard)/layout.tsx` via `next/headers`, which now
-     `redirect()`s server-side off the same fresh `getVerifiedAdmin()` DB read it already had. Client
-     check in `AdminShellClient` stays (drives sidebar/nav state), just no longer the only gate.
-   - Verified via `npm run lint && npm run typecheck && npm run test` (0 lint errors, 139 tests) —
-     no new interactive Chrome QA sweep this round (straightforward route/query addition + a
-     redirect-timing fix, not new UI surface), per the user's "don't waste tokens" steer.
-4. PR #53's description was updated to describe all four rounds; body written directly via `gh pr edit`.
+1. **CSP: `vercel.live` blocked** (`eb61645`) — `script-src`/`connect-src`/`frame-src`/`style-src`/
+   `font-src` in `src/proxy.ts`'s `buildCspHeader()` didn't allow `https://vercel.live`, which Vercel
+   auto-injects on preview deployments for its feedback/comments toolbar. Fixed.
+2. **CSP: Turnstile `connect-src` blocked** (`2806609`) — `challenges.cloudflare.com` was allowed in
+   `script-src` (loading the widget) but not `connect-src` (the widget's own XHR/fetch calls to finish a
+   challenge), breaking Turnstile — and its "troubleshoot" error UI — on every page that renders it
+   (signup, login, contact).
+3. **PKCE cookie mismatch on preview OAuth** (`62cbc15`) — preview deployments are reachable at both a
+   unique per-deployment URL and a stable branch-alias URL; `auth.config.ts` deliberately points Google/
+   LinkedIn's OAuth `redirect_uri` at the branch alias only (the one stable enough to register with each
+   provider). Starting sign-in on the per-deployment URL and landing back on the branch-alias URL on
+   callback silently drops the host-scoped PKCE cookie (Auth.js: `InvalidCheck: pkceCodeVerifier value
+   could not be parsed`, shown to the user as a generic server-configuration error). `proxy.ts` now
+   redirects `/login` and `/signup` (the only two pages with a Google/LinkedIn button) onto the
+   branch-alias host first, on preview only. **Verified working** once the user logged into Vercel in
+   their test browser (see next bullet — that was actually the real blocker on the failed retest).
+4. **Discovered separately: Vercel Deployment Protection (`ssoProtection`) is on** for this project,
+   scoped `all_except_custom_domains` — every non-production URL requires a Vercel-authenticated session,
+   independent of anything in this app's own code. This is why an unauthenticated test hitting a preview
+   URL bounced to Vercel's own sign-in page instead of ever reaching `/signup`. Left enabled per user's
+   choice ("no need" to disable it). For sharing a preview link with external testers without a Vercel
+   account, use a temporary shareable-bypass link (23-24h expiry) rather than disabling protection — I
+   generated one this session via the Vercel MCP plugin's `get_access_to_vercel_url` tool; regenerate as
+   needed, don't reuse an expired one.
+5. **Redis timeout blast-radius mitigation** (`5226bcd`) — `src/lib/redis.ts`'s Upstash REST call used an
+   8-second `AbortSignal.timeout()` (tuned for `next dev`'s event-loop contention, not production).
+   `redisGet()` sits on `proxy.ts`'s maintenance check (every page load) and the homepage/opportunities/
+   categories/countries cache-aside path, so a real Redis hiccup cost a full 8s stall before falling back.
+   Confirmed live: 2000+ timeouts over 11 days across nearly every route. Cut to 1500ms — same fail-open
+   behavior, just caps the per-request cost. **Root cause of the Redis unreachability itself is still
+   open** — user confirmed the Upstash database is not paused; nothing further diagnosed this session
+   (no access to the Upstash dashboard from here).
 
-## Explicitly out of scope / not built
+### PR / deploy status
+- **PR #56** (`dev`→`main`, items 1–3 above): merged and deployed to production
+  (`nextlevelhub.xyz`) this session.
+- **PR #57** (`dev`→`main`, item 5, the Redis timeout cut): merged and deployed to production
+  this session too. `main`/`dev` are in sync as of `698fe9f`.
 
-- Read receipts are DM-only, and only on the *last* own message — not per-message-per-recipient on
-  every bubble, and not extended to thread replies (`ThreadPanel.tsx`) or regular (non-DM) channels.
-- Voice/video calls, screen sharing, meeting recording, meeting scheduling/calendar, admin-specific
-  device/session management, file version history — all still undesigned greenfield work (see
-  CLAUDE.md's Team Chat section for the full reasoning), not touched this session.
+## Explicitly out of scope / not built this session
+
+- Root-causing *why* Upstash Redis is intermittently unreachable (only the timeout blast-radius was
+  reduced, not the underlying connectivity issue).
+- Splitting Google OAuth into separate Preview vs Production clients — discussed, user is doing the
+  Google Cloud Console + Vercel env var side manually; no code changes were needed for it (both envs
+  already read the same `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` names, Vercel resolves per-environment
+  values automatically). Not confirmed done/wired up yet.
+- Disabling Vercel SSO/Deployment Protection for preview — considered, user declined for now.
+- The pre-existing Prisma connection-pool exhaustion / "can't reach database server" errors on
+  `Opportunity` queries (seen repeatedly in runtime-error scans) — flagged, not investigated.
+
+## Round 2: motion redesign (landing page + opportunity cards), still on `dev`, NOT deployed
+
+User asked for a full app "redesign" (10-phase mega-brief: UX, motion, accessibility, features, the
+works). Scoped it down instead of attempting all of it at once — confirmed with user to start with one
+concrete surface (landing page + opportunity cards), audit live in a browser before touching anything,
+then implement + verify. That surface turned out to already be well-designed (cohesive "airport
+departures board" travel metaphor, working `prefers-reduced-motion` support already in `globals.css`) —
+not a generic template needing a rebuild. Real findings from the live audit:
+
+1. **Fixed:** "Closes in Open" copy bug — `closesLabel()` (`src/lib/deadline-status.ts:16`) returns
+   `"Open"` for a null deadline (correct for its other caller, the DeparturesBoard's standalone CLOSES
+   column), but two places concatenated a hardcoded `"Closes in "` prefix in front of it regardless:
+   `src/app/opportunities/page.tsx:87` and `src/components/ui/OpportunityGridCard.tsx:98`. Both now show
+   "No deadline" instead when `deadline` is null.
+2. **Noted, not actioned:** some opportunity cards show an awkward `object-cover` crop of a multi-logo
+   source image (e.g. the Google DeepMind scholarship card) — a crawl-pipeline content-quality issue, not
+   a component bug. Not chased this round.
+
+Then did the motion/animation pass the user explicitly asked for ("really want a redesign of
+animated/motion, use your expertise"):
+- Added `framer-motion` (`^12.43.0`) as a new dependency — confirmed it installs cleanly and isn't the
+  source of the pre-existing `npm audit` vulnerabilities (those are unrelated, already known from the
+  2026-08-03 security audit).
+- `src/components/ui/DeparturesBoard.tsx` — converted to a client component, rows now stagger in with a
+  spring "board flipping in" reveal on mount.
+- `src/components/ui/Stagger.tsx` (new) — generic `Stagger`/`StaggerItem` pair for scroll-triggered
+  staggered grid entrances, used instead of one-off animation code per grid. Applied to the landing
+  page's Gate cards, Category cards, and AI Co-pilot feature cards, and to the public `/opportunities`
+  listing grid.
+- `src/components/ui/MotionTap.tsx` (new) — thin wrapper adding spring press feedback to the two hero
+  CTA buttons (Next's `<Link>` can't take `whileTap` directly without becoming a client component itself).
+- `src/components/ui/OpportunityGridCard.tsx` — spring hover-lift on the card, and the bookmark/save
+  button now pops with a scale+fade swap (`AnimatePresence`) when toggled, instead of an instant icon
+  swap.
+- Every new animated piece checks `useReducedMotion()` and skips the animation (renders in final state
+  immediately) when the user has that OS preference set — same posture as the pre-existing
+  `FadeInSection`/CSS reduced-motion handling, deliberately not touched/reused directly since it's shared
+  by other pages (`AuthShell.tsx`) outside this session's scope.
+- Verified: `npm run lint` (0 errors, same 29 pre-existing warnings), `npm run typecheck` clean, and
+  visually confirmed live in a browser (`npm run dev`) — staggered entrances, DeparturesBoard reveal, and
+  the bug fix all render correctly. Did NOT get a clean mobile-viewport screenshot to confirm responsive
+  layout at small widths — the browser resize tool in this environment didn't actually change the
+  captured viewport size, so mobile rendering is unconfirmed by direct observation (though the touched
+  components only added motion wrappers around existing, already-responsive Tailwind markup — didn't
+  change any layout/breakpoint classes).
+
+**Not committed or pushed yet** — this round's changes are sitting locally on `dev`, uncommitted, as of
+this note.
+
+## Round 3: motion redesign for the customer dashboard (`/app/dashboard`), still on `dev`
+
+Continued the same audit-live-first pattern onto the next surface the user picked. Had to create a local
+test account to actually see the logged-in dashboard — signup's Turnstile widget has no real keys
+configured in this local environment (`CAPTCHA verification failed`, blocks credentials signup
+entirely), so the account was seeded directly via a throwaway Prisma script (upserted `User` +
+`Profile` with `onboardingCompletedAt` set, deleted the script after running) rather than fighting
+Turnstile. Login itself works fine locally (no Turnstile there) — just had to read the device-verification
+code straight out of `LoginVerificationCode` in the DB since Resend isn't configured locally either
+(no real email to receive it). Test account left in the local DB for future dashboard testing:
+`dashboardtest@example.com` / `TestPass123!`. First dashboard load hit a real-but-known 500 (Prisma
+connection-pool exhaustion under the concurrent load of this session's own testing — the same
+pre-existing issue flagged in earlier rounds, not new) — resolved itself on retry, not chased further.
+
+Applied motion consistent with the landing-page pass, reusing the same `Stagger`/`StaggerItem`/
+`MotionTap` components rather than inventing new patterns:
+- Stat card row (Applications/Saved/Upcoming/Profile) now staggers in
+- New `src/components/ui/AnimatedProgressBar.tsx` — the "Boarding progress" profile-completion bar now
+  animates its fill from 0 to the real percentage on mount instead of appearing pre-filled
+- Application pipeline and Upcoming deadlines rows stagger in when non-empty (left the empty-state
+  copy — "No applications tracked yet.", "Nothing due soon." — untouched, no motion wrapper needed there)
+- "Ask your co-pilot" input-style link gets the same tap feedback as the hero CTAs
+
+One bug found and fixed in `MotionTap.tsx` itself while wiring this up: it hardcoded
+`style={{display:"inline-block"}}`, which was harmless for the hero CTAs (flex items ignore a child's
+declared display and blockify it regardless) but would have silently shrunk the full-width "Ask your
+co-pilot" box down to content width. Removed the hardcoded style — plain block div now, matches what a
+bare wrapping `<div>` would have done, verified it didn't regress the hero CTA row afterward.
+
+Verified: lint (0 errors) + typecheck clean, confirmed live in the browser end-to-end (progress bar
+fills correctly, full-width co-pilot box unbroken, stat card grid renders). Did **not** get to visually
+confirm the row-stagger effect on populated Application pipeline / Upcoming deadlines lists specifically
+— the fresh test account has no applications or tracked deadlines, and both sections correctly show
+their empty states instead. Not fabricating test application/payment rows just to screenshot this;
+same `Stagger`/`StaggerItem` pair already visually confirmed working elsewhere (landing page, public
+opportunities grid) so this is low-risk, just not independently screenshotted here.
+
+**Not committed or pushed yet** — sitting locally on `dev`, uncommitted, as of this note.
+
+Round 3 committed and pushed to `dev` as `ccacb18`.
+
+## Round 4: motion redesign for the public opportunity detail page, still on `dev`
+
+Audited `src/app/opportunities/[id]/page.tsx` live (the `commonwealth-scholarship` and
+`daad-scholarship` sample opportunities) — another "boarding pass" ticket-themed page (dashed
+perforation strip, `NEXTLEVEL AIR`/`REF:`/`BOARDING`/`CLOSED` labeling), well-built already, no bugs
+found this round. Sample seed data is sparse — every opportunity checked only had the `Overview`
+section populated (`eligibility`/`requiredSkills`/`documentsNeeded`/`benefits` are all optional fields,
+none set on the seeded rows), so the multi-block stagger reveal is verified structurally (lint/typecheck
++ confirmed the ticket header and Overview/CTA/similar-destinations sections render correctly) but not
+visually confirmed with more than one content block populated at once. Low risk — same `Stagger`/
+`StaggerItem` pattern already proven elsewhere.
+
+Applied:
+- Ticket header card gets a `FadeInSection` entrance (single hero element, not a grid — matches how
+  `FadeInSection` vs `Stagger` are already differentiated elsewhere in this codebase)
+- The conditional content blocks (Overview, Who can apply, Required skills, Documents, How to apply,
+  What you get) plus the CTA button row and the Share/Report row now stagger in together as one
+  `Stagger` group in the left column
+- "Similar destinations" sidebar list staggers in per-row, wrapped in its own `FadeInSection` (delayed
+  after the header) so it doesn't compete with the left column's reveal
+- All three CTA buttons (Apply on Platform / Visit Official Website / Log in to apply, both the main
+  ones and the ticket sidebar's logged-out variant) now get `MotionTap` press feedback
+
+Verified: lint (0 errors) + typecheck clean, confirmed live in browser on two different opportunities —
+layout intact, `FadeInSection` entrance visibly caught mid-fade on one load, no regressions.
+
+**Not committed or pushed yet** — sitting locally on `dev`, uncommitted, as of this note.
+
+Round 4 committed and pushed to `dev` as `ef99c32`.
+
+## Round 5: motion redesign for the Application tracker (`/app/applications`), still on `dev`
+
+Kanban-style board (13 status columns, `src/app/app/applications/page.tsx`). Seeded 5 test applications
+across different statuses for the local test account (`dashboardtest@example.com`, throwaway script,
+deleted after running — same pattern as prior rounds) to actually see the board populated before
+touching anything, since a fresh account has zero applications. No bugs found.
+
+Deliberately lighter touch than other rounds — this is a utility page revisited often, not a
+once-per-session marketing surface, so didn't double-stagger (columns *and* cards within them); just:
+- The 13-column grid staggers in via `Stagger`/`StaggerItem` (same as everywhere else)
+- `ApplicationCard.tsx` gets a spring hover-lift + shadow (the actual per-card interaction point,
+  since cards don't get their own entrance animation nested inside the column stagger)
+- "Browse opportunities" button gets `MotionTap` press feedback
+
+One thing checked and deliberately left alone: `ApplicationCard.tsx`'s status dropdown only offers 8 of
+the 13 possible statuses (missing UNDER_REVIEW/SHORTLISTED/SCREENING/FINAL_INTERVIEW/REFERENCE_CHECK) —
+looked like a possible bug at first, but `page.tsx`'s own comment confirms this is intentional: those
+five are recruiter-set only via a separate route, not candidate-editable. Not touched.
+
+Verified: lint (0 errors) + typecheck clean, confirmed live — actually caught the column stagger
+mid-animation in a screenshot (first two columns settled, rest still appearing), and confirmed the
+card hover-lift visually (shadow + lift on the hovered card, flat siblings unaffected).
+
+**Not committed or pushed yet** — sitting locally on `dev`, uncommitted, as of this note. The 5 seeded
+test applications are also still in the local DB, tied to `dashboardtest@example.com` — harmless,
+useful for testing this page again later.
+
+Round 5 committed and pushed to `dev` as `e5211a9`.
+
+## Round 6: full structural redesign of the Application tracker (`/app/applications`), still on `dev`
+
+User flagged the round-5 motion polish wasn't enough — the underlying page had two real, structural
+problems the motion work didn't touch: (1) 13 fixed Kanban columns with **zero cap/pagination**, so any
+status with 10+ applications becomes unusably tall, and (2) the columns were borrowed wholesale from the
+*recruiter's* pipeline (`src/app/recruiter/(dashboard)/applicants/[opportunityId]/pipeline.ts`), which
+manages many candidates for one job — wrong mental model for one candidate's many jobs — plus zero
+filtering by `Opportunity.category` (12 values) or `applicationMethod` (internal/external), both
+explicitly called out as missing. User asked for real research into how other platforms handle this.
+
+This went through **plan mode** (Explore agent read the actual data model + found a near-identical
+problem already solved on the recruiter side of this same app; separately did real web research —
+Huntr/Teal HQ/GigForge/JobApplyTracker — confirming candidate-facing trackers use far fewer/broader
+stages than recruiter ATS pipelines, ~4-6 not 13, and commonly offer both Kanban+List views; a Plan
+agent then designed the concrete file-level approach; two design decisions confirmed with the user via
+AskUserQuestion — Accepted/Rejected stay separate columns, not merged; Board stays the default view).
+Full plan is saved at `C:\Users\Arktech_Designs\.claude\plans\whimsical-stirring-hanrahan.md` if useful
+for context on the reasoning.
+
+**What shipped** (all under `src/app/app/applications/` unless noted):
+- `pipeline.ts` (new) — 6 candidate-facing groups (Saved/Applied/Interviewing/Offer/Accepted/Rejected)
+  covering all 13 raw `ApplicationStatus` values, plus a derived `STATUS_GROUP_FOR` reverse lookup. The
+  5 recruiter-only statuses (schema-confirmed: UNDER_REVIEW/SHORTLISTED/SCREENING/FINAL_INTERVIEW/
+  REFERENCE_CHECK) fold into Applied/Interviewing rather than getting their own column.
+- `page.tsx` (rewritten) — server-side cursor pagination (same `take: PAGE_SIZE+1`/`cursor`/`skip:1`
+  trick as the recruiter page, `PAGE_SIZE=20`), filters (status group, category, applicationMethod, `q`
+  search on title/org), sort (recently updated / deadline soonest), and a `groupBy` query for **true**
+  per-group counts independent of what's actually rendered — this is the real fix for "10+ in one
+  column."
+- `ApplicationBoard.tsx` (new) — the 6 grouped columns, each capped at `CARD_CAP=6` rendered cards with
+  the true count as the badge; when a group has more, a "View all N in [Group] →" link hands off to the
+  List view pre-filtered to that group. No drag-and-drop/bulk-move (recruiter-only actions on other
+  people's applications) — a candidate already has the per-card status `<select>`.
+- `ApplicationListView.tsx` (new) — the full-detail, sortable/filterable/paginated alternative for
+  actually handling volume.
+- `ApplicationFilters.tsx` (new) — lightweight filter bar styled after `OpportunityFilters.tsx`'s compact
+  selects (not the recruiter's heavier saved-views/CSV-export tooling), plus the List/Board toggle.
+- `Pagination.tsx` (new) — candidate-local copy of the recruiter's cursor pagination component (already
+  fully generic via props; duplicated rather than cross-imported across the recruiter/candidate route
+  boundary, per the plan).
+- `src/components/ui/ApplicationMethodBadge.tsx` (new) — shared internal/external + withdrawn indicator,
+  used by both `ApplicationCard.tsx` (small addition, otherwise unchanged) and the new list rows, so the
+  `applicationMethod === "INTERNAL"` branch condition exists in exactly one place.
+- Zero changes needed to `/api/applications/[id]/route.ts` or the Prisma schema — verified by reading the
+  PATCH route directly; it already blocks status writes on INTERNAL applications server-side, and the
+  new grouping is a pure display-layer concept.
+
+**Real bug found and fixed during live verification** (not from the original audit — found by actually
+exercising the new List/Board toggle repeatedly, which no prior round's testing had done): switching the
+tracker's view via the toggle button worked on the *first* transition but left content stuck at
+`opacity:0` (confirmed via `read_page` accessibility tree — the data was correctly server-rendered and
+present, just visually invisible) on the *second+* same-route transition. Root cause: `Stagger`'s
+`whileInView`/IntersectionObserver-based reveal has a known race with Next.js App Router's client-side
+transitions when the same route re-renders with only `searchParams` changing — none of the other 4
+places `Stagger` is used (landing page, dashboard, both opportunity pages) have in-page filter controls
+that trigger this kind of same-route navigation, so the bug never surfaced in rounds 1-5's testing.
+Fixed by adding a `viewTriggered` prop to `src/components/ui/Stagger.tsx` (defaults to `true`, preserving
+every existing usage exactly as-is) — when `false`, it switches from `whileInView` to plain mount-
+triggered `animate`, which doesn't depend on intersection-timing at all. Set `viewTriggered={false}` on
+both `ApplicationBoard`/`ApplicationListView`. Verified fixed by toggling Board→List→Board→List multiple
+times live in the browser after the fix.
+
+Verified end-to-end: lint (0 errors) + typecheck clean; live-tested with the seeded local test account —
+8 applications forced into the Saved group (throwaway script, deleted after) to actually exercise the
+overflow cap, confirmed the "View all 8 in Saved →" link appears at exactly the cap boundary and
+correctly navigates to `?status=SAVED&view=list` with the right filter pre-selected; confirmed repeated
+Board/List toggling now works reliably in both directions.
+
+**Not committed or pushed yet** — sitting locally on `dev`, uncommitted, as of this note. Note: the 8
+test applications seeded this round overwrote the more varied 5-status test data from round 5's seeding
+(all 8 are now INTERESTED/"Saved") — still useful for testing, just less status diversity than before if
+picking this back up.
 
 ## Next step
 
-Nothing pending from this session. PR #53 is open and up to date with `dev`; next action is whoever
-reviews it (merge or request changes) — no further code work queued.
+1. Commit + push this round's application-tracker redesign to `dev` (ask first, same pattern as every
+   round so far).
+2. Keep iterating per the open-ended "redesign" ask (six rounds now), or decide with the user whether to
+   PR the accumulated `dev` work to `main`/deploy — this has been growing for a while without merging.
+3. Longer-running open threads, still untouched: the Upstash Redis root-cause investigation (only the
+   timeout blast-radius was mitigated, not why it's intermittently unreachable), and the Google OAuth
+   preview/production client split (user is handling the Google Cloud Console + Vercel env var side
+   manually — no code changes needed on this end unless they hit something).

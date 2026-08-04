@@ -7,6 +7,9 @@ import { semanticSearchOpportunities } from "@/lib/vector-search";
 import StatCard from "@/components/ui/StatCard";
 import { MessageCircle } from "lucide-react";
 import { reconcileStalePaymentsForUser } from "@/lib/payment-reconcile";
+import { Stagger, StaggerItem } from "@/components/ui/Stagger";
+import MotionTap from "@/components/ui/MotionTap";
+import AnimatedProgressBar from "@/components/ui/AnimatedProgressBar";
 
 function daysUntil(d: Date | null): number | null {
   if (!d) return null;
@@ -118,19 +121,17 @@ export default async function DashboardPage() {
           <div className="text-[15px] mt-0.5">Complete your profile for better matches</div>
         </div>
         <div className="flex items-center gap-3 sm:contents">
-          <div className="flex-1 h-2 rounded-full bg-white/15 overflow-hidden">
-            <div className="h-full bg-gold rounded-full" style={{ width: `${profileCompletion}%` }} />
-          </div>
+          <AnimatedProgressBar percent={profileCompletion} className="flex-1 h-2 rounded-full bg-white/15 overflow-hidden" />
           <div className="font-mono font-semibold text-gold shrink-0">{profileCompletion}%</div>
         </div>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-7">
-        <StatCard label="Applications" value={String(totalApplications)} delta={totalApplications > 0 ? "Tracked" : "None yet"} deltaTone="neutral" />
-        <StatCard label="Saved" value={String(savedCount)} delta="opportunities" deltaTone="neutral" />
-        <StatCard label="Upcoming deadlines" value={String(upcomingDeadlines.length)} delta={upcomingDeadlines.length > 0 ? "act soon" : "all clear"} deltaTone={upcomingDeadlines.length > 0 ? "warn" : "good"} />
-        <StatCard label="Profile" value={`${profileCompletion}%`} delta="complete" deltaTone="neutral" />
-      </div>
+      <Stagger className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-7">
+        <StaggerItem><StatCard label="Applications" value={String(totalApplications)} delta={totalApplications > 0 ? "Tracked" : "None yet"} deltaTone="neutral" /></StaggerItem>
+        <StaggerItem><StatCard label="Saved" value={String(savedCount)} delta="opportunities" deltaTone="neutral" /></StaggerItem>
+        <StaggerItem><StatCard label="Upcoming deadlines" value={String(upcomingDeadlines.length)} delta={upcomingDeadlines.length > 0 ? "act soon" : "all clear"} deltaTone={upcomingDeadlines.length > 0 ? "warn" : "good"} /></StaggerItem>
+        <StaggerItem><StatCard label="Profile" value={`${profileCompletion}%`} delta="complete" deltaTone="neutral" /></StaggerItem>
+      </Stagger>
 
       <div className="grid lg:grid-cols-[1.5fr_1fr] gap-5">
         <div>
@@ -146,15 +147,17 @@ export default async function DashboardPage() {
             {applications.length === 0 ? (
               <p className="text-sm text-ink/50 py-4">No applications tracked yet.</p>
             ) : (
-              applications.map((a) => (
-                <div key={a.id} className="flex justify-between items-center py-3 border-b border-line last:border-none">
-                  <div>
-                    <div className="text-sm font-medium text-ink">{a.opportunity.title}</div>
-                    <div className="text-xs text-ink/50">{a.opportunity.organization}</div>
-                  </div>
-                  <span className={`font-mono text-[11px] font-semibold px-2.5 py-1 rounded-md ${tagTone[a.status]}`}>{a.status}</span>
-                </div>
-              ))
+              <Stagger>
+                {applications.map((a) => (
+                  <StaggerItem key={a.id} className="flex justify-between items-center py-3 border-b border-line last:border-none">
+                    <div>
+                      <div className="text-sm font-medium text-ink">{a.opportunity.title}</div>
+                      <div className="text-xs text-ink/50">{a.opportunity.organization}</div>
+                    </div>
+                    <span className={`font-mono text-[11px] font-semibold px-2.5 py-1 rounded-md ${tagTone[a.status]}`}>{a.status}</span>
+                  </StaggerItem>
+                ))}
+              </Stagger>
             )}
           </div>
         </div>
@@ -167,29 +170,33 @@ export default async function DashboardPage() {
             {upcomingDeadlines.length === 0 ? (
               <p className="text-sm text-ink/50 py-4">Nothing due soon.</p>
             ) : (
-              upcomingDeadlines.map((d) => {
-                const days = daysUntil(d.opportunity.deadline);
-                return (
-                  <div key={d.id} className="flex justify-between items-center py-3 border-b border-line last:border-none">
-                    <div>
-                      <div className="text-sm font-medium text-ink">{d.opportunity.title}</div>
-                      <div className="text-xs text-ink/50">{d.opportunity.organization}</div>
-                    </div>
-                    <span className={`font-mono text-xs font-semibold ${days !== null && days <= 5 ? "text-coral" : "text-ink/50"}`}>
-                      {days === null ? "No deadline" : `${days} days`}
-                    </span>
-                  </div>
-                );
-              })
+              <Stagger>
+                {upcomingDeadlines.map((d) => {
+                  const days = daysUntil(d.opportunity.deadline);
+                  return (
+                    <StaggerItem key={d.id} className="flex justify-between items-center py-3 border-b border-line last:border-none">
+                      <div>
+                        <div className="text-sm font-medium text-ink">{d.opportunity.title}</div>
+                        <div className="text-xs text-ink/50">{d.opportunity.organization}</div>
+                      </div>
+                      <span className={`font-mono text-xs font-semibold ${days !== null && days <= 5 ? "text-coral" : "text-ink/50"}`}>
+                        {days === null ? "No deadline" : `${days} days`}
+                      </span>
+                    </StaggerItem>
+                  );
+                })}
+              </Stagger>
             )}
           </div>
 
           <div className="bg-muted rounded-2xl p-4">
             <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">Ask your co-pilot</div>
-            <Link href="/app/coach" className="flex gap-2 items-center mt-3 bg-white border-[1.5px] border-line rounded-xl px-3 py-2.5">
-              <span className="flex-1 text-[13.5px] text-ink/50">Ask anything about your career...</span>
-              <MessageCircle size={16} className="text-ink" />
-            </Link>
+            <MotionTap className="block mt-3">
+              <Link href="/app/coach" className="flex gap-2 items-center bg-white border-[1.5px] border-line rounded-xl px-3 py-2.5">
+                <span className="flex-1 text-[13.5px] text-ink/50">Ask anything about your career...</span>
+                <MessageCircle size={16} className="text-ink" />
+              </Link>
+            </MotionTap>
           </div>
         </div>
       </div>
