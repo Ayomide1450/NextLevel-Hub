@@ -2,6 +2,8 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
 import ApplicationCard from "@/components/ui/ApplicationCard";
+import { Stagger, StaggerItem } from "@/components/ui/Stagger";
+import MotionTap from "@/components/ui/MotionTap";
 
 // Must cover every ApplicationStatus value (prisma/schema.prisma) — missing
 // a status here doesn't error, it just makes applications in that status
@@ -42,7 +44,9 @@ export default async function ApplicationTrackerPage() {
           <h2 className="font-display text-2xl text-ink font-semibold mb-1">Application tracker</h2>
           <p className="text-ink/65 text-sm">{applications.length} tracked application{applications.length !== 1 ? "s" : ""}</p>
         </div>
-        <Link href="/app/opportunities" className="bg-ink text-white text-sm font-semibold px-5 py-2.5 rounded-xl">Browse opportunities</Link>
+        <MotionTap>
+          <Link href="/app/opportunities" className="bg-ink text-white text-sm font-semibold px-5 py-2.5 rounded-xl block">Browse opportunities</Link>
+        </MotionTap>
       </div>
 
       {applications.length === 0 ? (
@@ -50,21 +54,21 @@ export default async function ApplicationTrackerPage() {
           Nothing tracked yet — open any opportunity and hit &quot;Apply now&quot; to start tracking it here.
         </div>
       ) : (
-        <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-6 gap-4">
+        <Stagger className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-6 gap-4">
           {columns.map((col) => {
             const items = applications.filter((a) => a.status === col.key);
             return (
-              <div key={col.key} className="bg-muted rounded-2xl p-3.5 min-h-[220px]">
+              <StaggerItem key={col.key} className="bg-muted rounded-2xl p-3.5 min-h-[220px]">
                 <div className="font-mono text-[11px] uppercase tracking-wide text-ink/50 mb-3 px-1">
                   {col.title} <span className="text-ink/30">· {items.length}</span>
                 </div>
                 {items.map((a) => (
                   <ApplicationCard key={a.id} id={a.id} name={a.opportunity.title} org={a.opportunity.organization} status={a.status} applicationMethod={a.opportunity.applicationMethod} />
                 ))}
-              </div>
+              </StaggerItem>
             );
           })}
-        </div>
+        </Stagger>
       )}
     </div>
   );

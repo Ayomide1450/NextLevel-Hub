@@ -174,13 +174,42 @@ layout intact, `FadeInSection` entrance visibly caught mid-fade on one load, no 
 
 **Not committed or pushed yet** — sitting locally on `dev`, uncommitted, as of this note.
 
+Round 4 committed and pushed to `dev` as `ef99c32`.
+
+## Round 5: motion redesign for the Application tracker (`/app/applications`), still on `dev`
+
+Kanban-style board (13 status columns, `src/app/app/applications/page.tsx`). Seeded 5 test applications
+across different statuses for the local test account (`dashboardtest@example.com`, throwaway script,
+deleted after running — same pattern as prior rounds) to actually see the board populated before
+touching anything, since a fresh account has zero applications. No bugs found.
+
+Deliberately lighter touch than other rounds — this is a utility page revisited often, not a
+once-per-session marketing surface, so didn't double-stagger (columns *and* cards within them); just:
+- The 13-column grid staggers in via `Stagger`/`StaggerItem` (same as everywhere else)
+- `ApplicationCard.tsx` gets a spring hover-lift + shadow (the actual per-card interaction point,
+  since cards don't get their own entrance animation nested inside the column stagger)
+- "Browse opportunities" button gets `MotionTap` press feedback
+
+One thing checked and deliberately left alone: `ApplicationCard.tsx`'s status dropdown only offers 8 of
+the 13 possible statuses (missing UNDER_REVIEW/SHORTLISTED/SCREENING/FINAL_INTERVIEW/REFERENCE_CHECK) —
+looked like a possible bug at first, but `page.tsx`'s own comment confirms this is intentional: those
+five are recruiter-set only via a separate route, not candidate-editable. Not touched.
+
+Verified: lint (0 errors) + typecheck clean, confirmed live — actually caught the column stagger
+mid-animation in a screenshot (first two columns settled, rest still appearing), and confirmed the
+card hover-lift visually (shadow + lift on the hovered card, flat siblings unaffected).
+
+**Not committed or pushed yet** — sitting locally on `dev`, uncommitted, as of this note. The 5 seeded
+test applications are also still in the local DB, tied to `dashboardtest@example.com` — harmless,
+useful for testing this page again later.
+
 ## Next step
 
-1. Commit + push this round's opportunity-detail-page motion changes to `dev` (ask first — that's been
-   the pattern every round so far, not auto-committed).
-2. Keep iterating per the open-ended "redesign" ask (four rounds now: landing page, opportunity cards,
-   dashboard, opportunity detail page), or decide with the user whether to PR the accumulated `dev` work
-   to `main`/deploy at some point rather than letting it grow indefinitely.
+1. Commit + push this round's applications-page motion changes to `dev` (ask first — every round so far
+   has been committed only on explicit request, not automatically).
+2. Keep iterating per the open-ended "redesign" ask (five rounds now: landing page, opportunity cards,
+   dashboard, opportunity detail page, application tracker), or decide with the user whether to PR the
+   accumulated `dev` work to `main`/deploy at some point rather than letting it grow indefinitely.
 3. Longer-running open threads, still untouched: the Upstash Redis root-cause investigation (only the
    timeout blast-radius was mitigated, not why it's intermittently unreachable), and the Google OAuth
    preview/production client split (user is handling the Google Cloud Console + Vercel env var side
