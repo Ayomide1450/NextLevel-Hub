@@ -1,6 +1,7 @@
 import { auth } from "@/auth.config";
 import { NextResponse } from "next/server";
 import { getMaintenanceStateForMiddleware } from "@/lib/maintenance-cache";
+import { parseDsnOrigin } from "@/lib/sentry-dsn";
 
 const DEVICE_COOKIE = "nlh_device_id";
 const DEVICE_COOKIE_MAX_AGE = 365 * 24 * 60 * 60; // 1 year
@@ -35,6 +36,14 @@ const DEVICE_COOKIE_MAX_AGE = 365 * 24 * 60 * 60; // 1 year
 // one of those to remove them is a much larger, separate change than this one.
 function buildCspHeader(nonce: string) {
   const isDev = process.env.NODE_ENV !== "production";
+  // Computed from whatever Sentry DSN is actually configured instead of a
+  // hardcoded ingest hostname — the client SDK tunnels events through
+  // next.config.js's `tunnelRoute` by default (a same-origin path, already
+  // covered by 'self' below) so this normally isn't even needed, but it's
+  // kept as a safety net for any direct request the SDK makes outside the
+  // tunnel, and means a DSN/project rotation never requires touching this
+  // file again.
+  const errorTrackingOrigin = parseDsnOrigin(process.env.NEXT_PUBLIC_SENTRY_DSN);
   return [
     "default-src 'self'",
     // https://vercel.live is Vercel's own preview-deployment toolbar
@@ -55,7 +64,7 @@ function buildCspHeader(nonce: string) {
     // this, Turnstile fails to complete and falls back to a broken
     // "troubleshoot" error state in its iframe on any page that renders it
     // (signup, login, etc).
-    "connect-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com https://cloudflareinsights.com https://us.i.posthog.com https://us-assets.i.posthog.com https://o4511790086684672.ingest.de.sentry.io https://vercel.live wss://ws-us3.pusher.com",
+    `connect-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com https://cloudflareinsights.com https://us.i.posthog.com https://us-assets.i.posthog.com${errorTrackingOrigin ? ` ${errorTrackingOrigin}` : ""} https://vercel.live wss://ws-us3.pusher.com`,
     "frame-src https://*.daily.co https://meet.jit.si https://challenges.cloudflare.com https://vercel.live",
     "object-src 'none'",
     "base-uri 'self'",

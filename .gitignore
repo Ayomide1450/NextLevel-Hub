@@ -10,3 +10,7 @@ node_modules/
 
 .vercel
 .env*
+
+# Agent skills (installed via `npx skills add`)
+.agents/
+.claude/skills/
