@@ -30,10 +30,24 @@ const DEVICE_COOKIE_MAX_AGE = 365 * 24 * 60 * 60; // 1 year
 // second part is what lets Next.js detect the nonce and stamp it onto its
 // own framework-injected inline scripts (RSC hydration payloads) automatically,
 // documented at https://nextjs.org/docs/app/building-your-application/configuring/content-security-policy.
-// style-src keeps 'unsafe-inline' deliberately — React's `style={{...}}` prop
-// renders as an inline style="" attribute on hundreds of components across
-// this app (not just <style> tags, which nonces DO cover), and auditing every
-// one of those to remove them is a much larger, separate change than this one.
+// style-src keeps 'unsafe-inline' deliberately — nonces only cover <style>
+// elements, not the style="" attribute on individual elements, which is what
+// React's `style={{...}}` prop renders as. Most of this app's inline styles
+// were static values (moved to plain CSS classes instead — see the
+// "Static decorative styles" block in globals.css) but a handful are
+// genuinely data-driven and still use style={{}}: progress-bar widths
+// (ApplicantRow.tsx, interview report page, recruiter analytics funnel) and
+// FadeInSection's transitionDelay. Splitting `style-src-attr` out from
+// `style-src` to scope 'unsafe-inline' down to *just* attributes (leaving
+// <style>/<link> blocked) looks like the obvious fix but ISN'T safe here —
+// confirmed against MDN that Safari doesn't implement style-src-attr/
+// style-src-elem at all, so it silently falls back to enforcing the stricter
+// style-src for attributes too, which would break every one of those
+// data-driven styles specifically for Safari/iOS users. Actually removing
+// 'unsafe-inline' requires threading the nonce down into those client
+// components and rendering nonce'd <style> blocks instead — real, bounded
+// work, but needs cross-browser verification before shipping, not a
+// same-turn change.
 function buildCspHeader(nonce: string) {
   const isDev = process.env.NODE_ENV !== "production";
   // Computed from whatever Sentry DSN is actually configured instead of a

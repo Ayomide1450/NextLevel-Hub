@@ -41,8 +41,7 @@ export default function AuthShell({
         {/* Faint ambient glow behind the form — echoes the homepage hero, keeps the whole site feeling of one piece */}
         <div
           aria-hidden="true"
-          className="animate-gradient-drift pointer-events-none absolute -top-32 -left-32 w-[500px] h-[500px] rounded-full opacity-[0.08] blur-3xl"
-          style={{ background: "linear-gradient(120deg, #F0A202, #12203B, #2AA1A1)" }}
+          className="animate-gradient-drift brand-gradient-blob pointer-events-none absolute -top-32 -left-32 w-[500px] h-[500px] rounded-full opacity-[0.08] blur-3xl"
         />
         <FadeInSection className="relative">
           <Link href="/" className="flex items-center gap-2.5 font-display font-bold text-lg text-ink mb-12">
@@ -58,7 +57,7 @@ export default function AuthShell({
           </div>
         </FadeInSection>
       </div>
-      <div className="hidden lg:flex relative items-center justify-center px-14 overflow-hidden" style={{ background: "linear-gradient(160deg, #12203B 0%, #1a2d52 100%)" }}>
+      <div className="hidden lg:flex relative items-center justify-center px-14 overflow-hidden auth-dark-panel">
         {/* Decorative dashed accents floating in the dark panel — subtle, GPU-accelerated only */}
         <div aria-hidden="true" className="animate-float-slow pointer-events-none absolute top-20 right-16">
           <div className="w-12 h-12 rounded-2xl border-[1.5px] border-dashed border-white/15" />

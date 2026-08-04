@@ -97,6 +97,29 @@ body {
   }
 }
 
+/* Static decorative styles pulled out of inline style={{}} attributes so CSP's
+   style-src can eventually drop 'unsafe-inline' — see src/proxy.ts's CSP
+   comment for the full picture (a handful of genuinely dynamic inline styles,
+   e.g. data-driven progress-bar widths, still need it for now). These are all
+   plain, non-dynamic values, so a shared class is strictly better than inline
+   styles anyway — one definition instead of duplicated across files. */
+.brand-gradient-blob {
+  background: linear-gradient(120deg, #F0A202, #12203B, #2AA1A1);
+}
+.auth-dark-panel {
+  background: linear-gradient(160deg, #12203B 0%, #1a2d52 100%);
+}
+.opportunity-fallback-gradient {
+  background: linear-gradient(135deg, #12203B, #1a2d52);
+}
+.ticket-perforation {
+  background: repeating-linear-gradient(90deg, #fff 0 2px, transparent 2px 5px);
+}
+.testimonial-fade-mask {
+  mask-image: linear-gradient(to right, transparent, black 5%, black 95%, transparent);
+  -webkit-mask-image: linear-gradient(to right, transparent, black 5%, black 95%, transparent);
+}
+
 /* A real, distinctive focus language for every text input/textarea/select in
    the product — replaces the generic browser default outline (and the
    equally generic "border just turns a slightly darker gray" pattern) with

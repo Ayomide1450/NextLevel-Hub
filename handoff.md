@@ -14,6 +14,85 @@ shipping. Ship the complete thing.
 When the user asks for something, the answer is the finished product, not a plan to build it. Time is
 not an excuse. Fatigue is not an excuse. Complexity is not an excuse. Boil the ocean.
 
+## Round 9: three more scan findings (DMARC, alt-port 8443, CSP unsafe-inline) — not yet committed
+
+User pasted 3 more findings from what looks like a different automated scanner. Checked each against
+reality rather than taking them at face value:
+
+1. **DMARC — finding is stale/wrong.** Queried the domain's real DNS directly (`Resolve-DnsName`):
+   `_dmarc.nextlevelhub.xyz` already has `v=DMARC1; p=none; rua=mailto:admin@nextlevelhub.xyz`. Also
+   confirmed SPF (`v=spf1 include:amazonses.com include:zohomail.com include:spf.sendinblue.com ~all`)
+   and Resend's DKIM selector are both live. Told the user the record exists — didn't touch DNS. `p=none`
+   is monitor-only; tightening to `quarantine`/`reject` is a real decision that needs the rua reports
+   reviewed first (three different senders — SES/Resend, Zoho, Brevo — could have alignment gaps that
+   would only surface once enforcement tightens), not something to flip blind.
+2. **Alternate port 8443 — confirmed real**, but genuinely not fixable from here: verified live
+   (`curl https://www.nextlevelhub.xyz:8443/` → Cloudflare 522, confirming Cloudflare's edge answers on
+   the port but can't reach the Vercel origin there — exactly what the finding suspected, not a real
+   exposed backend). Researched the actual fix: Cloudflare has no simple per-port toggle for this
+   (confirmed via their own community docs) — it needs a WAF/Firewall rule blocking
+   `cf.edge.server_port not in {80, 443}`. Needs Cloudflare dashboard access, which isn't available here —
+   gave the user the exact rule to add themselves.
+3. **CSP `style-src 'unsafe-inline'` — made real, verified progress**, third time this finding's come up.
+   Actually counted the scope instead of trusting the old code comment's "hundreds of components" claim:
+   only 33 occurrences / 15 files, and several were the same OG-image generator files (`opengraph-image.tsx`/
+   `twitter-image.tsx`) that render server-side to PNG and are never subject to CSP at all. Converted every
+   genuinely *static* inline style (7 files: `resume/build/page.tsx` ×3, `TestimonialCarousel.tsx`,
+   `OpportunityImage.tsx`, both opportunity detail pages' ticket-perforation strip, `page.tsx` +
+   `AuthShell.tsx`'s gradient blobs) into real CSS classes in `globals.css`, and live-verified all of them
+   render identically in the browser (landing page hero glow, login page's dark panel + testimonial
+   carousel fade mask, opportunity ticket perforation) — not just typechecked. Deliberately left
+   `global-error.tsx` untouched: it's the catastrophic root-layout crash fallback, and its whole point is
+   rendering correctly even if the CSS bundle itself failed to load, which inline styles guarantee and
+   Tailwind classes wouldn't.
+
+   What's left is genuinely harder, not just deferred out of laziness: 3 components with *data-driven*
+   inline styles (`ApplicantRow.tsx`, interview report page, recruiter analytics funnel — all progress-bar
+   widths — plus `FadeInSection.tsx`'s transitionDelay). Researched the obvious-looking shortcut (splitting
+   `style-src-attr` out from `style-src` to scope `'unsafe-inline'` down to just attributes) and confirmed
+   via MDN it's **not safe**: Safari doesn't implement `style-src-attr`/`style-src-elem` at all, so it'd
+   silently fall back to the strict `style-src` for attributes too and break every one of those dynamic
+   styles specifically for Safari/iOS users. The real fix needs the CSP nonce threaded down into those
+   client components to render nonce'd `<style>` blocks instead — real, bounded work (`FadeInSection.tsx`
+   especially is used everywhere in the app, so it needs actual cross-browser testing before shipping, not
+   a same-turn change). `src/proxy.ts`'s CSP comment now documents this accurately for whoever picks it
+   up next, instead of the old overestimate.
+
+Verified: lint (0 errors), typecheck clean, `npm run test` (155/155), plus live browser verification via
+claude-in-chrome of every converted component (not just automated checks).
+
+**Not committed yet** — sitting locally on `dev` as of this note.
+
+## Round 8: acted on an external security-review's findings, committed to `dev` as `85f55c6`
+
+User pasted 4 findings from an external security review (pentest-style report). Fixed the two real,
+fixable-without-tradeoffs issues, verified the other two exist but left them for a decision:
+
+1. **Fixed:** `OPTIONS /` (and any non-GET/HEAD method on any page route) returned 200 with the full page
+   HTML — App Router page routes don't method-gate themselves the way route handlers do. Confirmed live on
+   production first, then fixed in `src/proxy.ts` (flatly reject non-GET/HEAD before any real work) —
+   verified safe because this app has zero Server Actions (`"use server"` grep came back empty; every
+   mutation already goes through an explicit `/api/*` handler, untouched by this change since proxy.ts's
+   matcher already excludes `/api/*`). Tested live: OPTIONS → 204, PUT → 405, GET/HEAD unaffected, across
+   multiple routes.
+2. **Added:** `public/.well-known/security.txt` (RFC 9116) pointing at the real, already-monitored
+   `support@nextlevelhub.xyz` (from `src/lib/email-addresses.ts`) — there was no dedicated `security@`
+   inbox, so didn't invent one.
+3. **Checked, not a real gap:** the report flagged that `/api/auth/providers` discloses the
+   `admin-credentials` provider exists, asking to confirm rate-limiting/lockout on it. Confirmed: it
+   already has IP-level fail2ban-style banning (6 fails/10min → 1hr ban, `src/lib/ip-ban.ts`),
+   per-account lockout (5 fails → 15min lock, `src/lib/credentials-auth.ts`), and TOTP 2FA support
+   (5 attempts/window). The one real gap: 2FA is opt-in per admin, not mandatory — flagged to the user as
+   a policy decision, not fixed unilaterally (forcing it could lock out admins who haven't set it up).
+4. **Not fixed, deliberately:** `style-src 'unsafe-inline'` in the CSP — already a known, documented
+   tradeoff (hundreds of components use React's `style={{}}`, which nonces don't cover). Report itself
+   rates it low risk; a real fix is a large, separate refactor, not something to rush into this round.
+
+Verified: lint (0 errors), typecheck clean, `npm run test` (155/155).
+
+**Committed and pushed to `dev`** (`85f55c6`). **Not merged to `main`/deployed yet** — production still has
+the `OPTIONS` bug and no `security.txt` until this gets a PR like prior rounds.
+
 ## Round 7: explored self-hosted GlitchTip, then reverted to plain Sentry per user decision — still on `dev`
 
 User's Sentry trial was expiring in 3 days with no budget. Fully built a self-hosted **GlitchTip**

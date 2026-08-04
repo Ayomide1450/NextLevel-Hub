@@ -16,7 +16,7 @@ export default function OpportunityImage({ imageUrl, title, sizes, className, pr
   const [failed, setFailed] = useState(false);
 
   if (!imageUrl || failed) {
-    return <div aria-hidden="true" className="w-full h-full" style={{ background: "linear-gradient(135deg, #12203B, #1a2d52)" }} />;
+    return <div aria-hidden="true" className="w-full h-full opportunity-fallback-gradient" />;
   }
 
   return <Image src={imageUrl} alt={title} fill sizes={sizes} className={className} priority={priority} onError={() => setFailed(true)} />;
