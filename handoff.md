@@ -105,12 +105,53 @@ animated/motion, use your expertise"):
 **Not committed or pushed yet** — this round's changes are sitting locally on `dev`, uncommitted, as of
 this note.
 
+## Round 3: motion redesign for the customer dashboard (`/app/dashboard`), still on `dev`
+
+Continued the same audit-live-first pattern onto the next surface the user picked. Had to create a local
+test account to actually see the logged-in dashboard — signup's Turnstile widget has no real keys
+configured in this local environment (`CAPTCHA verification failed`, blocks credentials signup
+entirely), so the account was seeded directly via a throwaway Prisma script (upserted `User` +
+`Profile` with `onboardingCompletedAt` set, deleted the script after running) rather than fighting
+Turnstile. Login itself works fine locally (no Turnstile there) — just had to read the device-verification
+code straight out of `LoginVerificationCode` in the DB since Resend isn't configured locally either
+(no real email to receive it). Test account left in the local DB for future dashboard testing:
+`dashboardtest@example.com` / `TestPass123!`. First dashboard load hit a real-but-known 500 (Prisma
+connection-pool exhaustion under the concurrent load of this session's own testing — the same
+pre-existing issue flagged in earlier rounds, not new) — resolved itself on retry, not chased further.
+
+Applied motion consistent with the landing-page pass, reusing the same `Stagger`/`StaggerItem`/
+`MotionTap` components rather than inventing new patterns:
+- Stat card row (Applications/Saved/Upcoming/Profile) now staggers in
+- New `src/components/ui/AnimatedProgressBar.tsx` — the "Boarding progress" profile-completion bar now
+  animates its fill from 0 to the real percentage on mount instead of appearing pre-filled
+- Application pipeline and Upcoming deadlines rows stagger in when non-empty (left the empty-state
+  copy — "No applications tracked yet.", "Nothing due soon." — untouched, no motion wrapper needed there)
+- "Ask your co-pilot" input-style link gets the same tap feedback as the hero CTAs
+
+One bug found and fixed in `MotionTap.tsx` itself while wiring this up: it hardcoded
+`style={{display:"inline-block"}}`, which was harmless for the hero CTAs (flex items ignore a child's
+declared display and blockify it regardless) but would have silently shrunk the full-width "Ask your
+co-pilot" box down to content width. Removed the hardcoded style — plain block div now, matches what a
+bare wrapping `<div>` would have done, verified it didn't regress the hero CTA row afterward.
+
+Verified: lint (0 errors) + typecheck clean, confirmed live in the browser end-to-end (progress bar
+fills correctly, full-width co-pilot box unbroken, stat card grid renders). Did **not** get to visually
+confirm the row-stagger effect on populated Application pipeline / Upcoming deadlines lists specifically
+— the fresh test account has no applications or tracked deadlines, and both sections correctly show
+their empty states instead. Not fabricating test application/payment rows just to screenshot this;
+same `Stagger`/`StaggerItem` pair already visually confirmed working elsewhere (landing page, public
+opportunities grid) so this is low-risk, just not independently screenshotted here.
+
+**Not committed or pushed yet** — sitting locally on `dev`, uncommitted, as of this note.
+
 ## Next step
 
-1. Commit + push this round's motion-redesign changes to `dev`, then decide with the user whether to PR
-   it to `main`/deploy, or keep iterating on `dev` first (this was an open-ended "redesign" ask, likely
-   more rounds coming rather than a one-shot ship).
-2. Longer-running open threads, still untouched: the Upstash Redis root-cause investigation (only the
+1. Commit + push this round's dashboard motion changes to `dev` (ask first — that's been the pattern
+   each round so far, not auto-committed).
+2. Keep iterating per the open-ended "redesign" ask, or decide with the user whether to PR the
+   accumulated `dev` work (landing page + opportunity cards + dashboard motion, three rounds now) to
+   `main`/deploy at some point rather than letting it grow indefinitely.
+3. Longer-running open threads, still untouched: the Upstash Redis root-cause investigation (only the
    timeout blast-radius was mitigated, not why it's intermittently unreachable), and the Google OAuth
    preview/production client split (user is handling the Google Cloud Console + Vercel env var side
    manually — no code changes needed on this end unless they hit something).
