@@ -85,6 +85,32 @@ export default auth(async (req) => {
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("Content-Security-Policy", cspHeader);
 
+  // Preview deployments are reachable at two hosts: a unique per-deployment
+  // URL (e.g. from a CSP report or a shared preview link) and a stable
+  // per-branch alias (VERCEL_BRANCH_URL) — the latter is what auth.config.ts
+  // deliberately points Google/LinkedIn's OAuth redirect_uri at, since it's
+  // the only one that doesn't change on every push and so can actually be
+  // registered in each provider's console. Google/LinkedIn's PKCE cookie is
+  // host-scoped, so starting sign-in on the per-deployment URL and getting
+  // bounced back to the branch-alias URL on callback drops that cookie
+  // entirely (Auth.js: "InvalidCheck: pkceCodeVerifier value could not be
+  // parsed", shown to the user as a generic server-configuration error).
+  // Canonicalizing onto the branch alias before either OAuth button is even
+  // clickable closes the gap. Scoped to just the two pages with a Google/
+  // LinkedIn button (not every route) so shared per-deployment preview links
+  // still work normally for anything that isn't starting an OAuth flow.
+  if (
+    process.env.VERCEL_ENV === "preview" &&
+    process.env.VERCEL_BRANCH_URL &&
+    req.nextUrl.hostname !== process.env.VERCEL_BRANCH_URL &&
+    (pathname === "/login" || pathname === "/signup")
+  ) {
+    const canonicalUrl = new URL(pathname + req.nextUrl.search, `https://${process.env.VERCEL_BRANCH_URL}`);
+    const response = NextResponse.redirect(canonicalUrl);
+    response.headers.set("Content-Security-Policy", cspHeader);
+    return response;
+  }
+
   // Maintenance mode — checked first, before anything else. Toggled from
   // /admin/settings (see src/lib/site-config.ts), which writes to Postgres
   // and mirrors the flag into Redis for this Edge-runtime read — no
