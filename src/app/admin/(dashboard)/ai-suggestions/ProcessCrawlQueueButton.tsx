@@ -11,10 +11,10 @@ export default function ProcessCrawlQueueButton() {
     setLoading(true);
     setStatus("Processing...");
     const res = await fetch("/api/admin/process-crawl-queue", { method: "POST" });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     setLoading(false);
     if (!res.ok) {
-      setStatus(data.error || "Failed.");
+      setStatus(data.error || "Couldn't process the crawl queue — please try again.");
       return;
     }
     setStatus(

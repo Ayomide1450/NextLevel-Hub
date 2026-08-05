@@ -2,7 +2,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Sparkles, Search } from "lucide-react";
+import { Sparkles, Search, AlertTriangle } from "lucide-react";
+import { categoryLabels } from "@/lib/opportunity-category-labels";
 
 type Draft = { id: string; title: string; organization: string; category: string; applyUrl: string };
 
@@ -24,10 +25,10 @@ export default function AiSuggestionsClient({ drafts }: { drafts: Draft[] }) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ count }),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     setGenerating(false);
     if (!res.ok) {
-      setError(data.error || "Generation failed.");
+      setError(data.error || "Couldn't generate suggestions — please try again.");
       return;
     }
     router.refresh();
@@ -42,10 +43,10 @@ export default function AiSuggestionsClient({ drafts }: { drafts: Draft[] }) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ query: searchQuery }),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     setSearching(false);
     if (!res.ok) {
-      setSearchError(data.error || "Search failed.");
+      setSearchError(data.error || "Couldn't run that search — please try again.");
       return;
     }
     setSearchQuery("");
@@ -55,10 +56,10 @@ export default function AiSuggestionsClient({ drafts }: { drafts: Draft[] }) {
   async function handleApprove(id: string) {
     setActingId(id);
     const res = await fetch(`/api/opportunities/${id}/approve-ai-draft`, { method: "POST" });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     setActingId(null);
     if (!res.ok) {
-      alert(data.error);
+      alert(data.error || "Couldn't approve this draft — please try again.");
       return;
     }
     router.refresh();
@@ -69,7 +70,7 @@ export default function AiSuggestionsClient({ drafts }: { drafts: Draft[] }) {
     const res = await fetch(`/api/opportunities/${id}/discard-ai-draft`, { method: "POST" });
     setActingId(null);
     if (!res.ok) {
-      alert((await res.json().catch(() => ({}))).error || "Failed to discard draft.");
+      alert((await res.json().catch(() => ({}))).error || "Couldn't discard this draft — please try again.");
       return;
     }
     router.refresh();
@@ -137,8 +138,12 @@ export default function AiSuggestionsClient({ drafts }: { drafts: Draft[] }) {
             <div key={d.id} className="bg-white border border-line rounded-2xl p-5 flex justify-between items-center">
               <div>
                 <h3 className="font-semibold text-ink text-sm">{d.title}</h3>
-                <p className="text-xs text-ink/50">{d.organization} · {d.category}</p>
-                {needsUrl && <p className="text-xs text-coral mt-1">⚠ Placeholder URL — must be edited before approval</p>}
+                <p className="text-xs text-ink/50">{d.organization} · {categoryLabels[d.category] ?? d.category}</p>
+                {needsUrl && (
+                  <p className="text-xs text-coral mt-1 flex items-center gap-1">
+                    <AlertTriangle size={12} /> Placeholder URL — must be edited before approval
+                  </p>
+                )}
               </div>
               <div className="flex gap-2">
                 <Link href={`/admin/opportunities/${d.id}/edit`} className="text-teal font-semibold text-xs px-3 py-2">

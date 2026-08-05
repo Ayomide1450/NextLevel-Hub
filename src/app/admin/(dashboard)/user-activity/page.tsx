@@ -34,7 +34,7 @@ export default async function UserActivityPage({ searchParams }: { searchParams:
   return (
     <div>
       <div className="flex items-start justify-between gap-3 flex-wrap mb-1">
-        <h2 className="font-display text-2xl text-ink font-semibold">User Activity</h2>
+        <h2 className="font-display text-2xl text-ink font-semibold">User activity</h2>
         <Link
           href="/api/admin/user-activity/export"
           className="flex items-center gap-1.5 text-xs font-semibold text-ink/60 hover:text-ink border border-line-2 rounded-lg px-3 py-2"

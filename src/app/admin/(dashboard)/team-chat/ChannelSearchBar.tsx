@@ -20,8 +20,8 @@ export default function ChannelSearchBar({ channelId, onClose }: { channelId: st
     setSearching(true);
     try {
       const res = await fetch(`/api/admin/channels/search?q=${encodeURIComponent(query)}&channelId=${channelId}`);
-      const data = await res.json();
-      setResults(data.results ?? []);
+      const data = await res.json().catch(() => ({}));
+      setResults(res.ok ? (data.results ?? []) : []);
     } finally {
       setSearching(false);
     }

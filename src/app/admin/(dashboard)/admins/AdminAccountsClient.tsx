@@ -40,10 +40,10 @@ export default function AdminAccountsClient({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(form),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     setCreating(false);
     if (!res.ok) {
-      setError(data.error || "Something went wrong.");
+      setError(data.error || "Couldn't create this admin account — please try again.");
       return;
     }
     setForm({ name: "", email: "", password: "", role: "STAFF" });
@@ -144,7 +144,7 @@ export default function AdminAccountsClient({
                     // api/admin/admins/[id]/route.ts) — a plain <select> with no
                     // matching <option> would silently fall back to the first option,
                     // making a Web Master's row misleadingly display as "STAFF".
-                    <span aria-label="Role: Web Master (protected)" className="font-mono text-[11px] text-ink/50">WEB_MASTER</span>
+                    <span aria-label="Role: Web Master (protected)" className="font-mono text-[11px] text-ink/50">Web Master</span>
                   ) : (
                     <select
                       aria-label={`Role for ${a.name}`}
@@ -152,9 +152,9 @@ export default function AdminAccountsClient({
                       onChange={(e) => handleRoleChange(a.id, e.target.value)}
                       className="font-mono text-[11px] border border-line rounded-md px-2 py-1 bg-white"
                     >
-                      <option value="STAFF">STAFF</option>
-                      <option value="MANAGER">MANAGER</option>
-                      <option value="MASTER">MASTER</option>
+                      <option value="STAFF">Staff</option>
+                      <option value="MANAGER">Manager</option>
+                      <option value="MASTER">Master Admin</option>
                     </select>
                   )}
                 </td>

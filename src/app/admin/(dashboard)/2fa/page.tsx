@@ -15,10 +15,10 @@ export default function Admin2FAPage() {
     setLoading(true);
     setError("");
     const res = await fetch("/api/admin/2fa/setup", { method: "POST" });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     setLoading(false);
     if (!res.ok) {
-      setError(data.error || "Something went wrong.");
+      setError(data.error || "Couldn't start 2FA setup — please try again.");
       return;
     }
     setSecret(data.secret);
@@ -37,10 +37,10 @@ export default function Admin2FAPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ code: overrideCode ?? code }),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     setLoading(false);
     if (!res.ok) {
-      setError(data.error || "Something went wrong.");
+      setError(data.error || "Couldn't confirm that code — please try again.");
       return;
     }
     setStatus("enabled");
@@ -54,10 +54,10 @@ export default function Admin2FAPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ code: overrideCode ?? disableCode }),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     setLoading(false);
     if (!res.ok) {
-      setError(data.error || "Something went wrong.");
+      setError(data.error || "Couldn't confirm that code — please try again.");
       return;
     }
     setDisableCode("");
@@ -66,7 +66,7 @@ export default function Admin2FAPage() {
 
   return (
     <div className="max-w-lg">
-      <h2 className="font-display text-2xl text-ink font-semibold mb-1">Two-Factor Authentication</h2>
+      <h2 className="font-display text-2xl text-ink font-semibold mb-1">Two-factor authentication</h2>
       <p className="text-sm text-ink/65 mb-6">Adds a second step at login using an authenticator app (Google Authenticator, Authy, 1Password, etc.).</p>
 
       {error && <p className="text-xs text-coral mb-3">{error}</p>}

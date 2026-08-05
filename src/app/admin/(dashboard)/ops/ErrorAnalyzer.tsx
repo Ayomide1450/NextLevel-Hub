@@ -18,10 +18,10 @@ export default function ErrorAnalyzer() {
     try {
       const res = await fetch("/api/admin/analyze-errors", { method: "POST" });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Analysis failed.");
+      if (!res.ok) throw new Error(data.error || "Couldn't run the analysis — please try again.");
       setAnalysis(data.analysis);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Analysis failed.");
+      setError(err instanceof Error ? err.message : "Couldn't run the analysis — please try again.");
     } finally {
       setLoading(false);
     }

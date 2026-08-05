@@ -17,10 +17,10 @@ export default function ReplayViewer({ id }: { id: string }) {
     try {
       const res = await fetch(`/api/admin/session-replays/${id}`);
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Couldn't load replay.");
+      if (!res.ok) throw new Error(data.error || "Couldn't load this replay — please try again.");
       setEvents(data.events);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't load replay.");
+      setError(err instanceof Error ? err.message : "Couldn't load this replay — please try again.");
     } finally {
       setLoading(false);
     }
@@ -35,7 +35,7 @@ export default function ReplayViewer({ id }: { id: string }) {
         <div className="fixed inset-0 bg-black/60 z-[200] flex items-center justify-center p-4" onClick={() => setOpen(false)}>
           <div className="bg-white rounded-2xl p-5 max-w-3xl w-full" onClick={(e) => e.stopPropagation()}>
             <div className="flex justify-between items-center mb-3">
-              <h3 className="font-display text-lg font-semibold text-ink">Session Replay</h3>
+              <h3 className="font-display text-lg font-semibold text-ink">Session replay</h3>
               <button onClick={() => setOpen(false)} className="text-ink/40 hover:text-ink"><X size={18} /></button>
             </div>
             {loading && (

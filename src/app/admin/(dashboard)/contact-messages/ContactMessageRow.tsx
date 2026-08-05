@@ -16,6 +16,10 @@ const CATEGORY_LABEL: Record<string, string> = {
   GENERAL: "General", ACCOUNT: "Account", BUG: "Bug report", PAYMENT: "Payment", PARTNERSHIP: "Partnership",
 };
 
+const STATUS_LABEL: Record<string, string> = {
+  OPEN: "Open", PENDING: "Pending", RESOLVED: "Resolved", ARCHIVED: "Archived",
+};
+
 export default function ContactMessageRow({
   id, name, email, subject, category, message, status, assignedTo, createdAt, adminReply, repliedAt, repliedBy, attachmentUrl,
 }: {
@@ -41,8 +45,8 @@ export default function ContactMessageRow({
     });
     setSending(false);
     if (!res.ok) {
-      const data = await res.json();
-      setError(data.error || "Failed to send.");
+      const data = await res.json().catch(() => ({}));
+      setError(data.error || "Couldn't send this reply — please try again.");
       return;
     }
     setReplyDraft("");
@@ -72,7 +76,7 @@ export default function ContactMessageRow({
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="font-semibold text-ink text-sm">{subject}</span>
-            <span className={`font-mono text-[10px] font-semibold px-2 py-0.5 rounded-md ${STATUS_STYLE[status] || "bg-muted text-ink/50"}`}>{status}</span>
+            <span className={`font-mono text-[10px] font-semibold px-2 py-0.5 rounded-md ${STATUS_STYLE[status] || "bg-muted text-ink/50"}`}>{STATUS_LABEL[status] || status}</span>
             <span className="font-mono text-[10px] text-ink/40">{CATEGORY_LABEL[category] || category}</span>
           </div>
           <p className="text-xs text-ink/50 mt-0.5">{name} · {email}{assignedTo && ` · assigned to ${assignedTo}`}</p>

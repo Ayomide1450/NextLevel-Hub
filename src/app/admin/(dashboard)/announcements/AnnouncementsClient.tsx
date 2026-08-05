@@ -29,10 +29,10 @@ export default function AnnouncementsClient() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ message }),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     setSending(false);
     if (!res.ok) {
-      setError(data.error || "Something went wrong.");
+      setError(data.error || "Couldn't send this announcement — please try again.");
       return;
     }
     if (data.requested) {

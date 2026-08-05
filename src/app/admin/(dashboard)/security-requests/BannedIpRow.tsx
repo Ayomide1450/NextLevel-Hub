@@ -16,7 +16,7 @@ export default function BannedIpRow({ ip, reason, bannedAt, expiresAt }: { ip: s
     });
     setLoading(false);
     if (!res.ok) {
-      alert((await res.json()).error);
+      alert((await res.json().catch(() => ({}))).error || "Couldn't unban this IP — please try again.");
       return;
     }
     router.refresh();

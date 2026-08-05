@@ -29,7 +29,7 @@ export default function ReportRow({
     const data = await res.json().catch(() => null);
     setLoading(false);
     if (!res.ok) {
-      alert(data?.error || "That action failed.");
+      alert(data?.error || "Couldn't complete that action — please try again.");
       return;
     }
     // Staff/Manager admins can't delete a listing or suspend a recruiter
@@ -49,7 +49,7 @@ export default function ReportRow({
     const res = await fetch(`/api/admin/opportunity-reports/${id}/dismiss`, { method: "POST" });
     setLoading(false);
     if (!res.ok) {
-      alert((await res.json().catch(() => ({}))).error || "Failed to dismiss report.");
+      alert((await res.json().catch(() => ({}))).error || "Couldn't dismiss this report — please try again.");
       return;
     }
     router.refresh();

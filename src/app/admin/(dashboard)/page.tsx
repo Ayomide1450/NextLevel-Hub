@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { formatDateTime } from "@/lib/format";
+import StatCard from "@/components/ui/StatCard";
 
 export default async function AdminOverviewPage() {
   // Sequential, not Promise.all: this used to fire 11 queries at once on
@@ -68,10 +69,7 @@ export default async function AdminOverviewPage() {
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
         {stats.map((c) => (
-          <div key={c.label} className="bg-white border border-line rounded-2xl p-5">
-            <div className="font-mono text-[11px] uppercase tracking-wide text-ink/50">{c.label}</div>
-            <div className="font-display text-2xl sm:text-3xl font-semibold text-ink mt-2">{c.value}</div>
-          </div>
+          <StatCard key={c.label} label={c.label} value={String(c.value)} />
         ))}
       </div>
 

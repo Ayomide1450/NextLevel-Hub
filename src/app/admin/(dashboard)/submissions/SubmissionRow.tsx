@@ -3,6 +3,12 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown } from "lucide-react";
 import { formatDateOnly } from "@/lib/format";
+import { categoryLabels } from "@/lib/opportunity-category-labels";
+
+const METHOD_LABEL: Record<string, string> = {
+  INTERNAL: "Applies on this platform",
+  EXTERNAL: "Applies on their own site",
+};
 
 export default function SubmissionRow({
   id, title, organization, category, deadline, submitter,
@@ -35,7 +41,7 @@ export default function SubmissionRow({
     const res = await fetch(`/api/opportunities/${id}/${action}`, { method: "POST" });
     setLoading(false);
     if (!res.ok) {
-      alert((await res.json().catch(() => ({}))).error || "That action failed.");
+      alert((await res.json().catch(() => ({}))).error || "Couldn't complete that action — please try again.");
       return;
     }
     router.refresh();
@@ -50,7 +56,7 @@ export default function SubmissionRow({
             <h3 className="font-semibold text-ink text-sm truncate">{title}</h3>
           </div>
           <p className="text-xs text-ink/50 ml-[22px]">
-            {organization} · {category} · {applicationMethod} · {deadline ? `Deadline ${formatDateOnly(deadline)}` : "No deadline"}
+            {organization} · {categoryLabels[category] ?? category} · {METHOD_LABEL[applicationMethod] ?? applicationMethod} · {deadline ? `Deadline ${formatDateOnly(deadline)}` : "No deadline"}
           </p>
           {submitter && (
             <p className="text-xs text-teal mt-1 ml-[22px]">

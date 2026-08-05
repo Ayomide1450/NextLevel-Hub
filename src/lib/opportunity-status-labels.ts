@@ -10,6 +10,13 @@ export const OPPORTUNITY_STATUS_LABELS: Record<string, string> = {
   REJECTED: "Rejected",
   DELETED: "Deleted",
   AI_DRAFT: "AI draft",
+  // Admin-only deletion-approval-chain statuses (see the STAFF -> MANAGER ->
+  // MASTER flow in src/app/admin/(dashboard)/deletion-requests) — short
+  // badge-length labels for places like the opportunities table; the
+  // deletion-requests page itself uses richer, situation-specific copy
+  // ("Needs a Manager to recommend") instead of these.
+  PENDING_DELETION: "Pending deletion",
+  RECOMMENDED_DELETION: "Deletion recommended",
 };
 
 export function opportunityStatusLabel(status: string): string {

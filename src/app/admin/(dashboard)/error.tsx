@@ -27,14 +27,14 @@ export default function AdminError({ error, reset }: { error: Error & { digest?:
           <AlertTriangle size={24} className="text-coral" />
         </div>
         <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-coral mb-2">Error</div>
-        <h1 className="font-display text-[24px] text-ink font-semibold mb-2">Something went wrong</h1>
+        <h1 className="font-display text-2xl text-ink font-semibold mb-1">Something went wrong</h1>
         <p className="text-ink/65 text-[15px] mb-8">
           This wasn&apos;t caused by anything you did. It&apos;s been logged — try again, or head back to the dashboard.
         </p>
         <div className="flex flex-col sm:flex-row gap-3 justify-center">
           <button onClick={reset} className="bg-gold text-ink font-semibold text-sm px-6 py-3 rounded-xl">Try again</button>
           <Link href="/admin" className="border-[1.5px] border-line-2 text-ink font-semibold text-sm px-6 py-3 rounded-xl inline-flex items-center justify-center gap-2">
-            <LayoutDashboard size={14} /> Admin Dashboard
+            <LayoutDashboard size={14} /> Admin dashboard
           </Link>
         </div>
       </div>

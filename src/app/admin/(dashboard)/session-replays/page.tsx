@@ -22,7 +22,7 @@ export default async function SessionReplaysPage() {
   return (
     <div>
       <div className="flex items-start justify-between gap-3 flex-wrap mb-1">
-        <h2 className="font-display text-2xl text-ink font-semibold">Session Replays &amp; Rage Clicks</h2>
+        <h2 className="font-display text-2xl text-ink font-semibold">Session replays &amp; rage clicks</h2>
         <Link
           href="/api/admin/session-replays/export"
           className="flex items-center gap-1.5 text-xs font-semibold text-ink/60 hover:text-ink border border-line-2 rounded-lg px-3 py-2"
@@ -37,7 +37,7 @@ export default async function SessionReplaysPage() {
 
       <h3 className="text-sm font-semibold text-ink mb-3">Recent replays</h3>
       {replays.length === 0 ? (
-        <div className="bg-muted rounded-2xl p-8 text-center text-sm text-ink/40 mb-8">Nothing captured yet.</div>
+        <div className="bg-muted rounded-2xl p-10 text-center text-sm text-ink/40 mb-8">Nothing captured yet.</div>
       ) : (
         <div className="bg-white border border-line rounded-2xl overflow-hidden mb-8">
           <div className="overflow-x-auto">
@@ -76,7 +76,7 @@ export default async function SessionReplaysPage() {
 
       <h3 className="text-sm font-semibold text-ink mb-3">Recent rage clicks</h3>
       {rageClicks.length === 0 ? (
-        <div className="bg-muted rounded-2xl p-8 text-center text-sm text-ink/40">None detected yet.</div>
+        <div className="bg-muted rounded-2xl p-10 text-center text-sm text-ink/40">None detected yet.</div>
       ) : (
         <div className="bg-white border border-line rounded-2xl overflow-hidden">
           <div className="overflow-x-auto">

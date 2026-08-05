@@ -2,6 +2,12 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
+const AUDIENCE_LABEL: Record<string, string> = {
+  ALL: "All users",
+  USER: "Free users",
+  PREMIUM: "Premium users",
+};
+
 export default function CampaignApprovalRow({
   id, title, message, audience, requestedByName,
 }: {
@@ -15,7 +21,7 @@ export default function CampaignApprovalRow({
     const res = await fetch(`/api/admin/campaigns/${id}/${decision}`, { method: "POST" });
     setLoading(false);
     if (!res.ok) {
-      alert((await res.json()).error);
+      alert((await res.json().catch(() => ({}))).error || "Couldn't complete that action — please try again.");
       return;
     }
     router.refresh();
@@ -26,7 +32,7 @@ export default function CampaignApprovalRow({
       <div className="flex justify-between items-start mb-2">
         <div>
           <h3 className="font-semibold text-ink text-sm">{title}</h3>
-          <p className="text-xs text-ink/50">Audience: {audience} · Requested by {requestedByName || "Unknown"}</p>
+          <p className="text-xs text-ink/50">Audience: {AUDIENCE_LABEL[audience] ?? audience} · Requested by {requestedByName || "Unknown"}</p>
           <p className="text-xs text-ink/65 mt-1.5 italic">&quot;{message}&quot;</p>
         </div>
         <div className="flex gap-2">
