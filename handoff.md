@@ -14,6 +14,16 @@ shipping. Ship the complete thing.
 When the user asks for something, the answer is the finished product, not a plan to build it. Time is
 not an excuse. Fatigue is not an excuse. Complexity is not an excuse. Boil the ocean.
 
+## Round 12: fixed broken-looking REF code on opportunity detail pages — `fc7643f`
+
+User flagged "words not arranged properly" on the opportunity page. Root cause: both opportunity detail
+pages (`/opportunities/[id]` and `/app/opportunities/[id]`) built the boarding-pass "Ref:" code from
+`opportunity.id.slice(0, 8).toUpperCase()` — fine for a real cuid, but most of the sample catalog uses
+human-readable slugs as their id, so it rendered truncated real words ("COMMONWE", "DAAD-SCH", "GOOGLE-U")
+instead of a reference code. Added `refCode()` to `src/lib/format.ts` (hashes the id into a dense 8-char
+alphanumeric code instead of slicing it), used on both pages, 4 new tests. Verified: lint/typecheck/test
+clean, live-confirmed on two affected opportunities. Committed and pushed to `dev`.
+
 ## Round 11: admin panel typography/copy pass — committed and pushed to `dev` as `1f826f0`
 
 Continued Round 10's own "Next" list: same audit-then-fix pattern, this time over every page under
