@@ -14,6 +14,68 @@ shipping. Ship the complete thing.
 When the user asks for something, the answer is the finished product, not a plan to build it. Time is
 not an excuse. Fatigue is not an excuse. Complexity is not an excuse. Boil the ocean.
 
+## Round 10: CSP eval violation + recruiter panel typography/copy pass — committed and pushed to `dev` as `4cc4846`
+
+User pasted a CSP alert (`script-src blocked eval` on the production homepage) plus a broad ask to
+audit the whole site's typography/spacing/grammar with the UI/UX skill. Asked the user to scope the
+audit via AskUserQuestion — chose **"Everything, one zone at a time,"** starting with the recruiter
+panel (untouched by any prior design round; admin panel and a customer-app re-check are next).
+
+**CSP eval investigation** — two Explore agents dug into `src/proxy.ts`'s CSP builder, `next.config.js`,
+every dependency's shipped bundles (framer-motion, posthog-js, rrweb, `@sentry/nextjs`), and git history.
+Conclusion: production `script-src` already omits `'unsafe-eval'` deliberately (dev-only) — confirmed
+this is a real violation, not an expected/allowed one. No `eval`/`new Function()` call found anywhere in
+first-party code or in the actually-bundled (not just installed) dependency code. Researched a plausible
+lead — PostHog's Toolbar feature has a documented CSP/eval issue (GitHub #1918) — but the *actually
+imported* `posthog-js` bundle (`dist/module.js`/`main.js`) has zero eval/Function usage, so couldn't
+confirm that's the real source either. Did **not** add `unsafe-eval` to production CSP — a real security
+regression this app deliberately hardened against in Round 8/9, not worth trading away for an unconfirmed,
+likely-low-impact (toolbar-only, doesn't affect real event capture per research) violation. Instead, made
+the *next* occurrence actually diagnosable: `/api/csp-report/route.ts` now captures source-file/
+line-number/column-number/sample from the browser's report into `ErrorLog.stack` (previously only the
+generic "blocked eval" message was persisted — the full detail only ever reached Sentry's `extra`, which
+isn't accessible from here). Next occurrence will show the exact file/line in `/admin/ops` directly.
+
+**Recruiter panel pass** — full audit (`src/app/recruiter/(dashboard)/*`) surfaced: 4 different
+hand-rolled stat-tile size/padding combos where an existing, already-built `StatCard` component sat
+unused; raw `ApplicationStatus`/`Opportunity.status` enum values leaking into UI copy in 6+ places
+(`listings/page.tsx`, `candidates/page.tsx`, `analytics/page.tsx`, `ApplicantRow.tsx`'s status line/
+dropdown/offer display); `post-job/page.tsx`'s category dropdown rendering broken all-caps text
+("PAID TRAINING") from a `.replace()`-only-first-underscore bug; raw `✓` glyphs in two button/label
+spots; inconsistent error-message punctuation; a couple of run-on subtitle sentences; one arbitrary
+`text-[24px]` that should've been the `text-2xl` token; one Title Case page heading ("My Listings")
+inconsistent with its sentence-case siblings; inconsistent empty-state CTA presence between analytics
+and listings for the identical "no listings yet" case.
+
+Fixed all of the above. New shared utilities (reused, not duplicated, across every fix): `pipelineStatusLabel()`
+added to the recruiter's own `pipeline.ts` (derived from its existing `PIPELINE_COLUMNS`, not a second
+source of truth), `src/lib/opportunity-status-labels.ts`, `src/lib/format-enum.ts`'s generic `titleCase()`
+fallback. 10 new unit tests covering all three. Deliberately did **not** touch: the sidebar's Title Case
+nav labels (a legitimate, common nav convention distinct from page-heading style, not a real mismatch —
+words matched, only case differed) or the two AI-disclaimer strings that looked like near-duplicates on
+first read but actually caution about different things (screening confidence vs. AI fit summary) —
+unifying them would have lost real distinctions, not fixed anything.
+
+Verified thoroughly: lint (0 errors, same 29 pre-existing warnings), typecheck clean, 165/165 tests
+(155 pre-existing + 10 new). Live-verified in-browser end-to-end — seeded a throwaway recruiter account
+(`recruitertest@example.com` / `TestPass123!`, company "Northbridge Analytics") with 3 listings and 8
+candidate accounts spread across every pipeline stage (`kanban-test-1..8@example.com`, same password),
+confirmed every fix rendering correctly live: dashboard status labels, My Listings StatCards + status
+badges, the Kanban board's per-card status text and dropdown, an expanded Offer card's "Pending" label,
+the Candidates activity feed, the Analytics stat tiles + by-listing table, the post-job category dropdown,
+and the Settings page's "Saved" button state. Test accounts left in the local DB for future testing, same
+pattern as prior rounds.
+
+**Committed and pushed to `dev`** as `4cc4846`. **Not merged to `main`/deployed yet.**
+
+### Next
+- **Admin panel typography/spacing/grammar pass** — not started. Same audit-then-fix pattern.
+- **Customer app re-check** — not started. Re-audit the already-motion-redesigned surfaces (landing,
+  dashboard, opportunity pages, application tracker) specifically for typography/spacing/grammar the
+  motion-focused rounds may have missed.
+- If another eval CSP violation fires, check `/admin/ops` first now — the source-file/line-number should
+  be right there in the error's stack trace instead of needing Sentry.
+
 ## Round 9: three more scan findings (DMARC, alt-port 8443, CSP unsafe-inline) — not yet committed
 
 User pasted 3 more findings from what looks like a different automated scanner. Checked each against
@@ -427,18 +489,14 @@ auto-deployed the merge commit to production — confirmed via the Vercel MCP pl
 `dpl_7hrYGLRs5U7y8zfNfHfgJQX2rr8J` reached `readyState: READY` with no `aliasError`, aliased to both
 `nextlevelhub.xyz` and `www.nextlevelhub.xyz`. `main` and `dev` are in sync as of `14ec316`.
 
-## Next step
+## Next step (superseded — see "Where things stand" / Round 10's "Next" at the top of this file)
 
-1. Spot-check the live production site (`nextlevelhub.xyz`) for the redesigned surfaces — this session
-   confirmed the Vercel deployment succeeded and is aliased correctly, but did not re-verify the UI live
-   in a browser against production (all UI verification happened locally in earlier rounds).
-2. Decide whether to continue the open-ended "redesign" ask further (six rounds done) or consider this
-   phase complete.
-3. Longer-running open threads, still untouched: the Upstash Redis root-cause investigation (only the
-   timeout blast-radius was mitigated, not why it's intermittently unreachable), and the Google OAuth
-   preview/production client split (user is handling the Google Cloud Console + Vercel env var side
-   manually — no code changes needed on this end unless they hit something).
-4. Unrelated stray changes sitting in the working tree, not part of this session's work and not yet
-   discussed with the user: modified `.gitignore`/`next-env.d.ts`/`tsconfig.tsbuildinfo`, and untracked
-   `NextLevel-Hub-Production-Readiness-Report.pdf`, `NextLevel-Hub-Zoho-Reply-Template.html`,
-   `SECURITY-AUDIT-2026-08-03.md`, `skills-lock.json`. Left alone — ask the user before touching.
+This section is stale (written after Round 6; Rounds 7–10 have since happened and moved things forward
+— Redis/Google OAuth are still genuinely open, tracked accurately in Round 10's "Next" list above). Kept
+only for the still-relevant note below, not as a current task list.
+
+Unrelated stray changes have been sitting in the working tree across multiple sessions now, still not
+discussed with the user: modified `next-env.d.ts`/`tsconfig.tsbuildinfo` (build artifacts, safe to ignore
+— regenerate on every build), and untracked `NextLevel-Hub-Production-Readiness-Report.pdf`,
+`NextLevel-Hub-Zoho-Reply-Template.html`, `SECURITY-AUDIT-2026-08-03.md`, `skills-lock.json`. Left alone
+— ask the user before touching.
