@@ -14,6 +14,18 @@ shipping. Ship the complete thing.
 When the user asks for something, the answer is the finished product, not a plan to build it. Time is
 not an excuse. Fatigue is not an excuse. Complexity is not an excuse. Boil the ocean.
 
+## Rounds 10–13: merged to `main` and deployed to production
+
+Opened PR #61 (`dev` → `main`, bundling Rounds 10–13 — none had been merged/deployed yet). All local
+checks (lint/typecheck/169 tests) re-verified clean before opening. All required CI checks passed on both
+triggered runs (build, lint, test, typecheck) — the only non-required check was CodeRabbit (still
+"in progress" at merge time, not a blocking gate per this repo's own `build-check.yml`). Merged with a
+merge commit (`ec2e715`, matching this repo's established PR-merge pattern) via `gh pr merge --merge`.
+
+Vercel's git integration auto-deployed the merge commit to production — confirmed via the Vercel MCP
+plugin: deployment `dpl_ABCBQdGUh8tyHPGVzv7HkzBbzKfy` reached `readyState: READY` with no `aliasError`,
+aliased to both `nextlevelhub.xyz` and `www.nextlevelhub.xyz`. `main` and `dev` are in sync as of `ec2e715`.
+
 ## Round 13: opportunity-page mobile overflow audit — `50a98d2`
 
 Follow-up to Round 12: user asked to check the other opportunity pages and mobile view specifically.
@@ -95,16 +107,16 @@ Round 3 and "Explicitly out of scope" below) — resolved itself on retry as bef
 Deleted `scratch-check-admin.js` now that its one-time seed data was created and verified; left the seed data
 itself in the local DB for future testing, same pattern as every other round.
 
-**Committed and pushed to `dev`** as `1f826f0`. **Not merged to `main`/deployed yet** — Round 10's `4cc4846`
-is also still unmerged, so both rounds go up together whenever a PR gets opened.
+**Committed and pushed to `dev`** as `1f826f0`. Merged to `main`/deployed as of the "Rounds 10–13" note
+at the top of this file.
 
-### Next
+### Next (see "Rounds 10–13" note at the top — merged/deployed now)
 - **Customer app re-check** — not started. Re-audit the already-motion-redesigned surfaces (landing,
   dashboard, opportunity pages, application tracker) specifically for typography/spacing/grammar the
   motion-focused rounds may have missed. This is the last zone in the "everything, one zone at a time" audit
-  the user scoped back in Round 10.
-- Open a PR (`dev` → `main`) once ready to deploy Rounds 10 + 11 together — nothing about either round is
-  blocked on more work, they're just sitting on `dev` unmerged.
+  the user scoped back in Round 10 — note Round 13 already covered the opportunity pages specifically
+  (found and fixed real mobile-layout bugs there), so this remaining item is really just landing/dashboard/
+  application tracker now.
 - If another eval CSP violation fires, check `/admin/ops` first — the source-file/line-number should be right
   there in the error's stack trace instead of needing Sentry (Round 10's fix).
 
