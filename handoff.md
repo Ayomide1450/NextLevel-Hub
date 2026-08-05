@@ -14,6 +14,19 @@ shipping. Ship the complete thing.
 When the user asks for something, the answer is the finished product, not a plan to build it. Time is
 not an excuse. Fatigue is not an excuse. Complexity is not an excuse. Boil the ocean.
 
+## Round 13: opportunity-page mobile overflow audit — `50a98d2`
+
+Follow-up to Round 12: user asked to check the other opportunity pages and mobile view specifically.
+**Note for next time:** this environment's browser-resize tool doesn't actually change rendering —
+confirmed via `javascript_tool` that `window.innerWidth` stayed 1536 after resizing to 390. Did a
+source-level audit instead. Found and fixed: both detail pages' ticket-header row (category + Ref code)
+had no `flex-wrap`, so a long category name could squeeze/wrap ugly against the pinned Ref code on narrow
+screens — added `flex-wrap gap-x-3 gap-y-1`, matching a pattern already used elsewhere in the admin panel.
+Also brought the public listing page's card funding/deadline row up to the same overflow protection its
+logged-in equivalent (`OpportunityGridCard.tsx`) already had (`gap-2`, `truncate`, `whitespace-nowrap`),
+and swapped raw category enum text for the existing `categoryLabels` map on all three touched pages while
+in there. Verified: lint/typecheck/test clean, live-confirmed desktop rendering.
+
 ## Round 12: fixed broken-looking REF code on opportunity detail pages — `fc7643f`
 
 User flagged "words not arranged properly" on the opportunity page. Root cause: both opportunity detail
