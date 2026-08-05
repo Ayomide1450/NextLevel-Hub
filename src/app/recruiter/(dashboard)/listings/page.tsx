@@ -1,6 +1,8 @@
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
+import StatCard from "@/components/ui/StatCard";
+import { opportunityStatusLabel } from "@/lib/opportunity-status-labels";
 
 const STATUS_STYLE: Record<string, string> = {
   PENDING: "bg-gold/10 text-gold-deep",
@@ -27,7 +29,7 @@ export default async function RecruiterListingsPage() {
     <div>
       <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 mb-6">
         <div>
-          <h2 className="font-display text-2xl text-ink font-semibold">My Listings</h2>
+          <h2 className="font-display text-2xl text-ink font-semibold">My listings</h2>
           <p className="text-sm text-ink/65">{listings.length} posted, {liveCount} published</p>
         </div>
         <Link href="/recruiter/post-job" className="bg-gold text-ink font-semibold text-sm px-5 py-2.5 rounded-xl text-center hover:-translate-y-0.5 hover:shadow-[0_10px_24px_-8px_rgba(240,162,2,0.5)] transition-all duration-300">
@@ -35,19 +37,10 @@ export default async function RecruiterListingsPage() {
         </Link>
       </div>
 
-      <div className="grid grid-cols-3 gap-3 sm:gap-4 mb-8">
-        <div className="bg-white border border-line rounded-2xl p-4 sm:p-5">
-          <div className="font-mono text-[10px] sm:text-[11px] uppercase text-ink/50">Published</div>
-          <div className="font-display text-xl sm:text-[28px] font-semibold text-ink mt-1">{liveCount}</div>
-        </div>
-        <div className="bg-white border border-line rounded-2xl p-4 sm:p-5">
-          <div className="font-mono text-[10px] sm:text-[11px] uppercase text-ink/50">Total views</div>
-          <div className="font-display text-xl sm:text-[28px] font-semibold text-ink mt-1">{totalViews}</div>
-        </div>
-        <div className="bg-white border border-line rounded-2xl p-4 sm:p-5">
-          <div className="font-mono text-[10px] sm:text-[11px] uppercase text-ink/50">Applicants</div>
-          <div className="font-display text-xl sm:text-[28px] font-semibold text-ink mt-1">{totalApplicants}</div>
-        </div>
+      <div className="grid sm:grid-cols-3 gap-4 mb-8">
+        <StatCard label="Published" value={String(liveCount)} />
+        <StatCard label="Total views" value={String(totalViews)} />
+        <StatCard label="Applicants" value={String(totalApplicants)} />
       </div>
 
       {listings.length === 0 && (
@@ -62,7 +55,7 @@ export default async function RecruiterListingsPage() {
                 <div className="flex items-center gap-2 flex-wrap mb-1">
                   <h3 className="font-semibold text-ink text-sm">{l.title}</h3>
                   <span className={`font-mono text-[10px] font-semibold px-2 py-0.5 rounded-md flex-shrink-0 ${STATUS_STYLE[l.status] ?? "bg-muted text-ink/50"}`}>
-                    {l.status}
+                    {opportunityStatusLabel(l.status)}
                   </span>
                 </div>
                 <p className="text-xs text-ink/50">

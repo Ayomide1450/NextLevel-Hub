@@ -24,7 +24,7 @@ export default function RecruiterError({ error, reset }: { error: Error & { dige
           <AlertTriangle size={24} className="text-coral" />
         </div>
         <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-coral mb-2">Error</div>
-        <h1 className="font-display text-[24px] text-ink font-semibold mb-2">Something went wrong</h1>
+        <h1 className="font-display text-2xl text-ink font-semibold mb-2">Something went wrong</h1>
         <p className="text-ink/65 text-[15px] mb-8">
           This wasn&apos;t caused by anything you did. It&apos;s been logged — try again, or head back to your dashboard.
         </p>

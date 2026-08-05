@@ -36,8 +36,29 @@ export async function POST(request: Request) {
 
     const message = `CSP violation on ${documentUri}: ${violatedDirective} blocked ${blockedUri}`;
 
+    // The browser also sends source-file/line-number/column-number pinpointing
+    // exactly which script called the blocked API (e.g. which file's eval()
+    // call tripped script-src) — critical for tracking down a violation with a
+    // generic blocked-uri like "eval" that has no URL of its own. Previously
+    // discarded (only `message` went to ErrorLog; the full `report` only ever
+    // reached Sentry's `extra`), which meant a lapsed/inaccessible Sentry
+    // account left no way to diagnose an eval violation beyond "something,
+    // somewhere, called eval" — reusing the .stack field ops/page.tsx already
+    // renders means this shows up in /admin/ops with zero new UI needed.
+    const sourceFile = report["source-file"] ?? report.sourceFile ?? null;
+    const lineNumber = report["line-number"] ?? report.lineNumber ?? null;
+    const columnNumber = report["column-number"] ?? report.columnNumber ?? null;
+    const sample = report["script-sample"] ?? report.sample ?? null;
+    const detailLines = [
+      sourceFile ? `source-file: ${sourceFile}${lineNumber ? `:${lineNumber}${columnNumber ? `:${columnNumber}` : ""}` : ""}` : null,
+      sample ? `sample: ${sample}` : null,
+      `ip: ${ip}`,
+    ].filter(Boolean);
+    const errorForLog = new Error(message);
+    errorForLog.stack = [message, ...detailLines].join("\n");
+
     Sentry.captureMessage(message, { level: "warning", extra: { report, ip } });
-    await logError("csp-violation", new Error(message));
+    await logError("csp-violation", errorForLog);
   } catch (err) {
     // Malformed report body — not worth failing over, just note it happened.
     console.error("Failed to parse CSP report:", err);

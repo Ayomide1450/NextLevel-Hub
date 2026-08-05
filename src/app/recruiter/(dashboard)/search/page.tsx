@@ -18,7 +18,7 @@ export default async function RecruiterSearchPage() {
     <div>
       <h2 className="font-display text-2xl text-ink font-semibold mb-1">Search candidates</h2>
       <p className="text-sm text-ink/65 mb-6">
-        Find candidates who&apos;ve opted in to recruiter search — before they&apos;ve applied to anything of yours.
+        Find candidates who&apos;ve opted in to recruiter search, before they&apos;ve applied anywhere.
       </p>
       <CandidateSearch opportunities={opportunities} />
     </div>

@@ -3,6 +3,7 @@ import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import FormattedTextarea from "@/components/ui/FormattedTextarea";
 import SkillsInput from "@/components/ui/SkillsInput";
+import { categoryLabels } from "@/lib/opportunity-category-labels";
 
 const CATEGORIES = [
   "SCHOLARSHIP", "REMOTE_JOB", "JOB", "INTERNSHIP", "GRANT", "FELLOWSHIP", "COMPETITION", "CONFERENCE",
@@ -107,7 +108,7 @@ function PostJobForm() {
     const data = await res.json();
     setLoading(false);
     if (!res.ok) {
-      setError(data.error || "Something went wrong.");
+      setError(data.error || "Couldn't save this listing — please try again.");
       return;
     }
     setDone(true);
@@ -117,7 +118,7 @@ function PostJobForm() {
   if (done) {
     return (
       <div className="max-w-xl bg-white border border-line rounded-2xl p-8 text-center">
-        <h2 className="font-display text-xl font-semibold text-ink mb-2">
+        <h2 className="font-display text-2xl font-semibold text-ink mb-2">
           {editId && !wasPublished ? "Changes saved" : "Submitted for review"}
         </h2>
         <p className="text-sm text-ink/65">
@@ -152,7 +153,7 @@ function PostJobForm() {
           <FormattedTextarea id="post-job-description" value={form.description} onChange={(v) => setForm((f) => ({ ...f, description: v }))} minHeightClass="min-h-[120px]" />
         </div>
         <select aria-label="Category" value={form.category} onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm bg-white">
-          {CATEGORIES.map((c) => <option key={c} value={c}>{c.replace("_", " ")}</option>)}
+          {CATEGORIES.map((c) => <option key={c} value={c}>{categoryLabels[c] ?? c}</option>)}
         </select>
         <div className="grid grid-cols-2 gap-3">
           <input aria-label="Country (optional)" placeholder="Country (optional)" value={form.country} onChange={(e) => setForm((f) => ({ ...f, country: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
