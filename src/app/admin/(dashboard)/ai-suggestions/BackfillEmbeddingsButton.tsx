@@ -9,10 +9,10 @@ export default function BackfillEmbeddingsButton() {
     setLoading(true);
     setStatus("Processing...");
     const res = await fetch("/api/admin/backfill-embeddings", { method: "POST" });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     setLoading(false);
     if (!res.ok) {
-      setStatus(data.error || "Failed.");
+      setStatus(data.error || "Couldn't run the backfill — please try again.");
       return;
     }
     const failedNote = data.failed > 0 ? ` (${data.failed} failed — check /admin/ops)` : "";

@@ -18,7 +18,7 @@ export default function VerificationRow({
     const res = await fetch(`/api/admin/company-verifications/${id}/${decision}`, { method: "POST" });
     setLoading(false);
     if (!res.ok) {
-      alert((await res.json().catch(() => ({}))).error || "That action failed.");
+      alert((await res.json().catch(() => ({}))).error || "Couldn't complete that action — please try again.");
       return;
     }
     router.refresh();

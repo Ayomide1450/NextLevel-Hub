@@ -19,7 +19,7 @@ export default async function AdminAiSuggestionsPage() {
 
   return (
     <div>
-      <h2 className="font-display text-2xl text-ink font-semibold mb-1">AI-Suggested Opportunities</h2>
+      <h2 className="font-display text-2xl text-ink font-semibold mb-1">AI-suggested opportunities</h2>
       <p className="text-sm text-ink/65 mb-4">
         Drafted from the AI&apos;s general knowledge — not live web search. Every field may be outdated, wrong,
         or invented. Nothing here is ever auto-published.

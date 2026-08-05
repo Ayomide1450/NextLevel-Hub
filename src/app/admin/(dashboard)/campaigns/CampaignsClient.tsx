@@ -1,5 +1,12 @@
 "use client";
 import { useState, useEffect, useCallback } from "react";
+import { titleCase } from "@/lib/format-enum";
+
+const AUDIENCE_LABEL: Record<string, string> = {
+  ALL: "All users",
+  USER: "Free users",
+  PREMIUM: "Premium users",
+};
 
 type Campaign = {
   id: string;
@@ -36,7 +43,7 @@ export default function CampaignsClient() {
     setCreating(false);
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
-      alert(data.error || "Failed to save campaign.");
+      alert(data.error || "Couldn't save this campaign — please try again.");
       return;
     }
     setForm({ title: "", message: "", audience: "ALL", scheduledAt: "" });
@@ -48,8 +55,8 @@ export default function CampaignsClient() {
     const res = await fetch(`/api/admin/campaigns/${id}/send`, { method: "POST" });
     setSendingId(null);
     if (!res.ok) {
-      const data = await res.json();
-      alert(data.error || "Something went wrong.");
+      const data = await res.json().catch(() => ({}));
+      alert(data.error || "Couldn't send this campaign — please try again.");
     }
     load();
   }
@@ -99,10 +106,10 @@ export default function CampaignsClient() {
       </form>
 
       {campaigns.map((c) => (
-        <div key={c.id} className="bg-white border border-line rounded-2xl p-4 mb-3 flex justify-between items-start">
+        <div key={c.id} className="bg-white border border-line rounded-2xl p-5 mb-3 flex justify-between items-start">
           <div>
             <div className="font-semibold text-ink text-sm">{c.title}</div>
-            <div className="text-ink/50 text-xs mt-1">{c.audience} · {c.status}</div>
+            <div className="text-ink/50 text-xs mt-1">{AUDIENCE_LABEL[c.audience] ?? c.audience} · {titleCase(c.status)}</div>
             {c.status === "PENDING_APPROVAL" && (
               <div className="text-gold-deep text-xs mt-1">Awaiting Master approval — hasn&apos;t gone out yet.</div>
             )}

@@ -26,7 +26,8 @@ export default function CreateTaskModal({
   useEffect(() => {
     fetch("/api/admin/directory")
       .then((res) => res.json())
-      .then((data) => setDirectory(data.admins ?? []));
+      .then((data) => setDirectory(data.admins ?? []))
+      .catch(() => {});
   }, []);
 
   async function handleCreate() {
@@ -48,8 +49,8 @@ export default function CreateTaskModal({
     if (res.ok) {
       onCreated();
     } else {
-      const data = await res.json();
-      setError(data.error || "Couldn't create the task.");
+      const data = await res.json().catch(() => ({}));
+      setError(data.error || "Couldn't create this task — please try again.");
     }
     setSaving(false);
   }

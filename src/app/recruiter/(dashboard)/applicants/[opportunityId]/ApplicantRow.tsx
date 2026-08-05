@@ -2,13 +2,15 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ChevronDown, CalendarClock, Sparkles } from "lucide-react";
+import { ChevronDown, CalendarClock, Sparkles, Check } from "lucide-react";
 import ApplicationMessageThread from "@/components/ui/ApplicationMessageThread";
 import ApplicationTimeline from "@/components/ui/ApplicationTimeline";
 import SendOfferForm from "@/components/ui/SendOfferForm";
 import RequestDocumentForm from "@/components/ui/RequestDocumentForm";
 import DocumentRequestsList from "@/components/ui/DocumentRequestsList";
 import { formatSalaryRange } from "@/lib/salary";
+import { pipelineStatusLabel } from "./pipeline";
+import { titleCase } from "@/lib/format-enum";
 import type { InterviewReport } from "@/lib/voice-interview-ai";
 
 const STATUSES = ["APPLIED", "UNDER_REVIEW", "SHORTLISTED", "SCREENING", "ASSESSMENT", "INTERVIEW", "FINAL_INTERVIEW", "REFERENCE_CHECK", "OFFER", "ACCEPTED", "REJECTED"];
@@ -218,7 +220,7 @@ export default function ApplicantRow({
           <div className="text-sm font-semibold text-ink truncate">{name}</div>
           <div className="flex items-center gap-1.5 flex-wrap">
             <span className={`w-1.5 h-1.5 rounded-full ${STATUS_DOT[status] || "bg-ink/30"}`} />
-            <span className="text-[11px] text-ink/50">{status}</span>
+            <span className="text-[11px] text-ink/50">{pipelineStatusLabel(status)}</span>
             {gender && <span className="text-[11px] text-ink/30">· {gender}</span>}
             {interviewRound > 0 && <span className="text-[11px] text-ink/30">· Round {interviewRound}</span>}
             {localViewedAt && <span className="text-[11px] text-teal/70">· Seen</span>}
@@ -341,13 +343,13 @@ export default function ApplicantRow({
             disabled={loading}
             className="w-full border border-line-2 rounded-lg px-2.5 py-1.5 text-xs bg-white mb-3"
           >
-            {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+            {STATUSES.map((s) => <option key={s} value={s}>{pipelineStatusLabel(s)}</option>)}
           </select>
 
           {pendingStatus && (
             <div className="bg-gold/5 border border-gold/20 rounded-xl p-4 mb-3">
               <p className="text-xs font-semibold text-ink mb-2">
-                Moving to <span className="text-gold-deep">{pendingStatus}</span> — add a message for the candidate (they&apos;ll get this by email):
+                Moving to <span className="text-gold-deep">{pipelineStatusLabel(pendingStatus)}</span> — add a message for the candidate (they&apos;ll get this by email):
               </p>
               <textarea
                 aria-label="Message for the candidate"
@@ -412,7 +414,9 @@ export default function ApplicantRow({
                   {interviewConfirmedAt ? (
                     <>
                       {" · "}
-                      <span className="text-teal font-semibold">✓ Confirmed</span>
+                      <span className="inline-flex items-center gap-1 text-teal font-semibold">
+                        <Check size={11} /> Confirmed
+                      </span>
                       {" · "}
                       <Link href={`/interview/${id}`} className="text-teal font-semibold">Join interview room</Link>
                     </>
@@ -461,7 +465,7 @@ export default function ApplicantRow({
               <div className="w-full bg-muted rounded-lg p-3 text-xs text-ink/70 mb-1">
                 Offer:{" "}
                 <span className={`font-semibold ${currentOffer.status === "ACCEPTED" ? "text-teal" : currentOffer.status === "DECLINED" ? "text-ink/40" : "text-gold-deep"}`}>
-                  {currentOffer.status}
+                  {titleCase(currentOffer.status)}
                 </span>
                 {formatSalaryRange({ salaryMin: currentOffer.amount, salaryMax: currentOffer.amount, salaryCurrency: currentOffer.currency, salaryPeriod: currentOffer.period }) &&
                   ` — ${formatSalaryRange({ salaryMin: currentOffer.amount, salaryMax: currentOffer.amount, salaryCurrency: currentOffer.currency, salaryPeriod: currentOffer.period })}`}

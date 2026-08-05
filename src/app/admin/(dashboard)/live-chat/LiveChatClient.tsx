@@ -34,11 +34,12 @@ export default function LiveChatClient() {
   useEffect(() => {
     if (tab === "history" && !historyLoaded) {
       fetch("/api/admin/live-chat/history")
-        .then((res) => res.json())
+        .then((res) => (res.ok ? res.json() : Promise.reject()))
         .then((data) => {
           setHistory(data.conversations);
           setHistoryLoaded(true);
-        });
+        })
+        .catch(() => {});
     }
   }, [tab, historyLoaded]);
 
@@ -49,7 +50,7 @@ export default function LiveChatClient() {
   async function handleJoin(id: string) {
     const res = await fetch(`/api/admin/live-chat/${id}/join`, { method: "POST" });
     if (res.ok) setActiveId(id);
-    else alert((await res.json()).error);
+    else alert((await res.json().catch(() => ({}))).error || "Couldn't join this conversation — please try again.");
   }
 
   async function handleSend() {
@@ -148,7 +149,7 @@ export default function LiveChatClient() {
           {historyLoaded && history.length === 0 && <p className="text-xs text-ink/40">No closed conversations yet.</p>}
           <div className="space-y-2">
             {history.map((c) => (
-              <button key={c.id} onClick={() => setViewingHistoryId(c.id)} className="w-full text-left bg-white border border-line rounded-xl p-4 hover:border-ink/30">
+              <button key={c.id} onClick={() => setViewingHistoryId(c.id)} className="w-full text-left bg-white border border-line rounded-2xl p-5 hover:border-ink/30">
                 <div className="text-sm font-semibold text-ink">{c.userName}</div>
                 <div className="text-xs text-ink/50">{c.userEmail} · handled by {c.assignedAdminName || "—"} · {c.messages.length} message{c.messages.length === 1 ? "" : "s"}</div>
               </button>
@@ -161,7 +162,7 @@ export default function LiveChatClient() {
         {waiting.length === 0 && <p className="text-xs text-ink/40">No one&apos;s waiting right now.</p>}
         <div className="space-y-2">
           {waiting.map((c) => (
-            <div key={c.id} className="bg-white border border-line rounded-xl p-4 flex justify-between items-center">
+            <div key={c.id} className="bg-white border border-line rounded-2xl p-5 flex justify-between items-center">
               <div>
                 <div className="text-sm font-semibold text-ink">{c.userName}</div>
                 <div className="text-xs text-ink/50">{c.userEmail}</div>
@@ -177,7 +178,7 @@ export default function LiveChatClient() {
         <h3 className="text-sm font-semibold text-ink mb-3">Your active chats ({active.length})</h3>
         <div className="space-y-2">
           {active.map((c) => (
-            <button key={c.id} onClick={() => setActiveId(c.id)} className="w-full text-left bg-white border border-line rounded-xl p-4 hover:border-ink/30">
+            <button key={c.id} onClick={() => setActiveId(c.id)} className="w-full text-left bg-white border border-line rounded-2xl p-5 hover:border-ink/30">
               <div className="text-sm font-semibold text-ink">{c.userName}</div>
               <div className="text-xs text-ink/50">{c.messages.length} message{c.messages.length === 1 ? "" : "s"}</div>
             </button>

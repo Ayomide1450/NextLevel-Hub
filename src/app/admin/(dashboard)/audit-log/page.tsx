@@ -29,7 +29,7 @@ export default async function AdminAuditLogPage({ searchParams }: { searchParams
 
   return (
     <div>
-      <h2 className="font-display text-2xl text-ink font-semibold mb-1">Admin Audit Log</h2>
+      <h2 className="font-display text-2xl text-ink font-semibold mb-1">Admin audit log</h2>
       <p className="text-sm text-ink/65 mb-4">
         Who did what, when — covers account security actions, opportunity deletions, and admin account changes.
         Most recent 200 entries{q ? " matching your search" : ""}.

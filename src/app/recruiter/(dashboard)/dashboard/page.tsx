@@ -1,6 +1,8 @@
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
+import StatCard from "@/components/ui/StatCard";
+import { opportunityStatusLabel } from "@/lib/opportunity-status-labels";
 
 export default async function RecruiterDashboardPage() {
   const session = await auth();
@@ -83,7 +85,7 @@ export default async function RecruiterDashboardPage() {
               <span className="font-mono text-[13px] font-medium truncate">{l.title}</span>
               <span className="font-mono text-xs text-white/75">{l._count.applications}</span>
               <span className={`font-mono text-[11.5px] font-semibold ${l.status === "PUBLISHED" ? "text-teal-light" : "text-gold"}`}>
-                {l.status === "PUBLISHED" ? "Published" : l.status === "PENDING" ? "In Review" : l.status}
+                {opportunityStatusLabel(l.status)}
               </span>
             </Link>
           ))
@@ -91,10 +93,7 @@ export default async function RecruiterDashboardPage() {
       </div>
 
       <div className="grid sm:grid-cols-2 gap-4">
-        <div className="bg-white border border-line rounded-2xl p-5">
-          <div className="font-mono text-[11px] uppercase text-ink/50">Applicants across recent listings</div>
-          <div className="font-display text-[28px] font-semibold text-ink mt-1">{totalApplicants}</div>
-        </div>
+        <StatCard label="Applicants across recent listings" value={String(totalApplicants)} />
         <Link href="/recruiter/analytics" className="bg-white border border-line rounded-2xl p-5 hover:border-ink/20 transition-colors flex items-center justify-between group">
           <div>
             <div className="font-mono text-[11px] uppercase text-ink/50">Full analytics</div>

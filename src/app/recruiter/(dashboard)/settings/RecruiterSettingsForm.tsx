@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
+import { Check } from "lucide-react";
 
 export default function RecruiterSettingsForm({ company, companyLogoUrl }: { company: string; companyLogoUrl: string }) {
   const router = useRouter();
@@ -26,7 +27,7 @@ export default function RecruiterSettingsForm({ company, companyLogoUrl }: { com
       setSaved(true);
       router.refresh();
     } catch {
-      setError("Couldn't save your changes. Please try again.");
+      setError("Couldn't save your changes — please try again.");
     } finally {
       setSaving(false);
     }
@@ -70,9 +71,9 @@ export default function RecruiterSettingsForm({ company, companyLogoUrl }: { com
         <button
           onClick={handleSave}
           disabled={saving}
-          className="mt-4 bg-ink text-white font-semibold text-sm px-5 py-2.5 rounded-xl disabled:opacity-60"
+          className="mt-4 bg-ink text-white font-semibold text-sm px-5 py-2.5 rounded-xl disabled:opacity-60 inline-flex items-center gap-1.5"
         >
-          {saving ? "Saving..." : saved ? "Saved ✓" : "Save changes"}
+          {saving ? "Saving..." : saved ? (<><Check size={14} /> Saved</>) : "Save changes"}
         </button>
       </div>
 

@@ -21,7 +21,7 @@ export default async function OpportunityReportsPage() {
 
   return (
     <div>
-      <h2 className="font-display text-2xl text-ink font-semibold mb-1">Reported Listings</h2>
+      <h2 className="font-display text-2xl text-ink font-semibold mb-1">Reported listings</h2>
       <p className="text-sm text-ink/65 mb-6">Flagged by candidates as suspicious — review and take action.</p>
 
       {reports.length === 0 && (

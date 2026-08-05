@@ -6,6 +6,7 @@ import { getVerifiedAdmin } from "@/lib/admin-session";
 import { analyzeIssue } from "@/lib/ops-ai-analysis";
 import { formatDateTime } from "@/lib/format";
 import { isRedisConfigured } from "@/lib/redis";
+import StatCard from "@/components/ui/StatCard";
 import ErrorAnalyzer from "./ErrorAnalyzer";
 import ResolveErrorButton from "./ResolveErrorButton";
 import ResolveAllButton from "./ResolveAllButton";
@@ -24,17 +25,6 @@ function SignalStrip({ checks }: { checks: { success: boolean }[] }) {
           className={`w-[3px] rounded-full ${c.success ? "h-4 bg-teal-light/70" : "h-4 bg-coral"}`}
         />
       ))}
-    </div>
-  );
-}
-
-function MetricTile({ label, value, accent }: { label: string; value: string; accent?: "coral" | "gold" }) {
-  return (
-    <div className="bg-white border border-line rounded-2xl px-5 py-4">
-      <div className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-ink/45">{label}</div>
-      <div className={`font-display text-[26px] font-semibold mt-1 leading-tight ${accent === "coral" ? "text-coral" : accent === "gold" ? "text-gold-deep" : "text-ink"}`}>
-        {value}
-      </div>
     </div>
   );
 }
@@ -205,7 +195,7 @@ export default async function OpsDashboardPage() {
         </span>
         <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink/40">Live Operations</span>
       </div>
-      <h2 className="font-display text-2xl text-ink font-semibold mb-1">Operations Dashboard</h2>
+      <h2 className="font-display text-2xl text-ink font-semibold mb-1">Operations dashboard</h2>
       <p className="text-sm text-ink/65 mb-6">
         Synthetic checks run automatically roughly every 10 minutes (a scheduled GitHub Action, since Vercel&rsquo;s
         plan caps native cron at twice a day) plus a daily housekeeping cron for backfills/cleanup. Every error also
@@ -214,10 +204,10 @@ export default async function OpsDashboardPage() {
       </p>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-        <MetricTile label="Avg 7d uptime" value={avgUptime !== null ? `${avgUptime}%` : "—"} accent={avgUptime !== null && avgUptime < 99 ? "coral" : undefined} />
-        <MetricTile label="Errors (24h)" value={String(totalLast24h)} accent={totalLast24h > 0 ? "gold" : undefined} />
-        <MetricTile label="Active issues" value={String(activeGroupsCount)} accent={activeGroupsCount > 0 ? "coral" : undefined} />
-        <MetricTile label="Checks run (24h)" value={String(checks24h.length)} />
+        <StatCard label="Avg 7d uptime" value={avgUptime !== null ? `${avgUptime}%` : "—"} valueTone={avgUptime !== null && avgUptime < 99 ? "coral" : "ink"} />
+        <StatCard label="Errors (24h)" value={String(totalLast24h)} valueTone={totalLast24h > 0 ? "gold" : "ink"} />
+        <StatCard label="Active issues" value={String(activeGroupsCount)} valueTone={activeGroupsCount > 0 ? "coral" : "ink"} />
+        <StatCard label="Checks run (24h)" value={String(checks24h.length)} />
       </div>
 
       <div className="bg-ink rounded-[20px] p-6 text-white shadow-[0_30px_60px_-30px_rgba(18,32,59,0.55)] mb-8">
@@ -300,7 +290,7 @@ export default async function OpsDashboardPage() {
         <h3 className="text-sm font-semibold text-ink">Most recent errors, AI-triaged</h3>
       </div>
       {analyzedErrors.length === 0 && (
-        <div className="bg-muted rounded-xl p-6 text-center text-sm text-ink/40 mb-8">No recent errors logged.</div>
+        <div className="bg-muted rounded-2xl p-10 text-center text-sm text-ink/40 mb-8">No recent errors logged.</div>
       )}
       <div className="space-y-3 mb-8">
         {analyzedErrors.map((e) => (
@@ -334,20 +324,14 @@ export default async function OpsDashboardPage() {
       </div>
 
       <div className="grid sm:grid-cols-2 gap-4 mb-8">
-        <div className="bg-white border border-line rounded-2xl p-5">
-          <div className="font-mono text-[11px] uppercase text-ink/50">Locked accounts right now</div>
-          <div className="font-display text-[28px] font-semibold text-ink mt-1">{lockedAccountsCount}</div>
-        </div>
-        <div className="bg-white border border-line rounded-2xl p-5">
-          <div className="font-mono text-[11px] uppercase text-ink/50">Rate-limit hits (24h)</div>
-          <div className="font-display text-[28px] font-semibold text-ink mt-1">{rateLimitEvents24h}</div>
-        </div>
+        <StatCard label="Locked accounts right now" value={String(lockedAccountsCount)} />
+        <StatCard label="Rate-limit hits (24h)" value={String(rateLimitEvents24h)} />
       </div>
 
       <h2 className="text-base font-semibold text-ink mb-1">All unresolved errors, grouped by page/route</h2>
       <ErrorAnalyzer />
       {sourcesSortedByRecency.length === 0 && (
-        <div className="bg-white border border-line rounded-2xl p-8 text-center text-sm text-ink/40 mb-8">
+        <div className="bg-muted rounded-2xl p-10 text-center text-sm text-ink/40 mb-8">
           Nothing unresolved — errors from AI routes and auth flows will show up here as they happen.
         </div>
       )}

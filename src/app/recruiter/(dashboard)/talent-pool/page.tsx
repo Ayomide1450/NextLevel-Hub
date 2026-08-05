@@ -46,7 +46,7 @@ export default async function TalentPoolPage() {
     <div>
       <h2 className="font-display text-2xl text-ink font-semibold mb-1">Talent pool</h2>
       <p className="text-sm text-ink/65 mb-6">
-        Candidates you&apos;ve saved for later — from search or wherever else you found them, kept in mind regardless of what you&apos;re hiring for right now.
+        Candidates you&apos;ve saved for later, kept here regardless of which listing you&apos;re currently hiring for.
       </p>
       <TalentPoolList candidates={candidates} opportunities={opportunities} />
     </div>

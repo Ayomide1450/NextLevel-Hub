@@ -35,7 +35,7 @@ export default function MaintenanceToggle({ initial }: { initial: State }) {
       });
       if (!res.ok) {
         const data = await res.json().catch(() => null);
-        setError(data?.error || "Something went wrong.");
+        setError(data?.error || "Couldn't update maintenance mode — please try again.");
         return;
       }
       const data = await res.json();

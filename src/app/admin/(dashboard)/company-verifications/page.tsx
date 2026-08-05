@@ -33,7 +33,7 @@ export default async function CompanyVerificationsPage() {
 
   return (
     <div>
-      <h2 className="font-display text-2xl text-ink font-semibold mb-1">Company Verifications</h2>
+      <h2 className="font-display text-2xl text-ink font-semibold mb-1">Company verifications</h2>
       <p className="text-sm text-ink/65 mb-6">Recruiters awaiting CAC document review before they can log in.</p>
 
       {rows.length === 0 && (

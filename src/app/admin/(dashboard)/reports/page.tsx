@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
+import StatCard from "@/components/ui/StatCard";
+import { titleCase } from "@/lib/format-enum";
 
 export default async function AdminReportsPage() {
   const admin = await getVerifiedAdmin("MANAGER");
@@ -23,7 +25,7 @@ export default async function AdminReportsPage() {
 
   return (
     <div>
-      <h1 className="font-display text-2xl text-ink mb-1">Reports</h1>
+      <h2 className="font-display text-2xl text-ink font-semibold mb-1">Reports</h2>
       <p className="text-sm text-ink/65 mb-6">Snapshot as of now — live data, not cached.</p>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
@@ -38,10 +40,7 @@ export default async function AdminReportsPage() {
           ["Cover letters generated", coverLetterCount],
           ["Coach messages sent", coachMessageCount],
         ].map(([label, value]) => (
-          <div key={label as string} className="bg-muted rounded-2xl p-4">
-            <div className="font-mono text-[11px] uppercase text-ink/50">{label}</div>
-            <div className="text-2xl font-semibold text-ink mt-1">{value}</div>
-          </div>
+          <StatCard key={label as string} label={label as string} value={String(value)} />
         ))}
       </div>
 
@@ -51,7 +50,7 @@ export default async function AdminReportsPage() {
         <tbody>
           {applicationsByStatus.map((row) => (
             <tr key={row.status} className="border-b border-line/50">
-              <td className="py-2">{row.status}</td>
+              <td className="py-2">{titleCase(row.status)}</td>
               <td className="text-right">{row._count}</td>
             </tr>
           ))}

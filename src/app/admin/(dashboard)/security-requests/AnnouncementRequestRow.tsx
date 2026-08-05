@@ -16,7 +16,7 @@ export default function AnnouncementRequestRow({
     const res = await fetch(`/api/admin/announcement-requests/${id}/${decision}`, { method: "POST" });
     setLoading(false);
     if (!res.ok) {
-      alert((await res.json()).error);
+      alert((await res.json().catch(() => ({}))).error || "Couldn't complete that action — please try again.");
       return;
     }
     router.refresh();

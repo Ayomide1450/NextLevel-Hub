@@ -23,7 +23,7 @@ export default async function SecurityRequestsPage() {
 
   return (
     <div>
-      <h2 className="font-display text-2xl text-ink font-semibold mb-1">Security Action Requests</h2>
+      <h2 className="font-display text-2xl text-ink font-semibold mb-1">Security action requests</h2>
       <p className="text-sm text-ink/65 mb-6">
         Suspend, force-reset, and logout-everywhere requests from Staff/Manager — these don&apos;t take effect until approved here.
       </p>
@@ -47,7 +47,7 @@ export default async function SecurityRequestsPage() {
         ))}
       </div>
 
-      <h2 className="font-display text-2xl text-ink font-semibold mb-1 mt-10">Pending Broadcasts</h2>
+      <h2 className="font-display text-2xl text-ink font-semibold mb-1 mt-10">Pending broadcasts</h2>
       <p className="text-sm text-ink/65 mb-6">
         Announcements and campaign sends requested by Staff/Manager — messaging every user is gated the same way as suspend/force-reset.
       </p>

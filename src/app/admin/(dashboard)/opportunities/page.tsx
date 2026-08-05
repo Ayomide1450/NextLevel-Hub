@@ -5,8 +5,20 @@ import { formatDateOnly } from "@/lib/format";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import DeleteOpportunityButton from "@/components/ui/DeleteOpportunityButton";
 import Pagination from "@/components/ui/Pagination";
+import { categoryLabels } from "@/lib/opportunity-category-labels";
+import { opportunityStatusLabel } from "@/lib/opportunity-status-labels";
 
 const PAGE_SIZE = 25;
+
+const STATUS_STYLE: Record<string, string> = {
+  PUBLISHED: "bg-teal/10 text-teal",
+  PENDING: "bg-gold/10 text-gold-deep",
+  REJECTED: "bg-coral/10 text-coral",
+  DELETED: "bg-muted text-ink/40",
+  AI_DRAFT: "bg-muted text-ink/50",
+  PENDING_DELETION: "bg-gold/10 text-gold-deep",
+  RECOMMENDED_DELETION: "bg-coral/10 text-coral",
+};
 
 export default async function AdminOpportunitiesPage({
   searchParams,
@@ -57,10 +69,12 @@ export default async function AdminOpportunitiesPage({
             {opportunities.map((o) => (
               <tr key={o.id} className="border-t border-line">
                 <td className="px-5 py-3 font-medium text-ink">{o.title}</td>
-                <td className="px-5 py-3 text-ink/65">{o.category.replace("_", " ")}</td>
+                <td className="px-5 py-3 text-ink/65">{categoryLabels[o.category] ?? o.category}</td>
                 <td className="px-5 py-3 text-ink/65 font-mono text-xs">{o.deadline ? formatDateOnly(o.deadline) : "No deadline"}</td>
                 <td className="px-5 py-3">
-                  <span className="font-mono text-[11px] font-semibold px-2 py-1 rounded-md bg-teal/10 text-teal">{o.status}</span>
+                  <span className={`font-mono text-[11px] font-semibold px-2 py-1 rounded-md ${STATUS_STYLE[o.status] ?? "bg-muted text-ink/50"}`}>
+                    {opportunityStatusLabel(o.status)}
+                  </span>
                 </td>
                 <td className="px-5 py-3 text-ink/65 text-xs">{o.postedByAdminName || "—"}</td>
                 <td className="px-5 py-3 text-right space-x-3">

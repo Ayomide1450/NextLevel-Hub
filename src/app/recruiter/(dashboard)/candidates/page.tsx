@@ -2,6 +2,7 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
 import Pagination from "../applicants/[opportunityId]/Pagination";
+import { pipelineStatusLabel } from "../applicants/[opportunityId]/pipeline";
 
 // Kept in sync with the recruiter-pipeline stages of the ApplicationStatus
 // enum (see ApplicantRow.tsx's STATUSES) — INTERESTED/PREPARING never appear
@@ -94,7 +95,7 @@ export default async function RecruiterCandidatesPage({
                     <div className="text-xs text-ink/40">{app.user.email}</div>
                   </div>
                   <span className={`font-mono text-[10.5px] font-semibold px-2.5 py-1 rounded-full ${STATUS_STYLE[app.status] || "bg-muted text-ink/50"}`}>
-                    {app.status}
+                    {pipelineStatusLabel(app.status)}
                   </span>
                 </div>
               ))}

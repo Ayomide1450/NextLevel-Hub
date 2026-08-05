@@ -14,6 +14,157 @@ shipping. Ship the complete thing.
 When the user asks for something, the answer is the finished product, not a plan to build it. Time is
 not an excuse. Fatigue is not an excuse. Complexity is not an excuse. Boil the ocean.
 
+## Round 13: opportunity-page mobile overflow audit — `50a98d2`
+
+Follow-up to Round 12: user asked to check the other opportunity pages and mobile view specifically.
+**Note for next time:** this environment's browser-resize tool doesn't actually change rendering —
+confirmed via `javascript_tool` that `window.innerWidth` stayed 1536 after resizing to 390. Did a
+source-level audit instead. Found and fixed: both detail pages' ticket-header row (category + Ref code)
+had no `flex-wrap`, so a long category name could squeeze/wrap ugly against the pinned Ref code on narrow
+screens — added `flex-wrap gap-x-3 gap-y-1`, matching a pattern already used elsewhere in the admin panel.
+Also brought the public listing page's card funding/deadline row up to the same overflow protection its
+logged-in equivalent (`OpportunityGridCard.tsx`) already had (`gap-2`, `truncate`, `whitespace-nowrap`),
+and swapped raw category enum text for the existing `categoryLabels` map on all three touched pages while
+in there. Verified: lint/typecheck/test clean, live-confirmed desktop rendering.
+
+## Round 12: fixed broken-looking REF code on opportunity detail pages — `fc7643f`
+
+User flagged "words not arranged properly" on the opportunity page. Root cause: both opportunity detail
+pages (`/opportunities/[id]` and `/app/opportunities/[id]`) built the boarding-pass "Ref:" code from
+`opportunity.id.slice(0, 8).toUpperCase()` — fine for a real cuid, but most of the sample catalog uses
+human-readable slugs as their id, so it rendered truncated real words ("COMMONWE", "DAAD-SCH", "GOOGLE-U")
+instead of a reference code. Added `refCode()` to `src/lib/format.ts` (hashes the id into a dense 8-char
+alphanumeric code instead of slicing it), used on both pages, 4 new tests. Verified: lint/typecheck/test
+clean, live-confirmed on two affected opportunities. Committed and pushed to `dev`.
+
+## Round 11: admin panel typography/copy pass — committed and pushed to `dev` as `1f826f0`
+
+Continued Round 10's own "Next" list: same audit-then-fix pattern, this time over every page under
+`src/app/admin/(dashboard)/*`. Note for whoever picks this up next: a prior session in this same round got
+interrupted mid-work (context reset) with ~34 files already modified uncommitted and a QA seed script
+(`scratch-check-admin.js`) sitting in the working tree — this session picked that work up, reviewed the
+entire diff file-by-file before trusting it, found it was genuinely complete/correct, then kept auditing
+past what that pass had covered before committing. Point being: if you ever land mid-session with unexplained
+uncommitted changes and no handoff note, review the diff like a real code review before assuming it's junk —
+don't just discard it.
+
+**What the interrupted pass had already done** (verified correct, not re-done): Title Case → sentence-case
+headings across ~15 pages, raw enum values (opportunity status/category, payment provider, campaign audience,
+contact message status, application method) swapped for human labels via existing/extended label maps,
+`StatCard` reuse on the ops page's two loose metrics, defensive `res.json().catch(() => ({}))` + friendly
+"Couldn't X — please try again." copy on ~20 error-handling call sites, and card padding/radius consistency
+(`rounded-xl p-4` → `rounded-2xl p-5`, empty states → `p-10`) matching the convention Round 10 established on
+the recruiter panel. `opportunity-status-labels.ts` gained `PENDING_DELETION`/`RECOMMENDED_DELETION` with
+2 new tests.
+
+**What this session added on top**, after re-auditing for anything the interrupted pass missed:
+- 2 more Title Case headings ("Team Chat"/"Live Chat" → sentence case) plus the "Back to Team Chat" link and
+  the Session Replay modal's own title, all missed because they live outside the `font-display text-2xl`
+  heading pattern the first pass's search apparently matched on.
+- The error boundary's own "Admin Dashboard" button — inconsistent with its sibling "Try again" button one
+  element over, and with the root `src/app/error.tsx`'s "Try again"/"Go home"/"Contact support" convention.
+- Raw `p.tier` on the payments table (now reads `PREMIUM_TIERS[tier].label` — the same file's *existing*
+  single source of truth for tier names, not a new one) and raw `d.category` on AI-suggestion drafts (now
+  `categoryLabels`, same map already used on the opportunities table).
+- `AdminAccountsClient`'s existing-admin role `<select>` showed raw `STAFF`/`MANAGER`/`MASTER` while the
+  create-admin form 20 lines above it — same page — used "Staff"/"Manager"/"Master Admin". Matched them.
+  Same fix for the `WEB_MASTER` badge ("Web Master" now, `aria-label` already said that).
+- A raw `⚠` glyph in `AiSuggestionsClient.tsx` → lucide's `AlertTriangle`, matching how the rest of the app
+  avoids bare Unicode icons in UI copy.
+- `ops/page.tsx` had its own hand-rolled `MetricTile` (near-duplicate of `StatCard`, just with an `accent`
+  color prop `StatCard` didn't have) sitting right next to `StatCard`, already imported in the same file for
+  a different section. Added an optional `valueTone` prop to `StatCard` (backward-compatible default `"ink"`)
+  instead of forking behavior, deleted `MetricTile`. Also caught the main admin overview page's own separate
+  hand-rolled stat grid and switched it to `StatCard` too.
+- 5 more `res.json()` calls that could throw uncaught on a non-JSON error body, all in `team-chat/*` (the
+  newest, least-audited feature area): `ChannelSearchBar`'s search fetch, `CreateTaskModal`'s directory fetch
+  and create-error path, `ChannelView`'s file-upload error path, `LiveChatClient`'s history-tab fetch. Plus
+  copy-only alignment on 3 spots that were already safely try/catch-guarded but used older "X failed."
+  phrasing instead of the round's "Couldn't X — please try again." convention (`AdminProfileClient`,
+  `ErrorAnalyzer`, `ReplayViewer`).
+
+Verified: lint (0 errors, same 29 pre-existing warnings), typecheck clean, 165/165 tests (2 new this round,
+in `opportunity-status-labels.test.ts`, from the interrupted pass). Live-verified in-browser end-to-end —
+reset the password on the existing `admintest@example.com` WEB_MASTER test account (`TestPass123!`, same
+convention as every other round) since the account already existed with seeded QA data (campaigns, payments,
+a pending-deletion opportunity) from the interrupted session; confirmed overview stat cards, ops dashboard's
+colored severity metrics, payments table labels, admin role selects, team chat (search, send message, create
+task — all previously-unguarded fetches), and the session replay modal all render and function correctly.
+Hit the same pre-existing Prisma connection-pool-exhaustion issue on `/admin/ops` mid-testing (flagged in
+Round 3 and "Explicitly out of scope" below) — resolved itself on retry as before, not chased further.
+Deleted `scratch-check-admin.js` now that its one-time seed data was created and verified; left the seed data
+itself in the local DB for future testing, same pattern as every other round.
+
+**Committed and pushed to `dev`** as `1f826f0`. **Not merged to `main`/deployed yet** — Round 10's `4cc4846`
+is also still unmerged, so both rounds go up together whenever a PR gets opened.
+
+### Next
+- **Customer app re-check** — not started. Re-audit the already-motion-redesigned surfaces (landing,
+  dashboard, opportunity pages, application tracker) specifically for typography/spacing/grammar the
+  motion-focused rounds may have missed. This is the last zone in the "everything, one zone at a time" audit
+  the user scoped back in Round 10.
+- Open a PR (`dev` → `main`) once ready to deploy Rounds 10 + 11 together — nothing about either round is
+  blocked on more work, they're just sitting on `dev` unmerged.
+- If another eval CSP violation fires, check `/admin/ops` first — the source-file/line-number should be right
+  there in the error's stack trace instead of needing Sentry (Round 10's fix).
+
+## Round 10: CSP eval violation + recruiter panel typography/copy pass — committed and pushed to `dev` as `4cc4846`
+
+User pasted a CSP alert (`script-src blocked eval` on the production homepage) plus a broad ask to
+audit the whole site's typography/spacing/grammar with the UI/UX skill. Asked the user to scope the
+audit via AskUserQuestion — chose **"Everything, one zone at a time,"** starting with the recruiter
+panel (untouched by any prior design round; admin panel and a customer-app re-check are next).
+
+**CSP eval investigation** — two Explore agents dug into `src/proxy.ts`'s CSP builder, `next.config.js`,
+every dependency's shipped bundles (framer-motion, posthog-js, rrweb, `@sentry/nextjs`), and git history.
+Conclusion: production `script-src` already omits `'unsafe-eval'` deliberately (dev-only) — confirmed
+this is a real violation, not an expected/allowed one. No `eval`/`new Function()` call found anywhere in
+first-party code or in the actually-bundled (not just installed) dependency code. Researched a plausible
+lead — PostHog's Toolbar feature has a documented CSP/eval issue (GitHub #1918) — but the *actually
+imported* `posthog-js` bundle (`dist/module.js`/`main.js`) has zero eval/Function usage, so couldn't
+confirm that's the real source either. Did **not** add `unsafe-eval` to production CSP — a real security
+regression this app deliberately hardened against in Round 8/9, not worth trading away for an unconfirmed,
+likely-low-impact (toolbar-only, doesn't affect real event capture per research) violation. Instead, made
+the *next* occurrence actually diagnosable: `/api/csp-report/route.ts` now captures source-file/
+line-number/column-number/sample from the browser's report into `ErrorLog.stack` (previously only the
+generic "blocked eval" message was persisted — the full detail only ever reached Sentry's `extra`, which
+isn't accessible from here). Next occurrence will show the exact file/line in `/admin/ops` directly.
+
+**Recruiter panel pass** — full audit (`src/app/recruiter/(dashboard)/*`) surfaced: 4 different
+hand-rolled stat-tile size/padding combos where an existing, already-built `StatCard` component sat
+unused; raw `ApplicationStatus`/`Opportunity.status` enum values leaking into UI copy in 6+ places
+(`listings/page.tsx`, `candidates/page.tsx`, `analytics/page.tsx`, `ApplicantRow.tsx`'s status line/
+dropdown/offer display); `post-job/page.tsx`'s category dropdown rendering broken all-caps text
+("PAID TRAINING") from a `.replace()`-only-first-underscore bug; raw `✓` glyphs in two button/label
+spots; inconsistent error-message punctuation; a couple of run-on subtitle sentences; one arbitrary
+`text-[24px]` that should've been the `text-2xl` token; one Title Case page heading ("My Listings")
+inconsistent with its sentence-case siblings; inconsistent empty-state CTA presence between analytics
+and listings for the identical "no listings yet" case.
+
+Fixed all of the above. New shared utilities (reused, not duplicated, across every fix): `pipelineStatusLabel()`
+added to the recruiter's own `pipeline.ts` (derived from its existing `PIPELINE_COLUMNS`, not a second
+source of truth), `src/lib/opportunity-status-labels.ts`, `src/lib/format-enum.ts`'s generic `titleCase()`
+fallback. 10 new unit tests covering all three. Deliberately did **not** touch: the sidebar's Title Case
+nav labels (a legitimate, common nav convention distinct from page-heading style, not a real mismatch —
+words matched, only case differed) or the two AI-disclaimer strings that looked like near-duplicates on
+first read but actually caution about different things (screening confidence vs. AI fit summary) —
+unifying them would have lost real distinctions, not fixed anything.
+
+Verified thoroughly: lint (0 errors, same 29 pre-existing warnings), typecheck clean, 165/165 tests
+(155 pre-existing + 10 new). Live-verified in-browser end-to-end — seeded a throwaway recruiter account
+(`recruitertest@example.com` / `TestPass123!`, company "Northbridge Analytics") with 3 listings and 8
+candidate accounts spread across every pipeline stage (`kanban-test-1..8@example.com`, same password),
+confirmed every fix rendering correctly live: dashboard status labels, My Listings StatCards + status
+badges, the Kanban board's per-card status text and dropdown, an expanded Offer card's "Pending" label,
+the Candidates activity feed, the Analytics stat tiles + by-listing table, the post-job category dropdown,
+and the Settings page's "Saved" button state. Test accounts left in the local DB for future testing, same
+pattern as prior rounds.
+
+**Committed and pushed to `dev`** as `4cc4846`. **Not merged to `main`/deployed yet.**
+
+### Next (superseded — see Round 11's "Next" above, which is current)
+The admin panel pass below happened in Round 11. Customer app re-check is still open.
+
 ## Round 9: three more scan findings (DMARC, alt-port 8443, CSP unsafe-inline) — not yet committed
 
 User pasted 3 more findings from what looks like a different automated scanner. Checked each against
@@ -427,18 +578,14 @@ auto-deployed the merge commit to production — confirmed via the Vercel MCP pl
 `dpl_7hrYGLRs5U7y8zfNfHfgJQX2rr8J` reached `readyState: READY` with no `aliasError`, aliased to both
 `nextlevelhub.xyz` and `www.nextlevelhub.xyz`. `main` and `dev` are in sync as of `14ec316`.
 
-## Next step
+## Next step (superseded — see "Where things stand" / Round 10's "Next" at the top of this file)
 
-1. Spot-check the live production site (`nextlevelhub.xyz`) for the redesigned surfaces — this session
-   confirmed the Vercel deployment succeeded and is aliased correctly, but did not re-verify the UI live
-   in a browser against production (all UI verification happened locally in earlier rounds).
-2. Decide whether to continue the open-ended "redesign" ask further (six rounds done) or consider this
-   phase complete.
-3. Longer-running open threads, still untouched: the Upstash Redis root-cause investigation (only the
-   timeout blast-radius was mitigated, not why it's intermittently unreachable), and the Google OAuth
-   preview/production client split (user is handling the Google Cloud Console + Vercel env var side
-   manually — no code changes needed on this end unless they hit something).
-4. Unrelated stray changes sitting in the working tree, not part of this session's work and not yet
-   discussed with the user: modified `.gitignore`/`next-env.d.ts`/`tsconfig.tsbuildinfo`, and untracked
-   `NextLevel-Hub-Production-Readiness-Report.pdf`, `NextLevel-Hub-Zoho-Reply-Template.html`,
-   `SECURITY-AUDIT-2026-08-03.md`, `skills-lock.json`. Left alone — ask the user before touching.
+This section is stale (written after Round 6; Rounds 7–10 have since happened and moved things forward
+— Redis/Google OAuth are still genuinely open, tracked accurately in Round 10's "Next" list above). Kept
+only for the still-relevant note below, not as a current task list.
+
+Unrelated stray changes have been sitting in the working tree across multiple sessions now, still not
+discussed with the user: modified `next-env.d.ts`/`tsconfig.tsbuildinfo` (build artifacts, safe to ignore
+— regenerate on every build), and untracked `NextLevel-Hub-Production-Readiness-Report.pdf`,
+`NextLevel-Hub-Zoho-Reply-Template.html`, `SECURITY-AUDIT-2026-08-03.md`, `skills-lock.json`. Left alone
+— ask the user before touching.

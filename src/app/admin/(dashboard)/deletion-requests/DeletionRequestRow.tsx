@@ -24,8 +24,8 @@ export default function DeletionRequestRow({ item, viewerRole }: { item: Item; v
     const res = await fetch(`/api/opportunities/${item.id}/${action}`, { method: "POST" });
     setLoading(false);
     if (!res.ok) {
-      const data = await res.json();
-      alert(data.error || "Action failed.");
+      const data = await res.json().catch(() => ({}));
+      alert(data.error || "Couldn't complete that action — please try again.");
       return;
     }
     router.refresh();

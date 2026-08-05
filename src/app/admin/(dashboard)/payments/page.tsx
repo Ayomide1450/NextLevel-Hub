@@ -3,6 +3,8 @@ import { getVerifiedAdmin } from "@/lib/admin-session";
 import { prisma } from "@/lib/prisma";
 import { PaymentStatus } from "@prisma/client";
 import { formatDateTime } from "@/lib/format";
+import { titleCase } from "@/lib/format-enum";
+import { PREMIUM_TIERS, type PremiumTier } from "@/lib/pricing";
 import Pagination from "@/components/ui/Pagination";
 import PaymentsToolbar from "./PaymentsToolbar";
 
@@ -12,6 +14,13 @@ const STATUS_STYLE: Record<string, string> = {
   SUCCESS: "bg-teal/15 text-teal",
   PENDING: "bg-gold/15 text-gold-deep",
   FAILED: "bg-coral/15 text-coral",
+};
+
+// Brand names, not plain enum words — titleCase() would render NOWPayments
+// as "Nowpayments", so these get their own explicit map instead.
+const PROVIDER_LABEL: Record<string, string> = {
+  PAYSTACK: "Paystack",
+  NOWPAYMENTS: "NOWPayments",
 };
 
 function formatAmount(amountKobo: number, provider: string) {
@@ -71,9 +80,10 @@ export default async function AdminPaymentsPage({
         paid but weren&apos;t upgraded.{" "}
         {pendingOverTenMin > 0 && (
           <span className="text-coral font-semibold">
-            {pendingOverTenMin} payment{pendingOverTenMin === 1 ? " has" : "s have"} been stuck at Pending for over
-            10 minutes. This re-checks automatically the moment that user loads their dashboard or upgrade page,
-            plus once a day for anyone who doesn&apos;t — or you can look one up below in the meantime.
+            {pendingOverTenMin} payment{pendingOverTenMin === 1 ? "" : "s"} {pendingOverTenMin === 1 ? "has" : "have"}{" "}
+            been stuck at Pending for over 10 minutes. This re-checks automatically the moment that user loads their
+            dashboard or upgrade page, plus once a day for anyone who doesn&apos;t — or you can look one up below in
+            the meantime.
           </span>
         )}
       </p>
@@ -107,13 +117,13 @@ export default async function AdminPaymentsPage({
                   <div className="font-medium text-ink">{p.user.name || "—"}</div>
                   <div className="text-xs text-ink/50">{p.user.email}</div>
                 </td>
-                <td className="px-4 py-3 text-ink/70">{p.provider}</td>
-                <td className="px-4 py-3 text-ink/70">{p.tier}</td>
+                <td className="px-4 py-3 text-ink/70">{PROVIDER_LABEL[p.provider] ?? p.provider}</td>
+                <td className="px-4 py-3 text-ink/70">{PREMIUM_TIERS[p.tier as PremiumTier]?.label ?? p.tier}</td>
                 <td className="px-4 py-3 font-mono text-ink">{formatAmount(p.amountKobo, p.provider)}</td>
                 <td className="px-4 py-3 font-mono text-xs text-ink/50">{p.reference}</td>
                 <td className="px-4 py-3">
                   <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${STATUS_STYLE[p.status] || ""}`}>
-                    {p.status}
+                    {titleCase(p.status)}
                   </span>
                 </td>
                 <td className="px-4 py-3 text-xs text-ink/50">{formatDateTime(p.createdAt)}</td>

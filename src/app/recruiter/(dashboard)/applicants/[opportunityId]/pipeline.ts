@@ -20,3 +20,17 @@ export const PIPELINE_COLUMNS = [
 ] as const;
 
 export type PipelineColumnKey = (typeof PIPELINE_COLUMNS)[number]["key"];
+
+// Flat status → display-label lookup, derived from the same source of truth
+// as the columns above so a raw ApplicationStatus value (candidates/page.tsx's
+// activity feed, ApplicantRow.tsx's status line/dropdown/offer status) never
+// has to render as an unformatted enum ("UNDER_REVIEW", "FINAL_INTERVIEW")
+// again — every value covers exactly one column's label, since INTERESTED/
+// PREPARING/APPLIED all collapse to the same "Applied" column.
+const STATUS_LABEL_MAP: Record<string, string> = Object.fromEntries(
+  PIPELINE_COLUMNS.flatMap((col) => col.statuses.map((s) => [s, col.label]))
+);
+
+export function pipelineStatusLabel(status: string): string {
+  return STATUS_LABEL_MAP[status] ?? status;
+}

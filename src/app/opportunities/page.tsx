@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { getOrSetCache, CACHE_KEYS, CACHE_TTL } from "@/lib/cache";
 import { boardStatus, closesLabel } from "@/lib/deadline-status";
 import { formatSalaryRange } from "@/lib/salary";
+import { categoryLabels } from "@/lib/opportunity-category-labels";
 import { Bookmark } from "lucide-react";
 import { Stagger, StaggerItem } from "@/components/ui/Stagger";
 
@@ -78,15 +79,15 @@ export default async function PublicOpportunitiesPage() {
                       <Bookmark size={14} />
                     </span>
                     <span className="absolute bottom-3 left-3 font-mono text-[10.5px] font-semibold text-white uppercase tracking-wide">
-                      {o.category.replace("_", " ")}
+                      {categoryLabels[o.category] ?? o.category}
                     </span>
                   </div>
                   <div className="p-5">
                     <h3 className="text-base font-semibold text-ink mb-1.5">{o.title}</h3>
                     <div className="text-[12.5px] text-ink/65 mb-3">{o.organization}{o.country ? ` · ${o.country}` : ""}</div>
-                    <div className="flex items-center justify-between">
-                      {salaryDisplay && <span className="font-mono text-[11px] font-semibold px-2.5 py-1 rounded-md bg-muted text-ink/65">{salaryDisplay}</span>}
-                      <span className="font-mono text-xs text-ink/65 ml-auto">{o.deadline ? `Closes in ${closesLabel(o.deadline)}` : "No deadline"}</span>
+                    <div className="flex items-center justify-between gap-2">
+                      {salaryDisplay && <span className="font-mono text-[11px] font-semibold px-2.5 py-1 rounded-md bg-muted text-ink/65 truncate">{salaryDisplay}</span>}
+                      <span className="font-mono text-xs text-ink/65 ml-auto whitespace-nowrap">{o.deadline ? `Closes in ${closesLabel(o.deadline)}` : "No deadline"}</span>
                     </div>
                   </div>
                 </Link>

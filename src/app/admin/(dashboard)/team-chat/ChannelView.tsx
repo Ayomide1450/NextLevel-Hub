@@ -115,11 +115,11 @@ export default function ChannelView({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ content }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setMessages((prev) => [...prev, data.message]);
       } else {
-        setError(data.error || "Failed to send.");
+        setError(data.error || "Couldn't send that message — please try again.");
       }
     } finally {
       setSending(false);
@@ -133,11 +133,11 @@ export default function ChannelView({
     const formData = new FormData();
     formData.append("file", file);
     const res = await fetch(`/api/admin/channels/${channel.id}/attachments`, { method: "POST", body: formData });
-    const data = await res.json();
     if (res.ok) {
       loadMessages();
     } else {
-      setError(data.error || "Upload failed.");
+      const data = await res.json().catch(() => ({}));
+      setError(data.error || "Couldn't upload this file — please try again.");
     }
   }
 

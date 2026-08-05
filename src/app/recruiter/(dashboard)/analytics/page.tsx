@@ -1,6 +1,9 @@
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import Link from "next/link";
 import { buildFunnel, averageTimeToHireDays } from "@/lib/hiring-metrics";
+import StatCard from "@/components/ui/StatCard";
+import { opportunityStatusLabel } from "@/lib/opportunity-status-labels";
 
 export default async function RecruiterAnalyticsPage() {
   const session = await auth();
@@ -35,22 +38,10 @@ export default async function RecruiterAnalyticsPage() {
       <p className="text-sm text-ink/65 mb-6">Views and applicant conversion across your listings.</p>
 
       <div className="grid sm:grid-cols-4 gap-4 mb-8">
-        <div className="bg-white border border-line rounded-2xl p-5">
-          <div className="font-mono text-[11px] uppercase text-ink/50">Total views</div>
-          <div className="text-2xl font-semibold text-ink mt-1">{totalViews}</div>
-        </div>
-        <div className="bg-white border border-line rounded-2xl p-5">
-          <div className="font-mono text-[11px] uppercase text-ink/50">Total applicants</div>
-          <div className="text-2xl font-semibold text-ink mt-1">{totalApplicants}</div>
-        </div>
-        <div className="bg-white border border-line rounded-2xl p-5">
-          <div className="font-mono text-[11px] uppercase text-ink/50">Conversion rate</div>
-          <div className="text-2xl font-semibold text-ink mt-1">{overallConversion}%</div>
-        </div>
-        <div className="bg-white border border-line rounded-2xl p-5">
-          <div className="font-mono text-[11px] uppercase text-ink/50">Avg. time to hire</div>
-          <div className="text-2xl font-semibold text-ink mt-1">{timeToHire != null ? `${timeToHire}d` : "—"}</div>
-        </div>
+        <StatCard label="Total views" value={String(totalViews)} />
+        <StatCard label="Total applicants" value={String(totalApplicants)} />
+        <StatCard label="Conversion rate" value={`${overallConversion}%`} />
+        <StatCard label="Avg. time to hire" value={timeToHire != null ? `${timeToHire}d` : "—"} />
       </div>
 
       <h3 className="text-sm font-semibold text-ink mb-3">Pipeline funnel</h3>
@@ -77,7 +68,9 @@ export default async function RecruiterAnalyticsPage() {
 
       <h3 className="text-sm font-semibold text-ink mb-3">By listing</h3>
       {listings.length === 0 && (
-        <div className="bg-muted rounded-2xl p-10 text-center text-sm text-ink/40">No listings yet.</div>
+        <div className="bg-muted rounded-2xl p-10 text-center text-sm text-ink/40">
+          No listings yet — <Link href="/recruiter/post-job" className="font-semibold text-ink/60 hover:text-ink hover:underline">post your first job</Link>.
+        </div>
       )}
       <div className="bg-white border border-line rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
@@ -102,7 +95,7 @@ export default async function RecruiterAnalyticsPage() {
                   <td className="px-5 py-3 text-ink/65">{conversion}%</td>
                   <td className="px-5 py-3 text-xs">
                     <span className={`font-mono px-2 py-1 rounded-md ${l.status === "PUBLISHED" ? "bg-teal/10 text-teal" : "bg-muted text-ink/50"}`}>
-                      {l.status}
+                      {opportunityStatusLabel(l.status)}
                     </span>
                   </td>
                 </tr>

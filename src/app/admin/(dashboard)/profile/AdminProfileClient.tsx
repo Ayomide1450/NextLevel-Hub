@@ -41,11 +41,11 @@ export default function AdminProfileClient({
       formData.append("file", file);
       const res = await fetch("/api/admin/profile/avatar", { method: "POST", body: formData });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Upload failed.");
+      if (!res.ok) throw new Error(data.error || "Couldn't upload this photo — please try again.");
       setImage(data.url);
       router.refresh(); // re-runs the layout's getVerifiedAdmin() so the panel-wide photo gate clears
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Upload failed.");
+      setError(err instanceof Error ? err.message : "Couldn't upload this photo — please try again.");
     } finally {
       setUploading(false);
     }
