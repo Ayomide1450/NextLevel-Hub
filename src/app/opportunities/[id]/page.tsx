@@ -16,6 +16,7 @@ import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import { formatSalaryRange } from "@/lib/salary";
 import { refCode } from "@/lib/format";
+import { categoryLabels } from "@/lib/opportunity-category-labels";
 import FadeInSection from "@/components/ui/FadeInSection";
 import { Stagger, StaggerItem } from "@/components/ui/Stagger";
 import MotionTap from "@/components/ui/MotionTap";
@@ -113,9 +114,9 @@ export default async function PublicOpportunityDetailPage({ params }: { params: 
 
         <FadeInSection className="flex flex-col sm:flex-row bg-white border border-line rounded-[20px] overflow-hidden mb-6">
           <div className="flex-1 p-8">
-            <div className="flex justify-between items-center font-mono text-[11px] uppercase tracking-[0.1em] text-ink/65 mb-5">
-              <span>NextLevel Air · {opportunity.category.replace("_", " ")}</span>
-              <span>Ref: {refCode(opportunity.id)}</span>
+            <div className="flex flex-wrap justify-between items-center gap-x-3 gap-y-1 font-mono text-[11px] uppercase tracking-[0.1em] text-ink/65 mb-5">
+              <span>NextLevel Air · {categoryLabels[opportunity.category] ?? opportunity.category}</span>
+              <span className="whitespace-nowrap">Ref: {refCode(opportunity.id)}</span>
             </div>
             <h1 className="font-display text-[34px] text-ink font-semibold mb-1.5">{opportunity.title}</h1>
             <div className="text-ink/65 text-[14.5px] mb-6">{opportunity.organization} — {stripMarkdownForPreview(opportunity.description).slice(0, 90)}...</div>
