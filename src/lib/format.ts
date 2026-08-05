@@ -68,6 +68,27 @@ export function routeCode(country: string | null, remote: boolean): string {
   return `LOS → ${dest}`;
 }
 
+// Boarding-pass "REF:" code shown on both opportunity detail pages.
+// Deliberately NOT `id.slice(0, 8).toUpperCase()` — most of the sample
+// catalog uses human-readable slugs as their id ("commonwealth-scholarship",
+// "daad-scholarship", "google-ux-internship", ...), so slicing the raw id
+// rendered as a truncated, broken-looking word ("COMMONWE", "DAAD-SCH",
+// "GOOGLE-U") instead of a code that reads as a real reference number.
+// Hashing first guarantees a dense 8-character alphanumeric code regardless
+// of what the underlying id looks like, and is deterministic — the same
+// opportunity always gets the same code across page loads/renders.
+export function refCode(id: string): string {
+  let h1 = 0;
+  let h2 = 0;
+  for (let i = 0; i < id.length; i++) {
+    const c = id.charCodeAt(i);
+    h1 = (h1 * 31 + c) | 0;
+    h2 = (h2 * 131 + c) | 0;
+  }
+  const code = (Math.abs(h1).toString(36) + Math.abs(h2).toString(36)).toUpperCase();
+  return code.padEnd(8, "0").slice(0, 8);
+}
+
 // Deadline status used for the "Boarding / Final Call / Open" board labels.
 export function deadlineStatus(date: Date | null): "boarding" | "final" | "open" | "none" {
   const d = daysUntil(date);

@@ -10,6 +10,7 @@ import ShareButton from "@/components/ui/ShareButton";
 import { auth } from "@/auth";
 import OpportunityActions from "@/components/ui/OpportunityActions";
 import { formatSalaryRange } from "@/lib/salary";
+import { refCode } from "@/lib/format";
 
 function formatDate(d: Date | null) {
   if (!d) return "No deadline";
@@ -62,7 +63,7 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
         <div className="flex-1 p-8">
           <div className="flex justify-between items-center font-mono text-[11px] uppercase tracking-[0.1em] text-ink/50 mb-5">
             <span>NextLevel Air · {opportunity.category.replace("_", " ")}</span>
-            <span>Ref: {opportunity.id.slice(0, 8).toUpperCase()}</span>
+            <span>Ref: {refCode(opportunity.id)}</span>
           </div>
           <h1 className="font-display text-[34px] text-ink font-semibold mb-1.5">{opportunity.title}</h1>
           <div className="text-ink/65 text-[14.5px] mb-6">{opportunity.organization} — {stripMarkdownForPreview(opportunity.description).slice(0, 90)}...</div>
