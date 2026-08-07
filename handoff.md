@@ -1,5 +1,58 @@
 # Handoff (scratch memory only — not part of the project, safe to overwrite/delete)
 
+## Round 15: DMARC verification, DB pool-exhaustion root cause, Round 14 merged to `main`/deployed
+
+User pasted their live `_dmarc.nextlevelhub.xyz` TXT record and asked to fix what's needed. Confirmed
+via live DNS query it matches exactly what Round 9 already found (`v=DMARC1; p=none;
+rua=mailto:admin@nextlevelhub.xyz`) — nothing had changed, no action needed there by itself. Asked the
+user to scope "fix what's needed" since handoff's open punch list had several items; they chose all of:
+DMARC, the Prisma pool-exhaustion root-cause, and merging Round 14.
+
+**DMARC readiness check (not applied — no DNS API access from here, needs the user's Cloudflare
+dashboard)**: probed DKIM selectors for all three configured senders. Resend (`resend._domainkey`) and
+Zoho (`zmail._domainkey`) both have valid DKIM keys published. **Brevo does not** — no DKIM record found
+under any common selector (`mail`, `brevo1/2`, `sib1/2`, `key1/2`, `dkim`), meaning Brevo's own domain
+authentication for `nextlevelhub.xyz` was likely never completed on Brevo's side. Confirmed in
+`src/lib/email.ts` that Brevo is a live, real fallback sender (used automatically whenever Resend fails
+or `RESEND_API_KEY` isn't set), not dead code. Net effect: moving DMARC to `p=quarantine` is reasonably
+safe now (Resend, the primary path, and Zoho both align) but Brevo-sent fallback mail specifically may
+fail DMARC and land in spam until Brevo's domain auth is completed in their dashboard. Gave the user the
+exact record to add (`p=quarantine` with existing `rua` kept) plus the Brevo caveat — did not push it
+myself, no Cloudflare API wired into this repo.
+
+**Prisma connection-pool exhaustion on `/admin/ops` — root cause found, real fix documented**: README
+told everyone, local dev and production alike, to use Supabase's **Session pooler** for `DATABASE_URL`.
+That's correct for local dev (works around Windows/home-network IPv6 issues) but wrong for the Vercel
+deployment — Session pooler reserves one dedicated Postgres backend connection per pgbouncer session,
+and Vercel runs many concurrent serverless instances each opening their own Prisma pool, so it exhausts
+Supabase's connection cap fast under concurrent load. `/admin/ops/page.tsx` makes this especially visible
+— it fires 13 genuinely parallel Prisma queries in one `Promise.all` (`page.tsx:95-133`), far more than
+any other route, so it's the first page to hit the ceiling. Fixed the README to correctly document
+**Transaction pooler (port 6543) + `?pgbouncer=true&connection_limit=1`** for production `DATABASE_URL`,
+and clarified `DIRECT_URL` (port 5432, no pooler) is for migrations only — `db push`/`generate` need a
+real non-pooled connection, this was implied by `schema.prisma` but never actually written down anywhere.
+Committed as `86bcddc`. **Not verified against the live Vercel env var** — couldn't read `.env`/`.env.local`
+values from this session (sandboxed, correctly), and there's no env-var-reading tool wired in here either
+— someone with Vercel dashboard access needs to confirm production's actual `DATABASE_URL` port and update
+it if it's still on Session pooler (5432).
+
+**Round 14 merged**: ran lint/typecheck/test locally (0 errors/29 pre-existing warnings, clean, 175/175)
+to match CI, opened **PR #62** (`dev`→`main`, bundling Round 14 + this session's README fix). All required
+checks (build/lint/test/typecheck) passed on both triggered runs; CodeRabbit was still "in progress" at
+merge time, same non-blocking pattern as every prior round. Merged with a merge commit (`26a1e88`).
+Vercel auto-deployed to production — confirmed via the Vercel MCP plugin: deployment
+`dpl_4T9mGQXgJorHRT89HiWVmJWynzkd` reached `readyState: READY`, aliased to both `nextlevelhub.xyz` and
+`www.nextlevelhub.xyz`, no `aliasError`. `main`/`dev` in sync as of `26a1e88`.
+
+**Restated for the user (unchanged from Round 9, still needs their Cloudflare dashboard access)**: the
+port-8443 WAF rule — block traffic where `cf.edge.server_port not in {80, 443}`, since Cloudflare has no
+simple per-port toggle for this.
+
+**Not addressed this round, still open**: Redis intermittent unreachability (needs Upstash dashboard),
+Google OAuth Preview/Production client split (user doing this manually, status unconfirmed), Stripe
+non-integration (still presumed intentional, not reconfirmed with the user this round).
+
+
 ## Standing directive — the guide for how everything below gets built
 
 The marginal cost of completeness is near zero with AI. Do the whole thing. Do it right. Do it with
@@ -84,12 +137,14 @@ inline render-time check), typecheck clean, 175/175 tests (169 pre-existing + 6 
 
 **Not committed/pushed yet as of writing this note** — sitting locally on `dev`.
 
-### What's next to launch (compiled for the PDF report, still accurate)
+### What's next to launch (superseded — see Round 15 above for current status on 3 of these)
 - Redis intermittent unreachability — root cause still undiagnosed, needs Upstash dashboard access.
 - Google OAuth Preview/Production client split — user was doing this manually, status unconfirmed since.
 - Cloudflare port 8443 — needs a WAF rule added in the Cloudflare dashboard (rule already given to the user).
-- DMARC `p=none` — deliberate monitor-only state, needs `rua` reports reviewed before tightening.
-- Prisma connection-pool exhaustion on `/admin/ops` — recurring, still not root-caused.
+- DMARC `p=none` — Round 15 confirmed Resend+Zoho DKIM are ready; Brevo (fallback sender) has none. Safe
+  to move to `p=quarantine` with that caveat — needs the user to apply the DNS record themselves.
+- Prisma connection-pool exhaustion on `/admin/ops` — Round 15 found the likely root cause (Session vs.
+  Transaction pooler mismatch) and fixed the docs; still needs the live Vercel `DATABASE_URL` checked.
 - Stripe not integrated — by design, confirm intentional for launch.
 
 ## Rounds 10–13: merged to `main` and deployed to production
