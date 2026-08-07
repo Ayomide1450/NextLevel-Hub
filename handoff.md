@@ -1,5 +1,39 @@
 # Handoff (scratch memory only — not part of the project, safe to overwrite/delete)
 
+## Round 16: connection_limit tuned to 20, Cloudflare 8443 confirmed done, production readiness report regenerated
+
+Follow-up to Round 15's DB pool fix. Live traffic after the initial `connection_limit=10` fix still
+threw one isolated `P2024` on `/admin/opportunities` during a rapid-navigation burst test (not the old
+systemic ~28/day pattern, just headroom). User bumped it to `connection_limit=20` in Vercel directly —
+confirmed via a fresh runtime-log check post-redeploy: `/admin/ops` (13-query fan-out) loads clean, no
+Prisma errors on the new deployment. **Cloudflare port 8443 WAF rule — confirmed done** by the user (the
+earlier `curl` check already showed `403` instead of the old `522`, consistent with this).
+
+Regenerated `NextLevel-Hub-Production-Readiness-Report.pdf` (project root, reportlab-built since the
+original source wasn't available — matches the prior report's navy/orange cover style) to fold in
+everything since the 29 July version: Rounds 6–15's work (Team Chat, Application tracker redesign,
+scroll-jump-back fix, mobile-responsiveness pass, CSP/security-review closures, DMARC/Brevo DKIM
+readiness, Redis blast-radius mitigation) plus this round's DB pool fix — the exact gap the prior report
+had itself flagged as open. Score bumped 85 → 90/100. Original 28/29 July content (architecture, full
+feature inventory, the A-Z security audit) preserved, not replaced.
+
+### What's next to launch (current, DMARC/admin-2FA intentionally excluded — see note below)
+- Redis intermittent unreachability — root cause still undiagnosed. Confirmed not a region issue
+  (Upstash is Frankfurt/eu-central-1, app is London/lhr1, not paused) — needs Upstash dashboard
+  metrics/rate-limit info to go further.
+- Google OAuth Preview/Production client split — user confirmed done.
+- Stripe not integrated — by design, user confirmed intentional, not needed for launch.
+- CSP nonce for the 3 remaining data-driven inline styles (progress bars, a transition delay) — real,
+  bounded work, not attempted yet.
+- Opportunity image proxy-and-rehost (closes an open SSRF/image-proxy surface) — not attempted yet.
+- Browser-level E2E coverage for Team Chat and the Application tracker's List/Board toggle — both are
+  only manually live-verified so far, no Playwright coverage.
+
+**Note:** DMARC and admin 2FA enforcement are deliberately left off this list at the user's request as
+of this round — don't resurface them unprompted; the user knows their status (DMARC: ready to tighten
+whenever, parked by choice; admin 2FA: still optional) and will raise them again if/when relevant.
+Cloudflare port 8443 is done, also dropped from this list for the same reason — don't re-flag it.
+
 ## Round 15 addendum: DATABASE_URL fixed live in Vercel, Prisma pool errors confirmed gone
 
 After the docs fix below, user re-added `DATABASE_URL`/`DIRECT_URL` in Vercel by hand (env is sensitive,
@@ -162,16 +196,7 @@ inline render-time check), typecheck clean, 175/175 tests (169 pre-existing + 6 
 
 **Not committed/pushed yet as of writing this note** — sitting locally on `dev`.
 
-### What's next to launch (superseded — see Round 15 above for current status on 3 of these)
-- Redis intermittent unreachability — root cause still undiagnosed, needs Upstash dashboard access.
-- Google OAuth Preview/Production client split — user was doing this manually, status unconfirmed since.
-- Cloudflare port 8443 — needs a WAF rule added in the Cloudflare dashboard (rule already given to the user).
-- DMARC `p=none` — Round 15 confirmed all 3 senders (Resend/Zoho/Brevo) are DKIM-aligned, no caveats
-  left. Clear to move to `p=quarantine` (`v=DMARC1; p=quarantine; rua=mailto:admin@nextlevelhub.xyz`) —
-  needs the user to apply the DNS record in Cloudflare themselves, not yet confirmed done.
-- Prisma connection-pool exhaustion on `/admin/ops` — Round 15 found the likely root cause (Session vs.
-  Transaction pooler mismatch) and fixed the docs; still needs the live Vercel `DATABASE_URL` checked.
-- Stripe not integrated — by design, confirm intentional for launch.
+### What's next to launch (superseded — see Round 16 at the top of this file for current status)
 
 ## Rounds 10–13: merged to `main` and deployed to production
 
