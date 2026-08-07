@@ -97,6 +97,7 @@ export default async function AdminPaymentsPage({
       )}
 
       <div className="bg-white border border-line rounded-2xl overflow-hidden mt-4">
+        <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-line text-left text-[11px] uppercase tracking-wide text-ink/50">
@@ -132,6 +133,7 @@ export default async function AdminPaymentsPage({
             ))}
           </tbody>
         </table>
+        </div>
       </div>
 
       <Pagination currentPage={currentPage} totalPages={totalPages} />

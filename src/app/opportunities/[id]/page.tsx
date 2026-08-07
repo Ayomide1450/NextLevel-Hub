@@ -113,13 +113,13 @@ export default async function PublicOpportunityDetailPage({ params }: { params: 
         </Link>
 
         <FadeInSection className="flex flex-col sm:flex-row bg-white border border-line rounded-[20px] overflow-hidden mb-6">
-          <div className="flex-1 p-8">
+          <div className="flex-1 p-5 sm:p-8">
             <div className="flex flex-wrap justify-between items-center gap-x-3 gap-y-1 font-mono text-[11px] uppercase tracking-[0.1em] text-ink/65 mb-5">
               <span>NextLevel Air · {categoryLabels[opportunity.category] ?? opportunity.category}</span>
               <span className="whitespace-nowrap">Ref: {refCode(opportunity.id)}</span>
             </div>
-            <h1 className="font-display text-[34px] text-ink font-semibold mb-1.5">{opportunity.title}</h1>
-            <div className="text-ink/65 text-[14.5px] mb-6">{opportunity.organization} — {stripMarkdownForPreview(opportunity.description).slice(0, 90)}...</div>
+            <h1 className="font-display text-[24px] sm:text-[28px] md:text-[34px] leading-tight break-words text-ink font-semibold mb-1.5">{opportunity.title}</h1>
+            <div className="text-ink/65 text-[14.5px] mb-6 break-words">{opportunity.organization}</div>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-5 border-t border-dashed border-line-2">
               {[
                 { label: "Gate (Country)", value: opportunity.country || (opportunity.remote ? "Remote" : "—") },

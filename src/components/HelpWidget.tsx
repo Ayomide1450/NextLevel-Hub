@@ -4,6 +4,7 @@ import { useSession } from "next-auth/react";
 import { usePathname } from "next/navigation";
 import { MessageCircleQuestion, X, Send, UserRound } from "lucide-react";
 import { renderSimpleMarkdown } from "@/lib/simple-markdown";
+import { useStickToBottom } from "@/hooks/useStickToBottom";
 
 type Turn = { role: "user" | "assistant"; content: string };
 type LiveMessage = { id: string; senderType: string; senderName: string; content: string };
@@ -30,13 +31,13 @@ export default function HelpWidget() {
   const [liveMessages, setLiveMessages] = useState<LiveMessage[]>([]);
   const [agentName, setAgentName] = useState<string | null>(null);
   const [liveInput, setLiveInput] = useState("");
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const { containerRef, bottomRef, handleScroll, notifyOwnAction, scrollToBottomIfNeeded } = useStickToBottom(open);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const waitStartRef = useRef<number>(0);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [turns, liveMessages, open]);
+    scrollToBottomIfNeeded();
+  }, [turns, liveMessages, scrollToBottomIfNeeded]);
 
   useEffect(() => {
     return () => {
@@ -49,6 +50,7 @@ export default function HelpWidget() {
     if (!message || loading) return;
     setInput("");
     const nextTurns: Turn[] = [...turns, { role: "user", content: message }];
+    notifyOwnAction();
     setTurns(nextTurns);
     setLoading(true);
     try {
@@ -120,6 +122,7 @@ export default function HelpWidget() {
     const content = liveInput.trim();
     if (!content || !conversationId) return;
     setLiveInput("");
+    notifyOwnAction();
     setLiveMessages((prev) => [...prev, { id: `local-${Date.now()}`, senderType: "USER", senderName: "You", content }]);
     await fetch(`/api/support/live-chat/${conversationId}`, {
       method: "POST",
@@ -147,7 +150,7 @@ export default function HelpWidget() {
           </div>
 
           {mode !== "live" && (
-            <div className="flex-1 overflow-y-auto p-4 space-y-3">
+            <div ref={containerRef} onScroll={handleScroll} className="flex-1 overflow-y-auto p-4 space-y-3">
               {turns.map((t, i) => (
                 t.role === "assistant" ? (
                   <div
@@ -202,7 +205,7 @@ export default function HelpWidget() {
           )}
 
           {mode === "live" && (
-            <div className="flex-1 overflow-y-auto p-4 space-y-3">
+            <div ref={containerRef} onScroll={handleScroll} className="flex-1 overflow-y-auto p-4 space-y-3">
               {liveMessages.map((m) => (
                 <div key={m.id} className={`text-sm rounded-xl px-3.5 py-2.5 max-w-[85%] ${m.senderType === "USER" ? "bg-ink text-white ml-auto" : "bg-teal/10 text-ink"}`}>
                   {m.content}

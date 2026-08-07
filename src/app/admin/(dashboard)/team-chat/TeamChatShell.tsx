@@ -34,6 +34,9 @@ function TeamChatShellInner() {
   const [showNewChannel, setShowNewChannel] = useState(false);
   const [showNewDm, setShowNewDm] = useState(false);
   const [taskDraft, setTaskDraft] = useState<{ id: string; content: string } | null>(null);
+  // Mobile-only "which pane is showing" state — deliberately NOT derived from the `?channel=` URL
+  // param, so it doesn't fight the auto-redirect-to-`general` effect below.
+  const [mobileListOpen, setMobileListOpen] = useState(false);
 
   const loadLists = useCallback(async () => {
     const [channelsRes, dmsRes] = await Promise.all([fetch("/api/admin/channels"), fetch("/api/admin/dm")]);
@@ -60,6 +63,11 @@ function TeamChatShellInner() {
     (dms.find((d) => d.id === activeChannelId) ? { id: activeChannelId!, name: dms.find((d) => d.id === activeChannelId)!.name, topic: null, slug: null, isCustom: true } : null);
   const isDm = !channels.some((c) => c.id === activeChannelId) && !!dms.some((d) => d.id === activeChannelId);
   const canModerate = hasAdminRank(role, "MANAGER");
+  // Show the channel list on mobile whenever there's no resolved channel to show (first load, or a
+  // stale/deleted channel id) OR the admin explicitly tapped "back" — using the resolved `activeChannel`
+  // object (not the raw id) means an unreachable channel id also falls back to the list instead of
+  // stranding the admin on a dead-end pane with nothing to show.
+  const showMobileList = !activeChannel || mobileListOpen;
 
   async function handleCreateChannel(name: string, topic: string, memberAdminIds: string[]) {
     const res = await fetch("/api/admin/channels", {
@@ -71,6 +79,7 @@ function TeamChatShellInner() {
       const data = await res.json();
       setShowNewChannel(false);
       await loadLists();
+      setMobileListOpen(false);
       router.replace(`/admin/team-chat?channel=${data.channel.id}`);
     }
     return res.ok;
@@ -86,6 +95,7 @@ function TeamChatShellInner() {
       const data = await res.json();
       setShowNewDm(false);
       await loadLists();
+      setMobileListOpen(false);
       router.replace(`/admin/team-chat?channel=${data.channel.id}`);
     }
     return res.ok;
@@ -98,7 +108,11 @@ function TeamChatShellInner() {
         dms={dms}
         activeChannelId={activeChannelId}
         canCreateChannel={canModerate}
-        onSelect={(id) => router.replace(`/admin/team-chat?channel=${id}`)}
+        showOnMobile={showMobileList}
+        onSelect={(id) => {
+          router.replace(`/admin/team-chat?channel=${id}`);
+          setMobileListOpen(false);
+        }}
         onNewChannel={() => setShowNewChannel(true)}
         onNewDm={() => setShowNewDm(true)}
       />
@@ -107,10 +121,12 @@ function TeamChatShellInner() {
           channel={activeChannel}
           isDm={isDm}
           canModerate={canModerate}
+          showOnMobile={!showMobileList}
+          onBack={() => setMobileListOpen(true)}
           onCreateTask={(msg) => setTaskDraft(msg)}
         />
       ) : (
-        <div className="flex-1 flex items-center justify-center text-sm text-ink/40">Select a channel to get started.</div>
+        <div className="hidden md:flex flex-1 items-center justify-center text-sm text-ink/40">Select a channel to get started.</div>
       )}
 
       <Link

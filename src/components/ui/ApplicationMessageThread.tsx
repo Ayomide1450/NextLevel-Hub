@@ -1,6 +1,7 @@
 "use client";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { Send } from "lucide-react";
+import { useStickToBottom } from "@/hooks/useStickToBottom";
 
 type Message = { id: string; senderType: string; senderName: string; content: string; createdAt: string };
 
@@ -9,7 +10,7 @@ export default function ApplicationMessageThread({ applicationId, myRole }: { ap
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState("");
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const { containerRef, bottomRef, handleScroll, notifyOwnAction, scrollToBottomIfNeeded } = useStickToBottom(applicationId);
 
   useEffect(() => {
     async function poll() {
@@ -22,8 +23,8 @@ export default function ApplicationMessageThread({ applicationId, myRole }: { ap
   }, [applicationId]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+    scrollToBottomIfNeeded();
+  }, [messages, scrollToBottomIfNeeded]);
 
   async function send() {
     if (!input.trim()) return;
@@ -37,6 +38,7 @@ export default function ApplicationMessageThread({ applicationId, myRole }: { ap
       });
       if (!res.ok) throw new Error();
       const data = await res.json();
+      notifyOwnAction();
       setMessages((m) => [...m, data.message]);
       setInput("");
     } catch {
@@ -48,7 +50,7 @@ export default function ApplicationMessageThread({ applicationId, myRole }: { ap
 
   return (
     <div className="bg-muted/40 border border-line rounded-2xl overflow-hidden flex flex-col h-[340px]">
-      <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
+      <div ref={containerRef} onScroll={handleScroll} className="flex-1 overflow-y-auto p-4 space-y-2.5">
         {messages.length === 0 && (
           <p className="text-xs text-ink/40 text-center pt-8">No messages yet — say hello.</p>
         )}

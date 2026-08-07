@@ -7,6 +7,7 @@ export default function ChannelSidebarSection({
   dms,
   activeChannelId,
   canCreateChannel,
+  showOnMobile,
   onSelect,
   onNewChannel,
   onNewDm,
@@ -15,6 +16,7 @@ export default function ChannelSidebarSection({
   dms: DmSummary[];
   activeChannelId: string | null;
   canCreateChannel: boolean;
+  showOnMobile: boolean;
   onSelect: (id: string) => void;
   onNewChannel: () => void;
   onNewDm: () => void;
@@ -23,7 +25,7 @@ export default function ChannelSidebarSection({
   const custom = channels.filter((c) => c.isCustom && !c.archivedAt);
 
   return (
-    <div className="w-64 shrink-0 border-r border-line bg-white flex flex-col h-full overflow-hidden">
+    <div className={`${showOnMobile ? "flex" : "hidden"} md:flex flex-col w-full md:w-64 md:shrink-0 md:border-r border-line bg-white h-full overflow-hidden`}>
       <div className="flex-1 overflow-y-auto p-3 space-y-5">
         <NavGroup title="Channels">
           {builtIns.map((c) => (
