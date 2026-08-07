@@ -10,15 +10,16 @@ DMARC, the Prisma pool-exhaustion root-cause, and merging Round 14.
 
 **DMARC readiness check (not applied — no DNS API access from here, needs the user's Cloudflare
 dashboard)**: probed DKIM selectors for all three configured senders. Resend (`resend._domainkey`) and
-Zoho (`zmail._domainkey`) both have valid DKIM keys published. **Brevo does not** — no DKIM record found
-under any common selector (`mail`, `brevo1/2`, `sib1/2`, `key1/2`, `dkim`), meaning Brevo's own domain
-authentication for `nextlevelhub.xyz` was likely never completed on Brevo's side. Confirmed in
-`src/lib/email.ts` that Brevo is a live, real fallback sender (used automatically whenever Resend fails
-or `RESEND_API_KEY` isn't set), not dead code. Net effect: moving DMARC to `p=quarantine` is reasonably
-safe now (Resend, the primary path, and Zoho both align) but Brevo-sent fallback mail specifically may
-fail DMARC and land in spam until Brevo's domain auth is completed in their dashboard. Gave the user the
-exact record to add (`p=quarantine` with existing `rua` kept) plus the Brevo caveat — did not push it
-myself, no Cloudflare API wired into this repo.
+Zoho (`zmail._domainkey`) both have valid DKIM keys published. Confirmed in `src/lib/email.ts` that
+Brevo is a live, real fallback sender (used automatically whenever Resend fails or `RESEND_API_KEY`
+isn't set), not dead code — so its DKIM status genuinely mattered here, not just Resend's. Brevo
+initially had no DKIM published; user then completed Brevo's domain-auth flow mid-session, and a
+recheck confirmed it live: `brevo1._domainkey`/`brevo2._domainkey` are CNAMEs to Brevo-hosted keys
+(`b1`/`b2.nextlevelhub-xyz.dkim.brevo.com` → real RSA public keys, verified by resolving the CNAME
+chain). **All three senders are now DKIM-aligned** — no remaining caveat. Gave the user the exact record
+to apply themselves (`p=quarantine`, same `rua`) — still can't push it myself, no Cloudflare API wired
+into this repo. **Not yet confirmed applied** — check `_dmarc.nextlevelhub.xyz` again before assuming
+it's live.
 
 **Prisma connection-pool exhaustion on `/admin/ops` — root cause found, real fix documented**: README
 told everyone, local dev and production alike, to use Supabase's **Session pooler** for `DATABASE_URL`.
@@ -141,8 +142,9 @@ inline render-time check), typecheck clean, 175/175 tests (169 pre-existing + 6 
 - Redis intermittent unreachability — root cause still undiagnosed, needs Upstash dashboard access.
 - Google OAuth Preview/Production client split — user was doing this manually, status unconfirmed since.
 - Cloudflare port 8443 — needs a WAF rule added in the Cloudflare dashboard (rule already given to the user).
-- DMARC `p=none` — Round 15 confirmed Resend+Zoho DKIM are ready; Brevo (fallback sender) has none. Safe
-  to move to `p=quarantine` with that caveat — needs the user to apply the DNS record themselves.
+- DMARC `p=none` — Round 15 confirmed all 3 senders (Resend/Zoho/Brevo) are DKIM-aligned, no caveats
+  left. Clear to move to `p=quarantine` (`v=DMARC1; p=quarantine; rua=mailto:admin@nextlevelhub.xyz`) —
+  needs the user to apply the DNS record in Cloudflare themselves, not yet confirmed done.
 - Prisma connection-pool exhaustion on `/admin/ops` — Round 15 found the likely root cause (Session vs.
   Transaction pooler mismatch) and fixed the docs; still needs the live Vercel `DATABASE_URL` checked.
 - Stripe not integrated — by design, confirm intentional for launch.
