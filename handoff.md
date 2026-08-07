@@ -14,6 +14,96 @@ shipping. Ship the complete thing.
 When the user asks for something, the answer is the finished product, not a plan to build it. Time is
 not an excuse. Fatigue is not an excuse. Complexity is not an excuse. Boil the ocean.
 
+## Round 14: scroll-jump-back bug, Team Chat mobile layout, opportunity page cleanup — committed, not yet pushed/merged
+
+User reported four things in one message: Team Chat unusable on mobile, "check mobile responsiveness for all
+the application," the opportunity page title misaligned on mobile with an unwanted description line under it,
+and "on some pages if I try scrolling up it suddenly goes down on itself." Also asked to use `/impeccable`,
+`/graphify`, `/figma:figma-use`, `/find-skills`. Went through plan mode: 3 parallel Explore agents (team-chat/
+admin responsiveness, opportunity-page title/description, scroll bug root cause) plus a manual grep sweep of
+the whole `src/app`/`src/components` tree for fixed pixel widths, non-responsive grid columns, and tables
+missing `overflow-x-auto`, then a Plan agent turned the findings into an exact diff-level plan before any code
+was touched. Skipped `/graphify` (a full knowledge-graph build added nothing the targeted investigation hadn't
+already produced) and `/figma:figma-use` (no new visual design needed) — flagged both decisions to the user in
+the plan itself rather than silently dropping them; followed `/impeccable`'s responsive-fix discipline without
+its full new-work ceremony since this was bug-fixing on an already-defined design system, not new design.
+
+**Scroll-jump-back bug — root cause found in 5 places, same defect**: every polling chat/message surface had
+`useEffect(() => bottomRef.current?.scrollIntoView(...), [messages])` with no "is the user already scrolled
+away from the bottom" guard — since polling replaces the message array every 3–4s even when nothing changed,
+the effect re-fired and force-scrolled to bottom on every tick regardless of where the user had manually
+scrolled. Fixed with one new shared hook (`src/hooks/useStickToBottom.ts`, backed by a pure, unit-tested
+`isNearBottom()` in `src/lib/scroll-position.ts` — 6 new tests) instead of five separate patches. Wired into
+`ChannelView.tsx` (admin Team Chat), `LiveChatClient.tsx` (admin Live Chat), `HelpWidget.tsx` (customer-facing,
+present on every non-admin page), `ApplicationMessageThread.tsx` (candidate↔recruiter application messages),
+and `coach/page.tsx` (AI Coach). Verified live: seeded 25 messages into a channel, scrolled to top, held
+position through two full 3s poll cycles with no snap-back; sending a new message correctly force-scrolled to
+it (`notifyOwnAction()`, called synchronously right before the outgoing-message `setState` so no in-flight
+poll can steal the one-shot flag).
+
+**Admin Team Chat — added mobile master-detail layout**: `TeamChatShell.tsx` was rendering the channel list
+(`w-64` fixed) and the open channel side-by-side with zero responsive breakpoints, one level inside an
+already-correctly-responsive outer shell (`AdminShellClient.tsx`'s off-canvas hamburger drawer, same pattern
+`RecruiterShellClient.tsx` uses) — the shell was fine, Team Chat's own internal layout never participated in
+it. Added local `mobileListOpen` state (deliberately decoupled from the `?channel=` URL param so it doesn't
+fight the existing auto-redirect-to-`general` effect), a `showOnMobile`/`onBack` prop pair threaded through
+`ChannelSidebarSection.tsx` and `ChannelView.tsx`, and a back-chevron button — below `md` you now see either
+the channel list or the open conversation, never both. Also fixed a related bug the mobile work surfaced:
+`team-chat/page.tsx`'s hardcoded `h-[calc(100dvh-theme(spacing.9)*2)]` assumed the `sm:p-9` main padding held
+at every breakpoint, but mobile uses `p-4` plus a `md:hidden` hamburger bar it didn't account for — replaced
+with a `pathname === "/admin/team-chat"`-gated `flex-1 min-h-0` layout in `AdminShellClient.tsx` so every
+other admin page's layout stays byte-identical. Verified live: desktop side-by-side rendering unchanged,
+`/admin/users` (a non-team-chat page) confirmed still scrolling normally.
+
+**Opportunity detail pages (both public and logged-in) — title + description fix**: `<h1 className="font-
+display text-[34px] ...">` had no responsive downscale and its column used a flat `p-8` at every breakpoint,
+leaving ~311px for the headline at 375px width — fixed with a responsive `text-[24px] sm:text-[28px]
+md:text-[34px]` scale (desktop unchanged, matches the step-up idiom already used on the landing page hero) and
+`p-5 sm:p-8` padding, plus `leading-tight break-words` as a long-title safety net. Removed the truncated-
+description text (`— {stripMarkdownForPreview(...).slice(0, 90)}...`) from the line under the title per the
+user's request — the organization name stays (useful context, not the redundant part; the full description
+already renders in the page's own Overview section). Dropped the now-unused `stripMarkdownForPreview` import
+from the app-page file only (the public page still needs it for `generateMetadata`). Verified live against a
+real opportunity ("Google UX Design Internship") — renders cleanly, no leftover truncated text.
+
+**Two more real defects found by the broad audit, both fixed**: `admin/payments/page.tsx`'s table was the
+sole admin table wrapped in `overflow-hidden` instead of the `overflow-x-auto` every sibling table page
+uses — columns would clip instead of scroll on a phone. `AdminAccountsClient.tsx`'s create-admin form was a
+permanent `grid-cols-2` with no mobile stacking — now `sm:grid-cols-2`, matching the codebase convention.
+The rest of the full-tree grep sweep (fixed pixel widths ≥300px, `grid-cols-3`+, every `<table>`) found
+nothing else — confirmed the several `grid-cols-3` hits elsewhere (interview stats, pricing tier pickers) are
+a deliberate, already-established codebase convention (e.g. the recruiter dashboard's own permanent
+`grid-cols-3`), not bugs. This closes the "Customer app re-check" item that had been open since Round 10.
+
+Verified: lint (0 errors, same 29 pre-existing warnings — introduced 4 new `react-hooks/refs` warnings from
+the hook's reset-on-key-change logic on the first pass, fixed by moving it into a `useEffect` instead of an
+inline render-time check), typecheck clean, 175/175 tests (169 pre-existing + 6 new in
+`scroll-position.test.ts`). Generated a comprehensive PDF report
+(`NextLevel-Hub-Mobile-Responsiveness-Fix-Report.pdf`, project root) covering every issue found/fixed and a
+"what's next to launch" section compiled from this round plus the still-open items below.
+
+**Not committed/pushed yet as of writing this note** — sitting locally on `dev`.
+
+### What's next to launch (compiled for the PDF report, still accurate)
+- Redis intermittent unreachability — root cause still undiagnosed, needs Upstash dashboard access.
+- Google OAuth Preview/Production client split — user was doing this manually, status unconfirmed since.
+- Cloudflare port 8443 — needs a WAF rule added in the Cloudflare dashboard (rule already given to the user).
+- DMARC `p=none` — deliberate monitor-only state, needs `rua` reports reviewed before tightening.
+- Prisma connection-pool exhaustion on `/admin/ops` — recurring, still not root-caused.
+- Stripe not integrated — by design, confirm intentional for launch.
+
+## Rounds 10–13: merged to `main` and deployed to production
+
+Opened PR #61 (`dev` → `main`, bundling Rounds 10–13 — none had been merged/deployed yet). All local
+checks (lint/typecheck/169 tests) re-verified clean before opening. All required CI checks passed on both
+triggered runs (build, lint, test, typecheck) — the only non-required check was CodeRabbit (still
+"in progress" at merge time, not a blocking gate per this repo's own `build-check.yml`). Merged with a
+merge commit (`ec2e715`, matching this repo's established PR-merge pattern) via `gh pr merge --merge`.
+
+Vercel's git integration auto-deployed the merge commit to production — confirmed via the Vercel MCP
+plugin: deployment `dpl_ABCBQdGUh8tyHPGVzv7HkzBbzKfy` reached `readyState: READY` with no `aliasError`,
+aliased to both `nextlevelhub.xyz` and `www.nextlevelhub.xyz`. `main` and `dev` are in sync as of `ec2e715`.
+
 ## Round 13: opportunity-page mobile overflow audit — `50a98d2`
 
 Follow-up to Round 12: user asked to check the other opportunity pages and mobile view specifically.
@@ -95,16 +185,16 @@ Round 3 and "Explicitly out of scope" below) — resolved itself on retry as bef
 Deleted `scratch-check-admin.js` now that its one-time seed data was created and verified; left the seed data
 itself in the local DB for future testing, same pattern as every other round.
 
-**Committed and pushed to `dev`** as `1f826f0`. **Not merged to `main`/deployed yet** — Round 10's `4cc4846`
-is also still unmerged, so both rounds go up together whenever a PR gets opened.
+**Committed and pushed to `dev`** as `1f826f0`. Merged to `main`/deployed as of the "Rounds 10–13" note
+at the top of this file.
 
-### Next
+### Next (see "Rounds 10–13" note at the top — merged/deployed now)
 - **Customer app re-check** — not started. Re-audit the already-motion-redesigned surfaces (landing,
   dashboard, opportunity pages, application tracker) specifically for typography/spacing/grammar the
   motion-focused rounds may have missed. This is the last zone in the "everything, one zone at a time" audit
-  the user scoped back in Round 10.
-- Open a PR (`dev` → `main`) once ready to deploy Rounds 10 + 11 together — nothing about either round is
-  blocked on more work, they're just sitting on `dev` unmerged.
+  the user scoped back in Round 10 — note Round 13 already covered the opportunity pages specifically
+  (found and fixed real mobile-layout bugs there), so this remaining item is really just landing/dashboard/
+  application tracker now.
 - If another eval CSP violation fires, check `/admin/ops` first — the source-file/line-number should be right
   there in the error's stack trace instead of needing Sentry (Round 10's fix).
 

@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useSession } from "next-auth/react";
-import { Send, Paperclip, Pin, MoreHorizontal, Pencil, Trash2, MessageSquareText, Search, Users, ListTodo, X, FileText, Image as ImageIcon, Video } from "lucide-react";
+import { Send, Paperclip, Pin, MoreHorizontal, Pencil, Trash2, MessageSquareText, Search, Users, ListTodo, X, FileText, Image as ImageIcon, Video, ChevronLeft } from "lucide-react";
 import type { ChannelMessage, DmReceipt } from "./types";
 import { ROLE_LABEL } from "./types";
 import { ROLE_DOT } from "@/lib/admin-roles";
@@ -9,6 +9,7 @@ import ThreadPanel from "./ThreadPanel";
 import ChannelFilesTab from "./ChannelFilesTab";
 import ChannelMembersModal from "./ChannelMembersModal";
 import ChannelSearchBar from "./ChannelSearchBar";
+import { useStickToBottom } from "@/hooks/useStickToBottom";
 
 const POLL_INTERVAL_MS = 3000;
 const QUICK_EMOJI = ["👍", "❤️", "😂", "🎉", "👀", "✅"];
@@ -25,11 +26,15 @@ export default function ChannelView({
   channel,
   isDm,
   canModerate,
+  showOnMobile,
+  onBack,
   onCreateTask,
 }: {
   channel: { id: string; name: string; topic?: string | null; slug?: string | null };
   isDm: boolean;
   canModerate: boolean;
+  showOnMobile: boolean;
+  onBack?: () => void;
   onCreateTask: (fromMessage: { id: string; content: string }) => void;
 }) {
   const { data: session } = useSession();
@@ -48,7 +53,7 @@ export default function ChannelView({
   const [showMembers, setShowMembers] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
   const [error, setError] = useState("");
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const { containerRef, bottomRef, handleScroll, notifyOwnAction, scrollToBottomIfNeeded } = useStickToBottom(channel.id);
   const fileInputRef = useRef<HTMLInputElement>(null);
   // Guards against a slow in-flight fetch for the PREVIOUS channel resolving
   // after the admin has already switched to a different one — without this,
@@ -66,15 +71,18 @@ export default function ChannelView({
   // read model to maintain.
   const lastOwnMessageId = isDm ? [...messages].reverse().find((m) => m.senderId === selfId && !m.deletedAt)?.id ?? null : null;
 
-  const loadMessages = useCallback(async () => {
+  const loadMessages = useCallback(async (force = false) => {
     const requestedChannelId = channel.id;
     const res = await fetch(`/api/admin/channels/${requestedChannelId}/messages`);
     if (!res.ok || activeChannelIdRef.current !== requestedChannelId) return;
     const data = await res.json();
     if (activeChannelIdRef.current !== requestedChannelId) return;
+    // `force` marks this load as the result of the current admin's own action (e.g. an attachment
+    // they just uploaded) rather than a background poll tick — see useStickToBottom's notifyOwnAction.
+    if (force) notifyOwnAction();
     setMessages(data.messages ?? []);
     setDmReceipts(data.dmReceipts ?? []);
-  }, [channel.id]);
+  }, [channel.id, notifyOwnAction]);
 
   const loadPinned = useCallback(async () => {
     const requestedChannelId = channel.id;
@@ -100,8 +108,8 @@ export default function ChannelView({
   }, [channel.id, messages.length]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+    scrollToBottomIfNeeded();
+  }, [messages, scrollToBottomIfNeeded]);
 
   async function handleSend() {
     const content = input.trim();
@@ -117,6 +125,7 @@ export default function ChannelView({
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
+        notifyOwnAction();
         setMessages((prev) => [...prev, data.message]);
       } else {
         setError(data.error || "Couldn't send that message — please try again.");
@@ -134,7 +143,7 @@ export default function ChannelView({
     formData.append("file", file);
     const res = await fetch(`/api/admin/channels/${channel.id}/attachments`, { method: "POST", body: formData });
     if (res.ok) {
-      loadMessages();
+      loadMessages(true);
     } else {
       const data = await res.json().catch(() => ({}));
       setError(data.error || "Couldn't upload this file — please try again.");
@@ -185,8 +194,13 @@ export default function ChannelView({
   }
 
   return (
-    <div className="flex-1 flex flex-col min-w-0 h-full">
+    <div className={`${showOnMobile ? "flex" : "hidden"} md:flex flex-col flex-1 min-w-0 h-full`}>
       <div className="border-b border-line px-4 py-3 flex items-center gap-3 shrink-0">
+        {onBack && (
+          <button onClick={onBack} aria-label="Back to channels" className="md:hidden text-ink/60 hover:text-ink p-1 -ml-1 shrink-0">
+            <ChevronLeft size={18} />
+          </button>
+        )}
         <div className="min-w-0 flex-1">
           <h3 className="font-display font-semibold text-ink truncate">{channel.name}</h3>
           {channel.topic && <p className="text-xs text-ink/50 truncate">{channel.topic}</p>}
@@ -229,7 +243,7 @@ export default function ChannelView({
         <ChannelFilesTab channelId={channel.id} />
       ) : (
         <>
-          <div className="flex-1 overflow-y-auto p-4 space-y-0.5">
+          <div ref={containerRef} onScroll={handleScroll} className="flex-1 overflow-y-auto p-4 space-y-0.5">
             {messages.length === 0 && <p className="text-xs text-ink/40">No messages yet — say hello.</p>}
             {messages.map((m, index) => {
               const own = m.senderId === selfId;

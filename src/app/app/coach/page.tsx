@@ -1,8 +1,9 @@
 "use client";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { MessageCircle, Send } from "lucide-react";
 import { renderSimpleMarkdown } from "@/lib/simple-markdown";
 import UpgradeModal from "@/components/ui/UpgradeModal";
+import { useStickToBottom } from "@/hooks/useStickToBottom";
 
 const chips = ["Which scholarship fits me?", "How do I prepare for interviews?", "What skills should I learn?", "Help me write a personal statement"];
 
@@ -14,7 +15,8 @@ export default function AiCareerCoachPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
-  const bottomRef = useRef<HTMLDivElement>(null);
+  // No thread-switching key needed — this page holds a single ongoing conversation.
+  const { containerRef, bottomRef, handleScroll, notifyOwnAction, scrollToBottomIfNeeded } = useStickToBottom(undefined);
 
   useEffect(() => {
     fetch("/api/ai/coach")
@@ -27,12 +29,13 @@ export default function AiCareerCoachPage() {
   }, []);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+    scrollToBottomIfNeeded();
+  }, [messages, scrollToBottomIfNeeded]);
 
   async function send(text: string) {
     if (!text.trim() || loading) return;
     setError("");
+    notifyOwnAction();
     setMessages((prev) => [...prev, { role: "user", content: text }]);
     setInput("");
     setLoading(true);
@@ -68,7 +71,7 @@ export default function AiCareerCoachPage() {
         <p className="text-ink/65 text-sm mt-1">Ask anything about your career, applications, or interviews.</p>
       </div>
 
-      <div className="flex-1 overflow-y-auto space-y-4 mb-5">
+      <div ref={containerRef} onScroll={handleScroll} className="flex-1 overflow-y-auto space-y-4 mb-5">
         {messages.length === 0 && (
           <div className="flex justify-start">
             <div className="max-w-[80%] rounded-2xl px-4 py-3 text-sm bg-white border border-line text-ink">

@@ -29,6 +29,7 @@ export default function AdminShellClient({
   const searchParams = useSearchParams();
   const router = useRouter();
   const activeChannelId = pathname === "/admin/team-chat" ? searchParams.get("channel") : null;
+  const isTeamChatPage = pathname === "/admin/team-chat";
   const [mobileOpen, setMobileOpen] = useState(false);
   const [waiting, setWaiting] = useState<WaitingConversation[]>([]);
   const [muted, setMuted] = useState(false);
@@ -129,7 +130,7 @@ export default function AdminShellClient({
   }, [hasProfilePhoto, pathname]);
 
   return (
-    <div className="md:grid md:grid-cols-[220px_1fr] min-h-dvh bg-paper">
+    <div className={`md:grid md:grid-cols-[220px_1fr] bg-paper ${isTeamChatPage ? "h-dvh" : "min-h-dvh"}`}>
       {mobileOpen && (
         <div
           className="fixed inset-0 bg-black/40 z-40 md:hidden"
@@ -146,7 +147,7 @@ export default function AdminShellClient({
         <AdminSidebar role={role} onNavigate={() => setMobileOpen(false)} waitingCount={waiting.length} teamChatUnread={totalUnread} />
       </div>
 
-      <div className="min-w-0">
+      <div className={`min-w-0 ${isTeamChatPage ? "flex flex-col h-dvh overflow-hidden" : ""}`}>
         <IncomingCallBanner waiting={waiting} muted={muted} onToggleMute={() => setMuted((m) => !m)} />
         {!messageBannerDismissed && mostRecent && (
           <AdminMessageBanner
@@ -164,7 +165,7 @@ export default function AdminShellClient({
         >
           <Menu size={18} /> Menu
         </button>
-        <main className="p-4 sm:p-9">{children}</main>
+        <main className={`p-4 sm:p-9 ${isTeamChatPage ? "flex-1 min-h-0 flex flex-col overflow-hidden" : ""}`}>{children}</main>
       </div>
     </div>
   );

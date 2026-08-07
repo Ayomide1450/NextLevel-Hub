@@ -67,7 +67,7 @@ export default function AdminAccountsClient({
 
   return (
     <>
-      <form onSubmit={handleCreate} className="bg-white border border-line rounded-2xl p-6 mb-8 grid grid-cols-2 gap-3">
+      <form onSubmit={handleCreate} className="bg-white border border-line rounded-2xl p-6 mb-8 grid sm:grid-cols-2 gap-3">
         <input
           aria-label="Full name"
           placeholder="Full name"

@@ -28,9 +28,23 @@ npm install
 ```
 
 ### 2. Set up your database (Supabase)
-Create a free project at [supabase.com](https://supabase.com) → Project Settings → Database →
-copy the **Session pooler** connection string (not the direct connection — it often fails on
-Windows/home networks due to IPv6).
+Create a free project at [supabase.com](https://supabase.com) → Project Settings → Database.
+
+- **Local dev (`DATABASE_URL`)** — copy the **Session pooler** connection string (not the direct
+  connection — it often fails on Windows/home networks due to IPv6).
+- **Production/Vercel (`DATABASE_URL`)** — use the **Transaction pooler** string instead (port
+  `6543`), with `?pgbouncer=true&connection_limit=1` appended. Vercel runs many concurrent
+  serverless function instances, each opening its own Prisma connection pool; Session pooler mode
+  hands each one a dedicated Postgres backend connection that stays reserved for the life of that
+  pgbouncer session, so it exhausts Supabase's connection cap far faster under concurrent load than
+  Transaction mode (which multiplexes many short-lived client connections onto a small number of
+  real Postgres connections — exactly what a serverless deployment needs). `connection_limit=1`
+  matters too: without it, Prisma opens several connections *per function instance* on top of
+  pgbouncer's own pooling, which defeats the point. This is the most likely cause of the recurring
+  "can't reach database server" errors seen on `/admin/ops` in production — confirm your production
+  `DATABASE_URL` is actually on the Transaction pooler (port `6543`), not Session (port `5432`).
+- **Migrations (`DIRECT_URL`)** — copy the **direct connection** string (port `5432`, no pooler) for
+  both local dev and production. `prisma db push`/`generate` need a real, non-pooled connection.
 
 ### 3. Configure `.env`
 ```bash
