@@ -1,5 +1,29 @@
 # Handoff (scratch memory only — not part of the project, safe to overwrite/delete)
 
+## Round 15 addendum: DATABASE_URL fixed live in Vercel, Prisma pool errors confirmed gone
+
+After the docs fix below, user re-added `DATABASE_URL`/`DIRECT_URL` in Vercel by hand (env is sensitive,
+had to re-enter). Took 4 attempts to get right — each failure diagnosed from the Vercel build log:
+1. `&pgbouncer=true` instead of `?pgbouncer=true` → Prisma read `postgres&pgbouncer=true&connection_limit=1`
+   as a literal (nonexistent) database name.
+2/3. Pasted only the `postgres?pgbouncer=true&connection_limit=1` tail on its own, missing the
+   `postgresql://user:pass@host:port/` prefix entirely → "URL must start with protocol" error.
+4. Fixed — full string pasted correctly, build succeeded.
+
+Final production deployment: `dpl_A76omCi6R1uuxrwd5aGfzwVE3mkX`, `READY`, aliased to both domains, no
+`aliasError`. Confirmed via `get_runtime_errors`/`get_runtime_logs` (Vercel MCP plugin) — **zero Prisma
+connection-pool errors since this deployment went live**, vs. the prior deployment's real, recorded
+`P2024`/`P1001` pool-exhaustion errors on `Opportunity.groupBy()`. Root cause from earlier in this round
+(Session vs. Transaction pooler) is confirmed fixed, not just theorized.
+
+**Still genuinely open, unrelated to this fix**: Redis (`Upstash`) `TimeoutError` errors are still firing
+on the new deployment too (`~28` in the last 24h, same pre-existing issue) — this was never in scope for
+the DB pool fix and still needs Upstash dashboard access to root-cause.
+
+Also this session: cleared `.next/` (3.3GB) and `node_modules/.cache` (37MB) — both gitignored build
+caches, safe, regenerate automatically. Left the stray untouched docs (PDFs, `DESIGN.md`, etc.) alone per
+the standing "ask before touching" note below.
+
 ## Round 15: DMARC verification, DB pool-exhaustion root cause, Round 14 merged to `main`/deployed
 
 User pasted their live `_dmarc.nextlevelhub.xyz` TXT record and asked to fix what's needed. Confirmed
