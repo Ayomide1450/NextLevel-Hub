@@ -172,7 +172,7 @@ export default async function LandingPage() {
       </div>
 
       {/* ---------------- HOW IT WORKS ---------------- */}
-      <section className="py-16 sm:py-24 max-w-[1320px] mx-auto px-4 sm:px-8">
+      <section className="py-12 sm:py-24 max-w-[1320px] mx-auto px-4 sm:px-8">
         <FadeInSection className="max-w-[640px] mb-12">
           <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">How it works</div>
           <h2 className="font-display text-[36px] mt-3 text-ink font-semibold">Four gates to your next level.</h2>
@@ -190,7 +190,7 @@ export default async function LandingPage() {
       </section>
 
       {/* ---------------- CATEGORIES ---------------- */}
-      <section className="pb-16 sm:pb-24 max-w-[1320px] mx-auto px-4 sm:px-8">
+      <section className="pb-12 sm:pb-24 max-w-[1320px] mx-auto px-4 sm:px-8">
         <FadeInSection className="max-w-[640px] mb-12">
           <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">Where you can go</div>
           <h2 className="font-display text-[36px] mt-3 text-ink font-semibold">Every kind of opportunity, one terminal.</h2>
@@ -213,8 +213,8 @@ export default async function LandingPage() {
       </section>
 
       {/* ---------------- AI CO-PILOT ---------------- */}
-      <section className="pb-16 sm:pb-24 px-4 sm:px-8">
-        <div className="max-w-[1320px] mx-auto bg-ink rounded-3xl px-6 py-10 sm:px-14 sm:py-16">
+      <section className="pb-12 sm:pb-24 px-4 sm:px-8">
+        <div className="max-w-[1320px] mx-auto bg-ink rounded-3xl px-6 py-8 sm:px-14 sm:py-16">
           <div className="max-w-[640px] mb-10 sm:mb-12">
             <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold">Your co-pilot</div>
             <h2 className="font-display text-[26px] sm:text-[36px] lg:text-[40px] mt-3 text-white font-semibold">AI that works the application with you.</h2>
@@ -235,7 +235,7 @@ export default async function LandingPage() {
       </section>
 
       {/* ---------------- COMING SOON: LEARNING HUB ---------------- */}
-      <section className="px-4 sm:px-8 pb-16 sm:pb-24">
+      <section className="px-4 sm:px-8 pb-12 sm:pb-24">
         <div className="max-w-[1320px] mx-auto border-[1.5px] border-dashed border-line-2 rounded-3xl px-6 py-10 sm:px-14 sm:py-12 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
           <div>
             <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep bg-gold/10 px-2.5 py-1 rounded-full">Coming soon</span>
@@ -249,7 +249,7 @@ export default async function LandingPage() {
       </section>
 
       {/* ---------------- TESTIMONIALS ---------------- */}
-      <section className="pb-16 sm:pb-24">
+      <section className="pb-12 sm:pb-24">
         <FadeInSection className="max-w-[640px] mb-10 mx-auto px-4 sm:px-8" delayMs={0}>
           <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep text-center sm:text-left">Postcards from the terminal</div>
           <h2 className="font-display text-[28px] sm:text-[36px] mt-3 text-ink font-semibold text-center sm:text-left">People who boarded early.</h2>
@@ -261,7 +261,7 @@ export default async function LandingPage() {
 
 
       {/* ---------------- FINAL CTA ---------------- */}
-      <section className="pb-16 sm:pb-24 px-4 sm:px-8">
+      <section className="pb-12 sm:pb-24 px-4 sm:px-8">
         <div className="max-w-[1320px] mx-auto bg-muted rounded-3xl px-6 py-10 sm:px-14 sm:py-14 flex flex-col md:flex-row items-center justify-between gap-8 sm:gap-10">
           <h2 className="font-display text-[24px] sm:text-[30px] lg:text-[34px] max-w-[440px] text-ink font-semibold text-center md:text-left">
             Your seat is ready. Let&apos;s find where you&apos;re headed next.
