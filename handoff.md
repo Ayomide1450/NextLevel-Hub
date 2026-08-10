@@ -1,5 +1,117 @@
 # Handoff (scratch memory only — not part of the project, safe to overwrite/delete)
 
+## Round 17: homepage redesign shipped — hero rebuild, mobile spacing, typography/contrast, copy pass — `dev`, not yet pushed/merged
+
+Ran a live DesignMeter (https://designmeter.ai) scan against https://nextlevelhub.xyz via browser
+automation (user's own email, after swapping out an autofilled unrelated address). Result: **49/100
+overall (UI 43, UX 55)**. Desktop scored fine (UI 70 / UX 67); mobile dragged the average down (UI 56 /
+UX 52). Highest-impact single issue: **Typography 39/100** (small/thin supporting text, contrast).
+Critical-risk areas: Friction Points and Accessibility (cramped mobile controls, blocking cookie banner,
+long scrolls) and Responsiveness (oversized mobile spacing/empty space before proof/sign-up).
+
+User asked to fix those plus do a full homepage redesign ("doesn't look generic, doesn't sound AI") using
+framer-motion — already an installed dependency, already used throughout the app (`FadeInSection`,
+`Stagger`/`StaggerItem`, `MotionTap`, `DeparturesBoard`'s stagger-in animation). Went through
+brainstorming skill properly: explored the actual homepage (`src/app/page.tsx` + its components) first,
+found it already has a distinctive boarding-pass/departures-board motif and a full design-token system
+(`gold`/`teal`/`ink`/`paper`/`muted`, `display`/`body`/`mono` fonts in `tailwind.config.ts`) — not a bare
+template, so the plan is to refine that existing system rather than replace it. Used the visual-companion
+browser tool to mock up two hero directions (A: push the airport motif harder, B: drop it for
+neutral-editorial); user picked "B's polish, but keep the airport motif" — iterated to a v2 mockup
+(departures board as the actual hero visual: layered ticket card, notch cutouts, drop shadow, slim
+"DISCOVER → PREPARE → APPLY → ARRIVE" pill replacing the loud gate banner, warm neutral base instead of a
+dark hero panel, single accent color instead of gold+teal+dashed-borders competing). Approved.
+
+**Design spec written and committed** (`dev`, commit `a9071a0`):
+`docs/superpowers/specs/2026-08-10-homepage-redesign-design.md`. Scope: hero rebuild
+(`DeparturesBoard` gets a `variant="hero"` mode), mobile spacing fixes (48px section gaps, 24/32px hero
+padding, shrink oversized fixed-height panels), typography/contrast fixes (bump flagged small/thin
+text, re-check WCAG AA on faded text), and a copy pass on `aiFeatures`/`gates`/category labels toward the
+concrete, specific voice the testimonials (`postcards`) already use. Explicitly no new dependencies, no
+token-palette overhaul, no backend/data changes, no other-pages-yet (pricing/opportunities/about get
+their own specs later). Noted this repo's Vitest is `environment: "node"` with no jsdom/RTL — no existing
+component-render test infra — so verification for this work is build/lint/typecheck + manual visual
+review + re-running the DesignMeter checklist, not new unit tests.
+
+**Implementation plan written and executed** (`docs/superpowers/plans/2026-08-10-homepage-redesign.md`,
+writing-plans skill) via Subagent-Driven Development — a fresh implementer subagent per task, task-scoped
+review after each, one final whole-branch review at the end. Six tasks, all landed on `dev`:
+
+1. **`FlightPathLabel`** (`src/components/ui/FlightPathLabel.tsx`, new) — the slim
+   `DISCOVER → PREPARE → APPLY → ARRIVE` pill replacing the old dark gate banner.
+2. **`DeparturesBoard` hero variant** (`src/components/ui/DeparturesBoard.tsx`) — new `variant="hero"`
+   prop: layered ticket-card visual (notch-cutout clip-path, rotation, drop shadow, decorative second
+   card behind), row-reorder animation on a 4s interval. Default (non-hero) variant's output is
+   confirmed byte-identical to before — `dashboard/page.tsx` and `AuthShell.tsx` both still call it with
+   no `variant`.
+3. **Hero section rebuild** (`src/app/page.tsx`) — text column + `DeparturesBoard variant="hero"`,
+   `FlightPathLabel` swapped in, mobile hero padding tightened (24px top / 32px bottom), body/microcopy
+   contrast bumped.
+4. **Mobile spacing pass** (`src/app/page.tsx`) — section-to-section gaps 64px → 48px mobile (desktop
+   untouched), AI Co-pilot panel's fixed padding shrunk so it doesn't force empty mobile space.
+5. **Typography/contrast + copy pass** (`src/app/page.tsx`, `TestimonialCarousel.tsx`) — every flagged
+   under-14px span bumped to `font-medium` with WCAG AA-passing opacity (verified by independent
+   relative-luminance calculation, not eyeballed), `gates`/`aiFeatures` copy rewritten toward the
+   testimonials' concrete voice (`categories`/`postcards` left untouched per spec). One fix round: the
+   "In development" label was missed by the brief's literal enumeration but caught by task review
+   (≈2.43:1 contrast, failing AA) — fixed to ≈7.0:1.
+6. **Full verification** — lint (0 errors, 30 pre-existing warnings), typecheck clean, 175/175 tests,
+   production build clean, live manual browser review (hero renders per the approved mockup, row-reorder
+   confirmed live, AI co-pilot/testimonials/footer all render correctly).
+
+**Final whole-branch review caught 5 real defects individual task reviews couldn't see** (each task's
+code matched its own brief, but the *composed* hero didn't fully match the design spec) — fixed in one
+follow-up commit:
+- Hero drop shadow was being clipped away by the ticket-notch `clipPath` (box-shadow paints outside the
+  clipped border box) — fixed with a `filter: drop-shadow(...)` on the unclipped wrapper instead.
+- Row reorder was an index-keyed instant flicker, not an animated swap — fixed by keying rows by
+  `row.dest` and moving framer-motion's `layout` prop onto each row.
+- `FlightPathLabel` overflowed/clipped at 375px mobile width (hero has `overflow-hidden`) — fixed with
+  `flex-wrap max-w-full` and smaller mobile gap/padding.
+- The design spec's hero-board parallax-on-scroll requirement (`useScroll`/`useTransform`) had been
+  silently dropped by the plan itself — implemented via a new `ParallaxHeroBoard.tsx` client component
+  wrapping just the board column, disabled under `useReducedMotion()`.
+- Two minor cleanups (gate the reorder effect to hero-only, drop a redundant `aria-label`).
+
+**Two findings from the fix-wave's own re-review were parked (not re-looped, per the SDD skill's
+one-fix-wave-then-adjudicate rule) — genuinely open, low-risk, worth a fast follow-up:**
+- The WCAG 2.2.2 pause control added for the auto-reordering board only works via mouse hover — the
+  hero wrapper has no `tabIndex` and nothing inside the board is keyboard-focusable, so keyboard-only
+  users can't pause it. Fix is small: make the board container focusable and wire the same pause flag to
+  focus/blur.
+- Row keying by `row.dest` (an opportunity title) has no uniqueness guarantee against the live DB query
+  (`prisma.opportunity.findMany({ take: 4 })`, no `distinct`) — two opportunities sharing a title would
+  produce duplicate React keys. Fix is small: carry the opportunity's real `id` through to `Row` and key
+  by that instead of `dest`.
+
+Verified end-to-end this round: `npm run lint`/`typecheck`/`test` all clean (via `node_modules\.bin\*`
+directly — see note below), production build succeeds, live browser walkthrough of the full page at
+desktop width (hero, gates, categories, AI co-pilot, "In development" label legible now, testimonials,
+final CTA all confirmed rendering correctly, row-reorder confirmed firing live). **Not independently
+confirmed this round**: actual narrow-viewport rendering (this environment's browser-resize tool still
+doesn't change `window.innerWidth` — confirmed again, same limitation noted in Round 13 — so mobile
+correctness rests on source-level class verification during task review, not a real mobile screenshot)
+and `prefers-reduced-motion` emulation (no CDP override available via the current tool set — reduced-motion
+correctness rests on code-level verification that `useReducedMotion()` gates all three new hero
+animation paths independently, confirmed during task review). Re-running the actual DesignMeter scan
+against a deployed preview, not just eyeballing the same criteria, is still open if the user wants that
+extra confirmation.
+
+**Also discovered and worth fixing separately, unrelated to this round's work:** the global `npm` binary
+is broken on this machine (`Cannot find module npm-cli.js`, confirmed via `npm --version`) — all
+verification this round ran through `node_modules\.bin\tsc.cmd`/`eslint.cmd`/`vitest.cmd`/`next.cmd`
+directly instead. `npm install`/`npm run <script>` will not work until this is fixed (likely a corrupted
+global npm install — `npm install -g npm` or reinstalling Node would be the standard fix).
+
+**Not committed/pushed to `main` yet** — sitting on `dev` as of this note, commits `0c4c6d6..2811617`
+(base was `a9071a0`, this round's prior commit). `.superpowers/sdd/2026-08-10-homepage-redesign/`
+workspace (ledger, briefs, reports, review packages) is git-ignored scratch, safe to delete once this
+lands.
+
+Also (from earlier this round, before the plan was written): `.superpowers/` added to `.gitignore`
+(visual-companion mockup session files) — not committed to the design system itself, just brainstorming
+scratch artifacts.
+
 ## Round 16: connection_limit tuned to 20, Cloudflare 8443 confirmed done, production readiness report regenerated
 
 Follow-up to Round 15's DB pool fix. Live traffic after the initial `connection_limit=10` fix still
