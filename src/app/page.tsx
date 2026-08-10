@@ -8,6 +8,7 @@ import TestimonialCarousel from "@/components/ui/TestimonialCarousel";
 import DeparturesBoard from "@/components/ui/DeparturesBoard";
 import { Stagger, StaggerItem } from "@/components/ui/Stagger";
 import MotionTap from "@/components/ui/MotionTap";
+import FlightPathLabel from "@/components/ui/FlightPathLabel";
 import { getOrSetCache, CACHE_KEYS, CACHE_TTL } from "@/lib/cache";
 import { computeHomepageStats, roundedCount } from "@/lib/homepage-stats";
 import {
@@ -104,7 +105,7 @@ export default async function LandingPage() {
       <main>
 
       {/* ---------------- HERO ---------------- */}
-      <section className="relative pt-8 sm:pt-14 pb-16 sm:pb-24 max-w-[1320px] mx-auto px-4 sm:px-8 overflow-hidden">
+      <section className="relative pt-6 sm:pt-14 pb-8 sm:pb-24 max-w-[1320px] mx-auto px-4 sm:px-8 overflow-hidden">
         {/* Ambient animated glow — pure decoration, sits behind everything, never interactive */}
         <div
           aria-hidden="true"
@@ -121,15 +122,15 @@ export default async function LandingPage() {
         <div className="relative grid md:grid-cols-2 gap-8 sm:gap-14 items-center">
           <div>
             <FadeInSection>
-              <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep">Scholarships · Jobs · Internships · Grants</div>
+              <FlightPathLabel />
             </FadeInSection>
             <FadeInSection delayMs={80}>
-              <h1 className="font-display text-[32px] sm:text-[42px] md:text-[56px] lg:text-[64px] leading-[1.1] sm:leading-[1.03] mt-4 mb-5 max-w-[600px] text-ink font-semibold">
+              <h1 className="font-display text-[32px] sm:text-[42px] md:text-[56px] lg:text-[64px] leading-[1.1] sm:leading-[1.03] mt-5 mb-5 max-w-[600px] text-ink font-semibold">
                 Board your next opportunity.
               </h1>
             </FadeInSection>
             <FadeInSection delayMs={160}>
-              <p className="text-[15px] sm:text-[17px] lg:text-[18.5px] text-ink/65 max-w-[500px] mb-8">
+              <p className="text-[16px] sm:text-[17px] lg:text-[18.5px] text-ink/75 max-w-[500px] mb-8 font-medium">
                 NextLevel Hub finds the scholarships, jobs, grants and fellowships that actually match you — then helps you prepare a winning application.
               </p>
             </FadeInSection>
@@ -148,12 +149,12 @@ export default async function LandingPage() {
               </div>
             </FadeInSection>
             <FadeInSection delayMs={320}>
-              <div className="font-mono text-xs text-ink/65">No credit card · 3-minute setup · {roundedCount(homepageStats.totalOpportunities)} opportunities tracked</div>
+              <div className="font-mono text-xs text-ink/75 font-medium">No credit card · 3-minute setup · {roundedCount(homepageStats.totalOpportunities)} opportunities tracked</div>
             </FadeInSection>
           </div>
 
           <FadeInSection delayMs={200}>
-            <DeparturesBoard rows={heroRows} />
+            <DeparturesBoard rows={heroRows} variant="hero" />
           </FadeInSection>
         </div>
       </section>
