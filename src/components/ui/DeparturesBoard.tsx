@@ -1,4 +1,5 @@
 "use client";
+import { useState, useEffect } from "react";
 import { motion, useReducedMotion, type Variants } from "framer-motion";
 import LiveClock from "./LiveClock";
 
@@ -29,14 +30,45 @@ const rowVariants: Variants = {
   visible: { opacity: 1, y: 0, transition: { type: "spring", stiffness: 300, damping: 28 } },
 };
 
+function BoardTable({ rows, reduceMotion }: { rows: Row[]; reduceMotion: boolean | null }) {
+  return (
+    <motion.div initial={reduceMotion ? false : "hidden"} animate="visible" variants={boardVariants}>
+      {rows.map((row, i) => {
+        const s = statusStyles[row.status];
+        return (
+          <motion.div
+            key={i}
+            variants={reduceMotion ? undefined : rowVariants}
+            className="grid grid-cols-[2fr_1fr_1fr] sm:grid-cols-[2.2fr_1.1fr_.9fr_1fr] gap-2.5 py-3 px-1 items-center border-b border-white/[0.07] last:border-none"
+          >
+            <span className="font-mono text-[13px] font-medium min-w-0 leading-snug">
+              <span className="block line-clamp-2" title={row.dest}>{row.dest}</span>
+              <span className="block font-body text-[11px] text-white/50 mt-1 truncate">
+                <span className="truncate">{row.org}</span>
+                {/* On mobile there's no room for a separate Type column — shown inline here instead, hidden again once the real column reappears at sm+ */}
+                <span className="sm:hidden text-gold/80"> · {row.type}</span>
+              </span>
+            </span>
+            <span className="hidden sm:block font-mono text-xs text-white/75 truncate">{row.type}</span>
+            <span className="font-mono text-xs text-white/75 truncate">{row.closes}</span>
+            <span className={`font-mono text-[11.5px] font-semibold ${s.className}`}>{s.label}</span>
+          </motion.div>
+        );
+      })}
+    </motion.div>
+  );
+}
+
 export default function DeparturesBoard({
   title = "Departures Board",
   clock,
   rows,
+  variant = "default",
 }: {
   title?: string;
   clock?: string;
   rows: Row[];
+  variant?: "default" | "hero";
 }) {
   // useReducedMotion respects the OS-level prefers-reduced-motion setting —
   // when true, rows render in their final state immediately instead of
@@ -44,7 +76,21 @@ export default function DeparturesBoard({
   // handling (see globals.css for the CSS-driven equivalent).
   const reduceMotion = useReducedMotion();
 
-  return (
+  // Hero variant slowly re-sorts the row order on an interval, like a real
+  // departures board updating — skipped entirely under reduced motion so
+  // the board never re-renders in a way that could be jarring for anyone
+  // who's asked their OS to minimize motion.
+  const [displayRows, setDisplayRows] = useState(rows);
+  useEffect(() => {
+    setDisplayRows(rows);
+    if (variant !== "hero" || reduceMotion || rows.length < 2) return;
+    const id = setInterval(() => {
+      setDisplayRows((prev) => [...prev.slice(1), prev[0]]);
+    }, 4000);
+    return () => clearInterval(id);
+  }, [rows, variant, reduceMotion]);
+
+  const board = (
     <div className="bg-ink rounded-[20px] p-5 pb-4 text-white shadow-[0_30px_60px_-30px_rgba(18,32,59,0.55)]">
       <div className="flex items-center justify-between pb-3.5 border-b border-white/10 mb-1.5">
         <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold">{title}</span>
@@ -55,33 +101,32 @@ export default function DeparturesBoard({
         <span>Destination</span><span className="hidden sm:block">Type</span><span>Closes</span><span>Status</span>
       </div>
 
+      {variant === "hero" ? (
+        <motion.div layout={!reduceMotion}>
+          <BoardTable rows={displayRows} reduceMotion={reduceMotion} />
+        </motion.div>
+      ) : (
+        <BoardTable rows={rows} reduceMotion={reduceMotion} />
+      )}
+    </div>
+  );
+
+  if (variant !== "hero") return board;
+
+  return (
+    <div className="relative">
+      {/* Decorative second card peeking out behind the real board — plain
+          div, not a second live DeparturesBoard, purely for depth per the
+          approved mockup. aria-hidden since it carries no content. */}
+      <div
+        aria-hidden="true"
+        className="absolute -right-3 -bottom-3 w-full h-full bg-ink/10 rounded-[20px] rotate-3 hidden sm:block"
+      />
       <motion.div
-        initial={reduceMotion ? false : "hidden"}
-        animate="visible"
-        variants={boardVariants}
+        className="relative -rotate-1 sm:-rotate-2"
+        style={{ clipPath: "polygon(0% 0%, 6% 0%, 8% 4%, 92% 4%, 94% 0%, 100% 0%, 100% 96%, 94% 96%, 92% 100%, 8% 100%, 6% 96%, 0% 96%)" }}
       >
-        {rows.map((row, i) => {
-          const s = statusStyles[row.status];
-          return (
-            <motion.div
-              key={i}
-              variants={reduceMotion ? undefined : rowVariants}
-              className="grid grid-cols-[2fr_1fr_1fr] sm:grid-cols-[2.2fr_1.1fr_.9fr_1fr] gap-2.5 py-3 px-1 items-center border-b border-white/[0.07] last:border-none"
-            >
-              <span className="font-mono text-[13px] font-medium min-w-0 leading-snug">
-                <span className="block line-clamp-2" title={row.dest}>{row.dest}</span>
-                <span className="block font-body text-[11px] text-white/50 mt-1 truncate">
-                  <span className="truncate">{row.org}</span>
-                  {/* On mobile there's no room for a separate Type column — shown inline here instead, hidden again once the real column reappears at sm+ */}
-                  <span className="sm:hidden text-gold/80"> · {row.type}</span>
-                </span>
-              </span>
-              <span className="hidden sm:block font-mono text-xs text-white/75 truncate">{row.type}</span>
-              <span className="font-mono text-xs text-white/75 truncate">{row.closes}</span>
-              <span className={`font-mono text-[11.5px] font-semibold ${s.className}`}>{s.label}</span>
-            </motion.div>
-          );
-        })}
+        {board}
       </motion.div>
     </div>
   );
