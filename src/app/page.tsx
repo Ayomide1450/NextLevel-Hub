@@ -33,10 +33,10 @@ const CATEGORY_DISPLAY: Record<string, string> = {
 import { boardStatus, closesLabel } from "@/lib/deadline-status";
 
 const gates = [
-  { num: "GATE 01", title: "Discover", desc: "AI matches opportunities to your profile, skills and interests — automatically." },
-  { num: "GATE 02", title: "Prepare", desc: "AI reviews your CV, scores it against ATS systems, and drafts your cover letter." },
-  { num: "GATE 03", title: "Apply", desc: "Apply directly on the source site — we track every deadline so nothing slips." },
-  { num: "GATE 04", title: "Arrive", desc: "Track your status through interview, offer and acceptance, in one place." },
+  { num: "GATE 01", title: "Discover", desc: "Matched against your skills, field and location — not a keyword search you run yourself." },
+  { num: "GATE 02", title: "Prepare", desc: "Your CV gets an ATS score, section-by-section feedback, and a drafted cover letter." },
+  { num: "GATE 03", title: "Apply", desc: "You apply directly on the source site; we track the deadline so it never slips past you." },
+  { num: "GATE 04", title: "Arrive", desc: "Interview, offer, acceptance — one status line per application, not five open tabs." },
 ];
 
 // `categories` is one entry per card; each lists every raw enum value that
@@ -55,10 +55,10 @@ const categories = [
 ];
 
 const aiFeatures = [
-  { icon: FileText, title: "Resume X-ray", desc: "Upload your CV and get an ATS score, section-by-section feedback, and rewritten bullet points in seconds." },
-  { icon: FilePlus, title: "Resume Builder", desc: "No CV yet? Build one from scratch with AI guidance — no blank-page problem, no design skills needed." },
+  { icon: FileText, title: "Resume X-ray", desc: "Upload your CV, get an ATS score out of 100, and rewritten bullet points — in under 15 seconds." },
+  { icon: FilePlus, title: "Resume Builder", desc: "No CV yet? Build one from a blank page with AI guidance, no design decisions required." },
   { icon: Mail, title: "Cover letters, drafted", desc: "Paste a job description and get a tailored, editable cover letter — ready to export as PDF or DOCX." },
-  { icon: MessageCircle, title: "Ask your co-pilot", desc: "\"Which scholarship fits me?\" \"How do I prepare for this interview?\" Get answers grounded in your profile." },
+  { icon: MessageCircle, title: "Ask your co-pilot", desc: "\"Which scholarship fits me?\" \"How do I prepare for this interview?\" — answered against your actual profile, not generic advice." },
 ];
 
 const postcards = [
@@ -165,7 +165,7 @@ export default async function LandingPage() {
           {stats.map((s) => (
             <div key={s.label} className="font-mono">
               <b className="block font-display text-[26px] text-ink font-semibold">{s.value}</b>
-              <span className="text-[11.5px] text-ink/65 tracking-wide">{s.label}</span>
+              <span className="text-[11.5px] font-medium text-ink/75 tracking-wide">{s.label}</span>
             </div>
           ))}
         </div>
@@ -183,7 +183,7 @@ export default async function LandingPage() {
             <StaggerItem key={g.title} className={`p-6 ${i < gates.length - 1 ? "md:border-r-[1.5px] border-ink" : ""}`}>
               <div className="font-mono text-xs text-gold-deep font-semibold">{g.num}</div>
               <h3 className="font-display text-lg mt-2.5 mb-2 text-ink font-semibold">{g.title}</h3>
-              <p className="text-[13.5px] text-ink/65">{g.desc}</p>
+              <p className="text-[13.5px] font-medium text-ink/75">{g.desc}</p>
             </StaggerItem>
           ))}
         </Stagger>
@@ -203,7 +203,7 @@ export default async function LandingPage() {
               </span>
               <div>
                 <h3 className="text-[15.5px] font-semibold text-ink">{c.name}</h3>
-                <span className="font-mono text-xs text-ink/65">
+                <span className="font-mono text-xs font-medium text-ink/75">
                   {roundedCount(c.categories.reduce((sum, cat) => sum + (homepageStats.categoryCounts[cat] ?? 0), 0))} open
                 </span>
               </div>
@@ -227,7 +227,7 @@ export default async function LandingPage() {
                   <f.icon size={18} className="text-ink" />
                 </span>
                 <h3 className="text-white text-base font-semibold mb-2">{f.title}</h3>
-                <p className="text-white/55 text-[13.5px]">{f.desc}</p>
+                <p className="text-white/70 text-[13.5px] font-medium">{f.desc}</p>
               </StaggerItem>
             ))}
           </Stagger>
@@ -240,7 +240,7 @@ export default async function LandingPage() {
           <div>
             <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-deep bg-gold/10 px-2.5 py-1 rounded-full">Coming soon</span>
             <h2 className="font-display text-2xl text-ink font-semibold mt-3 mb-2">Learning Hub</h2>
-            <p className="text-ink/65 text-sm max-w-[480px]">
+            <p className="text-ink/75 text-sm font-medium max-w-[480px]">
               Free courses and skill paths, matched to the gaps your resume analysis actually finds — not a generic course catalog.
             </p>
           </div>
