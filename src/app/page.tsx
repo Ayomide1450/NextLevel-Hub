@@ -9,6 +9,7 @@ import DeparturesBoard from "@/components/ui/DeparturesBoard";
 import { Stagger, StaggerItem } from "@/components/ui/Stagger";
 import MotionTap from "@/components/ui/MotionTap";
 import FlightPathLabel from "@/components/ui/FlightPathLabel";
+import ParallaxHeroBoard from "@/components/ui/ParallaxHeroBoard";
 import { getOrSetCache, CACHE_KEYS, CACHE_TTL } from "@/lib/cache";
 import { computeHomepageStats, roundedCount } from "@/lib/homepage-stats";
 import {
@@ -154,7 +155,9 @@ export default async function LandingPage() {
           </div>
 
           <FadeInSection delayMs={200}>
-            <DeparturesBoard rows={heroRows} variant="hero" />
+            <ParallaxHeroBoard>
+              <DeparturesBoard rows={heroRows} variant="hero" />
+            </ParallaxHeroBoard>
           </FadeInSection>
         </div>
       </section>

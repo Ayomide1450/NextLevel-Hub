@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { motion, useReducedMotion, type Variants } from "framer-motion";
 import LiveClock from "./LiveClock";
 
@@ -33,11 +33,12 @@ const rowVariants: Variants = {
 function BoardTable({ rows, reduceMotion }: { rows: Row[]; reduceMotion: boolean | null }) {
   return (
     <motion.div initial={reduceMotion ? false : "hidden"} animate="visible" variants={boardVariants}>
-      {rows.map((row, i) => {
+      {rows.map((row) => {
         const s = statusStyles[row.status];
         return (
           <motion.div
-            key={i}
+            key={row.dest}
+            layout={!reduceMotion}
             variants={reduceMotion ? undefined : rowVariants}
             className="grid grid-cols-[2fr_1fr_1fr] sm:grid-cols-[2.2fr_1.1fr_.9fr_1fr] gap-2.5 py-3 px-1 items-center border-b border-white/[0.07] last:border-none"
           >
@@ -81,17 +82,31 @@ export default function DeparturesBoard({
   // the board never re-renders in a way that could be jarring for anyone
   // who's asked their OS to minimize motion.
   const [displayRows, setDisplayRows] = useState(rows);
+  // Ref (not state) so hovering/focusing to pause doesn't tear down and
+  // recreate the interval — it's just read inside the existing tick.
+  const pausedRef = useRef(false);
   useEffect(() => {
+    if (variant !== "hero") return;
     setDisplayRows(rows);
-    if (variant !== "hero" || reduceMotion || rows.length < 2) return;
+    if (reduceMotion || rows.length < 2) return;
     const id = setInterval(() => {
+      if (pausedRef.current) return;
       setDisplayRows((prev) => [...prev.slice(1), prev[0]]);
     }, 4000);
     return () => clearInterval(id);
   }, [rows, variant, reduceMotion]);
 
   const board = (
-    <div className="bg-ink rounded-[20px] p-5 pb-4 text-white shadow-[0_30px_60px_-30px_rgba(18,32,59,0.55)]">
+    <div
+      className={`bg-ink rounded-[20px] p-5 pb-4 text-white ${
+        variant === "hero" ? "" : "shadow-[0_30px_60px_-30px_rgba(18,32,59,0.55)]"
+      }`}
+      style={
+        variant === "hero"
+          ? { clipPath: "polygon(0% 0%, 6% 0%, 8% 4%, 92% 4%, 94% 0%, 100% 0%, 100% 96%, 94% 96%, 92% 100%, 8% 100%, 6% 96%, 0% 96%)" }
+          : undefined
+      }
+    >
       <div className="flex items-center justify-between pb-3.5 border-b border-white/10 mb-1.5">
         <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold">{title}</span>
         <span className="font-mono text-xs text-white/50">{clock ?? <LiveClock />}</span>
@@ -114,7 +129,13 @@ export default function DeparturesBoard({
   if (variant !== "hero") return board;
 
   return (
-    <div className="relative">
+    <div
+      className="relative"
+      onMouseEnter={() => { pausedRef.current = true; }}
+      onMouseLeave={() => { pausedRef.current = false; }}
+      onFocus={() => { pausedRef.current = true; }}
+      onBlur={() => { pausedRef.current = false; }}
+    >
       {/* Decorative second card peeking out behind the real board — plain
           div, not a second live DeparturesBoard, purely for depth per the
           approved mockup. aria-hidden since it carries no content. */}
@@ -122,10 +143,10 @@ export default function DeparturesBoard({
         aria-hidden="true"
         className="absolute -right-3 -bottom-3 w-full h-full bg-ink/10 rounded-[20px] rotate-3 hidden sm:block"
       />
-      <motion.div
-        className="relative -rotate-1 sm:-rotate-2"
-        style={{ clipPath: "polygon(0% 0%, 6% 0%, 8% 4%, 92% 4%, 94% 0%, 100% 0%, 100% 96%, 94% 96%, 92% 100%, 8% 100%, 6% 96%, 0% 96%)" }}
-      >
+      {/* box-shadow can't paint outside a clipped element, so the shadow
+          lives here (on the unclipped wrapper) as a drop-shadow filter,
+          which follows the clipped silhouette instead of the border box. */}
+      <motion.div className="relative -rotate-1 sm:-rotate-2 [filter:drop-shadow(0_30px_45px_rgba(18,32,59,0.45))]">
         {board}
       </motion.div>
     </div>
