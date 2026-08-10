@@ -244,7 +244,7 @@ export default async function LandingPage() {
               Free courses and skill paths, matched to the gaps your resume analysis actually finds — not a generic course catalog.
             </p>
           </div>
-          <span className="font-mono text-xs text-ink/40 shrink-0">In development</span>
+          <span className="font-mono text-xs text-ink/75 font-medium shrink-0">In development</span>
         </div>
       </section>
 
