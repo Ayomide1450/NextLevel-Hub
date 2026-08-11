@@ -50,14 +50,14 @@ export async function getUsageStatus(userId: string, type: UsageType): Promise<U
 
   const windowMs = WINDOWS_MS[type] ?? DEFAULT_WINDOW_MS;
   const since = new Date(Date.now() - windowMs);
-  const events = await prisma.usageEvent.findMany({
-    where: { userId, type, createdAt: { gte: since } },
-    orderBy: { createdAt: "asc" },
-    select: { createdAt: true },
-  });
+  const used = await prisma.usageEvent.count({ where: { userId, type, createdAt: { gte: since } } });
 
-  const used = events.length;
-  const resetsAt = events.length > 0 ? new Date(events[0].createdAt.getTime() + windowMs) : null;
+  // Only fetch the single oldest row (not the whole window) when there's
+  // actually something to compute a reset time from.
+  const oldest = used > 0
+    ? await prisma.usageEvent.findFirst({ where: { userId, type, createdAt: { gte: since } }, orderBy: { createdAt: "asc" }, select: { createdAt: true } })
+    : null;
+  const resetsAt = oldest ? new Date(oldest.createdAt.getTime() + windowMs) : null;
 
   return { allowed: used < limit, used, limit, remaining: Math.max(0, limit - used), resetsAt };
 }

@@ -19,14 +19,16 @@ export async function checkRateLimit(key: string, limit: number, windowMs: numbe
   // to actually enforce the limit under concurrent bursts — running these
   // in parallel let the read start before the write committed, undercounting.
   await prisma.rateLimitEvent.create({ data: { key } });
-  const recent = await prisma.rateLimitEvent.findMany({ where: { key, createdAt: { gte: since } }, orderBy: { createdAt: "asc" } });
+  const count = await prisma.rateLimitEvent.count({ where: { key, createdAt: { gte: since } } });
 
-  if (recent.length <= limit) {
+  if (count <= limit) {
     return { allowed: true, retryAfterMs: 0 };
   }
 
-  const oldestInWindow = recent[0].createdAt;
-  const retryAfterMs = oldestInWindow.getTime() + windowMs - Date.now();
+  // Over the limit — only now do we need the oldest row's timestamp (just
+  // one row, not the whole window) to compute how long until it falls out.
+  const oldest = await prisma.rateLimitEvent.findFirst({ where: { key, createdAt: { gte: since } }, orderBy: { createdAt: "asc" } });
+  const retryAfterMs = oldest ? oldest.createdAt.getTime() + windowMs - Date.now() : 0;
   return { allowed: false, retryAfterMs: Math.max(0, retryAfterMs) };
 }
 
