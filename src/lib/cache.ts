@@ -33,6 +33,7 @@ export const CACHE_KEYS = {
   TRENDING_OPPORTUNITIES: "cache:opportunities:trending",
   CATEGORIES_LIST: "cache:categories:list",
   COUNTRIES_LIST: "cache:countries:list",
+  OPPORTUNITIES_BROWSE: "cache:opportunities:browse", // prefix — caller appends a filter/page-specific suffix, see src/app/app/opportunities/page.tsx
 } as const;
 
 export const CACHE_TTL = {
@@ -41,4 +42,5 @@ export const CACHE_TTL = {
   TRENDING_OPPORTUNITIES: 600, // 10 min — trending is inherently a slower-moving signal than "featured"
   CATEGORIES_LIST: 3600, // 1 hour — categories are effectively static, defined in code, not user data
   COUNTRIES_LIST: 3600, // 1 hour — same reasoning as categories
+  OPPORTUNITIES_BROWSE: 60, // 1 min — the main browse/search page; short because filters/search change what's "correct" per-key, but still cuts repeat-query load
 } as const;
