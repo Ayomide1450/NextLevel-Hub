@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 const MAX_VIEWS_PER_RECRUITER = 20; // a sanity ceiling, not a real product limit — nothing here needs more than a handful
 
@@ -20,6 +21,11 @@ export async function GET() {
 export async function POST(request: Request) {
   const userId = await getVerifiedUserId();
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const { allowed, retryAfterMs } = await checkRateLimit(`saved-view-create:${userId}`, 20, 10 * 60_000);
+  if (!allowed) {
+    return NextResponse.json({ error: "You're saving views too quickly — slow down a bit.", retryAfterMs }, { status: 429 });
+  }
 
   const { name, filters } = await request.json().catch(() => ({}));
   const trimmedName = typeof name === "string" ? name.trim() : "";

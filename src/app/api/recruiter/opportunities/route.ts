@@ -6,6 +6,7 @@ import { looksLikeDirectImageUrl } from "@/lib/validate-image-url";
 import { isSafeHttpUrl } from "@/lib/validate-url";
 import { rehostExternalOpportunityImage } from "@/lib/supabase";
 import { escapeHtml } from "@/lib/html-escape";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 // GET /api/recruiter/opportunities — the signed-in recruiter's own submissions
 export async function GET() {
@@ -29,6 +30,11 @@ export async function POST(request: Request) {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, name: true } });
   if (!user || user.role !== "RECRUITER") {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  const { allowed, retryAfterMs } = await checkRateLimit(`opportunity-create:${userId}`, 20, 10 * 60_000);
+  if (!allowed) {
+    return NextResponse.json({ error: "You're submitting too quickly — slow down a bit.", retryAfterMs }, { status: 429 });
   }
 
   const body = await request.json();

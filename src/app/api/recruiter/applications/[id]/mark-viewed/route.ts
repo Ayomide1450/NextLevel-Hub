@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { notifyApplicationViewed } from "@/lib/application-notify";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 // POST /api/recruiter/applications/[id]/mark-viewed — fired client-side the
 // first time a recruiter expands an applicant's card (see ApplicantRow.tsx).
@@ -20,6 +21,11 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
   if (!application) return NextResponse.json({ error: "Not found" }, { status: 404 });
   if (application.opportunity.submittedBy !== userId) {
     return NextResponse.json({ error: "Forbidden — you can only view applicants for your own postings." }, { status: 403 });
+  }
+
+  const { allowed, retryAfterMs } = await checkRateLimit(`app-mark-viewed:${userId}`, 60, 10 * 60_000);
+  if (!allowed) {
+    return NextResponse.json({ error: "Too many requests — slow down a bit.", retryAfterMs }, { status: 429 });
   }
 
   if (application.viewedAt) {

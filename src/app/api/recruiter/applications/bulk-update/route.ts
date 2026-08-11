@@ -4,6 +4,7 @@ import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { sendApplicationStatusEmail } from "@/lib/email";
 import { notifyApplicationStatusChanged } from "@/lib/application-notify";
 import { recordApplicationEvent } from "@/lib/application-events";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 const VALID_STATUSES = ["INTERESTED", "PREPARING", "APPLIED", "UNDER_REVIEW", "SHORTLISTED", "SCREENING", "ASSESSMENT", "INTERVIEW", "FINAL_INTERVIEW", "REFERENCE_CHECK", "OFFER", "REJECTED", "ACCEPTED"];
 const NOTIFIABLE_STATUSES = ["INTERVIEW", "FINAL_INTERVIEW", "OFFER", "REJECTED"] as const;
@@ -21,6 +22,11 @@ const MAX_BATCH = 200;
 export async function POST(request: Request) {
   const userId = await getVerifiedUserId();
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const { allowed, retryAfterMs } = await checkRateLimit(`app-bulk-update:${userId}`, 20, 10 * 60_000);
+  if (!allowed) {
+    return NextResponse.json({ error: "You're updating too quickly — slow down a bit.", retryAfterMs }, { status: 429 });
+  }
 
   const { applicationIds, status, candidateMessage, addTag, removeTag } = await request.json().catch(() => ({}));
   if (!Array.isArray(applicationIds) || applicationIds.length === 0) {

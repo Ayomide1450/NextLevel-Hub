@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { toCsv, csvResponse } from "@/lib/csv";
 import { PIPELINE_COLUMNS } from "@/app/recruiter/(dashboard)/applicants/[opportunityId]/pipeline";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 // GET /api/recruiter/applicants/[opportunityId]/export?status=&gender=&sort=
 // Unlike the applicants page itself, this deliberately has no take/cursor —
@@ -18,6 +19,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ oppo
   const opportunity = await prisma.opportunity.findUnique({ where: { id: opportunityId }, select: { title: true, submittedBy: true } });
   if (!opportunity || opportunity.submittedBy !== userId) {
     return NextResponse.json({ error: "Forbidden — you can only export applicants for your own postings." }, { status: 403 });
+  }
+
+  const { allowed, retryAfterMs } = await checkRateLimit(`applicants-export:${userId}`, 10, 10 * 60_000);
+  if (!allowed) {
+    return NextResponse.json({ error: "You're exporting too quickly — slow down a bit.", retryAfterMs }, { status: 429 });
   }
 
   const { searchParams } = new URL(request.url);
