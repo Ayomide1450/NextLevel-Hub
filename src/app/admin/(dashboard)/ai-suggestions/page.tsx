@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import ClientRedirect from "@/components/ClientRedirect";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { hasAdminRank } from "@/lib/admin-roles";
@@ -10,7 +10,7 @@ export default async function AdminAiSuggestionsPage() {
   // Re-verify against the DB, not just middleware's JWT-level check — a
   // stale session for a removed/demoted admin shouldn't retain read access.
   const admin = await getVerifiedAdmin("STAFF");
-  if (!admin) redirect("/admin");
+  if (!admin) return <ClientRedirect to="/admin" />;
 
   const drafts = await prisma.opportunity.findMany({
     where: { status: "AI_DRAFT" },

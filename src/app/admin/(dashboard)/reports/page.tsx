@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import ClientRedirect from "@/components/ClientRedirect";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import StatCard from "@/components/ui/StatCard";
@@ -6,7 +6,7 @@ import { titleCase } from "@/lib/format-enum";
 
 export default async function AdminReportsPage() {
   const admin = await getVerifiedAdmin("MANAGER");
-  if (!admin) redirect("/admin");
+  if (!admin) return <ClientRedirect to="/admin" />;
 
   // Sequential, not Promise.all: 9 concurrent queries on every load of this
   // page was the same connection-pool-exhaustion pattern already fixed

@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import ClientRedirect from "@/components/ClientRedirect";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { formatDateTime } from "@/lib/format";
@@ -8,7 +8,7 @@ import AuditLogSearch from "./AuditLogSearch";
 // other Staff and Managers) is oversight-level visibility.
 export default async function AdminAuditLogPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const admin = await getVerifiedAdmin("MANAGER");
-  if (!admin) redirect("/admin");
+  if (!admin) return <ClientRedirect to="/admin" />;
 
   const { q } = await searchParams;
 

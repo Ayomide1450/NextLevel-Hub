@@ -1,11 +1,11 @@
-import { redirect } from "next/navigation";
+import ClientRedirect from "@/components/ClientRedirect";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { getMaintenanceState } from "@/lib/site-config";
 import MaintenanceToggle from "./MaintenanceToggle";
 
 export default async function AdminSettingsPage() {
   const admin = await getVerifiedAdmin("MASTER");
-  if (!admin) redirect("/admin"); // only Master Admins can take the whole site down
+  if (!admin) return <ClientRedirect to="/admin" />; // only Master Admins can take the whole site down
 
   const state = await getMaintenanceState();
 

@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import ClientRedirect from "@/components/ClientRedirect";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import { CheckCircle2, XCircle, ChevronDown } from "lucide-react";
@@ -86,7 +86,7 @@ function StatusRow({ label, ok, detail }: { label: string; ok: boolean; detail?:
 
 export default async function OpsDashboardPage() {
   const admin = await getVerifiedAdmin("MANAGER");
-  if (!admin) redirect("/admin");
+  if (!admin) return <ClientRedirect to="/admin" />;
 
   const since24h = new Date(Date.now() - DAY_MS);
   const since7d = new Date(Date.now() - 7 * DAY_MS);

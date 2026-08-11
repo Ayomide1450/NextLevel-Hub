@@ -1,11 +1,11 @@
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
-import { redirect } from "next/navigation";
+import ClientRedirect from "@/components/ClientRedirect";
 import DeletionRequestRow from "./DeletionRequestRow";
 
 export default async function DeletionRequestsPage() {
   const admin = await getVerifiedAdmin("MANAGER");
-  if (!admin) redirect("/admin"); // STAFF can't see this page — nothing for them to review
+  if (!admin) return <ClientRedirect to="/admin" />; // STAFF can't see this page — nothing for them to review
 
   const items = await prisma.opportunity.findMany({
     where: { status: { in: ["PENDING_DELETION", "RECOMMENDED_DELETION"] } },

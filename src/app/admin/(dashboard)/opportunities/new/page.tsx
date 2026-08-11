@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import ClientRedirect from "@/components/ClientRedirect";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import OpportunityForm from "@/components/ui/OpportunityForm";
 
@@ -6,7 +6,7 @@ export default async function AdminCreateOpportunityPage() {
   // Re-verify against the DB, not just middleware's JWT-level check — a
   // stale session for a removed/demoted admin shouldn't retain read access.
   const admin = await getVerifiedAdmin("STAFF");
-  if (!admin) redirect("/admin");
+  if (!admin) return <ClientRedirect to="/admin" />;
 
   return (
     <div>

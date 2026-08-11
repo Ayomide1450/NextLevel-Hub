@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import ClientRedirect from "@/components/ClientRedirect";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { formatDateTime } from "@/lib/format";
@@ -13,7 +13,7 @@ import AuditLogSearch from "../audit-log/AuditLogSearch";
 // schema.prisma for why it's deliberately not tied to User via a real FK.
 export default async function UserActivityPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const admin = await getVerifiedAdmin("MANAGER");
-  if (!admin) redirect("/admin");
+  if (!admin) return <ClientRedirect to="/admin" />;
 
   const { q } = await searchParams;
 

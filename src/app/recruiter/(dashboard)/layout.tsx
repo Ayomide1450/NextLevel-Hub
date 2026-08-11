@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import ClientRedirect from "@/components/ClientRedirect";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import RecruiterShellClient from "@/components/layout/RecruiterShellClient";
@@ -9,15 +9,15 @@ import RecruiterShellClient from "@/components/layout/RecruiterShellClient";
 // same reasoning as the /app and /admin layouts' own DB-verification checks.
 export default async function RecruiterLayout({ children }: { children: React.ReactNode }) {
   const session = await auth();
-  if (!session?.user?.id) redirect("/login?callbackUrl=/recruiter/dashboard");
+  if (!session?.user?.id) return <ClientRedirect to="/login?callbackUrl=/recruiter/dashboard" />;
 
   const user = await prisma.user.findUnique({
     where: { id: session.user.id },
     select: { role: true, profile: { select: { verificationStatus: true, companyRegDocUrl: true } } },
   });
-  if (!user || user.role !== "RECRUITER") redirect("/app/dashboard");
+  if (!user || user.role !== "RECRUITER") return <ClientRedirect to="/app/dashboard" />;
 
-  if (user.profile?.verificationStatus !== "APPROVED") redirect("/recruiter/verify-company");
+  if (user.profile?.verificationStatus !== "APPROVED") return <ClientRedirect to="/recruiter/verify-company" />;
 
   return <RecruiterShellClient>{children}</RecruiterShellClient>;
 }

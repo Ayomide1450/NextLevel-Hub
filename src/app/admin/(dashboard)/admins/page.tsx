@@ -1,11 +1,11 @@
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
-import { redirect } from "next/navigation";
+import ClientRedirect from "@/components/ClientRedirect";
 import AdminAccountsClient from "./AdminAccountsClient";
 
 export default async function AdminAccountsPage() {
   const admin = await getVerifiedAdmin("MASTER");
-  if (!admin) redirect("/admin"); // only Master Admins manage other admins
+  if (!admin) return <ClientRedirect to="/admin" />; // only Master Admins manage other admins
 
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
 
