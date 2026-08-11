@@ -49,8 +49,8 @@ feature) — `.github/workflows/db-backup.yml` runs a daily `pg_dump` against pr
 GitHub Actions artifact (90-day cap, stopgap only) as the actual backup mechanism. See
 `prisma/BACKUP-RESTORE-RUNBOOK.md` for how to restore from one, and how to test the restore path.
 
-There are no Prisma migration files — schema changes go straight through `db push`. When editing
-`prisma/schema.prisma`, run `npx prisma generate` before typechecking or the client types will be stale.
+When editing `prisma/schema.prisma`, run `npx prisma generate` before typechecking or the client types
+will be stale.
 
 CI (`.github/workflows/build-check.yml`) runs lint, typecheck, and test as parallel jobs, then build only
 if all three pass. Match that locally before pushing: `npm run lint && npm run typecheck && npm run test`.
