@@ -1,31 +1,81 @@
-name: Push Prisma schema to production
+name: Deploy Prisma migrations to production
 
-# This project uses `prisma db push` (no migration files — see CLAUDE.md), and
-# nothing previously applied a schema.prisma change to the production
-# database automatically: a change could be merged and deployed while the
-# real prod database silently never got the new table/column, which is
-# exactly what happened with the AnnouncementRequest model. This closes that
-# gap for any future schema change, gated behind a dedicated `production-db`
-# environment so the prod DB credentials aren't a bare repo-wide secret.
+# This project now uses real Prisma Migrate history (prisma/migrations/**)
+# instead of `prisma db push` — see prisma/BASELINE-MIGRATION-RUNBOOK.md for
+# the one-time baseline that made this switch possible. Before that runbook
+# was completed, nothing previously applied a schema.prisma change to the
+# production database automatically: a change could be merged and deployed
+# while the real prod database silently never got the new table/column,
+# which is exactly what happened with the AnnouncementRequest model. This
+# workflow closes that gap for any future migration, gated behind a
+# dedicated `production-db` environment so the prod DB credentials aren't a
+# bare repo-wide secret.
+#
+# `prisma migrate deploy` (unlike the old `db push`) only applies migrations
+# that don't already exist in prod's `_prisma_migrations` table, and refuses
+# to run if a migration file's checksum doesn't match what's on disk — no
+# more silent/undocumented DDL. Every applied change now has a reviewable
+# `.sql` file in git history and an audit trail in the database itself.
 on:
   push:
     branches: [main]
     paths:
-      - "prisma/schema.prisma"
+      - "prisma/migrations/**"
   workflow_dispatch: {} # manual re-run button, e.g. to retry after fixing a secret
 
 jobs:
-  db-push:
+  migrate-deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: production-db
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # need history so the destructive-migration guard can diff against the previous commit
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
           cache: "npm"
       - run: npm ci
+
+      # Pragmatic, grep-based guard against destructive DDL landing in a new
+      # migration file without an explicit override. This is NOT a full SQL
+      # parser — it's a best-effort pattern check, not a guarantee. If it
+      # produces a false positive, add `[allow-destructive-migration]` to the
+      # commit message (or the merge commit, if this ran via a squash merge)
+      # and re-run.
+      - name: Guard against destructive migration SQL
+        run: |
+          set -e
+          BASE_SHA="${{ github.event.before }}"
+          if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ]; then
+            BASE_SHA=$(git rev-parse HEAD~1)
+          fi
+          CHANGED_SQL=$(git diff --name-only --diff-filter=ACM "$BASE_SHA" HEAD -- 'prisma/migrations/**/*.sql' || true)
+          if [ -z "$CHANGED_SQL" ]; then
+            echo "No new/changed migration .sql files in this push — nothing to scan."
+            exit 0
+          fi
+          echo "Scanning changed migration files for destructive SQL patterns:"
+          echo "$CHANGED_SQL"
+          FLAGGED=""
+          for f in $CHANGED_SQL; do
+            if grep -Eiq '\bDROP[[:space:]]+TABLE\b|\bDROP[[:space:]]+COLUMN\b|\bALTER[[:space:]]+COLUMN\b.*\bTYPE\b|\bSET[[:space:]]+NOT[[:space:]]+NULL\b' "$f"; then
+              echo "::warning file=$f::Potentially destructive SQL pattern found (DROP TABLE / DROP COLUMN / ALTER COLUMN ... TYPE / SET NOT NULL)."
+              FLAGGED="yes"
+            fi
+          done
+          if [ -n "$FLAGGED" ]; then
+            COMMIT_MSG=$(git log -1 --format=%B HEAD)
+            if echo "$COMMIT_MSG" | grep -q '\[allow-destructive-migration\]'; then
+              echo "Destructive pattern(s) found, but commit message contains [allow-destructive-migration] — proceeding."
+            else
+              echo "::error::One or more migration files contain a potentially destructive SQL pattern (DROP TABLE, DROP COLUMN, a narrowing ALTER COLUMN ... TYPE, or SET NOT NULL without a preceding backfill). Review carefully, then add [allow-destructive-migration] to the commit message and re-run (workflow_dispatch) if this is intentional."
+              exit 1
+            fi
+          else
+            echo "No destructive patterns found."
+          fi
 
       # DATABASE_URL: Supabase's Transaction pooler (port 6543).
       # DIRECT_URL: Supabase's Session pooler (port 5432) — NOT "Direct
@@ -33,9 +83,9 @@ jobs:
       # the IPv4 add-on is purchased, and most CI runners (GitHub-hosted
       # included) have no IPv6 egress — confirmed the hard way. The Session
       # pooler serves the same purpose (a non-transaction-pooled connection,
-      # which `db push`'s DDL statements require) over IPv4.
-      - name: Push schema to production database
+      # which migration DDL requires) over IPv4.
+      - name: Deploy pending migrations to production database
         env:
           DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
           DIRECT_URL: ${{ secrets.PROD_DIRECT_URL }}
-        run: npx prisma db push --skip-generate
+        run: npx prisma migrate deploy

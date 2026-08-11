@@ -1,0 +1,60 @@
+name: Nightly database backup
+
+# STOPGAP FREE-TIER BACKUP — read this before assuming this is a complete DR story.
+#
+# This project's Supabase project is on the FREE tier, which has ZERO
+# platform-level automated backups (point-in-time recovery / daily backups
+# are a Supabase Pro-tier-only feature). Without this workflow, there is no
+# backup of this database anywhere.
+#
+# This workflow runs a nightly `pg_dump` and uploads the compressed dump as
+# a GitHub Actions artifact. That is NOT a real long-term backup solution:
+# - GitHub Actions artifacts are capped at 90 days retention (this repo's
+#   default) and disappear entirely if the repo is ever deleted/transferred.
+# - There's no off-site copy independent of GitHub.
+#
+# Recommended next steps (not built here — see
+# prisma/BACKUP-RESTORE-RUNBOOK.md for detail):
+#   (a) Upgrade to Supabase Pro for real automated backups with longer
+#       retention once traffic/revenue justifies the cost, and/or
+#   (b) Wire this same `pg_dump` step to also push the dump to a free-tier
+#       off-site location (Cloudflare R2 has a free tier) so backups don't
+#       live only inside GitHub.
+#
+# Runs on GitHub's free CI minutes, same pattern as scripts/crawl.py's
+# nightly workflow (crawl.yml) — no server, no extra cost.
+on:
+  schedule:
+    - cron: "0 4 * * *" # 4:00 AM UTC daily — after crawl.yml (3am) and before Vercel's synthetic-checks (6am UTC) / send-digests (8am UTC) crons
+  workflow_dispatch: {} # manual re-run button
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production-db # reuses the same PROD_DIRECT_URL secret prod-schema-push.yml uses, no new secret needed
+    steps:
+      - name: Install postgresql-client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      # PROD_DIRECT_URL: Supabase's Session pooler (port 5432), the same
+      # non-transaction-pooled connection prod-schema-push.yml uses for DDL.
+      # pg_dump needs a non-transaction-pooled connection — the Transaction
+      # pooler (pgbouncer, port 6543) doesn't support the session-level
+      # commands pg_dump relies on.
+      - name: Dump production database
+        env:
+          PROD_DIRECT_URL: ${{ secrets.PROD_DIRECT_URL }}
+        run: |
+          set -euo pipefail
+          DATE=$(date -u +%Y-%m-%d)
+          echo "BACKUP_DATE=$DATE" >> "$GITHUB_ENV"
+          pg_dump "$PROD_DIRECT_URL" --no-owner --no-privileges | gzip > "db-backup-$DATE.sql.gz"
+
+      - name: Upload backup artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: db-backup-${{ env.BACKUP_DATE }}
+          path: db-backup-${{ env.BACKUP_DATE }}.sql.gz
+          retention-days: 90 # GitHub's current max free-tier artifact retention — verify this hasn't changed if you're reading this much later
+          if-no-files-found: error
