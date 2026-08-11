@@ -93,12 +93,12 @@ export default function VerifyCompanyForm({
       <div className="space-y-3 text-left mb-4">
         <input placeholder="Nature of business *" value={form.natureOfBusiness} onChange={(e) => set("natureOfBusiness", e.target.value)} className={inputClass} />
         <input placeholder="Business address *" value={form.businessAddress} onChange={(e) => set("businessAddress", e.target.value)} className={inputClass} />
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <input placeholder="CAC number *" value={form.cacNumber} onChange={(e) => set("cacNumber", e.target.value)} className={inputClass} />
           <input placeholder="TIN (optional)" value={form.tin} onChange={(e) => set("tin", e.target.value)} className={inputClass} />
         </div>
         <input placeholder="Your role at the company *  (e.g. HR Manager)" value={form.submitterRole} onChange={(e) => set("submitterRole", e.target.value)} className={inputClass} />
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <input placeholder="Company website (optional)" value={form.companyWebsite} onChange={(e) => set("companyWebsite", e.target.value)} className={inputClass} />
           <input placeholder="LinkedIn / social (optional)" value={form.companySocialUrl} onChange={(e) => set("companySocialUrl", e.target.value)} className={inputClass} />
         </div>

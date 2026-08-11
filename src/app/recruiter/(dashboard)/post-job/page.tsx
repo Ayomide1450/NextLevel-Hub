@@ -155,7 +155,7 @@ function PostJobForm() {
         <select aria-label="Category" value={form.category} onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm bg-white">
           {CATEGORIES.map((c) => <option key={c} value={c}>{categoryLabels[c] ?? c}</option>)}
         </select>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <input aria-label="Country (optional)" placeholder="Country (optional)" value={form.country} onChange={(e) => setForm((f) => ({ ...f, country: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
           <input aria-label="Funding / salary (optional)" placeholder="Funding / salary (optional)" value={form.funding} onChange={(e) => setForm((f) => ({ ...f, funding: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
         </div>
@@ -241,7 +241,7 @@ function PostJobForm() {
           </div>
         )}
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <input aria-label="Deadline (optional)" type="date" value={form.deadline} onChange={(e) => setForm((f) => ({ ...f, deadline: e.target.value }))} placeholder="Deadline (optional)" className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
           {form.applicationMethod === "EXTERNAL" && (
             <input aria-label="Application URL" type="url" placeholder="Application URL" required value={form.applyUrl} onChange={(e) => setForm((f) => ({ ...f, applyUrl: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />

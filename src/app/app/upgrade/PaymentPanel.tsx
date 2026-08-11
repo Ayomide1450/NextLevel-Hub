@@ -130,7 +130,7 @@ export default function PaymentPanel() {
 
   return (
     <div>
-      <div className="grid grid-cols-3 gap-2 mb-6">
+      <div className="grid grid-cols-3 gap-1.5 sm:gap-2 mb-6">
         {TIER_ORDER.map((t) => {
           const info = PREMIUM_TIERS[t];
           const active = tier === t;
