@@ -87,7 +87,7 @@ export async function POST(request: Request) {
   // block should let the login through rather than block it.
   try {
     const cookieDeviceId = getDeviceIdFromCookieHeader(request.headers.get("cookie"));
-    const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+    const ip = getClientIp(request);
     const userAgent = request.headers.get("user-agent") || "unknown";
     const fingerprint = cookieDeviceId ?? computeFingerprint(ip, userAgent);
 
