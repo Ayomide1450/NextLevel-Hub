@@ -3,6 +3,84 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 23: admin-login invite gate, Netherlands geo-IP bug fixed, login page matched to homepage's polish
+
+Four asks in one go: (1) SES DNS verification still pending — expected, no action needed, see note below;
+(2) `/admin/login` should be blocked for anyone except an invited/registered device; (3) compare
+`dash.cloudflare.com/login` to `nextlevelhub.xyz/login` at desktop size and match its polish, reusing the
+same panel *shape* but themed around opportunities; (4) the homepage's departures board doesn't match the
+login page's; (5) sign-in location always says Netherlands. Landed all of them.
+
+**SES DNS**: "verification still pending" in AWS/Cloudflare is normal — DNS propagation plus AWS's own
+verification poll can take anywhere from a few minutes to ~72 hours (usually much faster). Nothing to fix
+on this end; recheck the SES console after propagation. Still true and unaddressed from last round: SES
+needs **production access requested** (separate from DNS verification) before it can mail anyone but a
+verified test address — don't forget that step once DNS clears.
+
+**Netherlands geo-IP bug — root cause found and fixed** (`48af0cd`, `5c0131a`): `getClientIp()` only ever
+read `x-forwarded-for`'s first entry. This app's domain sits behind Cloudflare, and once a request passes
+through Cloudflare's proxy to Vercel, that header's first entry is Cloudflare's own edge IP, not the real
+visitor's — Amsterdam being a major Cloudflare PoP is exactly why every new-location alert said
+"Netherlands" regardless of where the actual user was. Fixed by preferring `cf-connecting-ip` (the header
+Cloudflare itself sets at the edge with the real client IP, not spoofable) everywhere `getClientIp()` is
+used — which turned out to be broader than the visible symptom: 4 other call sites (`auth.ts`'s two
+`authorize()` handlers plus its admin variant, `precheck-login/route.ts`, `audit-trail.ts`) were
+independently re-reading the raw header instead of going through the shared function, meaning rate-limit
+keys, IP bans, and device fingerprinting all had the same bug, not just the location display text.
+
+**Login page matched to homepage, board inconsistency fixed** (`1359c3e`): `AuthShell` (powers
+`/login`, `/signup`) was rendering `DeparturesBoard`'s plain variant while the homepage uses the polished
+`variant="hero"` (notch clip-path, shadow, layered card, row auto-reorder — the Round 17 redesign) — now
+both use `hero`. Added a Cloudflare-style eyebrow-tag + headline + CTA promo card above the board (the
+same panel *shape* Cloudflare's login page uses — a bold branded block with a promo card, not empty
+space around a plain widget — themed around a real opportunity instead of an unrelated event ad; reuses
+the board API's own `rows[0]`, no new data plumbing beyond adding an `id` field to that API's response).
+Added a subtle CSS dot-grid texture behind the panel for the same "branded block with a repeating
+pattern" feel, in this app's navy/gold palette. **Caught and fixed a real bug along the way**: the texture
+and the base gradient were briefly two separate CSS classes both setting `background-image` — confirmed
+live that the second class fully replaced the first's declaration instead of layering (this property
+isn't additive across separate class rules), leaving the panel almost entirely transparent. Merged into
+one rule with an explicit layer order before it ever reached a commit.
+
+**Admin-login invite gate** (`5f19f59`) — the big one. Asked a clarifying question first since getting
+this wrong risks locking the user out of their own panel: confirmed the mechanism as "invite-gated first
+visit, then remembered device," not an IP allowlist (IP allowlisting was flagged as impractical — most
+home/mobile IPs change often and would need constant manual upkeep). Built:
+- `/admin/login` now requires either an already-trusted device (new `AdminTrustedDevice` model, same
+  `nlh_device_id` cookie the customer side already uses) or a valid `?invite=<token>` link (new
+  `AdminInvite` model, scoped to a specific email matching an existing `AdminUser` row — doesn't create
+  accounts, only unlocks a new device for one that already exists). Anyone without either gets this app's
+  real 404 page (`notFound()`), not a custom "access denied" screen — confirming an admin panel exists at
+  all is itself information withheld from an unauthorized visitor.
+- **Two-layer enforcement**: the page check is a convenience; `src/auth.ts`'s admin-credentials
+  `authorize()` independently re-verifies the same condition, fail-**closed** (unlike the customer-side
+  new-device flow's deliberate fail-open — this is the real access-control decision), closing the gap of
+  someone calling `signIn()`/the NextAuth callback directly. `/api/admin/precheck-login` mirrors the same
+  check read-only for a specific, honest error message instead of a generic one.
+- **Self-service to avoid the lockout risk this kind of gate usually creates**: any admin can generate
+  their own next-device invite from `/admin/profile` (new `TrustDeviceInviteCard`) without needing
+  another admin's help. Master Admins can also generate one for someone else from `/admin/admins` (new
+  per-row "Invite link" action) — covers onboarding a new admin or rescuing a genuinely locked-out one.
+- **Migration safety**: `prisma/seed-admin-invites.ts` generates a 30-day invite for every admin that
+  already existed when this shipped, so the deploy itself can't lock anyone out — **printed to the
+  console, not emailed**, since SES's sending domain isn't verified yet (see above) and a security-
+  critical link shouldn't depend on that being solid on day one. **This script has not been run yet** —
+  it needs to run against production once this merges, and the printed links handed to real admins
+  directly (Slack/Signal/in person) before or immediately after deploy. `npx tsx prisma/seed-admin-invites.ts`
+  (tsx isn't a persistent devDependency here, same as the existing `seed-team-chat-channels.ts` — `npx`
+  fetches it on demand).
+- New migration `20260812132325_add_admin_invite_and_trusted_device` (purely additive, applied to this
+  machine's local dev DB — needed an unplanned `pg_terminate_backend()` on a stuck advisory-lock session
+  left over from an earlier interrupted migrate command in this same session; not a recurring concern,
+  just what unblocked this one run). 11 new unit tests for the invite lifecycle
+  (`admin-invite.test.ts`) — full suite now 189+11 = 200 passing.
+- **Live-verified** in this session's dev server against a real invite row: a cold `/admin/login` visit
+  with no invite/trusted device renders the actual not-found page; the same URL with a valid `?invite=`
+  token renders the real login form. Test admin/invite rows cleaned up afterward.
+
+Verified before push: typecheck clean, lint clean on every touched file, full production build succeeded.
+**Not pushed to `main` yet** — sitting on `dev` (`5f19f59` at HEAD as of this note), on top of Round 22.
+
 ## Round 22: migrated email from Resend+Brevo to Amazon SES (Resend kept as fallback) — pushed to `origin/dev`, not yet merged
 
 User asked to fully remove Resend+Brevo and move to Amazon SES, with a spec that (correctly, per their own
