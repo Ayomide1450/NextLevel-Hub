@@ -1,0 +1,41 @@
+name: One-time - resolve prod migration baseline
+
+# Manual, one-shot companion to prod-schema-push.yml. See
+# prisma/BASELINE-MIGRATION-RUNBOOK.md for the full explanation — this
+# workflow exists because that runbook's steps require the real production
+# DATABASE_URL/DIRECT_URL, which no local machine or sandbox in this project
+# has direct access to. GitHub Actions already holds those values as the
+# `production-db` environment's secrets (the same ones prod-schema-push.yml
+# uses), so running the one-time, metadata-only `migrate resolve --applied
+# 0_baseline` step here avoids ever pulling/pasting prod credentials anywhere
+# else. Safe to leave in the repo afterward — `migrate resolve` on an
+# already-resolved baseline just fails harmlessly with P3008, it never
+# re-runs the baseline's DDL.
+on:
+  workflow_dispatch: {}
+
+jobs:
+  resolve-baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: production-db
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+      - run: npm ci
+      - name: Print which host we're about to touch (sanity check, no secrets)
+        env:
+          DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+        run: node -e "console.log('host:', new URL(process.env.DATABASE_URL).host)"
+      - name: Resolve 0_baseline as already-applied (metadata only, no DDL)
+        env:
+          DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+          DIRECT_URL: ${{ secrets.PROD_DIRECT_URL }}
+        run: npx prisma migrate resolve --applied 0_baseline
+      - name: Confirm no schema drift after baseline resolve
+        env:
+          DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+        run: npx prisma migrate diff --from-schema-datamodel prisma/schema.prisma --to-url "$DATABASE_URL" --script
