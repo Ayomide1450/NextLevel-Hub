@@ -3,7 +3,59 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
-## Round 19: CSP nonce migration (style-src drops unsafe-inline), Redis circuit breaker, Team Chat/Application tracker E2E coverage — `dev`, not yet pushed/merged
+## Round 20: lint-warning triage, live notifications bell, profile-aware AI Coach, AI mock interview surfaced on homepage/Help Center — pushed to `origin/dev`
+
+User asked to (1) check whether the 30 pre-existing lint warnings matter and fix where necessary, (2)
+fix the notifications bell, (3) make AI Career Coach auto-fill from the user's profile and feel more
+like an embedded AI app, (4) update the Help Center, (5) add AI mock interview to the homepage's AI
+panel without growing the container. All shipped and pushed (`8d18d51..b934383`).
+
+**Lint triage (no code changes made — verified genuinely not worth touching)**: all 30 warnings are
+`eslint-plugin-react-hooks`'s React Compiler-readiness rules (`set-state-in-effect`, `refs`, calling an
+`impure function` during render) across 24 files. Confirmed React Compiler is **not enabled** anywhere
+in this project (no `reactCompiler` config in `next.config`), so these are static-analysis warnings
+about patterns that would misbehave *if* the compiler were ever turned on — not runtime bugs today.
+Spot-checked the "impure function" ones specifically (the type most likely to be a real hydration-
+mismatch bug): all are either `Date.now()` inside async Server Components (computed once per request,
+no client-side hydration diff to mismatch) or a one-time `useRef(Date.now())`/`useRef(crypto.randomUUID())`
+seed (the standard, safe idiom). The "setState in effect" ones are all legitimate external-system-sync
+patterns (clocks ticking, polling, IntersectionObserver, focus tracking) — the rule's own docs call this
+an acceptable use case. Fixing all 30 would mean restructuring live interactive surfaces (voice interview
+panel, admin ops, team chat) for zero behavioral benefit today. Left as-is; revisit only if/when React
+Compiler is actually adopted.
+
+**Notifications bell fixed** (`2f7100a`, `src/components/layout/Topbar.tsx`): it only ever fetched
+notifications when the panel was clicked open — no polling, so a new message never showed up live — and
+the existing PATCH mark-as-read endpoint was dead code, never called, so the unread indicator never
+cleared even after viewing. Now polls every 20s (same pattern as `AdminShellClient`'s unread-channels
+poll, just slower — this runs on every customer page, not one chat surface), shows the real unread count
+on the badge (was a bare dot), rings once per newly-arrived unread notification via the existing
+`playRingTone()`, and marks everything read (optimistic UI + real PATCH call) when the panel opens.
+
+**AI Career Coach profile-aware + embedded-app polish** (`6a64a9b`): the system prompt already claimed
+to "ground advice in the user's stated profile" but nothing ever supplied one — fixed by pulling
+`Profile` (education, country, career interests, skills) into the system prompt server-side, framed as
+background context rather than a transcript to recite back. Page also got the assistant-avatar-bubble /
+"Online" status pill / personalized first-name greeting / animated typing-dots treatment that
+ChatGPT/Claude/Copilot-style embedded assistants use, without touching the chat mechanics underneath.
+
+**AI mock interview surfaced** (`b934383`): `/app/interviews` (a real, shipped voice-conversation +
+scored-report feature) was invisible on both the homepage and the Help Center. Added as a 5th card to
+the homepage's AI co-pilot panel — grid goes `lg:grid-cols-5` so it stays one row on desktop instead of
+wrapping and growing the panel taller (mobile/tablet wraps unchanged from before, per the user's "don't
+make the container big" constraint) — plus a new Help Center FAQ entry under Resume Tools.
+
+Verified before push: typecheck clean, lint 0 errors/31 warnings (30 baseline +1 new — same
+`set-state-in-effect` pattern as the poll's own `useEffect`, consistent with the rest of this codebase's
+established polling components, not a regression), 175/175 tests, full production build succeeded.
+
+**Not done this round, worth flagging**: the Playwright suite itself still hasn't actually been run
+(same gap noted at the end of Round 19) — only vitest/lint/typecheck/build. Recruiter-side notifications
+(the sidebar's plain "Notifications" nav link, no live badge) were left untouched — the user's complaint
+specifically named "the notification icon," which reads as the customer topbar bell; worth asking before
+touching the recruiter surface too.
+
+## Round 19: CSP nonce migration (style-src drops unsafe-inline), Redis circuit breaker, Team Chat/Application tracker E2E coverage — pushed to `origin/dev` as of Round 20, not yet merged to `main`
 
 Picked up in a fresh session with no conversation memory of this round's actual work — same situation
 as Round 18's start: a large, complete, well-commented diff already sat uncommitted in the working
