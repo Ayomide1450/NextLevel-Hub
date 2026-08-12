@@ -743,6 +743,34 @@ model Notification {
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
+// One row per email send attempt (see src/lib/email.ts) — SES/Resend
+// delivery outcome, not the in-app Notification model above. No relation to
+// User (FK'd, cascading) on purpose: admin alerts, contact-form replies, and
+// company-verification emails often have no User row at all, and a user
+// being deleted shouldn't erase their own delivery history — same
+// plain-string-over-relation reasoning as AdminAuditLog's admin references.
+// subject is kept as safe metadata for support/debugging; body HTML is
+// never stored here. idempotencyKey's @unique is what makes the dedup
+// check in send() atomic — a caller passing the same key twice can only
+// ever "win" the insert once.
+model EmailLog {
+  id                String    @id @default(cuid())
+  emailType         String
+  recipient         String
+  userId            String?
+  subject           String?
+  provider          String // "SES" | "RESEND"
+  providerMessageId String?
+  status            String // "SENT" | "FAILED" | "SKIPPED_DUPLICATE"
+  errorType         String?
+  idempotencyKey    String?   @unique
+  createdAt         DateTime  @default(now())
+  sentAt            DateTime?
+
+  @@index([recipient])
+  @@index([emailType, createdAt])
+}
+
 model PasswordResetToken {
   id        String   @id @default(cuid())
   userId    String

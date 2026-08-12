@@ -116,7 +116,8 @@ export async function POST(request: Request) {
           app.opportunity.title,
           app.opportunity.organization,
           status as (typeof NOTIFIABLE_STATUSES)[number],
-          candidateMessage ?? null
+          candidateMessage ?? null,
+          app.id
         ).catch(() => {});
       }
     }

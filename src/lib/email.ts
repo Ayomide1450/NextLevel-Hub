@@ -1,97 +1,249 @@
 import { Resend } from "resend";
+import { SESClient, SendEmailCommand, SendRawEmailCommand } from "@aws-sdk/client-ses";
+import { prisma } from "@/lib/prisma";
 import { wrapEmailTemplate, toPlainText, ctaButton } from "@/lib/email-template";
 import { FROM_NOREPLY, FROM_SUPPORT, NOTIFY_ADMIN } from "@/lib/email-addresses";
 import { escapeHtml } from "@/lib/html-escape";
 import { buildInterviewIcs, buildGoogleCalendarUrl, DEFAULT_INTERVIEW_DURATION_MINUTES } from "@/lib/ics";
 
+// Amazon SES is the primary provider. Resend stays wired as a single
+// fallback (kept, not removed) — a brand-new SES setup starts in AWS's
+// sending sandbox and needs a production-access request before it can mail
+// anyone but a verified test address, so having one free safety net under it
+// during that window (and for any future SES outage/throttle) costs nothing
+// and matches this app's standing reliability philosophy elsewhere (the AI
+// provider fallback chain in lib/ai.ts, the Redis circuit breaker). Brevo has
+// been removed entirely per the migration — it added a second free-tier
+// dependency this app no longer needs once SES is the real primary.
+const sesClient =
+  process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY && process.env.AWS_REGION
+    ? new SESClient({
+        region: process.env.AWS_REGION,
+        credentials: {
+          accessKeyId: process.env.AWS_ACCESS_KEY_ID,
+          secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
+        },
+      })
+    : null;
+
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 
 export function isEmailConfigured() {
-  return resend !== null || Boolean(process.env.BREVO_API_KEY);
+  return sesClient !== null || resend !== null;
 }
 
 // content is always the RAW (unencoded) file text/bytes as a string — each
-// provider below encodes it however its own API expects, so callers never
-// need to know that Resend wants a Buffer and Brevo wants base64.
+// provider below encodes it however its own API expects.
 type EmailAttachment = { filename: string; content: string; contentType?: string };
+type ProviderResult = { success: boolean; messageId?: string; error?: string };
 
 /** Sends a plain (unbranded) email — used for admin alerts where the raw content matters more than design. */
 export async function sendEmail(to: string, subject: string, html: string) {
-  await send(to, subject, html, FROM_NOREPLY);
+  await send(to, subject, html, FROM_NOREPLY, undefined, "GENERIC");
 }
 
-async function sendViaBrevo(to: string, subject: string, html: string, from: string, attachments?: EmailAttachment[]): Promise<boolean> {
-  const apiKey = process.env.BREVO_API_KEY;
-  if (!apiKey) return false;
+// CRLF stripped from anything that ends up in a mail header (To/From/
+// Subject) — the standard SMTP header-injection guard. Most of these values
+// are server-controlled, but a few (the new address in an email-change
+// request, in particular) trace back to user input, so this is defense in
+// depth rather than a purely theoretical concern.
+function sanitizeHeaderValue(value: string): string {
+  return value.replace(/[\r\n]+/g, " ").trim();
+}
 
-  // "Name <email>" -> split into Brevo's separate sender fields
-  const match = from.match(/^(.*?)\s*<(.+)>$/);
-  const senderEmail = match ? match[2] : from;
-  const senderName = match ? match[1].trim() : "NextLevel Hub";
+// Buckets a raw provider error into a small, safe set of categories for
+// EmailLog.errorType — never the raw provider error string itself, which can
+// contain account-identifying detail (see the "don't log unnecessary
+// sensitive content" requirement this was built against).
+function classifyError(error?: string): string {
+  if (!error) return "UNKNOWN";
+  const lower = error.toLowerCase();
+  if (lower.includes("not configured")) return "NOT_CONFIGURED";
+  if (lower.includes("sandbox")) return "SANDBOX_RESTRICTED"; // SES-specific: recipient not a verified address yet
+  if (lower.includes("timeout") || lower.includes("timed out")) return "TIMEOUT";
+  if (lower.includes("throttl") || lower.includes("rate")) return "RATE_LIMITED";
+  if (lower.includes("invalid") && /recipient|address|email/.test(lower)) return "INVALID_RECIPIENT";
+  return "PROVIDER_ERROR";
+}
 
+// Builds a minimal multipart/mixed raw MIME message — only needed for
+// attachments (SES's simple SendEmailCommand has no attachment support;
+// SendRawEmailCommand is the only path that does). The one real caller today
+// is the interview .ics invite.
+function buildRawMimeMessage(to: string, from: string, subject: string, html: string, text: string, attachments: EmailAttachment[]): string {
+  const stamp = `${Date.now()}_${Math.random().toString(36).slice(2)}`;
+  const boundary = `----=_NLH_MIXED_${stamp}`;
+  const altBoundary = `----=_NLH_ALT_${stamp}`;
+  const lines: string[] = [
+    `From: ${from}`,
+    `To: ${to}`,
+    `Subject: ${subject}`,
+    `MIME-Version: 1.0`,
+    `Content-Type: multipart/mixed; boundary="${boundary}"`,
+    "",
+    `--${boundary}`,
+    `Content-Type: multipart/alternative; boundary="${altBoundary}"`,
+    "",
+    `--${altBoundary}`,
+    `Content-Type: text/plain; charset="UTF-8"`,
+    `Content-Transfer-Encoding: 7bit`,
+    "",
+    text,
+    "",
+    `--${altBoundary}`,
+    `Content-Type: text/html; charset="UTF-8"`,
+    `Content-Transfer-Encoding: 7bit`,
+    "",
+    html,
+    "",
+    `--${altBoundary}--`,
+  ];
+  for (const a of attachments) {
+    lines.push(
+      `--${boundary}`,
+      `Content-Type: ${a.contentType || "application/octet-stream"}; name="${a.filename}"`,
+      `Content-Transfer-Encoding: base64`,
+      `Content-Disposition: attachment; filename="${a.filename}"`,
+      "",
+      Buffer.from(a.content, "utf-8").toString("base64").replace(/(.{76})/g, "$1\n"),
+      ""
+    );
+  }
+  lines.push(`--${boundary}--`);
+  return lines.join("\r\n");
+}
+
+async function sendViaSES(to: string, subject: string, html: string, from: string, attachments?: EmailAttachment[]): Promise<ProviderResult> {
+  if (!sesClient) return { success: false, error: "SES not configured" };
+  const safeTo = sanitizeHeaderValue(to);
+  const safeSubject = sanitizeHeaderValue(subject);
+  const safeFrom = sanitizeHeaderValue(from);
   try {
-    const res = await fetch("https://api.brevo.com/v3/smtp/email", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "api-key": apiKey },
-      body: JSON.stringify({
-        sender: { email: senderEmail, name: senderName },
-        to: [{ email: to }],
-        subject,
-        htmlContent: html,
-        // Brevo's v3 API wants attachment content base64-encoded, unlike Resend below.
-        ...(attachments?.length
-          ? { attachment: attachments.map((a) => ({ name: a.filename, content: Buffer.from(a.content, "utf-8").toString("base64") })) }
-          : {}),
-      }),
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!res.ok) {
-      console.error("Brevo send failed:", await res.text());
-      return false;
+    if (attachments?.length) {
+      const raw = buildRawMimeMessage(safeTo, safeFrom, safeSubject, html, toPlainText(html), attachments);
+      const res = await sesClient.send(new SendRawEmailCommand({ RawMessage: { Data: Buffer.from(raw, "utf-8") } }));
+      return { success: true, messageId: res.MessageId };
     }
-    return true;
+    const res = await sesClient.send(
+      new SendEmailCommand({
+        Source: safeFrom,
+        Destination: { ToAddresses: [safeTo] },
+        Message: {
+          Subject: { Data: safeSubject, Charset: "UTF-8" },
+          Body: {
+            Html: { Data: html, Charset: "UTF-8" },
+            Text: { Data: toPlainText(html), Charset: "UTF-8" },
+          },
+        },
+      })
+    );
+    return { success: true, messageId: res.MessageId };
   } catch (err) {
-    console.error("Brevo send error:", err);
-    return false;
+    console.error("SES send error:", err);
+    return { success: false, error: err instanceof Error ? err.message : "Unknown SES error" };
+  }
+}
+
+async function sendViaResend(to: string, subject: string, html: string, from: string, attachments?: EmailAttachment[]): Promise<ProviderResult> {
+  if (!resend) return { success: false, error: "Resend not configured" };
+  try {
+    const res = await resend.emails.send({
+      from: sanitizeHeaderValue(from),
+      to: sanitizeHeaderValue(to),
+      subject: sanitizeHeaderValue(subject),
+      html,
+      text: toPlainText(html),
+      ...(attachments?.length
+        ? { attachments: attachments.map((a) => ({ filename: a.filename, content: Buffer.from(a.content, "utf-8"), contentType: a.contentType })) }
+        : {}),
+    });
+    if (res.error) return { success: false, error: res.error.message };
+    return { success: true, messageId: res.data?.id };
+  } catch (err) {
+    console.error("Resend send error:", err);
+    return { success: false, error: err instanceof Error ? err.message : "Unknown Resend error" };
   }
 }
 
 /**
- * Resend is tried first; Brevo is the fallback if Resend isn't configured or
- * the send fails (e.g. daily quota exhausted). Same reasoning as the AI
- * provider fallback chain — two free tiers together (100/day + 300/day)
- * give real headroom neither offers alone, at zero cost.
+ * SES is tried first; Resend is the fallback if SES isn't configured or the
+ * send fails. `emailType` identifies which template this is (see EmailLog),
+ * and an optional `idempotencyKey` prevents a retried request from sending a
+ * duplicate — claimed atomically via EmailLog.idempotencyKey's unique
+ * constraint *before* a provider is ever called, so a claim race can only
+ * ever let one of two concurrent identical requests through.
  */
-async function send(to: string, subject: string, html: string, from: string = FROM_NOREPLY, attachments?: EmailAttachment[]) {
-  if (resend) {
+async function send(
+  to: string,
+  subject: string,
+  html: string,
+  from: string = FROM_NOREPLY,
+  attachments: EmailAttachment[] | undefined,
+  emailType: string,
+  idempotencyKey?: string
+): Promise<{ success: boolean }> {
+  let logId: string | null = null;
+  if (idempotencyKey) {
     try {
-      await resend.emails.send({
-        from,
-        to,
-        subject,
-        html,
-        text: toPlainText(html),
-        ...(attachments?.length
-          ? { attachments: attachments.map((a) => ({ filename: a.filename, content: Buffer.from(a.content, "utf-8"), contentType: a.contentType })) }
-          : {}),
+      const row = await prisma.emailLog.create({
+        data: { emailType, recipient: to, subject, provider: "PENDING", status: "PENDING", idempotencyKey },
       });
-      return;
-    } catch (err) {
-      console.error("Resend send failed, falling back to Brevo:", err);
+      logId = row.id;
+    } catch {
+      // Unique-constraint violation — another call already claimed this
+      // exact key, in flight or already sent. Expected for a retried
+      // request, not an error worth logging as one.
+      console.warn(`[email] Skipping duplicate send for idempotency key "${idempotencyKey}" ("${subject}" to ${to}).`);
+      return { success: false };
     }
-  } else {
-    console.warn(`[email] RESEND_API_KEY not set — trying Brevo fallback for "${subject}" to ${to}`);
   }
 
-  const brevoSucceeded = await sendViaBrevo(to, subject, html, from, attachments);
-  if (!brevoSucceeded) {
-    console.error(`[email] Both Resend and Brevo failed (or neither configured) — "${subject}" to ${to} was NOT sent.`);
+  let result = await sendViaSES(to, subject, html, from, attachments);
+  let provider = "SES";
+  if (!result.success) {
+    console.error(`[email] SES send failed, falling back to Resend: ${result.error}`);
+    result = await sendViaResend(to, subject, html, from, attachments);
+    provider = "RESEND";
   }
+  if (!result.success) {
+    console.error(`[email] Both SES and Resend failed (or neither configured) — "${subject}" to ${to} was NOT sent.`);
+  }
+
+  const logData = {
+    provider,
+    status: result.success ? "SENT" : "FAILED",
+    providerMessageId: result.messageId ?? null,
+    errorType: result.success ? null : classifyError(result.error),
+    sentAt: result.success ? new Date() : null,
+  };
+
+  try {
+    if (logId) {
+      await prisma.emailLog.update({ where: { id: logId }, data: logData });
+    } else {
+      await prisma.emailLog.create({ data: { emailType, recipient: to, subject, idempotencyKey: idempotencyKey ?? null, ...logData } });
+    }
+  } catch (err) {
+    // Logging itself must never be why an email send "fails" from the
+    // caller's point of view — same fire-and-forget-safe contract as before.
+    console.error("[email] Failed to write EmailLog:", err);
+  }
+
+  return { success: result.success };
 }
 
 /** Sends a branded, templated email — used for every user-facing message (verification, reset, welcome, etc.). */
-async function sendBranded(to: string, subject: string, preheader: string, bodyHtml: string, from: string = FROM_NOREPLY, attachments?: EmailAttachment[]) {
-  await send(to, subject, wrapEmailTemplate({ preheader, bodyHtml }), from, attachments);
+async function sendBranded(
+  to: string,
+  subject: string,
+  preheader: string,
+  bodyHtml: string,
+  from: string = FROM_NOREPLY,
+  attachments: EmailAttachment[] | undefined,
+  emailType: string,
+  idempotencyKey?: string
+): Promise<{ success: boolean }> {
+  return send(to, subject, wrapEmailTemplate({ preheader, bodyHtml }), from, attachments, emailType, idempotencyKey);
 }
 
 export async function sendVerificationEmail(to: string, verifyUrl: string, code: string) {
@@ -114,7 +266,11 @@ export async function sendVerificationEmail(to: string, verifyUrl: string, code:
      <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:0;">
        Both expire in 24 hours. If you didn't create this account, you can safely ignore this email.
        Don't see this in your main inbox next time? Check your spam or junk folder — it happens.
-     </p>`
+     </p>`,
+    FROM_NOREPLY,
+    undefined,
+    "VERIFICATION",
+    `verification:${code}`
   );
 }
 
@@ -151,11 +307,15 @@ export async function sendWelcomeEmail(to: string, name: string) {
      ${ctaButton(`${process.env.NEXTAUTH_URL || "http://localhost:3000"}/app/dashboard`, "Go to my dashboard")}
      <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:0;">
        Questions, or something feel confusing? Just reply to this email — a real person reads these.
-     </p>`
+     </p>`,
+    FROM_NOREPLY,
+    undefined,
+    "WELCOME"
   );
 }
 
 export async function sendPasswordResetEmail(to: string, resetUrl: string) {
+  const token = resetUrl.split("/").pop();
   await sendBranded(
     to,
     "Reset your NextLevel Hub password",
@@ -165,7 +325,11 @@ export async function sendPasswordResetEmail(to: string, resetUrl: string) {
      ${ctaButton(resetUrl, "Set a new password")}
      <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:0;">
        This link expires in 1 hour. If you didn't request this, you can safely ignore this email — your password won't change.
-     </p>`
+     </p>`,
+    FROM_NOREPLY,
+    undefined,
+    "PASSWORD_RESET",
+    token ? `password-reset:${token}` : undefined
   );
 }
 
@@ -190,7 +354,10 @@ export async function sendSetPasswordEmail(to: string, setUrl: string, provider:
      <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:0;">
        Your ${provider} sign-in keeps working exactly as before either way — this is optional, not a replacement.
        If this wasn't you, no action is needed — nothing changes unless you click the link above.
-     </p>`
+     </p>`,
+    FROM_NOREPLY,
+    undefined,
+    "SET_PASSWORD"
   );
 }
 
@@ -209,7 +376,10 @@ export async function sendEmailChangeConfirmation(to: string, confirmUrl: string
      ${ctaButton(confirmUrl, "Confirm email change")}
      <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:0;">
        This link expires in 1 hour. If you didn't request this, you can safely ignore this email — nothing changes unless you click the link above.
-     </p>`
+     </p>`,
+    FROM_NOREPLY,
+    undefined,
+    "EMAIL_CHANGE_CONFIRMATION"
   );
 }
 
@@ -221,6 +391,9 @@ const APP_URL = process.env.NEXTAUTH_URL || "http://localhost:3000";
  * a form-letter brush-off, and never implies something was wrong with them —
  * competitive processes have more strong candidates than open positions,
  * which is simply true and doesn't require flattery to say honestly.
+ *
+ * `applicationId` is optional (older/untracked callers don't need to change)
+ * — when passed, it's what makes this send idempotent against retries.
  */
 export async function sendApplicationStatusEmail(
   to: string,
@@ -228,7 +401,8 @@ export async function sendApplicationStatusEmail(
   jobTitle: string,
   orgName: string,
   status: "INTERVIEW" | "FINAL_INTERVIEW" | "OFFER" | "REJECTED",
-  recruiterMessage?: string | null
+  recruiterMessage?: string | null,
+  applicationId?: string
 ) {
   const firstName = escapeHtml(candidateName?.split(" ")[0] || "there");
   // jobTitle/orgName/recruiterMessage all trace back to recruiter-authored
@@ -240,6 +414,7 @@ export async function sendApplicationStatusEmail(
   const safeJobTitle = escapeHtml(jobTitle);
   const safeOrgName = escapeHtml(orgName);
   const safeRecruiterMessage = recruiterMessage ? escapeHtml(recruiterMessage) : recruiterMessage;
+  const idempotencyKey = applicationId ? `app-status:${applicationId}:${status}` : undefined;
 
   if (status === "INTERVIEW" || status === "FINAL_INTERVIEW") {
     const isFinal = status === "FINAL_INTERVIEW";
@@ -256,7 +431,11 @@ export async function sendApplicationStatusEmail(
        <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 20px;">
          Keep an eye on your dashboard — scheduling details will appear there once the recruiter sets a time.
        </p>
-       ${ctaButton(`${APP_URL}/app/applications`, "View my applications")}`
+       ${ctaButton(`${APP_URL}/app/applications`, "View my applications")}`,
+      FROM_NOREPLY,
+      undefined,
+      "APPLICATION_STATUS",
+      idempotencyKey
     );
     return;
   }
@@ -272,7 +451,11 @@ export async function sendApplicationStatusEmail(
          <strong style="color:#12203B;">${safeJobTitle}</strong>.
        </p>
        ${safeRecruiterMessage ? `<p style="font-size:14px;color:#4a4a48;line-height:1.6;background:#faf7ee;border-radius:10px;padding:14px 16px;margin:0 0 16px;">${safeRecruiterMessage}</p>` : ""}
-       ${ctaButton(`${APP_URL}/app/applications`, "View details")}`
+       ${ctaButton(`${APP_URL}/app/applications`, "View details")}`,
+      FROM_NOREPLY,
+      undefined,
+      "APPLICATION_STATUS",
+      idempotencyKey
     );
     return;
   }
@@ -294,7 +477,11 @@ export async function sendApplicationStatusEmail(
        at one specific moment, and that's genuinely outside anyone's control on either side. We'd encourage
        you to keep exploring; there are new opportunities on NextLevel Hub regularly.
      </p>
-     ${ctaButton(`${APP_URL}/app/opportunities`, "Browse opportunities")}`
+     ${ctaButton(`${APP_URL}/app/opportunities`, "Browse opportunities")}`,
+    FROM_NOREPLY,
+    undefined,
+    "APPLICATION_STATUS",
+    idempotencyKey
   );
 }
 
@@ -302,7 +489,10 @@ export async function sendApplicationStatusEmail(
 // Calendar" link — dateTimeLabel stays a separately-formatted string since
 // callers already build it with their own round-number prefix (see
 // schedule-interview/route.ts), and reformatting a Date here would risk
-// disagreeing with what's shown in-app for the same event.
+// disagreeing with what's shown in-app for the same event. `applicationId`
+// is optional and, when passed, makes this send idempotent per (application,
+// scheduled time) — a genuine reschedule (different scheduledAt) still gets
+// its own email, only an exact retry is deduped.
 export async function sendInterviewScheduledEmail(
   to: string,
   candidateName: string,
@@ -311,7 +501,8 @@ export async function sendInterviewScheduledEmail(
   dateTimeLabel: string,
   roomUrl: string,
   scheduledAt: Date,
-  durationMinutes: number = DEFAULT_INTERVIEW_DURATION_MINUTES
+  durationMinutes: number = DEFAULT_INTERVIEW_DURATION_MINUTES,
+  applicationId?: string
 ) {
   const firstName = escapeHtml(candidateName?.split(" ")[0] || "there");
   const icsTitle = `Interview: ${jobTitle} at ${orgName}`;
@@ -342,7 +533,9 @@ export async function sendInterviewScheduledEmail(
      <p style="font-size:13px;margin:14px 0 0;"><a href="${googleCalendarUrl}" style="color:#0f766e;font-weight:600;text-decoration:none;">+ Add to Google Calendar</a> — or open the attached invite to add it to Outlook, Apple Calendar, or any other calendar app.</p>
      <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:14px 0 0;">This link becomes active at your scheduled time — no account or download needed.</p>`,
     FROM_NOREPLY,
-    [{ filename: "interview.ics", content: icsContent, contentType: "text/calendar; charset=utf-8; method=PUBLISH" }]
+    [{ filename: "interview.ics", content: icsContent, contentType: "text/calendar; charset=utf-8; method=PUBLISH" }],
+    "INTERVIEW_SCHEDULED",
+    applicationId ? `interview-scheduled:${applicationId}:${scheduledAt.getTime()}` : undefined
   );
 }
 
@@ -363,7 +556,10 @@ export async function sendCandidateInviteEmail(to: string, candidateName: string
      </p>
      ${safeMessage ? `<p style="font-size:14px;color:#4a4a48;line-height:1.6;background:#faf7ee;border-radius:10px;padding:14px 16px;margin:0 0 16px;">${safeMessage}</p>` : ""}
      ${ctaButton(opportunityUrl, "View the role")}
-     <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:0;">You're receiving this because your profile is set to discoverable in your NextLevel Hub settings — turn it off any time.</p>`
+     <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:0;">You're receiving this because your profile is set to discoverable in your NextLevel Hub settings — turn it off any time.</p>`,
+    FROM_NOREPLY,
+    undefined,
+    "CANDIDATE_INVITE"
   );
 }
 
@@ -380,14 +576,17 @@ export async function sendScreeningInterviewInviteEmail(to: string, candidateNam
        questions, at your own pace, whenever works for you.
      </p>
      ${ctaButton(interviewUrl, "Start the interview")}
-     <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:0;">Your answers are scored by AI to help the recruiter triage applications faster — it's one input among several, not an automatic decision.</p>`
+     <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:0;">Your answers are scored by AI to help the recruiter triage applications faster — it's one input among several, not an automatic decision.</p>`,
+    FROM_NOREPLY,
+    undefined,
+    "SCREENING_INTERVIEW_INVITE"
   );
 }
 
-export async function sendCompanyVerificationEmail(to: string, recruiterName: string, approved: boolean) {
+export async function sendCompanyVerificationEmail(to: string, recruiterName: string, approved: boolean): Promise<{ success: boolean }> {
   const firstName = escapeHtml(recruiterName?.split(" ")[0] || "there");
   if (approved) {
-    await sendBranded(
+    return sendBranded(
       to,
       "Your company has been verified",
       "You can now post jobs and manage applicants.",
@@ -396,10 +595,13 @@ export async function sendCompanyVerificationEmail(to: string, recruiterName: st
          Your company registration has been reviewed and approved. You can now log in, post jobs, and
          start managing applicants on NextLevel Hub.
        </p>
-       ${ctaButton(`${APP_URL}/recruiter/login`, "Log in to your account")}`
+       ${ctaButton(`${APP_URL}/recruiter/login`, "Log in to your account")}`,
+      FROM_NOREPLY,
+      undefined,
+      "COMPANY_VERIFICATION"
     );
   } else {
-    await sendBranded(
+    return sendBranded(
       to,
       "We couldn't verify your company yet",
       "Please upload a clearer copy of your registration document.",
@@ -408,7 +610,10 @@ export async function sendCompanyVerificationEmail(to: string, recruiterName: st
          We reviewed the document you submitted but weren't able to confirm your company from it. Please
          log in and upload a clearer copy of your CAC registration document to try again.
        </p>
-       ${ctaButton(`${APP_URL}/recruiter/login`, "Log in to try again")}`
+       ${ctaButton(`${APP_URL}/recruiter/login`, "Log in to try again")}`,
+      FROM_NOREPLY,
+      undefined,
+      "COMPANY_VERIFICATION"
     );
   }
 }
@@ -419,11 +624,11 @@ const ADMIN_ROLE_LABELS: Record<string, string> = { STAFF: "Staff", MANAGER: "Ma
 // admin's rank — the target admin previously had no way to find out their
 // permissions changed except by noticing what they could no longer (or could
 // now) do in the panel.
-export async function sendAdminRoleChangedEmail(to: string, adminName: string, oldRole: string, newRole: string) {
+export async function sendAdminRoleChangedEmail(to: string, adminName: string, oldRole: string, newRole: string): Promise<{ success: boolean }> {
   const firstName = escapeHtml(adminName?.split(" ")[0] || "there");
   const oldLabel = escapeHtml(ADMIN_ROLE_LABELS[oldRole] || oldRole);
   const newLabel = escapeHtml(ADMIN_ROLE_LABELS[newRole] || newRole);
-  await sendBranded(
+  return sendBranded(
     to,
     "Your admin permissions have changed",
     `You're now ${ADMIN_ROLE_LABELS[newRole] || newRole} on NextLevel Hub.`,
@@ -433,7 +638,10 @@ export async function sendAdminRoleChangedEmail(to: string, adminName: string, o
        This changes what you can see and do in the admin panel. If you weren't expecting this, contact another
        Master Admin right away.
      </p>
-     ${ctaButton(`${APP_URL}/admin/login`, "Log in to the admin panel")}`
+     ${ctaButton(`${APP_URL}/admin/login`, "Log in to the admin panel")}`,
+    FROM_NOREPLY,
+    undefined,
+    "ADMIN_ROLE_CHANGED"
   );
 }
 
@@ -459,20 +667,26 @@ export async function sendLoginAlertEmail(to: string, reason: "NEW_DEVICE" | "NE
        If this was you, no action needed. If it wasn't, change your password immediately and log out of all
        devices from your account Settings.
      </p>
-     ${ctaButton(`${process.env.NEXTAUTH_URL || "http://localhost:3000"}/app/settings`, "Review account security")}`
+     ${ctaButton(`${process.env.NEXTAUTH_URL || "http://localhost:3000"}/app/settings`, "Review account security")}`,
+    FROM_NOREPLY,
+    undefined,
+    "LOGIN_ALERT"
   );
 }
 
-export async function sendContactFormConfirmation(to: string, name: string) {
+export async function sendContactFormConfirmation(to: string, name: string): Promise<{ success: boolean }> {
   const firstName = escapeHtml(name?.split(" ")[0] || "there");
-  await sendBranded(
+  return sendBranded(
     to,
     "We've received your message",
     "Thanks for reaching out to NextLevel Hub.",
     `<h1 style="font-size:20px;color:#12203B;margin:0 0 12px;">Thanks, ${firstName} 👋</h1>
      <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0;">
        We've received your message and someone from our team will get back to you soon.
-     </p>`
+     </p>`,
+    FROM_NOREPLY,
+    undefined,
+    "CONTACT_FORM_CONFIRMATION"
   );
 }
 
@@ -502,13 +716,17 @@ export async function sendSupportTicketReceivedEmail(to: string, name: string, t
      </table>
      <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:0;">
        Keep this reference handy if you follow up on this issue.
-     </p>`
+     </p>`,
+    FROM_NOREPLY,
+    undefined,
+    "SUPPORT_TICKET_RECEIVED",
+    `support-ticket:${ticketId}`
   );
 }
 
-export async function sendCareerApplicationConfirmation(to: string, name: string, roleType: string) {
+export async function sendCareerApplicationConfirmation(to: string, name: string, roleType: string): Promise<{ success: boolean }> {
   const firstName = escapeHtml(name?.split(" ")[0] || "there");
-  await sendBranded(
+  return sendBranded(
     to,
     "We've received your application",
     "Thanks for your interest in NextLevel Hub.",
@@ -516,7 +734,10 @@ export async function sendCareerApplicationConfirmation(to: string, name: string
      <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0;">
        We've received your ${escapeHtml(roleType.toLowerCase())} application. We review these personally — if there's a fit,
        we'll be in touch. We genuinely appreciate you thinking of us.
-     </p>`
+     </p>`,
+    FROM_NOREPLY,
+    undefined,
+    "CAREER_APPLICATION_CONFIRMATION"
   );
 }
 
@@ -533,13 +754,15 @@ export async function sendContactReplyEmail(to: string, name: string, originalMe
      </table>
      <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:0 0 4px;">Your original message:</p>
      <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:0;font-style:italic;">${escapeHtml(originalMessage)}</p>`,
-    FROM_SUPPORT
+    FROM_SUPPORT,
+    undefined,
+    "CONTACT_REPLY"
   );
 }
 
-export async function sendOpportunityApprovedEmail(to: string, recruiterName: string, title: string) {
+export async function sendOpportunityApprovedEmail(to: string, recruiterName: string, title: string): Promise<{ success: boolean }> {
   const firstName = escapeHtml(recruiterName?.split(" ")[0] || "there");
-  await sendBranded(
+  return sendBranded(
     to,
     `Your listing is live — ${title}`,
     "Your job posting has been approved and published.",
@@ -548,13 +771,16 @@ export async function sendOpportunityApprovedEmail(to: string, recruiterName: st
        Your listing <strong style="color:#12203B;">${escapeHtml(title)}</strong> has been reviewed and approved — it's now
        visible to candidates on NextLevel Hub.
      </p>
-     ${ctaButton(`${process.env.NEXTAUTH_URL || "http://localhost:3000"}/recruiter/listings`, "View my listings")}`
+     ${ctaButton(`${process.env.NEXTAUTH_URL || "http://localhost:3000"}/recruiter/listings`, "View my listings")}`,
+    FROM_NOREPLY,
+    undefined,
+    "OPPORTUNITY_APPROVED"
   );
 }
 
-export async function sendOpportunityRejectedEmail(to: string, recruiterName: string, title: string) {
+export async function sendOpportunityRejectedEmail(to: string, recruiterName: string, title: string): Promise<{ success: boolean }> {
   const firstName = escapeHtml(recruiterName?.split(" ")[0] || "there");
-  await sendBranded(
+  return sendBranded(
     to,
     `An update on your listing — ${title}`,
     "Your submitted listing wasn't approved.",
@@ -564,20 +790,26 @@ export async function sendOpportunityRejectedEmail(to: string, recruiterName: st
        This is often due to missing details or eligibility that doesn't fit our current guidelines — feel free to
        revise and resubmit, or reach out to support if you have questions.
      </p>
-     ${ctaButton(`${process.env.NEXTAUTH_URL || "http://localhost:3000"}/recruiter/post-job`, "Post a new listing")}`
+     ${ctaButton(`${process.env.NEXTAUTH_URL || "http://localhost:3000"}/recruiter/post-job`, "Post a new listing")}`,
+    FROM_NOREPLY,
+    undefined,
+    "OPPORTUNITY_REJECTED"
   );
 }
 
-export async function sendSubscriptionConfirmationEmail(to: string, name: string, planName: string) {
+export async function sendSubscriptionConfirmationEmail(to: string, name: string, planName: string): Promise<{ success: boolean }> {
   const firstName = escapeHtml(name?.split(" ")[0] || "there");
-  await sendBranded(
+  return sendBranded(
     to,
     `You're now on ${planName}`,
     "Your subscription is active.",
     `<h1 style="font-size:20px;color:#12203B;margin:0 0 12px;">Welcome to ${planName}, ${firstName} 🎉</h1>
      <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0;">
        Your subscription is now active — enjoy unlimited access to AI resume analysis, cover letters, and more.
-     </p>`
+     </p>`,
+    FROM_NOREPLY,
+    undefined,
+    "SUBSCRIPTION_CONFIRMATION"
   );
 }
 
@@ -594,7 +826,11 @@ export async function sendNewsletterConfirmationEmail(to: string, unsubscribeId:
      </p>
      <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:0;">
        Didn't mean to sign up, or want to stop? <a href="${unsubscribeUrl}" style="color:#8a8a85;">Unsubscribe here</a>.
-     </p>`
+     </p>`,
+    FROM_NOREPLY,
+    undefined,
+    "NEWSLETTER_CONFIRMATION",
+    `newsletter-confirmation:${unsubscribeId}`
   );
 }
 
@@ -613,7 +849,10 @@ export async function sendPaymentReceiptEmail(to: string, name: string, amount: 
          <p style="font-size:20px;color:#12203B;font-weight:700;margin:0;">${escapeHtml(amount)}</p>
        </td></tr>
      </table>
-     ${receiptUrl ? ctaButton(receiptUrl, "View full receipt") : ""}`
+     ${receiptUrl ? ctaButton(receiptUrl, "View full receipt") : ""}`,
+    FROM_NOREPLY,
+    undefined,
+    "PAYMENT_RECEIPT"
   );
 }
 
@@ -657,11 +896,14 @@ export async function sendOpportunityDigestEmail(
      ${ctaButton(`${appUrl}/opportunities`, "Browse all opportunities")}
      <p style="font-size:12px;color:#8a8a85;margin:20px 0 0;">
        Manage what you're subscribed to, or unsubscribe, from your account Settings.
-     </p>`
+     </p>`,
+    FROM_NOREPLY,
+    undefined,
+    "OPPORTUNITY_DIGEST"
   );
 }
 
 export async function sendAlertEmail(subject: string, bodyHtml: string) {
   const to = NOTIFY_ADMIN;
-  await send(to, `[NextLevel Hub Alert] ${subject}`, bodyHtml);
+  await send(to, `[NextLevel Hub Alert] ${subject}`, bodyHtml, FROM_NOREPLY, undefined, "ADMIN_ALERT");
 }

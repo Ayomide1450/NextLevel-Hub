@@ -58,7 +58,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     application.opportunity.title,
     application.opportunity.organization,
     "OFFER",
-    summary || null
+    summary || null,
+    id
   ).catch(() => {});
   notifyOfferSent(application.userId, application.opportunity.title, application.opportunity.organization, id);
 

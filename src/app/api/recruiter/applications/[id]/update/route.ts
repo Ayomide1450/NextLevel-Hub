@@ -82,7 +82,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         application.opportunity.title,
         application.opportunity.organization,
         status as "INTERVIEW" | "FINAL_INTERVIEW" | "OFFER" | "REJECTED",
-        candidateMessage ?? application.candidateMessage
+        candidateMessage ?? application.candidateMessage,
+        id
       ).catch(() => {});
     }
   }
