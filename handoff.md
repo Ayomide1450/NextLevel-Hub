@@ -3,6 +3,83 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 25: production was never actually baselined — Round 23's admin-invite gate silently never worked, now fixed for real
+
+Follow-up to Round 24, same day. User tried to actually use the Round 23 admin-invite-gate feature in
+production (via the seed script's printed invite link) and got a real **500** instead of the login form.
+What looked like a one-line domain typo turned into finding a genuine, unrelated production gap that had
+been silently open since Round 22.
+
+**Root cause**: `prisma/BASELINE-MIGRATION-RUNBOOK.md`'s one-time step — required before CI's switch from
+`prisma db push` to `prisma migrate deploy` was safe to rely on — was **never actually run against
+production**. So every `migrate deploy` since (Round 22's `EmailLog`, Round 23's `AdminInvite`/
+`AdminTrustedDevice`) had been silently refusing to apply anything (`P3005: schema not empty, no
+migration history`) on every merge to `main`, including today's Round 22-24 merge (PR #64) — confirmed via
+`.github/workflows/prod-schema-push.yml`'s own run history: it had been failing the exact same way since
+at least the 2026-07-29 merge, nobody had been watching that specific workflow's pass/fail status.
+Concretely: `AdminInvite`/`AdminTrustedDevice` never existed in prod, so the real gate in `authorize()`
+(Round 23, fail-**closed** by design) 500'd instead of ever letting a legitimate admin in — a worse
+failure mode than simply "feature doesn't work," since fail-closed here meant an admin-lockout risk,
+exactly what Round 23's own seed-script design was supposed to prevent.
+
+**Also discovered along the way, unrelated tangent**: `vercel env pull` cannot produce a usable
+`DATABASE_URL`/other prod values on this machine — every local attempt to run a one-off script (seed-admin,
+seed-admin-invites, `migrate status`) against the pulled `.env.production.local` file failed with `P1013:
+scheme not recognized`, while the exact same variables worked fine through GitHub Actions' separately-
+configured `production-db` environment secrets (`PROD_DATABASE_URL`/`PROD_DIRECT_URL`). Suspected cause:
+the var is flagged **Sensitive** in Vercel (a stricter tier than plain Encrypted) — Sensitive vars are
+write-only, the CLI can retrieve encrypted-but-not-Sensitive values but not these. Not confirmed by
+checking the toggle directly (nobody opened the Vercel dashboard to look), but consistent with every
+symptom. **Practical consequence, worth remembering**: any future one-off script against production
+should go through a `workflow_dispatch` GitHub Actions job using those existing secrets, not a locally
+pulled env file — this is now a proven, working pattern (see below), not a one-time workaround.
+
+**A second, separate trap this caused**: partway through debugging, `npx tsx prisma/seed-admin.ts
+"Webcipher" web3cipher@gmail.com ...` was run without any explicit env override and silently created a
+`web3cipher@gmail.com` MASTER admin in **local dev**, not production — because every plain `npx
+tsx`/`npx prisma` command defaults to loading the project's ordinary `.env` unless a file is explicitly
+swapped in first, and mid-session it wasn't. Caught before it caused confusion by later running
+`seed-admin-invites.ts` for real against production (see below) and finding **4 existing real admins**
+already there (`Gabriel Ayomide`, `Abimbola Festus`, `Ayobolu Ojeleye`, `Web Miller` — the user's own
+account) — meaning the working assumption "production has zero admins" from earlier in the session was
+simply wrong, an artifact of repeatedly checking the wrong database. No duplicate admin was created in
+production; the stray `web3cipher` row sits harmlessly in local dev only, not cleaned up (low priority,
+doesn't touch prod).
+
+**Fixed for real, via two new one-time GitHub Actions workflows** (both `workflow_dispatch`, both use the
+existing `production-db` secrets, both merged to `main`):
+- `.github/workflows/one-time-baseline-resolve.yml` (PR #65, `4e99234`) — ran `prisma migrate resolve
+  --applied 0_baseline` against prod (metadata-only, zero DDL). Succeeded in 6s. Its own extra
+  "confirm no drift" verification step timed out after 5 minutes trying to introspect over the
+  **Transaction pooler** connection — same class of limitation this repo's own `prod-schema-push.yml`
+  comments already document for DDL (transaction-pooled connections can't do session-level operations);
+  applies to Prisma's introspection too. Not fixed (the workflow already achieved its real purpose before
+  hitting that step) — worth using `DIRECT_URL` instead of `DATABASE_URL` for any future `migrate diff
+  --to-url` call against prod.
+- Re-dispatched the existing `prod-schema-push.yml` (`workflow_dispatch` trigger already existed for
+  exactly this "retry after fixing a secret" case) — succeeded in 46s once the baseline was resolved.
+  `EmailLog`, `AdminInvite`, `AdminTrustedDevice` now genuinely exist in production. Confirmed via
+  Vercel's runtime-error tracker: zero `P2021` errors since.
+- `.github/workflows/one-time-check-admins.yml` (PR #66, new) — ran `seed-admin-invites.ts` against real
+  production the same secrets-based way, which is what surfaced the 4 existing admins above and printed
+  each a real, working invite link. User's own link
+  (`?invite=uQXfWiSjYmUVUlN3gM99D0TXPqYAoJmiw8fZbHWndSE`) confirmed **live-verified working** — user
+  logged in successfully.
+
+Both one-time workflow files were left in the repo rather than deleted — each is idempotent (a repeat run
+either fails harmlessly with P3008/"already applied", or just re-sends already-valid invites), and having
+them on hand costs nothing if this exact class of problem (broken local env access to prod) recurs.
+
+**Still open / worth doing, not attempted this round**:
+- Confirm directly in the Vercel dashboard whether `DATABASE_URL`/`DIRECT_URL` are actually flagged
+  Sensitive (would explain the `vercel env pull` failures definitively rather than by inference).
+- Clean up the stray `web3cipher@gmail.com` admin row in local dev (cosmetic only, zero prod impact).
+- Consider adding a CI check/alert specifically for `prod-schema-push.yml` failures going forward — this
+  round's entire root cause was a workflow that had been quietly failing on every relevant merge for two
+  weeks with nobody noticing.
+- The other 3 admins (Gabriel, Abimbola, Ayobolu) still need their invite links hand-delivered — printed
+  in this round's `one-time-check-admins.yml` run log, not repeated here since they're single-use.
+
 ## Round 24 addendum: global npm/npx fixed, SES confirmed live in production
 
 Same session, after the OAuth-icon/promo-card fix below. Two follow-ups:
