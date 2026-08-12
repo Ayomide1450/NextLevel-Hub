@@ -67,4 +67,22 @@ describe("getClientIp", () => {
     const req = new Request("https://example.com");
     expect(getClientIp(req)).toBe("unknown");
   });
+
+  // Cloudflare sits in front of Vercel for this app's domain — see this
+  // function's own comment for why cf-connecting-ip has to win. Without
+  // this precedence, every visitor's apparent IP resolves to Cloudflare's
+  // own edge PoP instead of the real client (the reported bug: every
+  // login-location alert said "Netherlands" regardless of where the real
+  // user actually was).
+  it("prefers cf-connecting-ip over x-forwarded-for when both are present", () => {
+    const req = new Request("https://example.com", {
+      headers: { "cf-connecting-ip": "198.51.100.7", "x-forwarded-for": "172.64.0.1, 10.0.0.1" },
+    });
+    expect(getClientIp(req)).toBe("198.51.100.7");
+  });
+
+  it("falls back to x-forwarded-for when cf-connecting-ip is absent", () => {
+    const req = new Request("https://example.com", { headers: { "x-forwarded-for": "203.0.113.1" } });
+    expect(getClientIp(req)).toBe("203.0.113.1");
+  });
 });

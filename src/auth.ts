@@ -7,7 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { verifyUserCredentials, verifyAdminCredentials, EmailNotVerified, TwoFactorRequired } from "@/lib/credentials-auth";
 import { computeFingerprint, getDeviceIdFromCookieHeader, isDeviceTrusted, trustDevice, sendDeviceVerificationCode, verifyDeviceCode, sendNewDeviceLoginNotice } from "@/lib/device-trust";
 import { isIpBanned, recordFailedAuthAttempt } from "@/lib/ip-ban";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { authConfig } from "@/auth.config";
 
 // Separate key from precheck-login's own `login:{ip}`/`admin-login:{ip}`
@@ -91,7 +91,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         // before this ever runs. This check exists for whoever calls
         // signIn("credentials", ...) or POSTs the NextAuth callback directly,
         // skipping that endpoint entirely.
-        const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+        const ip = getClientIp(request);
         const ban = await isIpBanned(ip);
         if (ban.banned) throw new IpBannedError();
         const { allowed } = await checkRateLimit(`login-authorize:${ip}`, AUTHORIZE_RATE_LIMIT, AUTHORIZE_RATE_WINDOW_MS);
@@ -124,7 +124,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           // (e.g. a client blocking cookies) — still wrapped in the fail-open
           // handling below either way.
           const cookieDeviceId = getDeviceIdFromCookieHeader(request.headers.get("cookie"));
-          const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+          const ip = getClientIp(request);
           const userAgent = request.headers.get("user-agent") || "unknown";
           const fingerprint = cookieDeviceId ?? computeFingerprint(ip, userAgent);
 
@@ -180,7 +180,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       async authorize(credentials, request) {
         if (!credentials?.email || !credentials?.password) return null;
 
-        const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+        const ip = getClientIp(request);
         const ban = await isIpBanned(ip);
         if (ban.banned) throw new IpBannedError();
         const { allowed } = await checkRateLimit(`admin-login-authorize:${ip}`, AUTHORIZE_RATE_LIMIT, AUTHORIZE_RATE_WINDOW_MS);
