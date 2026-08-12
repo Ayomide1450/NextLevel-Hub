@@ -27,6 +27,11 @@ export default function AuthShell({
   children: React.ReactNode;
 }) {
   const [rows, setRows] = useState<Row[]>(FALLBACK_ROWS);
+  // Which opportunity the promo card is currently showing — Cloudflare's own
+  // login page (dash.cloudflare.com/login) auto-rotates its promo panel
+  // through multiple slides rather than pinning one forever; this mirrors
+  // that instead of only ever rendering rows[0].
+  const [slide, setSlide] = useState(0);
 
   useEffect(() => {
     fetch("/api/departures-board?limit=3")
@@ -36,6 +41,14 @@ export default function AuthShell({
       })
       .catch(() => {}); // fall back silently — the static rows above still render fine
   }, []);
+
+  useEffect(() => {
+    if (rows.length < 2) return;
+    const id = setInterval(() => setSlide((s) => (s + 1) % rows.length), 6000);
+    return () => clearInterval(id);
+  }, [rows.length]);
+
+  const featured = rows[slide] ?? rows[0];
 
   return (
     <div className="min-h-screen grid lg:grid-cols-2">
@@ -77,26 +90,42 @@ export default function AuthShell({
             createdAt desc), described honestly as "Just added" rather than
             implying it's closing soonest, which the ordering doesn't
             guarantee. */}
-        {rows[0] && (
+        {featured && (
           <FadeInSection className="max-w-[520px] w-full relative">
-            {rows[0].id ? (
+            {featured.id ? (
               <Link
-                href={`/opportunities/${rows[0].id}`}
-                className="group block bg-white/[0.06] border border-white/10 rounded-2xl px-6 py-5 hover:border-gold/40 hover:bg-white/[0.09] transition-colors"
+                key={slide}
+                href={`/opportunities/${featured.id}`}
+                className="group block bg-white/[0.06] border border-white/10 rounded-2xl px-6 py-5 hover:border-gold/40 hover:bg-white/[0.09] transition-colors animate-fade-in"
               >
                 <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold">Just added</span>
-                <h2 className="font-display text-xl text-white font-semibold mt-2 mb-1.5 leading-snug">{rows[0].dest}</h2>
-                <p className="text-white/55 text-sm mb-4">{rows[0].org} · {rows[0].type}</p>
+                <h2 className="font-display text-xl text-white font-semibold mt-2 mb-1.5 leading-snug">{featured.dest}</h2>
+                <p className="text-white/55 text-sm mb-4">{featured.org} · {featured.type}</p>
                 <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-gold">
                   View opportunity
                   <ArrowUpRight size={15} className="transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                 </span>
               </Link>
             ) : (
-              <div className="bg-white/[0.06] border border-white/10 rounded-2xl px-6 py-5">
+              <div key={slide} className="bg-white/[0.06] border border-white/10 rounded-2xl px-6 py-5 animate-fade-in">
                 <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold">Just added</span>
-                <h2 className="font-display text-xl text-white font-semibold mt-2 mb-1.5 leading-snug">{rows[0].dest}</h2>
-                <p className="text-white/55 text-sm">{rows[0].org} · {rows[0].type}</p>
+                <h2 className="font-display text-xl text-white font-semibold mt-2 mb-1.5 leading-snug">{featured.dest}</h2>
+                <p className="text-white/55 text-sm">{featured.org} · {featured.type}</p>
+              </div>
+            )}
+            {rows.length > 1 && (
+              <div className="flex items-center gap-1.5 mt-4" role="tablist" aria-label="Featured opportunity slides">
+                {rows.map((_, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    role="tab"
+                    aria-selected={i === slide}
+                    aria-label={`Show slide ${i + 1}`}
+                    onClick={() => setSlide(i)}
+                    className={`h-1.5 rounded-full transition-all ${i === slide ? "w-6 bg-gold" : "w-1.5 bg-white/25 hover:bg-white/40"}`}
+                  />
+                ))}
               </div>
             )}
           </FadeInSection>

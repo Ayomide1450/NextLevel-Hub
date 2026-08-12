@@ -7,6 +7,7 @@ import { signIn, getSession } from "next-auth/react";
 import AuthShell from "@/components/layout/AuthShell";
 import PasswordInput from "@/components/ui/PasswordInput";
 import CodeInput from "@/components/ui/CodeInput";
+import { GoogleIcon, LinkedInIcon } from "@/components/ui/OAuthIcons";
 import { safeCallbackUrl } from "@/lib/safe-callback-url";
 
 function reasonMessage(reason: string | undefined, retryAfterMs?: number): string {
@@ -220,15 +221,17 @@ function LoginForm() {
             <button
               type="button"
               onClick={() => signIn("google-login", { callbackUrl })}
-              className="flex-1 border-[1.5px] border-line-2 rounded-xl py-2.5 text-sm font-semibold text-ink"
+              className="flex-1 flex items-center justify-center gap-2 border-[1.5px] border-line-2 rounded-xl py-2.5 text-sm font-semibold text-ink hover:bg-ink/[0.03] transition-colors"
             >
+              <GoogleIcon />
               Google
             </button>
             <button
               type="button"
               onClick={() => signIn("linkedin-login", { callbackUrl })}
-              className="flex-1 border-[1.5px] border-line-2 rounded-xl py-2.5 text-sm font-semibold text-ink"
+              className="flex-1 flex items-center justify-center gap-2 border-[1.5px] border-line-2 rounded-xl py-2.5 text-sm font-semibold text-ink hover:bg-ink/[0.03] transition-colors"
             >
+              <LinkedInIcon />
               LinkedIn
             </button>
           </div>
