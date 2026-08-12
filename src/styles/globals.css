@@ -115,6 +115,28 @@ body {
 .auth-dark-panel {
   background: linear-gradient(160deg, #12203B 0%, #1a2d52 100%);
 }
+/* Scattered-dot texture behind the auth pages' dark panel — the same
+   "brand-color block with a repeating pattern" treatment Cloudflare's own
+   login page uses on its right-hand panel, adapted to this app's dark-navy
+   palette instead of a literal color swap. Two dot sizes at different
+   opacities avoid the flat, mechanical look a single repeating-radial-
+   gradient produces on its own. Pure CSS, no image asset to ship.
+   Deliberately bundles the base navy gradient in here too (not left to
+   .auth-dark-panel alongside this class) — background-image is a single
+   property, so a second class's background-image completely replaces the
+   first's rather than layering on top of it; splitting the gradient and the
+   dots across two separate class rules silently dropped the gradient
+   entirely (confirmed live — the panel rendered as a transparent, unreadable
+   dot pattern instead of a dark panel). One rule, all layers, in an
+   explicit stacking order (dots on top, gradient as the base layer). */
+.auth-dark-panel-texture {
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px),
+    radial-gradient(rgba(240, 162, 2, 0.08) 1px, transparent 1px),
+    linear-gradient(160deg, #12203B 0%, #1a2d52 100%);
+  background-size: 28px 28px, 28px 28px, 100% 100%;
+  background-position: 0 0, 14px 14px, 0 0;
+}
 .opportunity-fallback-gradient {
   background: linear-gradient(135deg, #12203B, #1a2d52);
 }

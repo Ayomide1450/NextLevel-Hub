@@ -1,14 +1,16 @@
 "use client";
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { GraduationCap } from "lucide-react";
+import { GraduationCap, ArrowUpRight } from "lucide-react";
 import DeparturesBoard from "@/components/ui/DeparturesBoard";
 import FadeInSection from "@/components/ui/FadeInSection";
 
-type Row = { dest: string; org: string; type: string; closes: string; status: "boarding" | "open" | "final" };
+type Row = { id?: string; dest: string; org: string; type: string; closes: string; status: "boarding" | "open" | "final" };
 
 // Fallback shown only while the real data loads, or if the fetch fails —
-// never shown as if it were current/real.
+// never shown as if it were current/real. No `id` — the "Featured" promo
+// card below only links out when a row has a real id, so a fallback row
+// simply never renders a CTA link, never a dead/wrong one.
 const FALLBACK_ROWS: Row[] = [
   { dest: "Chevening Scholarship", org: "FCDO · United Kingdom", type: "Scholarship", closes: "12 days", status: "boarding" },
   { dest: "DAAD Scholarship", org: "Germany · Fully Funded", type: "Scholarship", closes: "42 days", status: "open" },
@@ -57,7 +59,7 @@ export default function AuthShell({
           </div>
         </FadeInSection>
       </div>
-      <div className="hidden lg:flex relative items-center justify-center px-14 overflow-hidden auth-dark-panel">
+      <div className="hidden lg:flex relative flex-col items-center justify-center gap-8 px-14 overflow-hidden auth-dark-panel auth-dark-panel-texture">
         {/* Decorative dashed accents floating in the dark panel — subtle, GPU-accelerated only */}
         <div aria-hidden="true" className="animate-float-slow pointer-events-none absolute top-20 right-16">
           <div className="w-12 h-12 rounded-2xl border-[1.5px] border-dashed border-white/15" />
@@ -65,8 +67,43 @@ export default function AuthShell({
         <div aria-hidden="true" className="animate-float-slow-delayed pointer-events-none absolute bottom-24 left-10">
           <div className="w-8 h-8 rounded-full border-[1.5px] border-dashed border-gold/25" />
         </div>
+
+        {/* Eyebrow-tag + headline + CTA promo card — the same panel shape as
+            Cloudflare's own login page (dash.cloudflare.com/login: a bold
+            branded block promoting something current, not just a static
+            illustration), re-themed here around a real, live opportunity
+            instead of an unrelated event ad. Featured is simply the most
+            recently published opportunity (rows[0] — the board API orders by
+            createdAt desc), described honestly as "Just added" rather than
+            implying it's closing soonest, which the ordering doesn't
+            guarantee. */}
+        {rows[0] && (
+          <FadeInSection className="max-w-[520px] w-full relative">
+            {rows[0].id ? (
+              <Link
+                href={`/opportunities/${rows[0].id}`}
+                className="group block bg-white/[0.06] border border-white/10 rounded-2xl px-6 py-5 hover:border-gold/40 hover:bg-white/[0.09] transition-colors"
+              >
+                <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold">Just added</span>
+                <h2 className="font-display text-xl text-white font-semibold mt-2 mb-1.5 leading-snug">{rows[0].dest}</h2>
+                <p className="text-white/55 text-sm mb-4">{rows[0].org} · {rows[0].type}</p>
+                <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-gold">
+                  View opportunity
+                  <ArrowUpRight size={15} className="transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                </span>
+              </Link>
+            ) : (
+              <div className="bg-white/[0.06] border border-white/10 rounded-2xl px-6 py-5">
+                <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold">Just added</span>
+                <h2 className="font-display text-xl text-white font-semibold mt-2 mb-1.5 leading-snug">{rows[0].dest}</h2>
+                <p className="text-white/55 text-sm">{rows[0].org} · {rows[0].type}</p>
+              </div>
+            )}
+          </FadeInSection>
+        )}
+
         <FadeInSection delayMs={150} className="max-w-[520px] w-full relative">
-          <DeparturesBoard rows={rows} />
+          <DeparturesBoard rows={rows} variant="hero" />
         </FadeInSection>
       </div>
     </div>
