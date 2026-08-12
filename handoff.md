@@ -3,6 +3,60 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 22: migrated email from Resend+Brevo to Amazon SES (Resend kept as fallback) — pushed to `origin/dev`, not yet merged
+
+User asked to fully remove Resend+Brevo and move to Amazon SES, with a spec that (correctly, per their own
+last line) contradicted itself on whether Resend should stay as a fallback. Recommended and the user
+confirmed: **SES primary, Resend kept as the one fallback (Brevo dropped entirely)** — matches this app's
+existing reliability philosophy (AI provider fallback chain, Redis circuit breaker) at zero marginal cost,
+especially useful during SES's initial sandbox-mode window. Also confirmed: the new email log lives as a
+Prisma model (`EmailLog`), not a separate Supabase-JS-client table — consistent with every other table in
+this app.
+
+Full inventory done first (per the user's own spec): ~40 call sites across ~25 files import from
+`src/lib/email.ts`; 3 exported functions (`sendOpportunityRejectedEmail`, `sendSubscriptionConfirmationEmail`,
+`sendPaymentReceiptEmail`) had zero call sites (kept, not wired to new callers); zero existing email-log
+table; no `AWS_*`/`SES_*` env vars anywhere; `resend` package present, no Brevo package (fetch-only).
+
+**What shipped** (`4fc4bb7`): kept `email.ts` as one file rather than splitting into a `lib/email/`
+directory — the spec's suggested structure was explicitly optional, and the functional requirement ("one
+centralized place," callers never touch a provider directly) was already true. Added `sendViaSES()`
+(`@aws-sdk/client-ses`, `SendEmailCommand` for plain sends, hand-built raw MIME + `SendRawEmailCommand` for
+the one attachment case — the interview `.ics` invite) and a thinned `sendViaResend()`, replacing
+`sendViaBrevo()`. New `EmailLog` Prisma model (recipient/provider/status/classified `errorType` — never the
+raw provider error string — optional `idempotencyKey`). Idempotency wired into verification (by code),
+password reset (by token), and application-status/interview-scheduled emails (added an optional
+`applicationId` param, threaded through its 4 call sites) — claimed atomically via a unique-constraint
+insert *before* any provider is called. Header-injection guard (CRLF stripped from to/subject/from).
+
+New `POST /api/email/send` — admin-only, rate-limited, whitelisted-`emailType`-only (never accepts raw
+`to`/`subject`/`html`, which would make it an open relay) — a real callable entry point for out-of-process
+use, explicitly NOT what the ~40 existing in-process call sites use (those keep calling `sendXEmail()`
+directly, unchanged).
+
+New `src/lib/__tests__/email.test.ts` + `email-send-route.test.ts` (12 tests — provider fallback,
+idempotency dedup, credential-leak check, route auth/rate-limit/validation) — first test file to ever touch
+`email.ts`. Full suite: **187/187 passing** (175 existing + 12 new). New migration
+(`20260812092428_add_email_log`, purely additive) generated via `prisma migrate diff` + hand-assembled
+migration file (this repo's `migrate dev` doesn't work non-interactively) and applied to this machine's
+local dev DB — which turned out to need its own one-time `prisma migrate resolve --applied 0_baseline`
+first (its `_prisma_migrations` history table had never been baselined, even though the real schema was
+already present) — **confirmed safe to do** by checking row counts first (0 users/opportunities/admins,
+so this is a separate empty dev DB, not production). Full production build clean.
+
+**Manual steps only the user can do (not attempted here)**:
+- Verify a sending domain/identity in SES (DNS records, same DKIM dance as Resend/Zoho/Brevo before it).
+- **Request SES production access** before this goes live — new SES accounts start in a sandbox restricted
+  to verified recipient addresses only; skipping this is the single biggest "works in testing, breaks for
+  real users" risk here.
+- Add `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`/`AWS_REGION` to Vercel's env vars.
+- Update the SPF record to include SES's sending source (`include:amazonses.com`) alongside the existing
+  Resend/Zoho includes.
+- Decide whether to keep `RESEND_API_KEY` set in production (recommended, it's the fallback) or remove it.
+
+**Not pushed to `main` yet** — sitting on `dev` as of this note (`4fc4bb7`), on top of everything through
+Round 21.
+
 ## Round 21: actually ran the Playwright suite, caught and fixed a real CSP regression from Round 19, merged `dev` → `main`
 
 User asked to "cover" (actually run) the E2E suite that every round since 19 had only talked about
