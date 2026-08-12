@@ -1,6 +1,13 @@
 "use client";
 import { useEffect } from "react";
 import * as Sentry from "@sentry/nextjs";
+// This replaces the root layout entirely (see comment below), so it never
+// goes through layout.tsx's own "@/styles/globals.css" import — imported
+// directly here instead. Previously used raw style={{}} attributes with the
+// same static values Tailwind classes below now express, because this file
+// couldn't otherwise be sure any stylesheet was loaded; importing globals.css
+// directly removes that assumption and lets style-src drop 'unsafe-inline'.
+import "@/styles/globals.css";
 
 // Next.js convention: catches a crash in the ROOT layout itself (rare —
 // error.tsx handles everything else). Because this replaces the root layout
@@ -18,16 +25,16 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
 
   return (
     <html lang="en">
-      <body style={{ margin: 0, fontFamily: "-apple-system, sans-serif", background: "#FAFAF8" }}>
-        <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
-          <div style={{ maxWidth: 440, textAlign: "center" }}>
-            <h1 style={{ fontSize: 24, fontWeight: 600, color: "#12203B", marginBottom: 8 }}>Something went wrong</h1>
-            <p style={{ color: "#6b6b66", fontSize: 15, marginBottom: 24 }}>
+      <body className="m-0 [font-family:-apple-system,sans-serif] bg-paper">
+        <div className="min-h-screen flex items-center justify-center p-4">
+          <div className="max-w-[440px] text-center">
+            <h1 className="text-2xl font-semibold text-ink mb-2">Something went wrong</h1>
+            <p className="text-[#6b6b66] text-[15px] mb-6">
               A serious error occurred loading the page. Please try again.
             </p>
             <button
               onClick={reset}
-              style={{ background: "#F0A202", color: "#12203B", fontWeight: 600, fontSize: 14, padding: "12px 24px", borderRadius: 12, border: "none", cursor: "pointer" }}
+              className="bg-gold text-ink font-semibold text-sm px-6 py-3 rounded-xl border-none cursor-pointer"
             >
               Try again
             </button>

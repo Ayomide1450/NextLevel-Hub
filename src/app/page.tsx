@@ -88,6 +88,7 @@ export default async function LandingPage() {
   // deadline as a string, which would crash the .getTime() calls below.
   const realOpportunities = realOpportunitiesRaw.map((o) => ({ ...o, deadline: o.deadline ? new Date(o.deadline) : null }));
   const heroRows = realOpportunities.map((o) => ({
+    id: o.id,
     dest: o.title,
     org: `${o.organization} · ${o.country || (o.remote ? "Remote" : "")}`,
     type: CATEGORY_DISPLAY[o.category] ?? o.category,

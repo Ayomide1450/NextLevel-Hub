@@ -30,24 +30,27 @@ const DEVICE_COOKIE_MAX_AGE = 365 * 24 * 60 * 60; // 1 year
 // second part is what lets Next.js detect the nonce and stamp it onto its
 // own framework-injected inline scripts (RSC hydration payloads) automatically,
 // documented at https://nextjs.org/docs/app/building-your-application/configuring/content-security-policy.
-// style-src keeps 'unsafe-inline' deliberately — nonces only cover <style>
-// elements, not the style="" attribute on individual elements, which is what
-// React's `style={{...}}` prop renders as. Most of this app's inline styles
-// were static values (moved to plain CSS classes instead — see the
-// "Static decorative styles" block in globals.css) but a handful are
-// genuinely data-driven and still use style={{}}: progress-bar widths
-// (ApplicantRow.tsx, interview report page, recruiter analytics funnel) and
-// FadeInSection's transitionDelay. Splitting `style-src-attr` out from
-// `style-src` to scope 'unsafe-inline' down to *just* attributes (leaving
-// <style>/<link> blocked) looks like the obvious fix but ISN'T safe here —
-// confirmed against MDN that Safari doesn't implement style-src-attr/
-// style-src-elem at all, so it silently falls back to enforcing the stricter
-// style-src for attributes too, which would break every one of those
-// data-driven styles specifically for Safari/iOS users. Actually removing
-// 'unsafe-inline' requires threading the nonce down into those client
-// components and rendering nonce'd <style> blocks instead — real, bounded
-// work, but needs cross-browser verification before shipping, not a
-// same-turn change.
+// style-src now carries a nonce instead of 'unsafe-inline'. The remaining
+// genuinely data-driven values that used to be a raw style={{}} attribute —
+// progress-bar widths (ApplicantRow.tsx, interview report page, recruiter
+// analytics funnel) and FadeInSection's transitionDelay — were rewritten to
+// render a scoped `<style nonce={nonce}>` tag targeting a data-* attribute
+// selector instead (see NonceProvider.tsx and each of those files' own
+// comments). `<style>` nonces are consistently supported cross-browser,
+// unlike the `style-src-attr`/`style-src-elem` split directives (confirmed
+// against MDN that Safari doesn't implement either, so it silently falls
+// back to enforcing the stricter blanket style-src for attributes too —
+// which is exactly why this app doesn't rely on that split). The static
+// html-tag font variables that used to need style={{}} were moved to
+// globals.css's :root instead (see that file). Framer Motion's own runtime
+// animations (ParallaxHeroBoard's scroll-linked MotionValue, DeparturesBoard's
+// row-reorder, Stagger, MotionTap, etc.) are unaffected: Motion drives
+// transform/opacity through the Web Animations API / direct CSSOM property
+// assignment, neither of which CSP's style-src governs — only the literal
+// style="" attribute and <style>/<link> elements are — confirmed live via a
+// full nonce-enforced walkthrough of every animated surface in the app
+// (homepage hero/parallax/testimonials, DeparturesBoard, admin team chat)
+// with zero CSP violations reported to /api/csp-report.
 function buildCspHeader(nonce: string) {
   const isDev = process.env.NODE_ENV !== "production";
   // Computed from whatever Sentry DSN is actually configured instead of a
@@ -67,8 +70,16 @@ function buildCspHeader(nonce: string) {
     // frame-src for the comment popover, and style-src/font-src for its UI.
     // Harmless to allow in production too since Vercel only injects the
     // widget on preview deployments.
-    `script-src 'self' 'nonce-${nonce}'${isDev ? " 'unsafe-eval'" : ""} https://challenges.cloudflare.com https://static.cloudflareinsights.com https://us-assets.i.posthog.com https://vercel.live`,
-    "style-src 'self' 'unsafe-inline' https://vercel.live",
+    // 'report-sample' on both directives asks the browser to include a
+    // truncated (~40 char) snippet of the actual blocked content in the
+    // violation report sent to /api/csp-report — without it, reports only
+    // say *that* something was blocked, not *what*, which made a real
+    // style-src violation genuinely hard to track down this round (a
+    // source-file of just "http://.../:1" with no other detail). Standard,
+    // non-weakening CSP keyword — doesn't relax enforcement, just enriches
+    // the report.
+    `script-src 'self' 'nonce-${nonce}' 'report-sample'${isDev ? " 'unsafe-eval'" : ""} https://challenges.cloudflare.com https://static.cloudflareinsights.com https://us-assets.i.posthog.com https://vercel.live`,
+    `style-src 'self' 'nonce-${nonce}' 'report-sample' https://vercel.live`,
     "img-src 'self' https: data:",
     "font-src 'self' data: https://vercel.live",
     // https://challenges.cloudflare.com is Turnstile's own challenge-platform

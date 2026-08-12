@@ -1,7 +1,8 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useId } from "react";
 import { useParams } from "next/navigation";
 import { ChevronDown, Trophy, TrendingDown, Lightbulb, BookOpen, Briefcase } from "lucide-react";
+import { useNonce } from "@/components/NonceProvider";
 
 type SubScores = {
   contentRelevance: number;
@@ -59,6 +60,10 @@ export default function InterviewReportPage() {
   const [session, setSession] = useState<Session | null>(null);
   const [error, setError] = useState("");
   const [showTranscript, setShowTranscript] = useState(false);
+  const nonce = useNonce();
+  // Same nonce'd-<style> pattern as ApplicantRow's ScreeningReportCard —
+  // see that file's comment.
+  const pageId = useId().replace(/[^a-zA-Z0-9]/g, "");
 
   useEffect(() => {
     fetch(`/api/interviews/${params.id}`)
@@ -118,7 +123,8 @@ export default function InterviewReportPage() {
                 <span className={`font-mono font-semibold ${scoreTone(report.subScores[key])}`}>{report.subScores[key]}</span>
               </div>
               <div className="h-1.5 bg-muted rounded-full overflow-hidden">
-                <div className={`h-full rounded-full ${barTone(report.subScores[key])}`} style={{ width: `${report.subScores[key]}%` }} />
+                <style nonce={nonce}>{`[data-bar-id="${pageId}-${key}"]{width:${report.subScores[key]}%}`}</style>
+                <div data-bar-id={`${pageId}-${key}`} className={`h-full rounded-full ${barTone(report.subScores[key])}`} />
               </div>
             </div>
           ))}

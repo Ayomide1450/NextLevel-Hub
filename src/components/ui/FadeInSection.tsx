@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { useNonce } from "@/components/NonceProvider";
 
 /**
  * Wraps any content in a scroll-triggered fade-in-up reveal, using
@@ -19,6 +20,14 @@ export default function FadeInSection({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
+  const nonce = useNonce();
+  // transitionDelay is per-instance and data-driven (the `delayMs` prop),
+  // so it can't be a static CSS class — rendered as a scoped nonce'd
+  // <style> tag instead of a style="" attribute, which is what lets
+  // src/proxy.ts's style-src drop 'unsafe-inline'. useId() gives a stable,
+  // collision-free id across re-renders; sanitized because useId() includes
+  // colons, which aren't valid in a bare CSS attribute-selector token.
+  const safeId = useId().replace(/[^a-zA-Z0-9]/g, "");
 
   useEffect(() => {
     const el = ref.current;
@@ -37,12 +46,15 @@ export default function FadeInSection({
   }, []);
 
   return (
-    <div
-      ref={ref}
-      className={`${visible ? "reveal-visible" : "reveal-init"} ${className}`}
-      style={{ transitionDelay: visible ? `${delayMs}ms` : "0ms" }}
-    >
-      {children}
-    </div>
+    <>
+      <style nonce={nonce}>{`[data-fade-id="${safeId}"]{transition-delay:${visible ? delayMs : 0}ms}`}</style>
+      <div
+        ref={ref}
+        data-fade-id={safeId}
+        className={`${visible ? "reveal-visible" : "reveal-init"} ${className}`}
+      >
+        {children}
+      </div>
+    </>
   );
 }

@@ -4,6 +4,13 @@ import { motion, useReducedMotion, type Variants } from "framer-motion";
 import LiveClock from "./LiveClock";
 
 type Row = {
+  // Optional — real opportunities carry their DB id (see page.tsx/dashboard/page.tsx),
+  // used as the React key so the hero variant's row-reorder animation can't
+  // collide on two opportunities that happen to share a title (`dest`,
+  // the old key, had no uniqueness guarantee against the live query). Falls
+  // back to `dest` for AuthShell's hand-authored decorative rows, which have
+  // no backing id and are hardcoded distinct anyway.
+  id?: string;
   dest: string;
   org: string;
   type: string;
@@ -37,7 +44,7 @@ function BoardTable({ rows, reduceMotion }: { rows: Row[]; reduceMotion: boolean
         const s = statusStyles[row.status];
         return (
           <motion.div
-            key={row.dest}
+            key={row.id ?? row.dest}
             layout={!reduceMotion}
             variants={reduceMotion ? undefined : rowVariants}
             className="grid grid-cols-[2fr_1fr_1fr] sm:grid-cols-[2.2fr_1.1fr_.9fr_1fr] gap-2.5 py-3 px-1 items-center border-b border-white/[0.07] last:border-none"
@@ -99,13 +106,8 @@ export default function DeparturesBoard({
   const board = (
     <div
       className={`bg-ink rounded-[20px] p-5 pb-4 text-white ${
-        variant === "hero" ? "" : "shadow-[0_30px_60px_-30px_rgba(18,32,59,0.55)]"
+        variant === "hero" ? "departures-board-hero-clip" : "shadow-[0_30px_60px_-30px_rgba(18,32,59,0.55)]"
       }`}
-      style={
-        variant === "hero"
-          ? { clipPath: "polygon(0% 0%, 6% 0%, 8% 4%, 92% 4%, 94% 0%, 100% 0%, 100% 96%, 94% 96%, 92% 100%, 8% 100%, 6% 96%, 0% 96%)" }
-          : undefined
-      }
     >
       <div className="flex items-center justify-between pb-3.5 border-b border-white/10 mb-1.5">
         <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold">{title}</span>
@@ -130,7 +132,15 @@ export default function DeparturesBoard({
 
   return (
     <div
-      className="relative"
+      className="relative rounded-[20px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold"
+      // WCAG 2.2.2 (pause/stop/hide) needs a keyboard path to this same pause,
+      // not just hover — tabIndex makes the wrapper itself focusable (it has
+      // no other focusable descendant; the board's rows are plain text) so
+      // Tab can reach onFocus/onBlur the same way a mouse reaches
+      // onMouseEnter/onMouseLeave.
+      tabIndex={0}
+      role="group"
+      aria-label={`${title} — live updating list, auto-reorders every few seconds; focus or hover to pause`}
       onMouseEnter={() => { pausedRef.current = true; }}
       onMouseLeave={() => { pausedRef.current = false; }}
       onFocus={() => { pausedRef.current = true; }}

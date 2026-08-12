@@ -100,6 +100,7 @@ export default async function DashboardPage() {
   const recommendedRows = recommended.map((o) => {
     const days = daysUntil(o.deadline);
     return {
+      id: o.id,
       dest: o.title,
       org: `${o.organization}${o.country ? ` · ${o.country}` : o.remote ? " · Remote" : ""}`,
       type: o.category.replace("_", " "),

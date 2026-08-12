@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ChevronDown, CalendarClock, Sparkles, Check } from "lucide-react";
@@ -12,6 +12,7 @@ import { formatSalaryRange } from "@/lib/salary";
 import { pipelineStatusLabel } from "./pipeline";
 import { titleCase } from "@/lib/format-enum";
 import type { InterviewReport } from "@/lib/voice-interview-ai";
+import { useNonce } from "@/components/NonceProvider";
 
 const STATUSES = ["APPLIED", "UNDER_REVIEW", "SHORTLISTED", "SCREENING", "ASSESSMENT", "INTERVIEW", "FINAL_INTERVIEW", "REFERENCE_CHECK", "OFFER", "ACCEPTED", "REJECTED"];
 const NOTIFIABLE = ["INTERVIEW", "FINAL_INTERVIEW", "OFFER", "REJECTED"];
@@ -55,6 +56,13 @@ function initials(name: string) {
 // so this renders the same report data inline on the applicant's card
 // instead of linking out to a page they'd never be able to open.
 function ScreeningReportCard({ overallScore, report }: { overallScore: number | null; report: InterviewReport }) {
+  const nonce = useNonce();
+  // Bar widths are data-driven (the candidate's actual score), so they can't
+  // be a static CSS class — a nonce'd <style> tag replaces the old style=""
+  // attribute (see FadeInSection.tsx for the same pattern and why). One
+  // useId() per card instance, combined with each subscore's own key, keeps
+  // selectors unique even when several applicant cards render at once.
+  const cardId = useId().replace(/[^a-zA-Z0-9]/g, "");
   return (
     <div className="bg-white border border-line rounded-xl p-3.5">
       <div className="flex items-center justify-between mb-2.5">
@@ -71,7 +79,8 @@ function ScreeningReportCard({ overallScore, report }: { overallScore: number | 
               <span className={`font-mono font-semibold ${scoreTone(report.subScores[key])}`}>{report.subScores[key]}</span>
             </div>
             <div className="h-1 bg-muted rounded-full overflow-hidden">
-              <div className={`h-full rounded-full ${barTone(report.subScores[key])}`} style={{ width: `${report.subScores[key]}%` }} />
+              <style nonce={nonce}>{`[data-bar-id="${cardId}-${key}"]{width:${report.subScores[key]}%}`}</style>
+              <div data-bar-id={`${cardId}-${key}`} className={`h-full rounded-full ${barTone(report.subScores[key])}`} />
             </div>
           </div>
         ))}
