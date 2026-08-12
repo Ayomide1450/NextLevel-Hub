@@ -1,0 +1,33 @@
+name: One-time - check/seed admin invites against production
+
+# Companion to one-time-baseline-resolve.yml. Local `vercel env pull` has
+# repeatedly failed to produce a working DATABASE_URL for ad-hoc scripts
+# against production (suspected cause: the variable is marked "Sensitive" in
+# Vercel, which makes it write-only — the CLI cannot retrieve its real
+# value). GitHub Actions' `production-db` environment secrets are a
+# separately-configured, proven-working path (used successfully by both
+# prod-schema-push.yml and one-time-baseline-resolve.yml already), so this
+# runs prisma/seed-admin-invites.ts the same way: read-only if admins already
+# have unexpired invites, otherwise prints one fresh invite link per existing
+# admin. Safe to leave in the repo — reruns are idempotent (an admin with an
+# already-valid invite gets skipped, see seed-admin-invites.ts).
+on:
+  workflow_dispatch: {}
+
+jobs:
+  check-admins:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: production-db
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+      - run: npm ci
+      - name: Run seed-admin-invites against production
+        env:
+          DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+          DIRECT_URL: ${{ secrets.PROD_DIRECT_URL }}
+        run: npx tsx prisma/seed-admin-invites.ts
