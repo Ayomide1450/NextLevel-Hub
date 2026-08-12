@@ -49,3 +49,8 @@ export async function deleteTestUser(email: string): Promise<void> {
 export async function deleteTestOpportunity(id: string): Promise<void> {
   await prisma.opportunity.deleteMany({ where: { id } });
 }
+
+/** AdminUser has no cascading relations of its own (see schema.prisma's comment on why ChannelMessage etc. reference admins by plain string, not FK) — a plain delete is enough. */
+export async function deleteTestAdmin(email: string): Promise<void> {
+  await prisma.adminUser.deleteMany({ where: { email } });
+}
