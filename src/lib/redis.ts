@@ -13,8 +13,45 @@ export function isRedisConfigured(): boolean {
   return Boolean(REDIS_URL && REDIS_TOKEN);
 }
 
+// In-process circuit breaker. Root cause of Upstash's intermittent
+// unreachability is still undiagnosed (needs Upstash's own dashboard,
+// not visible from here) — this doesn't fix that, but it caps the damage
+// while it's happening. Without it, a real outage means EVERY request on
+// the hottest path in the app (proxy.ts's maintenance check, which runs on
+// every single page load) still pays the full 1500ms timeout before
+// falling back — during a sustained outage that's 1.5s of pure tax on
+// every page load, compounding the exact problem the 8s→1.5s timeout cut
+// in the first place. After 3 consecutive failures, skip the network call
+// entirely for a short cooldown and fail straight to null (the same
+// fallback callers already handle) instead of dialing out again. Module-
+// scoped state resets on a cold start — fine, since Fluid Compute reuses
+// warm instances, so this still meaningfully helps within an instance's
+// life, and a cold start is exactly when you'd want to give Redis a fresh
+// chance anyway.
+const FAILURE_THRESHOLD = 3;
+const CIRCUIT_COOLDOWN_MS = 10_000;
+let consecutiveFailures = 0;
+let circuitOpenUntil = 0;
+
+async function logRedisOutageOnce(): Promise<void> {
+  // logError() does a Prisma write (+ AI analysis + a throttled email) per
+  // call — fine for one-off errors, but calling it on every skipped request
+  // during a sustained outage would itself hammer the DB with thousands of
+  // rows and turn a Redis outage into a Postgres load problem too. Only
+  // logged once per circuit-open transition, not once per failed command.
+  try {
+    const { logError } = await import("@/lib/error-log");
+    await logError("redis-circuit-open", new Error(`Redis unreachable — ${FAILURE_THRESHOLD} consecutive failures, pausing calls for ${CIRCUIT_COOLDOWN_MS}ms`));
+  } catch {
+    // Never let observability itself become another failure mode.
+  }
+}
+
 async function redisCommand<T = unknown>(command: (string | number)[]): Promise<T | null> {
   if (!isRedisConfigured()) return null;
+
+  if (Date.now() < circuitOpenUntil) return null; // fail fast, known-bad window
+
   try {
     const res = await fetch(REDIS_URL!, {
       method: "POST",
@@ -34,13 +71,19 @@ async function redisCommand<T = unknown>(command: (string | number)[]): Promise<
       // just no longer an 8x tax on top of a real outage.
       signal: AbortSignal.timeout(1500),
     });
-    if (!res.ok) return null;
+    if (!res.ok) throw new Error(`Upstash REST returned ${res.status}`);
+    consecutiveFailures = 0;
     const data = await res.json();
     return data.result ?? null;
   } catch (err) {
     // Redis being briefly unreachable should degrade to "no cache," never
     // break the page — callers always have a real-data fallback path.
     console.error("Redis command failed:", err);
+    consecutiveFailures += 1;
+    if (consecutiveFailures >= FAILURE_THRESHOLD && Date.now() >= circuitOpenUntil) {
+      circuitOpenUntil = Date.now() + CIRCUIT_COOLDOWN_MS;
+      logRedisOutageOnce();
+    }
     return null;
   }
 }

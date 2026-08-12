@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import ClientRedirect from "@/components/ClientRedirect";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import VerifyCompanyForm from "./VerifyCompanyForm";
@@ -8,14 +8,14 @@ import VerifyCompanyForm from "./VerifyCompanyForm";
 // not itself be gated by that same layout, or it becomes an infinite loop.
 export default async function VerifyCompanyPage() {
   const session = await auth();
-  if (!session?.user?.id) redirect("/recruiter/login");
+  if (!session?.user?.id) return <ClientRedirect to="/recruiter/login" />;
 
   const user = await prisma.user.findUnique({
     where: { id: session.user.id },
     select: { role: true, name: true, profile: { select: { verificationStatus: true, companyRegDocUrl: true, company: true } } },
   });
-  if (!user || user.role !== "RECRUITER") redirect("/app/dashboard");
-  if (user.profile?.verificationStatus === "APPROVED") redirect("/recruiter/dashboard");
+  if (!user || user.role !== "RECRUITER") return <ClientRedirect to="/app/dashboard" />;
+  if (user.profile?.verificationStatus === "APPROVED") return <ClientRedirect to="/recruiter/dashboard" />;
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-paper px-4">

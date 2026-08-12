@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import ClientRedirect from "@/components/ClientRedirect";
 import AppShellClient from "@/components/layout/AppShellClient";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
@@ -19,10 +19,10 @@ import { prisma } from "@/lib/prisma";
 // missed shouldn't still render the customer app shell for a recruiter.
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const userId = await getVerifiedUserId();
-  if (!userId) redirect("/login");
+  if (!userId) return <ClientRedirect to="/login" />;
 
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
-  if (user?.role === "RECRUITER") redirect("/recruiter/dashboard");
+  if (user?.role === "RECRUITER") return <ClientRedirect to="/recruiter/dashboard" />;
 
   return <AppShellClient>{children}</AppShellClient>;
 }

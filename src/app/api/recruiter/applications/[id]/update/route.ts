@@ -4,6 +4,7 @@ import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { sendApplicationStatusEmail } from "@/lib/email";
 import { notifyApplicationStatusChanged } from "@/lib/application-notify";
 import { recordApplicationEvent } from "@/lib/application-events";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 const VALID_STATUSES = ["INTERESTED", "PREPARING", "APPLIED", "UNDER_REVIEW", "SHORTLISTED", "SCREENING", "ASSESSMENT", "INTERVIEW", "FINAL_INTERVIEW", "REFERENCE_CHECK", "OFFER", "REJECTED", "ACCEPTED"];
 const NOTIFIABLE_STATUSES = ["INTERVIEW", "FINAL_INTERVIEW", "OFFER", "REJECTED"] as const;
@@ -20,6 +21,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!application) return NextResponse.json({ error: "Not found" }, { status: 404 });
   if (application.opportunity.submittedBy !== userId) {
     return NextResponse.json({ error: "Forbidden — you can only manage applicants for your own postings." }, { status: 403 });
+  }
+
+  const { allowed, retryAfterMs } = await checkRateLimit(`app-update:${userId}`, 60, 10 * 60_000);
+  if (!allowed) {
+    return NextResponse.json({ error: "You're updating too quickly — slow down a bit.", retryAfterMs }, { status: 429 });
   }
 
   const { status, recruiterNotes, candidateMessage, interviewScore, tags } = await request.json();

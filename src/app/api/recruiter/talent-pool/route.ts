@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 // GET /api/recruiter/talent-pool — this recruiter's saved candidates
 export async function GET() {
@@ -32,6 +33,11 @@ export async function GET() {
 export async function POST(request: Request) {
   const userId = await getVerifiedUserId();
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const { allowed, retryAfterMs } = await checkRateLimit(`talent-pool-add:${userId}`, 30, 10 * 60_000);
+  if (!allowed) {
+    return NextResponse.json({ error: "You're saving candidates too quickly — slow down a bit.", retryAfterMs }, { status: 429 });
+  }
 
   const { candidateUserId, note } = await request.json().catch(() => ({}));
   if (!candidateUserId) return NextResponse.json({ error: "candidateUserId is required" }, { status: 400 });

@@ -7,6 +7,7 @@ import { FileValidationError } from "@/lib/file-signature";
 import { notifyAllAdmins } from "@/lib/admin-notify";
 import { isSafeHttpUrl } from "@/lib/validate-url";
 import { escapeHtml } from "@/lib/html-escape";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 const MAX_SIZE = 5 * 1024 * 1024;
 const ALLOWED_TYPES = ["application/pdf", "image/jpeg", "image/png"];
@@ -14,13 +15,21 @@ const ALLOWED_TYPES = ["application/pdf", "image/jpeg", "image/png"];
 // POST /api/recruiter/verify-company — multipart/form-data with a "file"
 // field (the CAC registration document). Reuses the same storage upload
 // path used for resumes — same bucket, same per-user isolation, just a
-// different document type going through it.
+// different document type going through it. Not gated behind
+// verificationStatus === "APPROVED" — this route IS how a recruiter becomes
+// APPROVED, so that would be circular. Rate-limited instead (file upload +
+// admin-notify email per call, cheap to spam otherwise).
 export async function POST(request: Request) {
   const userId = await getVerifiedUserId();
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, name: true, email: true } });
   if (!user || user.role !== "RECRUITER") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
+  const { allowed, retryAfterMs } = await checkRateLimit(`verify-company:${userId}`, 5, 60 * 60_000);
+  if (!allowed) {
+    return NextResponse.json({ error: "Too many submissions — slow down a bit.", retryAfterMs }, { status: 429 });
+  }
 
   if (!isStorageConfigured()) {
     return NextResponse.json({ error: "File uploads aren't configured yet." }, { status: 503 });

@@ -1,12 +1,20 @@
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
+import { headers } from "next/headers";
 import { buildFunnel, averageTimeToHireDays } from "@/lib/hiring-metrics";
 import StatCard from "@/components/ui/StatCard";
 import { opportunityStatusLabel } from "@/lib/opportunity-status-labels";
 
 export default async function RecruiterAnalyticsPage() {
   const session = await auth();
+  // Funnel bar widths are data-driven — rendered as a nonce'd <style> tag
+  // instead of a style="" attribute, same pattern as ApplicantRow's
+  // ScreeningReportCard (see that file's comment for the full reasoning).
+  // A Server Component can read the nonce straight off headers() rather
+  // than going through NonceProvider, which exists only for Client
+  // Components that can't call headers() themselves.
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   const [listings, applications] = session?.user?.id
     ? await Promise.all([
         prisma.opportunity.findMany({
@@ -54,9 +62,10 @@ export default async function RecruiterAnalyticsPage() {
               <div key={stage.key} className="flex items-center gap-3">
                 <span className="w-28 flex-shrink-0 text-xs text-ink/60 truncate" title={stage.label}>{stage.label}</span>
                 <div className="flex-1 h-5 bg-muted rounded-full overflow-hidden">
+                  <style nonce={nonce}>{`[data-funnel-bar="${stage.key.replace(/[^a-zA-Z0-9]/g, "")}"]{width:${(stage.count / funnelMax) * 100}%}`}</style>
                   <div
+                    data-funnel-bar={stage.key.replace(/[^a-zA-Z0-9]/g, "")}
                     className="h-full bg-teal rounded-full transition-all"
-                    style={{ width: `${(stage.count / funnelMax) * 100}%` }}
                   />
                 </div>
                 <span className="w-8 flex-shrink-0 text-right font-mono text-xs font-semibold text-ink">{stage.count}</span>

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import ClientRedirect from "@/components/ClientRedirect";
 import { prisma } from "@/lib/prisma";
 import { formatDateOnly } from "@/lib/format";
 import { getVerifiedAdmin } from "@/lib/admin-session";
@@ -30,7 +30,7 @@ export default async function AdminOpportunitiesPage({
   // opportunity-reports already do, instead of relying solely on the
   // middleware's JWT-level accountType check.
   const admin = await getVerifiedAdmin("STAFF");
-  if (!admin) redirect("/admin");
+  if (!admin) return <ClientRedirect to="/admin" />;
 
   const { page } = await searchParams;
   const currentPage = Math.max(1, parseInt(page || "1", 10) || 1);

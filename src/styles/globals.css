@@ -6,6 +6,12 @@
   --ink: #12203B;
   --paper: #FAFAF8;
   --gold: #F0A202;
+  /* Previously set via an inline style={{}} attribute on <html> in layout.tsx —
+     moved here so that attribute-level inline style disappears entirely, one
+     fewer thing style-src 'unsafe-inline' had to cover. Values unchanged. */
+  --font-display: 'Space Grotesk', -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --font-body: 'Inter', -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --font-mono: 'IBM Plex Mono', 'SF Mono', Consolas, monospace;
 }
 
 body {
@@ -118,6 +124,9 @@ body {
 .testimonial-fade-mask {
   mask-image: linear-gradient(to right, transparent, black 5%, black 95%, transparent);
   -webkit-mask-image: linear-gradient(to right, transparent, black 5%, black 95%, transparent);
+}
+.departures-board-hero-clip {
+  clip-path: polygon(0% 0%, 6% 0%, 8% 4%, 92% 4%, 94% 0%, 100% 0%, 100% 96%, 94% 96%, 92% 100%, 8% 100%, 6% 96%, 0% 96%);
 }
 
 /* A real, distinctive focus language for every text input/textarea/select in

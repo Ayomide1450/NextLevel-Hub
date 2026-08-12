@@ -32,7 +32,7 @@ function TestimonialCard({ t }: { t: Testimonial }) {
             <span className="font-semibold text-ink text-sm truncate">{t.who}</span>
             {t.verified && <BadgeCheck size={14} className="text-teal shrink-0" />}
           </div>
-          <div className="text-ink/50 text-xs truncate">{t.role}</div>
+          <div className="text-ink/75 text-xs font-medium truncate">{t.role}</div>
         </div>
       </div>
     </div>

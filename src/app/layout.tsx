@@ -12,6 +12,7 @@ import "@fontsource/ibm-plex-mono/400.css";
 import "@fontsource/ibm-plex-mono/500.css";
 import "@fontsource/ibm-plex-mono/600.css";
 import SessionProviderWrapper from "@/components/SessionProviderWrapper";
+import { NonceProvider } from "@/components/NonceProvider";
 import SkipToContent from "@/components/SkipToContent";
 import HelpWidget from "@/components/HelpWidget";
 import OfflineBanner from "@/components/OfflineBanner";
@@ -27,11 +28,8 @@ import SessionReplayRecorder from "@/components/SessionReplayRecorder";
 // now ship as static assets inside node_modules via npm — downloaded once via
 // npm (which reaches the npm registry fine), not fetched live from
 // fonts.googleapis.com on every dev/build (which was timing out repeatedly).
-const fontStyle = {
-  "--font-display": "'Space Grotesk', -apple-system, 'Segoe UI', Roboto, Arial, sans-serif",
-  "--font-body": "'Inter', -apple-system, 'Segoe UI', Roboto, Arial, sans-serif",
-  "--font-mono": "'IBM Plex Mono', 'SF Mono', Consolas, monospace",
-} as React.CSSProperties;
+// The --font-* custom properties themselves now live in globals.css's :root
+// instead of an inline style={{}} here — see that file's comment.
 
 export const metadata = {
   metadataBase: new URL("https://www.nextlevelhub.xyz"),
@@ -83,25 +81,27 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // getOrSetCache (5-10 min TTLs on the Prisma queries themselves) — so a
   // dynamic page render still doesn't mean a database hit on every request,
   // it just means genuinely fresh data instead of a stale snapshot.
-  await headers();
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
 
   return (
-    <html lang="en" style={fontStyle}>
+    <html lang="en">
       <body className="font-body bg-paper text-ink antialiased">
-        <SkipToContent />
-        <Suspense fallback={null}>
-          <PostHogPageView />
-        </Suspense>
-        <SessionReplayRecorder />
-        <SessionProviderWrapper>
-          <SystemStatusBanner />
-          {children}
-          <ErrorBoundary fallbackTitle="Chat support is temporarily unavailable.">
-            <HelpWidget />
-          </ErrorBoundary>
-          <OfflineBanner />
-          <CookieConsent />
-        </SessionProviderWrapper>
+        <NonceProvider nonce={nonce}>
+          <SkipToContent />
+          <Suspense fallback={null}>
+            <PostHogPageView />
+          </Suspense>
+          <SessionReplayRecorder />
+          <SessionProviderWrapper>
+            <SystemStatusBanner />
+            {children}
+            <ErrorBoundary fallbackTitle="Chat support is temporarily unavailable.">
+              <HelpWidget />
+            </ErrorBoundary>
+            <OfflineBanner />
+            <CookieConsent />
+          </SessionProviderWrapper>
+        </NonceProvider>
       </body>
     </html>
   );

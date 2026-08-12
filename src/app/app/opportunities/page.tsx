@@ -7,9 +7,13 @@ import OpportunityGridCard from "@/components/ui/OpportunityGridCard";
 import OpportunityFilters from "@/components/ui/OpportunityFilters";
 import LiveSearchInput from "@/components/ui/LiveSearchInput";
 import SaveSearchButton from "@/components/ui/SaveSearchButton";
+import Pagination from "@/components/ui/Pagination";
 import { semanticSearchOpportunities } from "@/lib/vector-search";
 import { categoryLabels } from "@/lib/opportunity-category-labels";
 import { formatSalaryRange } from "@/lib/salary";
+import { getOrSetCache, CACHE_KEYS, CACHE_TTL } from "@/lib/cache";
+
+const PAGE_SIZE = 24;
 
 // Real `country` data is crawled/AI-sourced free text, not a clean enum —
 // duplicates differing only by whitespace/casing ("Nigeria " vs "Nigeria",
@@ -42,11 +46,12 @@ async function getCountryOptions(): Promise<{ label: string; variants: string[] 
 export default async function OpportunitiesSearchPage({
   searchParams,
 }: {
-  searchParams: Promise<{ category?: string; q?: string; country?: string; remote?: string; sort?: string }>;
+  searchParams: Promise<{ category?: string; q?: string; country?: string; remote?: string; sort?: string; page?: string }>;
 }) {
-  const { category, q, country, remote, sort } = await searchParams;
+  const { category, q, country, remote, sort, page } = await searchParams;
   const session = await auth();
   const isRemote = remote === "1";
+  const currentPage = Math.max(1, parseInt(page || "1", 10) || 1);
 
   // Semantic search runs first when there's a query — falls back to the
   // original keyword `contains` matching if pgvector search isn't
@@ -62,33 +67,69 @@ export default async function OpportunitiesSearchPage({
   // substring of another (e.g. a hypothetical "Guinea" matching "Guinea-Bissau").
   const countryVariants = country ? countryOptions.find((c) => c.label === country)?.variants ?? [country] : null;
 
-  const [opportunitiesRaw, savedRows] = await Promise.all([
-    prisma.opportunity.findMany({
-      where: {
-        status: "PUBLISHED",
-        AND: [
-          { OR: [{ deadline: null }, { deadline: { gte: new Date() } }] },
-          ...(category ? [{ category: category as never }] : []),
-          ...(countryVariants ? [{ country: { in: countryVariants } }] : []),
-          ...(isRemote ? [{ remote: true }] : []),
-          ...(useSemanticResults
-            ? [{ id: { in: semanticIds } }]
-            : q
-            ? [{
-                OR: [
-                  { title: { contains: q, mode: "insensitive" as const } },
-                  { organization: { contains: q, mode: "insensitive" as const } },
-                ],
-              }]
-            : []),
-        ],
-      },
-      orderBy: useSemanticResults ? undefined : { createdAt: "desc" },
+  const where = {
+    status: "PUBLISHED" as const,
+    AND: [
+      { OR: [{ deadline: null }, { deadline: { gte: new Date() } }] },
+      ...(category ? [{ category: category as never }] : []),
+      ...(countryVariants ? [{ country: { in: countryVariants } }] : []),
+      ...(isRemote ? [{ remote: true }] : []),
+      ...(useSemanticResults
+        ? [{ id: { in: semanticIds } }]
+        : q
+        ? [{
+            OR: [
+              { title: { contains: q, mode: "insensitive" as const } },
+              { organization: { contains: q, mode: "insensitive" as const } },
+            ],
+          }]
+        : []),
+    ],
+  };
+
+  // Relevance ordering (semantic search) and "closing soon" both need the
+  // full matching set re-sorted in memory before pagination can slice a
+  // page out of it correctly — a DB-level skip/take can't express either.
+  // Everything else (default createdAt-desc / "newest") can paginate
+  // directly at the DB, which is the common case and the one that actually
+  // matters for scale.
+  const needsFullSet = useSemanticResults || sort === "closing";
+
+  const cacheKey = [
+    CACHE_KEYS.OPPORTUNITIES_BROWSE,
+    category || "",
+    q || "",
+    country || "",
+    isRemote ? "1" : "0",
+    sort || "",
+    useSemanticResults ? semanticIds.join(",") : "",
+    currentPage,
+  ].join(":");
+
+  const [{ rows: opportunitiesRawCached, total }, savedRows] = await Promise.all([
+    getOrSetCache(cacheKey, CACHE_TTL.OPPORTUNITIES_BROWSE, async () => {
+      if (needsFullSet) {
+        const all = await prisma.opportunity.findMany({ where, orderBy: useSemanticResults ? undefined : { createdAt: "desc" } });
+        return { rows: all, total: all.length };
+      }
+      const [rows, count] = await Promise.all([
+        prisma.opportunity.findMany({ where, orderBy: { createdAt: "desc" }, skip: (currentPage - 1) * PAGE_SIZE, take: PAGE_SIZE }),
+        prisma.opportunity.count({ where }),
+      ]);
+      return { rows, total: count };
     }),
     session?.user?.id
       ? prisma.savedOpportunity.findMany({ where: { userId: session.user.id }, select: { opportunityId: true } })
       : Promise.resolve([]),
   ]);
+
+  // JSON (what the cache stores) has no Date type — re-hydrate before any
+  // Date-typed field is touched below.
+  const opportunitiesRaw = opportunitiesRawCached.map((o) => ({
+    ...o,
+    deadline: o.deadline ? new Date(o.deadline) : null,
+    createdAt: new Date(o.createdAt),
+  }));
 
   let opportunities = useSemanticResults
     ? semanticIds.map((id) => opportunitiesRaw.find((o) => o.id === id)).filter((o): o is NonNullable<typeof o> => Boolean(o))
@@ -105,6 +146,14 @@ export default async function OpportunitiesSearchPage({
     });
   } else if (sort === "newest") {
     opportunities = [...opportunities].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  }
+
+  // needsFullSet branches fetched every matching row (required to sort
+  // correctly), so pagination is applied here, after sorting, instead of at
+  // the DB query above.
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  if (needsFullSet) {
+    opportunities = opportunities.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   }
 
   const savedIds = new Set(savedRows.map((s) => s.opportunityId));
@@ -170,7 +219,7 @@ export default async function OpportunitiesSearchPage({
 
       <div className="flex justify-between items-center mb-4">
         <span className="font-mono text-[13px] text-ink/65">
-          {opportunities.length} opportunit{opportunities.length === 1 ? "y" : "ies"} {q ? `matching "${q}"` : "depart soon"}
+          {total} opportunit{total === 1 ? "y" : "ies"} {q ? `matching "${q}"` : "depart soon"}
         </span>
       </div>
 
@@ -197,6 +246,8 @@ export default async function OpportunitiesSearchPage({
           ))}
         </div>
       )}
+
+      <Pagination currentPage={currentPage} totalPages={totalPages} />
     </div>
   );
 }

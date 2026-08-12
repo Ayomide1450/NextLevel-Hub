@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import ClientRedirect from "@/components/ClientRedirect";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { prisma } from "@/lib/prisma";
 import { PaymentStatus } from "@prisma/client";
@@ -37,7 +37,7 @@ export default async function AdminPaymentsPage({
   searchParams: Promise<{ q?: string; status?: string; provider?: string; page?: string }>;
 }) {
   const admin = await getVerifiedAdmin("MANAGER");
-  if (!admin) redirect("/admin");
+  if (!admin) return <ClientRedirect to="/admin" />;
 
   const { q, status, provider, page } = await searchParams;
   const currentPage = Math.max(1, parseInt(page || "1", 10) || 1);

@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import ClientRedirect from "@/components/ClientRedirect";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import { CheckCircle2, XCircle, ChevronDown } from "lucide-react";
@@ -86,7 +86,7 @@ function StatusRow({ label, ok, detail }: { label: string; ok: boolean; detail?:
 
 export default async function OpsDashboardPage() {
   const admin = await getVerifiedAdmin("MANAGER");
-  if (!admin) redirect("/admin");
+  if (!admin) return <ClientRedirect to="/admin" />;
 
   const since24h = new Date(Date.now() - DAY_MS);
   const since7d = new Date(Date.now() - 7 * DAY_MS);
@@ -223,7 +223,7 @@ export default async function OpsDashboardPage() {
         {uptimeByTarget.length === 0 ? (
           <p className="text-sm text-white/40 py-4">No check history yet — the first cron run will populate this.</p>
         ) : (
-          <div className="grid sm:grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-4">
+          <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 gap-x-4 gap-y-4">
             {uptimeByTarget.map((t) => (
               <div key={t.target} className="border-b border-white/[0.07] pb-3 last:border-none">
                 <div className="flex items-center gap-1.5 mb-1">
@@ -241,7 +241,7 @@ export default async function OpsDashboardPage() {
         )}
       </div>
 
-      <div className="grid md:grid-cols-2 gap-5 mb-8">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
         <div className="bg-white border border-line rounded-2xl p-6">
           <h2 className="text-sm font-semibold text-ink mb-1">Connections</h2>
           <StatusRow
@@ -323,7 +323,7 @@ export default async function OpsDashboardPage() {
         ))}
       </div>
 
-      <div className="grid sm:grid-cols-2 gap-4 mb-8">
+      <div className="grid grid-cols-2 gap-4 mb-8">
         <StatCard label="Locked accounts right now" value={String(lockedAccountsCount)} />
         <StatCard label="Rate-limit hits (24h)" value={String(rateLimitEvents24h)} />
       </div>

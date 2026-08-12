@@ -14,3 +14,15 @@ node_modules/
 # Agent skills (installed via `npx skills add`)
 .agents/
 .claude/skills/
+.superpowers/
+.github/skills/
+skills-lock.json
+
+# impeccable skill's own generated state/config (tool-managed, not hand-authored docs)
+.impeccable/
+DESIGN.md
+PRODUCT.md
+
+# Regenerated report deliverables (rebuilt from committed audit .md sources, not source themselves)
+*.pdf
+NextLevel-Hub-Zoho-Reply-Template.html

@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import ClientRedirect from "@/components/ClientRedirect";
 import AdminShellClient from "@/components/layout/AdminShellClient";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 
@@ -20,7 +20,7 @@ import { getVerifiedAdmin } from "@/lib/admin-session";
 // only enforcement for now; revisit once the redirect() issue is fixed.
 export default async function AdminDashboardLayout({ children }: { children: React.ReactNode }) {
   const admin = await getVerifiedAdmin();
-  if (!admin) redirect("/admin/login");
+  if (!admin) return <ClientRedirect to="/admin/login" />;
 
   return <AdminShellClient role={admin.role} hasProfilePhoto={!!admin.image}>{children}</AdminShellClient>;
 }

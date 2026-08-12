@@ -6,6 +6,7 @@ import { startInterview } from "@/lib/voice-interview-ai";
 import { sendScreeningInterviewInviteEmail } from "@/lib/email";
 import { notifyScreeningRequested } from "@/lib/application-notify";
 import { logError } from "@/lib/error-log";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 export const maxDuration = 60;
 
@@ -38,6 +39,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   }
   if (application.screeningSessions.length > 0) {
     return NextResponse.json({ error: "A screening interview is already pending for this candidate." }, { status: 400 });
+  }
+
+  const { allowed, retryAfterMs } = await checkRateLimit(`app-request-screening:${recruiterId}`, 10, 10 * 60_000);
+  if (!allowed) {
+    return NextResponse.json({ error: "You're requesting screenings too quickly — slow down a bit.", retryAfterMs }, { status: 429 });
   }
 
   if (!isSpeechToTextConfigured()) {

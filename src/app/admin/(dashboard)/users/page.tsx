@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import ClientRedirect from "@/components/ClientRedirect";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { formatDateOnly } from "@/lib/format";
@@ -16,7 +16,7 @@ export default async function AdminUsersPage({
   searchParams: Promise<{ role?: string; page?: string }>;
 }) {
   const admin = await getVerifiedAdmin("MANAGER");
-  if (!admin) redirect("/admin");
+  if (!admin) return <ClientRedirect to="/admin" />;
 
   const { role, page } = await searchParams;
   const roleFilter = role && ["USER", "PREMIUM", "RECRUITER"].includes(role) ? role : undefined;

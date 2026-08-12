@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import ClientRedirect from "@/components/ClientRedirect";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { formatDateTime } from "@/lib/format";
@@ -12,7 +12,7 @@ import ReplayViewer from "./ReplayViewer";
 // rendered on screen still is), so it's gated tighter than general oversight.
 export default async function SessionReplaysPage() {
   const admin = await getVerifiedAdmin("MASTER");
-  if (!admin) redirect("/admin");
+  if (!admin) return <ClientRedirect to="/admin" />;
 
   const [replays, rageClicks] = await Promise.all([
     prisma.sessionReplay.findMany({ orderBy: { createdAt: "desc" }, take: 100 }),

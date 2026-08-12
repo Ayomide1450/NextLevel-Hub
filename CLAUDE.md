@@ -23,14 +23,34 @@ npx vitest run src/lib/__tests__/rate-limit.test.ts   # run a single test file
 
 Database (Prisma + Postgres/Supabase):
 ```bash
-npx prisma generate      # regenerate client after schema.prisma changes
-npx prisma db push        # push schema changes (no migration files — this project uses db push, not migrate)
-npx prisma db seed         # seed 8 sample opportunities (prisma/seed.js)
-npx prisma studio           # browser-based DB editor — also how you promote a user to ADMIN role or AdminUser row
+npx prisma generate            # regenerate client after schema.prisma changes
+npx prisma migrate dev          # local dev: creates a named migration file under prisma/migrations/ and applies it locally
+npx prisma db push               # quick local prototyping ONLY (throwaway schema experiments) — never the path to prod anymore, see below
+npx prisma db seed                # seed 8 sample opportunities (prisma/seed.js)
+npx prisma studio                  # browser-based DB editor — also how you promote a user to ADMIN role or AdminUser row
 ```
 
-There are no Prisma migration files — schema changes go straight through `db push`. When editing
-`prisma/schema.prisma`, run `npx prisma generate` before typechecking or the client types will be stale.
+There ARE now Prisma Migrate history files (`prisma/migrations/`) — production schema changes go through
+Prisma Migrate, not `db push`. `prisma/migrations/0_baseline/` is a one-time snapshot of the schema as it
+existed before this switch (see `prisma/BASELINE-MIGRATION-RUNBOOK.md` for the one-time step required
+against prod before this took effect). Day-to-day: edit `prisma/schema.prisma`, then run `npx prisma
+migrate dev --name <description>` to generate a reviewable `.sql` file under `prisma/migrations/<timestamp>_<name>/`
+and apply it to your local dev DB — commit that file alongside your schema change. `npx prisma db push`
+still works for quick, throwaway local experiments where you don't want a migration file yet, but it is
+no longer what reaches production: `.github/workflows/prod-schema-push.yml` runs `prisma migrate deploy`
+against prod on every push to `main` that touches `prisma/migrations/**` (not `schema.prisma` alone —
+editing the schema without a corresponding migration file no longer does anything to prod). That workflow
+also greps new migration `.sql` files for destructive patterns (`DROP TABLE`, `DROP COLUMN`, narrowing
+`ALTER COLUMN ... TYPE`, `SET NOT NULL`) and fails the deploy unless the commit message contains
+`[allow-destructive-migration]`.
+
+Backups: Supabase's free tier has **no platform-level automated backups** (that's a Pro-tier-only
+feature) — `.github/workflows/db-backup.yml` runs a daily `pg_dump` against prod and uploads it as a
+GitHub Actions artifact (90-day cap, stopgap only) as the actual backup mechanism. See
+`prisma/BACKUP-RESTORE-RUNBOOK.md` for how to restore from one, and how to test the restore path.
+
+When editing `prisma/schema.prisma`, run `npx prisma generate` before typechecking or the client types
+will be stale.
 
 CI (`.github/workflows/build-check.yml`) runs lint, typecheck, and test as parallel jobs, then build only
 if all three pass. Match that locally before pushing: `npm run lint && npm run typecheck && npm run test`.

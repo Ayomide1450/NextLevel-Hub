@@ -71,7 +71,7 @@ export default function InterviewsDashboardPage() {
         </Link>
       </div>
 
-      <div className="grid grid-cols-3 gap-3 mt-6 mb-8">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-6 mb-8">
         <div className="bg-white border border-line rounded-2xl p-5">
           <div className="font-mono text-2xl font-semibold text-ink">{sessions?.filter((s) => s.status === "COMPLETED").length ?? "—"}</div>
           <div className="text-xs text-ink/50 mt-1">Interviews completed</div>

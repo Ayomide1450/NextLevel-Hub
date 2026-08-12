@@ -1,9 +1,19 @@
 "use client";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { Bell, Menu } from "lucide-react";
 import { useSession } from "next-auth/react";
+import { playRingTone } from "@/lib/ring-tone";
 
 type NotificationItem = { id: string; type: string; message: string; readAt: string | null; createdAt: string };
+
+// Same panel-wide polling pattern as AdminShellClient's unread-channels poll
+// (see that file) — the bell used to only fetch when clicked open, so a new
+// message never showed up until the user happened to reopen the panel
+// themselves. 20s is deliberately slower than the admin panel's 5s: this
+// runs on every customer page (not just one chat surface) and customer
+// notifications (status changes, offers) are rarely as time-sensitive as an
+// admin's live-chat queue.
+const POLL_INTERVAL_MS = 20_000;
 
 export default function Topbar({ onMenuClick }: { onMenuClick?: () => void }) {
   const { data: session } = useSession();
@@ -11,11 +21,37 @@ export default function Topbar({ onMenuClick }: { onMenuClick?: () => void }) {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [loadingNotifs, setLoadingNotifs] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
+  const knownIds = useRef<Set<string>>(new Set());
+  const isFirstPoll = useRef(true);
 
   const initials = session?.user?.name
     ? session.user.name.split(" ").map((n) => n[0]).slice(0, 2).join("").toUpperCase()
     : "?";
   const unreadCount = notifications.filter((n) => !n.readAt).length;
+
+  const poll = useCallback(async () => {
+    try {
+      const res = await fetch("/api/notifications");
+      if (!res.ok) return;
+      const data: NotificationItem[] = await res.json();
+      const currentIds = new Set(data.map((n) => n.id));
+      // Skip the ring on the very first load — everything is "new" to a
+      // fresh knownIds set, which would ring on every page navigation.
+      const hasNewArrival = !isFirstPoll.current && data.some((n) => !knownIds.current.has(n.id) && !n.readAt);
+      knownIds.current = currentIds;
+      isFirstPoll.current = false;
+      setNotifications(data);
+      if (hasNewArrival) playRingTone();
+    } catch {
+      // non-fatal — the badge just won't update this cycle
+    }
+  }, []);
+
+  useEffect(() => {
+    poll();
+    const interval = setInterval(poll, POLL_INTERVAL_MS);
+    return () => clearInterval(interval);
+  }, [poll]);
 
   async function toggleNotifications() {
     const opening = !notifOpen;
@@ -23,8 +59,17 @@ export default function Topbar({ onMenuClick }: { onMenuClick?: () => void }) {
     if (opening) {
       setLoadingNotifs(true);
       try {
-        const res = await fetch("/api/notifications");
-        if (res.ok) setNotifications(await res.json());
+        await poll();
+        // Viewing the panel is the "read" signal — mirrors every other
+        // notification surface in the app (Team Chat's lastReadAt cursor,
+        // etc.). Marked optimistically on the client too so the badge
+        // clears immediately instead of waiting on the next poll tick.
+        // PATCH is a no-op (updateMany matching zero rows) when nothing was
+        // actually unread, so it's safe to call unconditionally rather than
+        // reading `notifications` here, which would be a stale closure from
+        // before the `await poll()` above updated it.
+        setNotifications((prev) => prev.map((n) => ({ ...n, readAt: n.readAt ?? new Date().toISOString() })));
+        fetch("/api/notifications", { method: "PATCH" }).catch(() => {});
       } finally {
         setLoadingNotifs(false);
       }
@@ -48,10 +93,12 @@ export default function Topbar({ onMenuClick }: { onMenuClick?: () => void }) {
       <div className="flex-1" />
       <div className="flex items-center gap-4">
         <div className="relative" ref={panelRef}>
-          <button aria-label="Notifications" className="relative" onClick={toggleNotifications}>
+          <button aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"} className="relative" onClick={toggleNotifications}>
             <Bell size={20} className="text-ink" />
             {unreadCount > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-coral border-2 border-paper" />
+              <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-[3px] rounded-full bg-coral border-2 border-paper text-white text-[9px] font-bold leading-none flex items-center justify-center">
+                {unreadCount > 9 ? "9+" : unreadCount}
+              </span>
             )}
           </button>
           {notifOpen && (

@@ -7,6 +7,7 @@ import { reconcileOnePayment, STALE_AFTER_MS, GIVE_UP_AFTER_MS } from "@/lib/pay
 import { logError } from "@/lib/error-log";
 import { deleteSessionReplay, rehostExternalOpportunityImage } from "@/lib/supabase";
 import { computeApplicationMatchScore } from "@/lib/match-score";
+import { pruneEventTables } from "@/lib/prune-events";
 
 const ERROR_AUTO_RESOLVE_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -234,5 +235,17 @@ export async function GET(request: Request) {
     logError("cron/synthetic-checks:match-score-backfill", err);
   }
 
-  return NextResponse.json({ checkedAt: new Date().toISOString(), results, embeddingBackfill, paymentReconciliation, replayCleanup, errorAutoResolve, imageBackfill });
+  // Piggybacks here too, same Hobby-plan-cron-limit reasoning as the blocks
+  // above — see src/app/api/cron/prune-events/route.ts for why that route
+  // exists but isn't registered in vercel.json. Keeps RateLimitEvent and
+  // UsageEvent bounded instead of growing forever.
+  let eventPruning = null;
+  try {
+    eventPruning = await pruneEventTables();
+  } catch (err) {
+    console.error("Daily rate-limit/usage event pruning failed:", err);
+    logError("cron/synthetic-checks:event-pruning", err);
+  }
+
+  return NextResponse.json({ checkedAt: new Date().toISOString(), results, embeddingBackfill, paymentReconciliation, replayCleanup, errorAutoResolve, imageBackfill, eventPruning });
 }

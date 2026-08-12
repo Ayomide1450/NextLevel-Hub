@@ -1,11 +1,11 @@
-import { redirect } from "next/navigation";
+import ClientRedirect from "@/components/ClientRedirect";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import ReportRow from "./ReportRow";
 
 export default async function OpportunityReportsPage() {
   const admin = await getVerifiedAdmin("STAFF");
-  if (!admin) redirect("/admin");
+  if (!admin) return <ClientRedirect to="/admin" />;
 
   const reports = await prisma.opportunityReport.findMany({
     where: { status: "PENDING" },

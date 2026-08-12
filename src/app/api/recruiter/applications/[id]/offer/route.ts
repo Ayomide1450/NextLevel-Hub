@@ -4,6 +4,7 @@ import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { sendApplicationStatusEmail } from "@/lib/email";
 import { notifyOfferSent } from "@/lib/application-notify";
 import { formatSalaryRange } from "@/lib/salary";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 // POST /api/recruiter/applications/[id]/offer — { amount?, currency?, period?, startDate?, terms? }
 // Creates a new Offer row (not an update to an existing one — see the
@@ -21,6 +22,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!application) return NextResponse.json({ error: "Not found" }, { status: 404 });
   if (application.opportunity.submittedBy !== userId) {
     return NextResponse.json({ error: "Forbidden — you can only manage applicants for your own postings." }, { status: 403 });
+  }
+
+  const { allowed, retryAfterMs } = await checkRateLimit(`app-offer:${userId}`, 20, 10 * 60_000);
+  if (!allowed) {
+    return NextResponse.json({ error: "You're sending offers too quickly — slow down a bit.", retryAfterMs }, { status: 429 });
   }
 
   const { amount, currency, period, startDate, terms } = await request.json().catch(() => ({}));

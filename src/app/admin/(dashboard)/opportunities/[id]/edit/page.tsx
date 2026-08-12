@@ -1,4 +1,5 @@
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
+import ClientRedirect from "@/components/ClientRedirect";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import OpportunityForm from "@/components/ui/OpportunityForm";
@@ -7,7 +8,7 @@ export default async function AdminEditOpportunityPage({ params }: { params: Pro
   // Re-verify against the DB, not just middleware's JWT-level check — a
   // stale session for a removed/demoted admin shouldn't retain read access.
   const admin = await getVerifiedAdmin("STAFF");
-  if (!admin) redirect("/admin");
+  if (!admin) return <ClientRedirect to="/admin" />;
 
   const { id } = await params;
   const opportunity = await prisma.opportunity.findUnique({ where: { id } });

@@ -6,6 +6,7 @@ import { looksLikeDirectImageUrl } from "@/lib/validate-image-url";
 import { isSafeHttpUrl } from "@/lib/validate-url";
 import { rehostExternalOpportunityImage } from "@/lib/supabase";
 import { escapeHtml } from "@/lib/html-escape";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 // PATCH /api/recruiter/opportunities/[id] — a recruiter editing their OWN
 // listing. Only reachable for PENDING/PUBLISHED listings — a REJECTED or
@@ -31,6 +32,11 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   }
   if (existing.status !== "PENDING" && existing.status !== "PUBLISHED") {
     return NextResponse.json({ error: "This listing can no longer be edited — duplicate it as a new submission instead." }, { status: 400 });
+  }
+
+  const { allowed, retryAfterMs } = await checkRateLimit(`opportunity-edit:${userId}`, 30, 10 * 60_000);
+  if (!allowed) {
+    return NextResponse.json({ error: "You're editing too quickly — slow down a bit.", retryAfterMs }, { status: 429 });
   }
 
   const body = await request.json();

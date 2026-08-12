@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import ClientRedirect from "@/components/ClientRedirect";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { Check, Sparkles } from "lucide-react";
@@ -14,7 +14,7 @@ const FEATURES = [
 
 export default async function UpgradePage() {
   const session = await auth();
-  if (!session?.user?.id) redirect("/login?callbackUrl=/app/upgrade");
+  if (!session?.user?.id) return <ClientRedirect to="/login?callbackUrl=/app/upgrade" />;
 
   // Cron-independent safety net: if this user has a payment that's been
   // stuck at PENDING for a while (webhook and callback page both missed

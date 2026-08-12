@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import ClientRedirect from "@/components/ClientRedirect";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { getResumeSignedUrl } from "@/lib/supabase";
@@ -6,7 +6,7 @@ import VerificationRow from "./VerificationRow";
 
 export default async function CompanyVerificationsPage() {
   const admin = await getVerifiedAdmin("MANAGER");
-  if (!admin) redirect("/admin");
+  if (!admin) return <ClientRedirect to="/admin" />;
 
   const pending = await prisma.user.findMany({
     where: { role: "RECRUITER", profile: { verificationStatus: "PENDING", companyRegDocUrl: { not: null } } },

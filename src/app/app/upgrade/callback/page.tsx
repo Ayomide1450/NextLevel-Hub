@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import ClientRedirect from "@/components/ClientRedirect";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { confirmAndGrantPremium } from "@/lib/premium";
 import { logError } from "@/lib/error-log";
@@ -24,10 +25,10 @@ export default async function UpgradeCallbackPage({
     if (reference) qs.set("reference", reference);
     if (trxref) qs.set("trxref", trxref);
     const callbackUrl = `/app/upgrade/callback${qs.toString() ? `?${qs.toString()}` : ""}`;
-    redirect(`/login?callbackUrl=${encodeURIComponent(callbackUrl)}`);
+    return <ClientRedirect to={`/login?callbackUrl=${encodeURIComponent(callbackUrl)}`} />;
   }
 
-  if (!ref) redirect("/app/upgrade");
+  if (!ref) return <ClientRedirect to="/app/upgrade" />;
 
   // Ownership check — Paystack redirects here with the reference in a public
   // query string, and confirmAndGrantPremium/grantPremiumForReference grant

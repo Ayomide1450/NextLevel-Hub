@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import ClientRedirect from "@/components/ClientRedirect";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import SecurityRequestRow from "./SecurityRequestRow";
@@ -8,7 +8,7 @@ import BannedIpRow from "./BannedIpRow";
 
 export default async function SecurityRequestsPage() {
   const admin = await getVerifiedAdmin("MASTER");
-  if (!admin) redirect("/admin");
+  if (!admin) return <ClientRedirect to="/admin" />;
 
   // Sequential, not Promise.all — same connection-pool-exhaustion pattern
   // already fixed elsewhere in the admin panel.

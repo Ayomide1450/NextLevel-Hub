@@ -56,7 +56,7 @@ export default async function AdminOverviewPage() {
         {attentionItems.length === 0 ? (
           <p className="text-sm text-white/40 py-2">Nothing pending review right now.</p>
         ) : (
-          <div className="grid sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3">
             {attentionItems.map((item) => (
               <a key={item.label} href={item.href} className="flex items-center justify-between bg-white/5 hover:bg-white/10 rounded-xl px-4 py-3 transition-colors">
                 <span className="text-sm text-white/80">{item.label}</span>

@@ -1,10 +1,10 @@
-import { redirect } from "next/navigation";
+import ClientRedirect from "@/components/ClientRedirect";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import AdminProfileClient from "./AdminProfileClient";
 
 export default async function AdminProfilePage() {
   const admin = await getVerifiedAdmin();
-  if (!admin) redirect("/admin/login");
+  if (!admin) return <ClientRedirect to="/admin/login" />;
 
   return (
     <div>

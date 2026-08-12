@@ -23,37 +23,56 @@ async function hasQuotaRemaining(): Promise<boolean> {
  * triggered at opportunity-publish time instead of on a schedule.
  */
 export async function runScheduledDigests(): Promise<{ sent: number; skippedQuota: number }> {
+  const now = new Date();
   const subscriptions = await prisma.notificationSubscription.findMany({
     where: { enabled: true, frequency: { in: ["DAILY", "WEEKLY"] } },
     include: { user: { select: { email: true, name: true } } },
   });
 
+  const dueSubs = subscriptions.filter(
+    (sub) =>
+      sub.frequency === "DAILY" ||
+      (sub.frequency === "WEEKLY" && sub.lastSentAt < new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000))
+  );
+
   let sent = 0;
   let skippedQuota = 0;
 
-  for (const sub of subscriptions) {
-    const isDue =
-      sub.frequency === "DAILY" ||
-      (sub.frequency === "WEEKLY" && sub.lastSentAt < new Date(Date.now() - 7 * 24 * 60 * 60 * 1000));
-    if (!isDue) continue;
+  if (dueSubs.length === 0) {
+    return { sent, skippedQuota };
+  }
 
-    const opportunities = await prisma.opportunity.findMany({
-      where: {
-        status: "PUBLISHED",
-        category: { in: sub.categories as never[] },
-        createdAt: { gt: sub.lastSentAt },
-        OR: [{ deadline: null }, { deadline: { gte: new Date() } }],
-      },
-      select: { id: true, title: true, organization: true, category: true, deadline: true },
-      orderBy: { createdAt: "desc" },
-      take: 10, // a digest should be a highlight reel, not an exhaustive dump
-    });
+  // Opportunities are user-agnostic (just filtered by category + a
+  // per-subscriber cursor) — fetch every candidate once, in one query, using
+  // the earliest cursor across all due subscribers, then match/slice each
+  // subscriber's top-10 in memory. This is what replaces the old N+1
+  // (one opportunity.findMany PER subscriber), the actual source of the
+  // ~40k-round-trip timeout at scale.
+  const earliestCursor = dueSubs.reduce((min, sub) => (sub.lastSentAt < min ? sub.lastSentAt : min), dueSubs[0].lastSentAt);
+  const candidateOpportunities = await prisma.opportunity.findMany({
+    where: {
+      status: "PUBLISHED",
+      createdAt: { gt: earliestCursor },
+      OR: [{ deadline: null }, { deadline: { gte: now } }],
+    },
+    select: { id: true, title: true, organization: true, category: true, deadline: true, createdAt: true },
+    orderBy: { createdAt: "desc" },
+  });
+
+  const noOpportunityIds: string[] = [];
+
+  for (const sub of dueSubs) {
+    const categorySet = new Set(sub.categories as string[]);
+    const opportunities = candidateOpportunities
+      .filter((o) => o.createdAt > sub.lastSentAt && categorySet.has(o.category))
+      .slice(0, 10); // a digest should be a highlight reel, not an exhaustive dump
 
     // Always advance the cursor, even with nothing to send — otherwise a
     // quiet week would just accumulate into one enormous digest later,
-    // rather than correctly reflecting "nothing new this period."
+    // rather than correctly reflecting "nothing new this period." Batched
+    // into one updateMany below instead of an update per subscriber.
     if (opportunities.length === 0) {
-      await prisma.notificationSubscription.update({ where: { id: sub.id }, data: { lastSentAt: new Date() } });
+      noOpportunityIds.push(sub.id);
       continue;
     }
 
@@ -65,6 +84,10 @@ export async function runScheduledDigests(): Promise<{ sent: number; skippedQuot
     await sendOpportunityDigestEmail(sub.user.email, sub.user.name || "there", opportunities, sub.frequency as "DAILY" | "WEEKLY");
     await prisma.notificationSubscription.update({ where: { id: sub.id }, data: { lastSentAt: new Date() } });
     sent++;
+  }
+
+  if (noOpportunityIds.length > 0) {
+    await prisma.notificationSubscription.updateMany({ where: { id: { in: noOpportunityIds } }, data: { lastSentAt: new Date() } });
   }
 
   return { sent, skippedQuota };
