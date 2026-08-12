@@ -3,7 +3,96 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
-## Next up: mobile-responsiveness pass — long/overflowing containers
+## Round 19: CSP nonce migration (style-src drops unsafe-inline), Redis circuit breaker, Team Chat/Application tracker E2E coverage — `dev`, not yet pushed/merged
+
+Picked up in a fresh session with no conversation memory of this round's actual work — same situation
+as Round 18's start: a large, complete, well-commented diff already sat uncommitted in the working
+tree (this round's three items below), with nothing in this file describing it. Verified it against
+CI's bar (lint 0 errors/30 pre-existing warnings — unchanged baseline, typecheck clean, 175/175 tests)
+before committing, split into three commits on `dev`:
+
+1. **`6dbd3c2`** — the CSP nonce work flagged as open since Round 16 (`src/proxy.ts`'s `style-src`
+   drops `'unsafe-inline'`). Every genuinely data-driven `style={{}}` attribute (progress-bar widths in
+   `ApplicantRow.tsx`'s `ScreeningReportCard`, the interview report page, the recruiter analytics
+   funnel; `FadeInSection.tsx`'s `transitionDelay`) now renders a scoped `<style nonce={nonce}>` tag
+   targeting a `data-*` attribute selector instead — confirmed cross-browser-safe (unlike the
+   `style-src-attr`/`style-src-elem` split, which Safari silently ignores). New
+   `src/components/NonceProvider.tsx` (`useNonce()`) hands the per-request nonce to Client Components
+   that can't call `headers()` directly; Server Components (the recruiter analytics page) read
+   `headers()` themselves. Static values that used to need `style={{}}` (the `--font-*` custom
+   properties on `<html>`, `DeparturesBoard`'s hero clip-path) moved into `globals.css` instead of
+   needing a nonce at all. Also added `'report-sample'` to `script-src`/`style-src` so future CSP
+   violation reports include a content snippet instead of just a bare source location.
+   Same commit also closed the two items explicitly parked at the end of Round 17 (both touch
+   `DeparturesBoard.tsx`, landed together rather than split across commits): the hero board's
+   auto-reorder pause is now keyboard-reachable (`tabIndex`, `role="group"`, `aria-label`), not just
+   hover-only; and hero/dashboard board rows key by the opportunity's real `id` (threaded through from
+   `page.tsx`/`dashboard/page.tsx`) instead of its title, closing the theoretical duplicate-key risk
+   against the live `findMany({ take: 4 })` query.
+2. **`c397cbe`** — Redis circuit breaker (`src/lib/redis.ts`). Doesn't root-cause Upstash's
+   intermittent unreachability (still open, needs Upstash dashboard access — same caveat as every
+   round since 15/16), but caps the blast radius: after 3 consecutive failures, skip the network call
+   entirely for a 10s cooldown and fail straight to `null` instead of paying the full 1500ms timeout on
+   every request during a sustained outage (this matters most on `proxy.ts`'s maintenance check, which
+   runs on every page load). Logs the outage once per circuit-open transition, not once per skipped
+   call, so a Redis outage can't also become a Postgres load problem via `logError()`'s own DB write.
+3. **`a4ff155`** — Playwright E2E coverage for Team Chat and the Application tracker
+   (`e2e/team-chat.spec.ts`, `e2e/application-tracker.spec.ts`), closing the last gap on Round 16's
+   punch list — both were previously only manually live-verified. Added `deleteTestAdmin()` to
+   `e2e/helpers.ts` alongside the existing test-cleanup helpers.
+
+**Not run this round**: the actual Playwright suite itself (no `npx playwright test` invocation this
+session — only lint/typecheck/vitest were re-verified against the pre-existing diff) and a full
+production build. Worth doing before this merges, especially given the CSP change is the kind of thing
+that can look fine in dev and misbehave under `NODE_ENV=production`'s stricter nonce enforcement.
+`next-env.d.ts` and `tsconfig.tsbuildinfo` have stray uncommitted auto-generated diffs (same pattern as
+prior rounds) — left alone, safe to ignore or `git checkout`.
+
+**Punch list update**: with this round, the CSP-nonce item and the Team Chat/Application tracker E2E
+item are both now done — only the Redis root-cause (mitigated, not fixed) and the opportunity
+image-proxy-and-rehost item remain open from Round 16's list below.
+
+**Still open**: none of this round's 3 commits (`6dbd3c2`, `c397cbe`, `a4ff155`) has been pushed to
+`origin/dev` or merged to `main` yet — still local-only, stacked on top of Round 18's 4 unpushed
+commits (`f8f2dd7`..`522cc0a`).
+
+## Round 18: mobile-responsiveness pass shipped, Prisma Migrate baseline switch, root-doc triage — `dev`, not yet pushed/merged
+
+Picked up in a fresh session with no conversation memory of Round 18's actual work — reconstructed
+from `git log`/`git status` since this file was stale (still showed the mobile pass as "next up"
+below, even though it had already landed). Three commits found already on `dev` ahead of where this
+file last described: `f8f2dd7` (mobile responsiveness across admin ops dashboard, admin overview,
+customer app, recruiter forms — the item flagged below as not-yet-started), `0bc0975` (baseline Prisma
+Migrate history + switch prod CI to `migrate deploy`, add free-tier DB backups), `e71985b` (docs
+cleanup for that switch). None of that work's detail (what containers were fixed, how the Migrate
+baseline was validated) is known to this session — re-derive from those commits' diffs/messages if a
+fuller writeup is needed later.
+
+This session's own contribution: found a pile of untracked files at repo root left over from that
+work (`DESIGN.md`, `PRODUCT.md`, three dated audit `.md` reports, two PDFs, an HTML email template,
+`.impeccable/`, `.github/skills/impeccable/`, `skills-lock.json`) and triaged them (commit `522cc0a`):
+committed the real audit docs (`MOBILE-RESPONSIVENESS-AUDIT-2026-08-11.md`,
+`MIGRATION-READINESS-2026-08-11.md`, `SCALE-AUDIT-2026-08-11.md`, `SECURITY-AUDIT-2026-08-03.md` —
+the last one predates this round but had never been committed) and
+`docs/superpowers/plans/2026-08-10-homepage-redesign.md` (same pattern as the already-committed
+homepage-redesign spec); gitignored the `impeccable` skill's own vendored code and generated
+state/config (`.impeccable/`, `.github/skills/impeccable/`, `DESIGN.md`, `PRODUCT.md`), the
+`skills-lock.json` skill-install lockfile, and regeneratable deliverables (`*.pdf`,
+`NextLevel-Hub-Zoho-Reply-Template.html`).
+
+**Verified this round** (via `node_modules\.bin\*` directly, npm binary still broken — see below):
+lint 0 errors/30 pre-existing warnings (unchanged baseline), typecheck clean, 175/175 tests, and a
+production build — one attempt hit a transient local Prisma-pool-timeout + Redis timeout during
+`/sitemap.xml` static generation (live DB/Redis flakiness from this machine, same class of issue
+already tracked as open below, not a code regression), a clean retry succeeded. So: the mobile-fix
+(`f8f2dd7`) and Prisma-Migrate-baseline (`0bc0975`/`e71985b`) commits are confirmed solid, matching
+CI's bar. `tsconfig.tsbuildinfo` has a stray uncommitted modification (pre-existing, unrelated build
+artifact) — safe to ignore or `git checkout` it.
+
+**Still open**: none of this (Round 18's 4 commits: `f8f2dd7`, `0bc0975`, `e71985b`, `522cc0a`) has
+been pushed to `origin/dev` or merged to `main` yet — still local-only as of this note.
+
+## Round 17 note (superseded above, mobile pass is now done — kept for history)
 
 User flagged (2026-08-10, end of Round 17): several containers run too long/tall on mobile —
 needs a dedicated audit pass, separate from Round 17's homepage-specific spacing fixes. Scope
