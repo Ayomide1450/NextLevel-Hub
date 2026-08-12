@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { logError } from "@/lib/error-log";
+import { getClientIp } from "@/lib/rate-limit";
 
 export type AuditAction =
   | "EMAIL_CHANGED"
@@ -31,7 +32,7 @@ export async function logAuditEvent(params: {
   request?: Request;
 }): Promise<void> {
   const { userId, userEmail, action, details, request } = params;
-  const ip = request?.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null;
+  const ip = request ? getClientIp(request) : null;
   const userAgent = request?.headers.get("user-agent") || null;
 
   try {

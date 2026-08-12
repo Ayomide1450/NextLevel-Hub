@@ -90,9 +90,12 @@ export async function trustDevice(userId: string, fingerprint: string, meta?: { 
  */
 export async function sendNewDeviceLoginNotice(email: string, meta: { ip?: string; userAgent?: string; country?: string }): Promise<void> {
   const when = new Date().toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
-  // country comes from a geo-IP lookup off a spoofable x-forwarded-for
-  // header, userAgent is the raw request header — both fully
-  // attacker-controlled, going into a security notice email.
+  // country comes from a geo-IP lookup off getClientIp() (Cloudflare's
+  // cf-connecting-ip when present, x-forwarded-for otherwise — see that
+  // function's own comment), userAgent is the raw request header. userAgent
+  // is fully attacker-controlled; the IP is authoritative when traffic
+  // actually passes through Cloudflare, but this is a security notice, not
+  // an access-control decision, so still escaped/treated as untrusted below.
   const location = escapeHtml([meta.country, meta.ip].filter(Boolean).join(" · ") || "Unknown location");
   const safeUserAgent = escapeHtml(meta.userAgent || "Unknown");
   await sendEmail(

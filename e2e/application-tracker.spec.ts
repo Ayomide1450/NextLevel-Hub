@@ -80,8 +80,8 @@ test.describe("recruiter application tracker", () => {
 
     // Same generous timeout reasoning as signup-to-apply.spec.ts: several
     // sequential DB round trips (credential check, device-trust lookup,
-    // verification-code upsert, an awaited email send that tries Resend
-    // then falls back to Brevo) sit behind this button before it resolves.
+    // verification-code upsert, an awaited email send that tries SES
+    // then falls back to Resend) sit behind this button before it resolves.
     await expect(page.getByText("Confirm it's you")).toBeVisible({ timeout: 45_000 });
     const deviceCode = await getDeviceLoginCode(recruiterId);
     await page.locator("#login-code").fill(deviceCode);

@@ -55,11 +55,12 @@ test.describe("signup -> apply", () => {
     // instead of the separate /verify-email/[token] link, since it's right
     // here and exercises the same /api/auth/verify-email-code endpoint.
     // Generous timeout: registerUser() awaits sendVerificationEmail(),
-    // which tries Resend first — Resend rejects @example.com test addresses
+    // which tries SES first — SES rejects @example.com test addresses (and,
+    // while the account is in its sending sandbox, any unverified address)
     // outright, so every run here pays that round trip before falling back
-    // to Brevo (its own internal 8s timeout), routinely pushing this step
+    // to Resend (its own internal timeout), routinely pushing this step
     // past Playwright's 5s default in whatever network sits between this
-    // machine and Supabase/Resend/Brevo.
+    // machine and Supabase/SES/Resend.
     await expect(page.getByText("Check your email")).toBeVisible({ timeout: 20_000 });
     const verificationCode = await getEmailVerificationCode(email);
     await page.locator('input[placeholder="123456"]').fill(verificationCode);

@@ -9,6 +9,7 @@ import PasswordInput from "@/components/ui/PasswordInput";
 import PasswordStrengthChecklist from "@/components/ui/PasswordStrengthChecklist";
 import TurnstileWidget from "@/components/ui/TurnstileWidget";
 import CodeInput from "@/components/ui/CodeInput";
+import { GoogleIcon, LinkedInIcon } from "@/components/ui/OAuthIcons";
 import { isPasswordStrongEnough } from "@/lib/password-strength";
 import { COUNTRIES } from "@/lib/options";
 import { Check, Loader2, GraduationCap, Laptop, Building2, Briefcase, Landmark, Award, BookOpen } from "lucide-react";
@@ -306,15 +307,17 @@ function SignupForm() {
               <button
                 type="button"
                 onClick={() => signIn("google", { callbackUrl: "/app/onboarding" })}
-                className="flex-1 border-[1.5px] border-line-2 rounded-xl py-2.5 text-sm font-semibold text-ink"
+                className="flex-1 flex items-center justify-center gap-2 border-[1.5px] border-line-2 rounded-xl py-2.5 text-sm font-semibold text-ink hover:bg-ink/[0.03] transition-colors"
               >
+                <GoogleIcon />
                 Google
               </button>
               <button
                 type="button"
                 onClick={() => signIn("linkedin", { callbackUrl: "/app/onboarding" })}
-                className="flex-1 border-[1.5px] border-line-2 rounded-xl py-2.5 text-sm font-semibold text-ink"
+                className="flex-1 flex items-center justify-center gap-2 border-[1.5px] border-line-2 rounded-xl py-2.5 text-sm font-semibold text-ink hover:bg-ink/[0.03] transition-colors"
               >
+                <LinkedInIcon />
                 LinkedIn
               </button>
             </div>

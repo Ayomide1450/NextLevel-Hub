@@ -15,7 +15,7 @@ export default defineConfig({
   reporter: [["list"]],
   // Specs that sign in do several sequential real DB round trips per step
   // (credential check, device-trust lookup, verification-code upsert, an
-  // awaited email send that tries Resend then falls back to Brevo) — each
+  // awaited email send that tries SES then falls back to Resend) — each
   // measured at ~9-10s in a slower network environment. A single spec can
   // easily do three or four of these in sequence, which the previous 60s
   // budget didn't leave enough room for once individual assertion timeouts

@@ -7,7 +7,7 @@ AI-powered career & opportunity platform — discover, prepare for, and win scho
 - PostgreSQL + Prisma ORM (Supabase), with pgvector powering AI semantic search
 - Auth.js (NextAuth v5) — email/password + Google + LinkedIn for customers, plus a fully separate admin credentials system
 - Groq (primary) with automatic fallback to Gemini, OpenRouter, and Mistral — Resume Analyzer, Cover Letter Generator, AI Career Coach
-- Resend — fully wired for all transactional email, with Brevo as an automatic fallback
+- Amazon SES — fully wired for all transactional email, with Resend as an automatic fallback
 - Paystack (NGN) and NOWPayments (crypto) — both fully wired for Premium billing. Stripe is not integrated.
 
 ## What's real right now

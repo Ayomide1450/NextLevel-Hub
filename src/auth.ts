@@ -6,8 +6,10 @@ import { PrismaAdapter } from "@auth/prisma-adapter";
 import { prisma } from "@/lib/prisma";
 import { verifyUserCredentials, verifyAdminCredentials, EmailNotVerified, TwoFactorRequired } from "@/lib/credentials-auth";
 import { computeFingerprint, getDeviceIdFromCookieHeader, isDeviceTrusted, trustDevice, sendDeviceVerificationCode, verifyDeviceCode, sendNewDeviceLoginNotice } from "@/lib/device-trust";
+import { computeAdminFingerprint, isAnyAdminDeviceTrusted, isAdminDeviceTrusted, trustAdminDevice } from "@/lib/admin-device-trust";
+import { consumeAdminInvite } from "@/lib/admin-invite";
 import { isIpBanned, recordFailedAuthAttempt } from "@/lib/ip-ban";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { authConfig } from "@/auth.config";
 
 // Separate key from precheck-login's own `login:{ip}`/`admin-login:{ip}`
@@ -34,6 +36,13 @@ class InvalidDeviceCodeError extends CredentialsSignin {
 }
 class IpBannedError extends CredentialsSignin {
   code = "IP_BANNED";
+}
+// The real security boundary for the /admin/login invite gate (see that
+// page's own comment) — that page-level check is a convenience, this is
+// what actually stops someone from completing a login by calling
+// signIn()/the NextAuth callback directly and skipping the page entirely.
+class AdminDeviceNotAuthorizedError extends CredentialsSignin {
+  code = "ADMIN_DEVICE_NOT_AUTHORIZED";
 }
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
@@ -91,7 +100,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         // before this ever runs. This check exists for whoever calls
         // signIn("credentials", ...) or POSTs the NextAuth callback directly,
         // skipping that endpoint entirely.
-        const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+        const ip = getClientIp(request);
         const ban = await isIpBanned(ip);
         if (ban.banned) throw new IpBannedError();
         const { allowed } = await checkRateLimit(`login-authorize:${ip}`, AUTHORIZE_RATE_LIMIT, AUTHORIZE_RATE_WINDOW_MS);
@@ -124,7 +133,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           // (e.g. a client blocking cookies) — still wrapped in the fail-open
           // handling below either way.
           const cookieDeviceId = getDeviceIdFromCookieHeader(request.headers.get("cookie"));
-          const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+          const ip = getClientIp(request);
           const userAgent = request.headers.get("user-agent") || "unknown";
           const fingerprint = cookieDeviceId ?? computeFingerprint(ip, userAgent);
 
@@ -176,11 +185,15 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" },
         code: { label: "2FA Code", type: "text" },
+        // Not shown on any form — forwarded silently by AdminLoginFormClient
+        // from the ?invite= URL param it was reached with, if any. See
+        // /admin/login/page.tsx for the gate this closes the loop on.
+        inviteToken: { label: "Invite Token", type: "text" },
       },
       async authorize(credentials, request) {
         if (!credentials?.email || !credentials?.password) return null;
 
-        const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+        const ip = getClientIp(request);
         const ban = await isIpBanned(ip);
         if (ban.banned) throw new IpBannedError();
         const { allowed } = await checkRateLimit(`admin-login-authorize:${ip}`, AUTHORIZE_RATE_LIMIT, AUTHORIZE_RATE_WINDOW_MS);
@@ -188,9 +201,49 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         try {
           const admin = await verifyAdminCredentials(credentials.email as string, credentials.password as string, credentials.code as string | undefined);
-          if (!admin) await recordFailedAuthAttempt("admin-login", ip);
+          if (!admin) {
+            await recordFailedAuthAttempt("admin-login", ip);
+            return admin;
+          }
+
+          // Real security boundary for the /admin/login invite gate — see
+          // that page's own comment. Deliberately fail-CLOSED (unlike the
+          // customer new-device flow below, which fails open on error) —
+          // this is the actual access-control decision, not a nice-to-have
+          // signal, and a bug here should never silently degrade into
+          // "let anyone in."
+          const cookieDeviceId = getDeviceIdFromCookieHeader(request.headers.get("cookie"));
+          const userAgent = request.headers.get("user-agent") || "unknown";
+          const fingerprint = cookieDeviceId ?? computeAdminFingerprint(ip, userAgent);
+          const inviteToken = credentials.inviteToken as string | undefined;
+
+          const alreadyTrusted = await isAdminDeviceTrusted(admin.id, fingerprint);
+          if (alreadyTrusted) {
+            await trustAdminDevice(admin.id, fingerprint, { ip, userAgent }); // refresh the 60-day window
+          } else {
+            const invited = inviteToken ? await consumeAdminInvite(inviteToken, admin.email) : false;
+            if (invited) {
+              await trustAdminDevice(admin.id, fingerprint, { ip, userAgent });
+            } else {
+              // Last resort: some OTHER admin's device is trusted for this
+              // exact browser (the page-level gate only checks "any admin",
+              // not "this admin" — see isAnyAdminDeviceTrusted). Shared
+              // machines are a real, legitimate case (an office computer two
+              // admins both use); this specific admin still hasn't
+              // individually consumed an invite on it, so it gets recorded
+              // for them too rather than rejected outright.
+              const anyTrusted = await isAnyAdminDeviceTrusted(fingerprint);
+              if (anyTrusted) {
+                await trustAdminDevice(admin.id, fingerprint, { ip, userAgent });
+              } else {
+                throw new AdminDeviceNotAuthorizedError();
+              }
+            }
+          }
+
           return admin;
         } catch (err) {
+          if (err instanceof AdminDeviceNotAuthorizedError) throw err;
           // TwoFactorRequired/InvalidTwoFactorCode both land here — the
           // precheck-login endpoint is what gives the UI a specific reason;
           // this is just the real enforcement backstop. TwoFactorRequired

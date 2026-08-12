@@ -30,6 +30,12 @@ export default function AdminAccountsClient({
   const [form, setForm] = useState({ name: "", email: "", password: "", role: "STAFF" });
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
+  // Keyed by admin id — holds the most recently generated invite link (see
+  // /admin/login's own comment for what this unlocks) so it can be shown
+  // and copied right in the row, rather than a modal for something this
+  // small. Cleared implicitly by generating a new one for the same row.
+  const [inviteLinks, setInviteLinks] = useState<Record<string, string>>({});
+  const [invitingId, setInvitingId] = useState<string | null>(null);
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -63,6 +69,17 @@ export default function AdminAccountsClient({
     if (!confirm("Remove this admin account? They'll be signed out immediately.")) return;
     await fetch(`/api/admin/admins/${id}`, { method: "DELETE" });
     router.refresh();
+  }
+
+  async function handleInvite(id: string) {
+    setInvitingId(id);
+    try {
+      const res = await fetch(`/api/admin/admins/${id}/invite`, { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) setInviteLinks((prev) => ({ ...prev, [id]: data.url }));
+    } finally {
+      setInvitingId(null);
+    }
   }
 
   return (
@@ -166,10 +183,31 @@ export default function AdminAccountsClient({
                 </td>
                 <td className="px-5 py-3 font-mono text-[11px] text-ink/65">{a.actionsLast30d}</td>
                 <td className="px-5 py-3 text-right">
-                  {a.id !== currentAdminId && a.role !== "WEB_MASTER" && (
-                    <button onClick={() => handleRemove(a.id)} className="text-coral text-xs font-semibold">
-                      Remove
+                  <div className="flex items-center justify-end gap-3">
+                    <button
+                      onClick={() => handleInvite(a.id)}
+                      disabled={invitingId === a.id}
+                      className="text-ink/65 text-xs font-semibold hover:text-ink disabled:opacity-60"
+                      title="Generate a device invite link — needed the first time this admin signs in from a new browser/device"
+                    >
+                      {invitingId === a.id ? "Generating..." : "Invite link"}
                     </button>
+                    {a.id !== currentAdminId && a.role !== "WEB_MASTER" && (
+                      <button onClick={() => handleRemove(a.id)} className="text-coral text-xs font-semibold">
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                  {inviteLinks[a.id] && (
+                    <div className="mt-2 flex items-center gap-2 bg-muted rounded-lg px-3 py-2 max-w-[320px] ml-auto">
+                      <code className="text-[11px] text-ink/75 flex-1 truncate">{inviteLinks[a.id]}</code>
+                      <button
+                        onClick={() => navigator.clipboard.writeText(inviteLinks[a.id])}
+                        className="text-[11px] font-semibold text-ink/60 hover:text-ink shrink-0"
+                      >
+                        Copy
+                      </button>
+                    </div>
                   )}
                 </td>
               </tr>

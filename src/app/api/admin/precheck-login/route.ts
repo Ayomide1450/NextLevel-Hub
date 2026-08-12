@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { verifyAdminCredentials, TwoFactorRequired, InvalidTwoFactorCode, AccountLocked, AccountSuspended } from "@/lib/credentials-auth";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { isIpBanned, recordFailedAuthAttempt } from "@/lib/ip-ban";
+import { getDeviceIdFromCookieHeader } from "@/lib/device-trust";
+import { computeAdminFingerprint, isAdminDeviceTrusted, isAnyAdminDeviceTrusted } from "@/lib/admin-device-trust";
+import { isValidUnusedInvite } from "@/lib/admin-invite";
 import { logError } from "@/lib/error-log";
 
 // POST /api/admin/precheck-login — { email, password, code? }
@@ -19,7 +22,7 @@ export async function POST(request: Request) {
   const { allowed } = await checkRateLimit(`admin-login:${ip}`, 10, 5 * 60 * 1000);
   if (!allowed) return NextResponse.json({ ok: false, reason: "RATE_LIMITED" });
 
-  const { email, password, code } = await request.json();
+  const { email, password, code, inviteToken } = await request.json();
   if (!email || !password) return NextResponse.json({ ok: false, reason: "WRONG_CREDENTIALS" });
 
   try {
@@ -31,6 +34,21 @@ export async function POST(request: Request) {
       await recordFailedAuthAttempt("admin-login", ip);
       return NextResponse.json({ ok: false, reason: "WRONG_CREDENTIALS" });
     }
+
+    // Read-only mirror of authorize()'s real (consuming) check in
+    // src/auth.ts — never calls consumeAdminInvite here, only the actual
+    // login should ever burn the invite. Purely so the UI can show a
+    // specific, honest reason instead of the generic wrong-credentials
+    // message this endpoint exists to avoid in the first place.
+    const cookieDeviceId = getDeviceIdFromCookieHeader(request.headers.get("cookie"));
+    const userAgent = request.headers.get("user-agent") || "unknown";
+    const fingerprint = cookieDeviceId ?? computeAdminFingerprint(ip, userAgent);
+    const deviceOk =
+      (await isAdminDeviceTrusted(admin.id, fingerprint)) ||
+      (await isAnyAdminDeviceTrusted(fingerprint)) ||
+      (inviteToken ? await isValidUnusedInvite(inviteToken) : false);
+    if (!deviceOk) return NextResponse.json({ ok: false, reason: "DEVICE_NOT_AUTHORIZED" });
+
     return NextResponse.json({ ok: true });
   } catch (err) {
     if (err instanceof TwoFactorRequired) return NextResponse.json({ ok: false, reason: "TWO_FACTOR_REQUIRED" });

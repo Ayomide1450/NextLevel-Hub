@@ -3,6 +3,206 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 24 addendum: global npm/npx fixed, SES confirmed live in production
+
+Same session, after the OAuth-icon/promo-card fix below. Two follow-ups:
+
+**Global `npm`/`npx` repaired** — the long-standing "global npm binary broken on this machine" issue
+first flagged back in Round 15 (`npm --version` throwing `Cannot find module npm-cli.js`) is now fixed.
+Root cause: the global npm package installed at `AppData\Roaming\npm\node_modules\npm` (v11.7.0) was
+missing its actual CLI entrypoints (`bin/npm-cli.js`, `bin/npx-cli.js`) — only the wrapper shim scripts
+existed, consistent with an interrupted/corrupted `npm install -g npm`. That same folder is this
+machine's real global-tool prefix (`claude`, `codex`, `vercel`, `omniroute`, `agent-browser` all live
+there too), so rather than nuking it, reinstalled just the `npm` package into that exact prefix using
+nvm4w's own separately-working npm copy (`C:\nvm4w\nodejs\npm.cmd install -g npm --prefix
+"...\Roaming\npm"`). Verified afterward: `npm --version`/`npx --version` both report `12.0.2` cleanly,
+and all the other global tools in that folder are still intact (checked file listing before/after).
+`npx tsx prisma/seed-admin-invites.ts` and any other `npx`/`npm run` command should now work normally —
+the `node_modules\.bin\*.cmd` workaround used throughout Rounds 15–24 is no longer necessary, though
+still fine to use.
+
+**SES confirmed live in production** — user re-tested after the AWS env vars (`AWS_ACCESS_KEY_ID`/
+`AWS_SECRET_ACCESS_KEY`/`AWS_REGION`, added to Vercel ~20 min prior) had actually been picked up by a
+fresh deployment; first attempt still showed Resend because it was tested against the pre-redeploy
+build. Confirmed via the AWS SES console showing 1 real send — SES is genuinely the live primary now,
+Resend is the fallback behind it exactly as designed. Recommended (not yet confirmed done): enabling SES's
+**Virtual Deliverability Manager** (bounce/complaint/placement insights, small per-message cost after its
+free trial window) — worth checking it's scoped to whichever configuration set (or account default)
+`sendViaSES()` actually sends through, otherwise it silently tracks nothing.
+
+### Still open from this round
+- `npx tsx prisma/seed-admin-invites.ts` **still not run against production** — now unblocked by the npm
+  fix above, this is next.
+- Confirm SES's Account dashboard says **Production access** (not Sandbox) and that the one test send
+  shows **Delivered**, not just accepted — not independently re-verified from this session.
+- Round 23 (`5f19f59`) and Round 24's OAuth-icon/promo-card fix (`1c6ce1e`) are both still on `dev`, not
+  merged to `main`.
+
+## Round 24: real OAuth icons on login/signup, login promo card now actually rotates
+
+Follow-up to Round 23's login-page polish pass — user reported two visible gaps after using it: (1) the
+"Google" button was literally just bordered text, no logo, and (2) Cloudflare's login promo panel has a
+rotating multi-slide carousel, but this app's version (built in Round 23 to match that panel's *shape*)
+only ever rendered one static opportunity, never rotating.
+
+**Fixed both** (`1c6ce1e`, pushed to `dev`): new shared `src/components/ui/OAuthIcons.tsx`
+(`GoogleIcon`/`LinkedInIcon`, official brand SVG paths — lucide-react has no brand logos) wired into both
+buttons on `/login` and `/signup` (signup had the identical missing-icon issue, fixed there too for
+consistency even though it wasn't explicitly reported). `AuthShell`'s promo card now cycles through all
+fetched opportunities (up to 3, from `/api/departures-board?limit=3`) every 6s with a fade transition and
+clickable gold dot indicators — actual carousel behavior instead of a static `rows[0]`. Lint/typecheck
+clean on all touched files (pre-existing `.next/dev/types` stale-artifact tsc error and two unrelated
+`set-state-in-effect` warnings on lines we didn't touch, confirmed not introduced by this change), full
+200/200 test suite passing. **Not yet merged to `main`** — sitting on `dev` on top of Round 23's
+`5f19f59`.
+
+Also answered this round (no code, informational): (1) how to get SES API credentials now that DNS is
+verified and production access granted — walked through IAM user + scoped `ses:SendEmail`/`SendRawEmail`
+policy + access key + `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`/`AWS_REGION` in Vercel (the user still
+needs to do this manually, no AWS console access from here); (2) how to run
+`npx tsx prisma/seed-admin-invites.ts` — **still not run against production**, this remains the actual
+blocker before the Round 23 admin-invite-gate migration is safe to consider fully landed; running it
+locally only seeds invites for the local dev DB, not real admins.
+
+### Carried over, unchanged from Round 23
+- SES: DNS verified, production access granted (per this round's user report) — next step is the IAM
+  credential setup above, then wiring the env vars in Vercel.
+- `prisma/seed-admin-invites.ts` **must be run against production** before/immediately after Round 23
+  merges to `main`, with printed links handed to real admins directly.
+- Round 23 (`5f19f59`) and this round's fix are both still on `dev`, not merged to `main`.
+
+## Round 23: admin-login invite gate, Netherlands geo-IP bug fixed, login page matched to homepage's polish
+
+Four asks in one go: (1) SES DNS verification still pending — expected, no action needed, see note below;
+(2) `/admin/login` should be blocked for anyone except an invited/registered device; (3) compare
+`dash.cloudflare.com/login` to `nextlevelhub.xyz/login` at desktop size and match its polish, reusing the
+same panel *shape* but themed around opportunities; (4) the homepage's departures board doesn't match the
+login page's; (5) sign-in location always says Netherlands. Landed all of them.
+
+**SES DNS**: "verification still pending" in AWS/Cloudflare is normal — DNS propagation plus AWS's own
+verification poll can take anywhere from a few minutes to ~72 hours (usually much faster). Nothing to fix
+on this end; recheck the SES console after propagation. Still true and unaddressed from last round: SES
+needs **production access requested** (separate from DNS verification) before it can mail anyone but a
+verified test address — don't forget that step once DNS clears.
+
+**Netherlands geo-IP bug — root cause found and fixed** (`48af0cd`, `5c0131a`): `getClientIp()` only ever
+read `x-forwarded-for`'s first entry. This app's domain sits behind Cloudflare, and once a request passes
+through Cloudflare's proxy to Vercel, that header's first entry is Cloudflare's own edge IP, not the real
+visitor's — Amsterdam being a major Cloudflare PoP is exactly why every new-location alert said
+"Netherlands" regardless of where the actual user was. Fixed by preferring `cf-connecting-ip` (the header
+Cloudflare itself sets at the edge with the real client IP, not spoofable) everywhere `getClientIp()` is
+used — which turned out to be broader than the visible symptom: 4 other call sites (`auth.ts`'s two
+`authorize()` handlers plus its admin variant, `precheck-login/route.ts`, `audit-trail.ts`) were
+independently re-reading the raw header instead of going through the shared function, meaning rate-limit
+keys, IP bans, and device fingerprinting all had the same bug, not just the location display text.
+
+**Login page matched to homepage, board inconsistency fixed** (`1359c3e`): `AuthShell` (powers
+`/login`, `/signup`) was rendering `DeparturesBoard`'s plain variant while the homepage uses the polished
+`variant="hero"` (notch clip-path, shadow, layered card, row auto-reorder — the Round 17 redesign) — now
+both use `hero`. Added a Cloudflare-style eyebrow-tag + headline + CTA promo card above the board (the
+same panel *shape* Cloudflare's login page uses — a bold branded block with a promo card, not empty
+space around a plain widget — themed around a real opportunity instead of an unrelated event ad; reuses
+the board API's own `rows[0]`, no new data plumbing beyond adding an `id` field to that API's response).
+Added a subtle CSS dot-grid texture behind the panel for the same "branded block with a repeating
+pattern" feel, in this app's navy/gold palette. **Caught and fixed a real bug along the way**: the texture
+and the base gradient were briefly two separate CSS classes both setting `background-image` — confirmed
+live that the second class fully replaced the first's declaration instead of layering (this property
+isn't additive across separate class rules), leaving the panel almost entirely transparent. Merged into
+one rule with an explicit layer order before it ever reached a commit.
+
+**Admin-login invite gate** (`5f19f59`) — the big one. Asked a clarifying question first since getting
+this wrong risks locking the user out of their own panel: confirmed the mechanism as "invite-gated first
+visit, then remembered device," not an IP allowlist (IP allowlisting was flagged as impractical — most
+home/mobile IPs change often and would need constant manual upkeep). Built:
+- `/admin/login` now requires either an already-trusted device (new `AdminTrustedDevice` model, same
+  `nlh_device_id` cookie the customer side already uses) or a valid `?invite=<token>` link (new
+  `AdminInvite` model, scoped to a specific email matching an existing `AdminUser` row — doesn't create
+  accounts, only unlocks a new device for one that already exists). Anyone without either gets this app's
+  real 404 page (`notFound()`), not a custom "access denied" screen — confirming an admin panel exists at
+  all is itself information withheld from an unauthorized visitor.
+- **Two-layer enforcement**: the page check is a convenience; `src/auth.ts`'s admin-credentials
+  `authorize()` independently re-verifies the same condition, fail-**closed** (unlike the customer-side
+  new-device flow's deliberate fail-open — this is the real access-control decision), closing the gap of
+  someone calling `signIn()`/the NextAuth callback directly. `/api/admin/precheck-login` mirrors the same
+  check read-only for a specific, honest error message instead of a generic one.
+- **Self-service to avoid the lockout risk this kind of gate usually creates**: any admin can generate
+  their own next-device invite from `/admin/profile` (new `TrustDeviceInviteCard`) without needing
+  another admin's help. Master Admins can also generate one for someone else from `/admin/admins` (new
+  per-row "Invite link" action) — covers onboarding a new admin or rescuing a genuinely locked-out one.
+- **Migration safety**: `prisma/seed-admin-invites.ts` generates a 30-day invite for every admin that
+  already existed when this shipped, so the deploy itself can't lock anyone out — **printed to the
+  console, not emailed**, since SES's sending domain isn't verified yet (see above) and a security-
+  critical link shouldn't depend on that being solid on day one. **This script has not been run yet** —
+  it needs to run against production once this merges, and the printed links handed to real admins
+  directly (Slack/Signal/in person) before or immediately after deploy. `npx tsx prisma/seed-admin-invites.ts`
+  (tsx isn't a persistent devDependency here, same as the existing `seed-team-chat-channels.ts` — `npx`
+  fetches it on demand).
+- New migration `20260812132325_add_admin_invite_and_trusted_device` (purely additive, applied to this
+  machine's local dev DB — needed an unplanned `pg_terminate_backend()` on a stuck advisory-lock session
+  left over from an earlier interrupted migrate command in this same session; not a recurring concern,
+  just what unblocked this one run). 11 new unit tests for the invite lifecycle
+  (`admin-invite.test.ts`) — full suite now 189+11 = 200 passing.
+- **Live-verified** in this session's dev server against a real invite row: a cold `/admin/login` visit
+  with no invite/trusted device renders the actual not-found page; the same URL with a valid `?invite=`
+  token renders the real login form. Test admin/invite rows cleaned up afterward.
+
+Verified before push: typecheck clean, lint clean on every touched file, full production build succeeded.
+**Not pushed to `main` yet** — sitting on `dev` (`5f19f59` at HEAD as of this note), on top of Round 22.
+
+## Round 22: migrated email from Resend+Brevo to Amazon SES (Resend kept as fallback) — pushed to `origin/dev`, not yet merged
+
+User asked to fully remove Resend+Brevo and move to Amazon SES, with a spec that (correctly, per their own
+last line) contradicted itself on whether Resend should stay as a fallback. Recommended and the user
+confirmed: **SES primary, Resend kept as the one fallback (Brevo dropped entirely)** — matches this app's
+existing reliability philosophy (AI provider fallback chain, Redis circuit breaker) at zero marginal cost,
+especially useful during SES's initial sandbox-mode window. Also confirmed: the new email log lives as a
+Prisma model (`EmailLog`), not a separate Supabase-JS-client table — consistent with every other table in
+this app.
+
+Full inventory done first (per the user's own spec): ~40 call sites across ~25 files import from
+`src/lib/email.ts`; 3 exported functions (`sendOpportunityRejectedEmail`, `sendSubscriptionConfirmationEmail`,
+`sendPaymentReceiptEmail`) had zero call sites (kept, not wired to new callers); zero existing email-log
+table; no `AWS_*`/`SES_*` env vars anywhere; `resend` package present, no Brevo package (fetch-only).
+
+**What shipped** (`4fc4bb7`): kept `email.ts` as one file rather than splitting into a `lib/email/`
+directory — the spec's suggested structure was explicitly optional, and the functional requirement ("one
+centralized place," callers never touch a provider directly) was already true. Added `sendViaSES()`
+(`@aws-sdk/client-ses`, `SendEmailCommand` for plain sends, hand-built raw MIME + `SendRawEmailCommand` for
+the one attachment case — the interview `.ics` invite) and a thinned `sendViaResend()`, replacing
+`sendViaBrevo()`. New `EmailLog` Prisma model (recipient/provider/status/classified `errorType` — never the
+raw provider error string — optional `idempotencyKey`). Idempotency wired into verification (by code),
+password reset (by token), and application-status/interview-scheduled emails (added an optional
+`applicationId` param, threaded through its 4 call sites) — claimed atomically via a unique-constraint
+insert *before* any provider is called. Header-injection guard (CRLF stripped from to/subject/from).
+
+New `POST /api/email/send` — admin-only, rate-limited, whitelisted-`emailType`-only (never accepts raw
+`to`/`subject`/`html`, which would make it an open relay) — a real callable entry point for out-of-process
+use, explicitly NOT what the ~40 existing in-process call sites use (those keep calling `sendXEmail()`
+directly, unchanged).
+
+New `src/lib/__tests__/email.test.ts` + `email-send-route.test.ts` (12 tests — provider fallback,
+idempotency dedup, credential-leak check, route auth/rate-limit/validation) — first test file to ever touch
+`email.ts`. Full suite: **187/187 passing** (175 existing + 12 new). New migration
+(`20260812092428_add_email_log`, purely additive) generated via `prisma migrate diff` + hand-assembled
+migration file (this repo's `migrate dev` doesn't work non-interactively) and applied to this machine's
+local dev DB — which turned out to need its own one-time `prisma migrate resolve --applied 0_baseline`
+first (its `_prisma_migrations` history table had never been baselined, even though the real schema was
+already present) — **confirmed safe to do** by checking row counts first (0 users/opportunities/admins,
+so this is a separate empty dev DB, not production). Full production build clean.
+
+**Manual steps only the user can do (not attempted here)**:
+- Verify a sending domain/identity in SES (DNS records, same DKIM dance as Resend/Zoho/Brevo before it).
+- **Request SES production access** before this goes live — new SES accounts start in a sandbox restricted
+  to verified recipient addresses only; skipping this is the single biggest "works in testing, breaks for
+  real users" risk here.
+- Add `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`/`AWS_REGION` to Vercel's env vars.
+- Update the SPF record to include SES's sending source (`include:amazonses.com`) alongside the existing
+  Resend/Zoho includes.
+- Decide whether to keep `RESEND_API_KEY` set in production (recommended, it's the fallback) or remove it.
+
+**Not pushed to `main` yet** — sitting on `dev` as of this note (`4fc4bb7`), on top of everything through
+Round 21.
+
 ## Round 21: actually ran the Playwright suite, caught and fixed a real CSP regression from Round 19, merged `dev` → `main`
 
 User asked to "cover" (actually run) the E2E suite that every round since 19 had only talked about
