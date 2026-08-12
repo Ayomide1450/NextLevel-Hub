@@ -71,6 +71,52 @@ model AdminUser {
   // `name` everywhere it's shown when unset; see resolveDisplayName() in
   // admin-roles.ts.
   displayName String?
+
+  trustedDevices AdminTrustedDevice[]
+}
+
+// Mirrors TrustedDevice (below), but for admin accounts — kept as its own
+// model rather than making TrustedDevice polymorphic; CLAUDE.md already
+// flagged admin device/session management as undesigned greenfield work, and
+// a real FK plus a name that says what it is beats a shared, more generic
+// model here. Same device-id cookie (nlh_device_id, see
+// src/lib/device-trust.ts's getDeviceIdFromCookieHeader — reused as-is, it's
+// not user-specific) as the customer side. See src/lib/admin-device-trust.ts.
+model AdminTrustedDevice {
+  id          String    @id @default(cuid())
+  adminUserId String
+  fingerprint String
+  lastUsedAt  DateTime  @default(now())
+  lastIp      String?
+  userAgent   String?
+  createdAt   DateTime  @default(now())
+  adminUser   AdminUser @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+
+  @@unique([adminUserId, fingerprint])
+}
+
+// A one-time link that unlocks /admin/login for a browser that isn't
+// already an AdminTrustedDevice — see that page's own comment for the full
+// gate logic. Scoped to a specific email that must match an existing
+// AdminUser row; this doesn't create accounts, only unlocks the first login
+// from a new device for one that already exists (admin accounts are still
+// created manually — see CLAUDE.md). createdByAdminId is a plain string,
+// not a relation, for the same reason AdminAuditLog's admin references are
+// plain strings — attribution should survive the inviting admin's account
+// being rotated or deleted later; null for the one-time migration-seeded
+// batch generated for every admin that already existed when this feature
+// shipped (see prisma/seed-admin-invites.ts), where no inviting admin
+// session existed to attribute it to.
+model AdminInvite {
+  id                String    @id @default(cuid())
+  email             String
+  token             String    @unique
+  createdByAdminId  String?
+  expiresAt         DateTime
+  usedAt            DateTime?
+  createdAt         DateTime  @default(now())
+
+  @@index([email])
 }
 
 // ---------------------------------------------------------------------------
