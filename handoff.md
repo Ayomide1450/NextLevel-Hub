@@ -3,6 +3,39 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 24: real OAuth icons on login/signup, login promo card now actually rotates
+
+Follow-up to Round 23's login-page polish pass — user reported two visible gaps after using it: (1) the
+"Google" button was literally just bordered text, no logo, and (2) Cloudflare's login promo panel has a
+rotating multi-slide carousel, but this app's version (built in Round 23 to match that panel's *shape*)
+only ever rendered one static opportunity, never rotating.
+
+**Fixed both** (`1c6ce1e`, pushed to `dev`): new shared `src/components/ui/OAuthIcons.tsx`
+(`GoogleIcon`/`LinkedInIcon`, official brand SVG paths — lucide-react has no brand logos) wired into both
+buttons on `/login` and `/signup` (signup had the identical missing-icon issue, fixed there too for
+consistency even though it wasn't explicitly reported). `AuthShell`'s promo card now cycles through all
+fetched opportunities (up to 3, from `/api/departures-board?limit=3`) every 6s with a fade transition and
+clickable gold dot indicators — actual carousel behavior instead of a static `rows[0]`. Lint/typecheck
+clean on all touched files (pre-existing `.next/dev/types` stale-artifact tsc error and two unrelated
+`set-state-in-effect` warnings on lines we didn't touch, confirmed not introduced by this change), full
+200/200 test suite passing. **Not yet merged to `main`** — sitting on `dev` on top of Round 23's
+`5f19f59`.
+
+Also answered this round (no code, informational): (1) how to get SES API credentials now that DNS is
+verified and production access granted — walked through IAM user + scoped `ses:SendEmail`/`SendRawEmail`
+policy + access key + `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`/`AWS_REGION` in Vercel (the user still
+needs to do this manually, no AWS console access from here); (2) how to run
+`npx tsx prisma/seed-admin-invites.ts` — **still not run against production**, this remains the actual
+blocker before the Round 23 admin-invite-gate migration is safe to consider fully landed; running it
+locally only seeds invites for the local dev DB, not real admins.
+
+### Carried over, unchanged from Round 23
+- SES: DNS verified, production access granted (per this round's user report) — next step is the IAM
+  credential setup above, then wiring the env vars in Vercel.
+- `prisma/seed-admin-invites.ts` **must be run against production** before/immediately after Round 23
+  merges to `main`, with printed links handed to real admins directly.
+- Round 23 (`5f19f59`) and this round's fix are both still on `dev`, not merged to `main`.
+
 ## Round 23: admin-login invite gate, Netherlands geo-IP bug fixed, login page matched to homepage's polish
 
 Four asks in one go: (1) SES DNS verification still pending — expected, no action needed, see note below;
