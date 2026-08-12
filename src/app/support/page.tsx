@@ -287,8 +287,21 @@ const CATEGORIES: Category[] = [
         a: (
           <>
             The AI Coach is a chat you can use to ask career questions, get interview prep, or talk through your
-            job search. Free accounts get 10 messages per day, on a rolling 24-hour basis; Premium removes the
-            limit.
+            job search — it already knows your profile (education, skills, career interests) from your onboarding
+            and resume analysis, so you don&apos;t need to re-explain your background before asking a question.
+            Free accounts get 10 messages per day, on a rolling 24-hour basis; Premium removes the limit.
+          </>
+        ),
+      },
+      {
+        q: "How does the AI mock interview work?",
+        a: (
+          <>
+            From <Link href="/app/interviews/new" className="font-semibold text-ink underline underline-offset-2">Interviews</Link>, start a practice session for a role and industry you choose — it&apos;s a real
+            spoken conversation with an AI interviewer, not a list of written questions. When it ends you get a
+            scored report (per-answer feedback plus category sub-scores) and a full transcript you can revisit
+            any time from your Interviews list. HR/general-screening interviews are available now; more interview
+            types (technical, behavioural, case study, and more) are on the way.
           </>
         ),
       },

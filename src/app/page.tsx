@@ -23,6 +23,7 @@ import {
   BookOpen,
   Mail,
   MessageCircle,
+  Mic,
 } from "lucide-react";
 
 const CATEGORY_DISPLAY: Record<string, string> = {
@@ -59,6 +60,7 @@ const aiFeatures = [
   { icon: FileText, title: "Resume X-ray", desc: "Upload your CV, get an ATS score out of 100, and rewritten bullet points — in under 15 seconds." },
   { icon: FilePlus, title: "Resume Builder", desc: "No CV yet? Build one from a blank page with AI guidance, no design decisions required." },
   { icon: Mail, title: "Cover letters, drafted", desc: "Paste a job description and get a tailored, editable cover letter — ready to export as PDF or DOCX." },
+  { icon: Mic, title: "AI mock interview", desc: "A real voice conversation with an AI interviewer for your role, then a scored report — practice before it counts." },
   { icon: MessageCircle, title: "Ask your co-pilot", desc: "\"Which scholarship fits me?\" \"How do I prepare for this interview?\" — answered against your actual profile, not generic advice." },
 ];
 
@@ -224,7 +226,11 @@ export default async function LandingPage() {
             <h2 className="font-display text-[26px] sm:text-[36px] lg:text-[40px] mt-3 text-white font-semibold">AI that works the application with you.</h2>
             <p className="text-white/60 mt-3 text-[14px] sm:text-[15.5px]">Not a chatbot bolted onto a job board — tools built around actually winning the opportunity.</p>
           </div>
-          <Stagger className="grid sm:grid-cols-2 md:grid-cols-4 gap-4">
+          {/* 5 cards now (AI mock interview added) — lg:grid-cols-5 keeps them
+              on one row on desktop instead of wrapping and growing the panel
+              taller; sm:grid-cols-2/md:grid-cols-3 are unchanged 2-row wraps
+              on smaller screens, same footprint class this section already had. */}
+          <Stagger className="grid sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
             {aiFeatures.map((f) => (
               <StaggerItem key={f.title} className="bg-white/5 border border-white/10 rounded-2xl p-5 sm:p-6">
                 <span className="w-9 h-9 rounded-lg bg-gold flex items-center justify-center mb-4">
