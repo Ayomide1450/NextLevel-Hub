@@ -30,27 +30,27 @@ const DEVICE_COOKIE_MAX_AGE = 365 * 24 * 60 * 60; // 1 year
 // second part is what lets Next.js detect the nonce and stamp it onto its
 // own framework-injected inline scripts (RSC hydration payloads) automatically,
 // documented at https://nextjs.org/docs/app/building-your-application/configuring/content-security-policy.
-// style-src now carries a nonce instead of 'unsafe-inline'. The remaining
-// genuinely data-driven values that used to be a raw style={{}} attribute —
-// progress-bar widths (ApplicantRow.tsx, interview report page, recruiter
-// analytics funnel) and FadeInSection's transitionDelay — were rewritten to
-// render a scoped `<style nonce={nonce}>` tag targeting a data-* attribute
-// selector instead (see NonceProvider.tsx and each of those files' own
-// comments). `<style>` nonces are consistently supported cross-browser,
-// unlike the `style-src-attr`/`style-src-elem` split directives (confirmed
-// against MDN that Safari doesn't implement either, so it silently falls
-// back to enforcing the stricter blanket style-src for attributes too —
-// which is exactly why this app doesn't rely on that split). The static
-// html-tag font variables that used to need style={{}} were moved to
-// globals.css's :root instead (see that file). Framer Motion's own runtime
-// animations (ParallaxHeroBoard's scroll-linked MotionValue, DeparturesBoard's
-// row-reorder, Stagger, MotionTap, etc.) are unaffected: Motion drives
-// transform/opacity through the Web Animations API / direct CSSOM property
-// assignment, neither of which CSP's style-src governs — only the literal
-// style="" attribute and <style>/<link> elements are — confirmed live via a
-// full nonce-enforced walkthrough of every animated surface in the app
-// (homepage hero/parallax/testimonials, DeparturesBoard, admin team chat)
-// with zero CSP violations reported to /api/csp-report.
+// style-src: attempted to drop 'unsafe-inline' for a nonce in a prior round
+// (see git history) — reverted after a real Playwright run caught 41 CSP
+// violations on the homepage alone. Root cause: a nonce only covers
+// <style>/<link> elements, never the literal style="" HTML attribute (same
+// Safari-driven limitation documented below re: style-src-attr), and Framer
+// Motion's `initial`/`animate` props render as real style="" attributes in
+// the server-rendered HTML for the very first paint (before hydration takes
+// over and Motion switches to direct CSSOM property writes, which style-src
+// genuinely doesn't govern) — used site-wide (Stagger, MotionTap,
+// ParallaxHeroBoard, DeparturesBoard, TestimonialCarousel, etc.), not just
+// the four spots that were manually converted to nonce'd <style> tags.
+// Per the CSP spec, 'unsafe-inline' is silently ignored whenever a
+// nonce-source is present in the same directive — so simply adding it back
+// alongside the nonce would have been a no-op; the nonce itself had to go.
+// The four nonce'd <style>-tag conversions (ApplicantRow.tsx, interview
+// report page, recruiter analytics funnel, FadeInSection) are harmless to
+// leave in place — they work fine under plain 'unsafe-inline' too — but
+// style-src itself is back to allowing inline styles broadly until a real
+// site-wide Framer Motion audit (or a MotionConfig nonce setup covering
+// every SSR'd animated element, not just the one internal <style> tag
+// framer-motion's own nonce prop actually covers) makes removing it safe.
 function buildCspHeader(nonce: string) {
   const isDev = process.env.NODE_ENV !== "production";
   // Computed from whatever Sentry DSN is actually configured instead of a
@@ -79,7 +79,7 @@ function buildCspHeader(nonce: string) {
     // non-weakening CSP keyword — doesn't relax enforcement, just enriches
     // the report.
     `script-src 'self' 'nonce-${nonce}' 'report-sample'${isDev ? " 'unsafe-eval'" : ""} https://challenges.cloudflare.com https://static.cloudflareinsights.com https://us-assets.i.posthog.com https://vercel.live`,
-    `style-src 'self' 'nonce-${nonce}' 'report-sample' https://vercel.live`,
+    `style-src 'self' 'unsafe-inline' 'report-sample' https://vercel.live`,
     "img-src 'self' https: data:",
     "font-src 'self' data: https://vercel.live",
     // https://challenges.cloudflare.com is Turnstile's own challenge-platform
