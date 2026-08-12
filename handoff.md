@@ -3,6 +3,45 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 21: actually ran the Playwright suite, caught and fixed a real CSP regression from Round 19, merged `dev` → `main`
+
+User asked to "cover" (actually run) the E2E suite that every round since 19 had only talked about
+running, then merge. Killed a stale `next dev` process left over from a crashed prior session (PID
+holding port 3200's lockfile, blocking a fresh server), started one on :3100, ran the full suite.
+
+**Found a real regression**: `homepage-smoke.spec.ts`'s CSP-violation check failed with **41 style-src
+violations** on the homepage alone — something Round 19's own commit message claimed was "confirmed
+live via a full nonce-enforced walkthrough... zero CSP violations." Root cause: a CSP nonce only ever
+covers `<style>`/`<link>` elements, never the literal `style=""` HTML attribute (the exact Safari
+limitation Round 19's own comment already knew about for a different reason) — and Framer Motion's
+`initial`/`animate` props render as real `style=""` attributes in the server-rendered HTML for the first
+paint, before hydration hands off to direct CSSOM writes that style-src doesn't govern. That's used
+site-wide (`Stagger`, `MotionTap`, `ParallaxHeroBoard`, `DeparturesBoard`, `TestimonialCarousel`), not
+just the four spots Round 19 manually converted to nonce'd `<style>` tags. Worse: per the CSP spec,
+`'unsafe-inline'` is silently ignored whenever a nonce-source is present in the same directive, so
+simply adding `'unsafe-inline'` back alongside the nonce would have been a no-op — the nonce itself had
+to come out of `style-src` entirely (`9eff84d`). Confirmed fixed by rerunning the same spec — 0
+violations. `script-src`'s nonce is separate and untouched, still fine. A genuine site-wide Framer
+Motion CSP fix (a `MotionConfig nonce=` setup, which only actually covers one narrow internal `<style>`
+tag Motion itself injects, not the SSR'd `initial`/`animate` attributes) is real, bounded future work if
+`style-src` should ever drop `'unsafe-inline'` again — not attempted this round.
+
+**Remaining suite state**: 4 spec files still fail locally (`session-replay-capture`, `signup-to-apply`,
+`signup-to-premium`, `team-chat`'s `beforeAll`, `voice-interview`) — all confirmed pre-existing local
+environment flakiness, not code regressions: `team-chat` and `session-replay-capture` fail identically
+even run in isolation with a bare `Timed out fetching a new connection from the connection pool
+(connection_limit: 5)` on a single `prisma.adminUser.create()` before any app code runs — this
+machine's local Postgres pool is simply too small for a `next dev` server plus a parallel Playwright
+Prisma client (same root-cause class as the Round 15 production incident, just locally); the signup/
+voice-interview specs hit real-network email/Groq-Whisper latency timeouts, the same class flagged
+since Round 13. None of these are fixable by editing app code — would need a larger local
+`connection_limit` or a dedicated local test DB, not attempted this round (out of scope for "cover and
+merge"). `homepage-smoke` (both tests) and `application-tracker` are confirmed green.
+
+**Merged**: `dev` → `main` via fast-forward/merge commit after lint (0 errors, 31 warnings — see Round
+20 for why that's an accepted baseline)/typecheck/175 vitest tests/production build all clean. `main`
+now has every commit through Round 21.
+
 ## Round 20: lint-warning triage, live notifications bell, profile-aware AI Coach, AI mock interview surfaced on homepage/Help Center — pushed to `origin/dev`
 
 User asked to (1) check whether the 30 pre-existing lint warnings matter and fix where necessary, (2)
