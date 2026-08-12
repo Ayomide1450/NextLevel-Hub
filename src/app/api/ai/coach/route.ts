@@ -6,10 +6,41 @@ import { getUsageStatus, recordUsage } from "@/lib/usage";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { logError } from "@/lib/error-log";
 
-const SYSTEM_PROMPT = `You are the AI Career Coach inside NextLevel Hub, a platform that helps people discover
+const BASE_SYSTEM_PROMPT = `You are the AI Career Coach inside NextLevel Hub, a platform that helps people discover
 and win scholarships, jobs, internships, grants, and fellowships. Be warm, specific, and practical.
-Ground advice in the user's stated profile when they share it. Keep responses concise (under 200 words)
-unless the user asks for something detailed like a full interview prep plan.`;
+Keep responses concise (under 200 words) unless the user asks for something detailed like a full
+interview prep plan.`;
+
+// Auto-fills the coach with what the user already told the platform (via
+// onboarding/resume analysis) instead of making them repeat it in chat —
+// the prompt used to say "ground advice in the user's stated profile" but
+// nothing ever actually supplied one. Skills specifically come from
+// Profile.skills, which is only ever populated by resume analysis (see that
+// field's schema comment) — not stale/hand-edited data. Kept short and
+// framed as background context the model may reference, not a transcript
+// the user actually said out loud, so the coach doesn't awkwardly quote it
+// back verbatim on the first message.
+function buildSystemPrompt(profile: {
+  fullName: string | null;
+  education: string | null;
+  careerInterests: string[];
+  skills: string[];
+  country: string | null;
+} | null): string {
+  if (!profile) return BASE_SYSTEM_PROMPT;
+  const facts: string[] = [];
+  if (profile.fullName) facts.push(`Name: ${profile.fullName}`);
+  if (profile.education) facts.push(`Education: ${profile.education}`);
+  if (profile.country) facts.push(`Location: ${profile.country}`);
+  if (profile.careerInterests.length) facts.push(`Career interests: ${profile.careerInterests.join(", ")}`);
+  if (profile.skills.length) facts.push(`Skills (from their resume analysis): ${profile.skills.join(", ")}`);
+  if (facts.length === 0) return BASE_SYSTEM_PROMPT;
+  return `${BASE_SYSTEM_PROMPT}
+
+The user's known profile (use naturally where relevant, don't just recite it back; ask instead of
+guessing anything not listed here):
+${facts.map((f) => `- ${f}`).join("\n")}`;
+}
 
 // POST /api/ai/coach — { message: string }
 export async function POST(request: Request) {
@@ -38,19 +69,26 @@ export async function POST(request: Request) {
     );
   }
 
-  // Pull recent history for context (last 10 messages)
-  const history = await prisma.aiChat.findMany({
-    where: { userId },
-    orderBy: { createdAt: "desc" },
-    take: 10,
-  });
+  // Pull recent history + profile for context (last 10 messages)
+  const [history, profile] = await Promise.all([
+    prisma.aiChat.findMany({
+      where: { userId },
+      orderBy: { createdAt: "desc" },
+      take: 10,
+    }),
+    prisma.profile.findUnique({
+      where: { userId },
+      select: { fullName: true, education: true, careerInterests: true, skills: true, country: true },
+    }),
+  ]);
   const orderedHistory = history.reverse();
+  const systemPrompt = buildSystemPrompt(profile);
 
   let reply: string;
   try {
     reply =
       (await generateChatReply([
-        { role: "system", content: SYSTEM_PROMPT },
+        { role: "system", content: systemPrompt },
         ...orderedHistory.map((m) => ({ role: m.role as "user" | "assistant", content: m.content })),
         { role: "user", content: message },
       ])) || "Sorry, I couldn't generate a response.";
