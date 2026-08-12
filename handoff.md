@@ -3,6 +3,41 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 24 addendum: global npm/npx fixed, SES confirmed live in production
+
+Same session, after the OAuth-icon/promo-card fix below. Two follow-ups:
+
+**Global `npm`/`npx` repaired** — the long-standing "global npm binary broken on this machine" issue
+first flagged back in Round 15 (`npm --version` throwing `Cannot find module npm-cli.js`) is now fixed.
+Root cause: the global npm package installed at `AppData\Roaming\npm\node_modules\npm` (v11.7.0) was
+missing its actual CLI entrypoints (`bin/npm-cli.js`, `bin/npx-cli.js`) — only the wrapper shim scripts
+existed, consistent with an interrupted/corrupted `npm install -g npm`. That same folder is this
+machine's real global-tool prefix (`claude`, `codex`, `vercel`, `omniroute`, `agent-browser` all live
+there too), so rather than nuking it, reinstalled just the `npm` package into that exact prefix using
+nvm4w's own separately-working npm copy (`C:\nvm4w\nodejs\npm.cmd install -g npm --prefix
+"...\Roaming\npm"`). Verified afterward: `npm --version`/`npx --version` both report `12.0.2` cleanly,
+and all the other global tools in that folder are still intact (checked file listing before/after).
+`npx tsx prisma/seed-admin-invites.ts` and any other `npx`/`npm run` command should now work normally —
+the `node_modules\.bin\*.cmd` workaround used throughout Rounds 15–24 is no longer necessary, though
+still fine to use.
+
+**SES confirmed live in production** — user re-tested after the AWS env vars (`AWS_ACCESS_KEY_ID`/
+`AWS_SECRET_ACCESS_KEY`/`AWS_REGION`, added to Vercel ~20 min prior) had actually been picked up by a
+fresh deployment; first attempt still showed Resend because it was tested against the pre-redeploy
+build. Confirmed via the AWS SES console showing 1 real send — SES is genuinely the live primary now,
+Resend is the fallback behind it exactly as designed. Recommended (not yet confirmed done): enabling SES's
+**Virtual Deliverability Manager** (bounce/complaint/placement insights, small per-message cost after its
+free trial window) — worth checking it's scoped to whichever configuration set (or account default)
+`sendViaSES()` actually sends through, otherwise it silently tracks nothing.
+
+### Still open from this round
+- `npx tsx prisma/seed-admin-invites.ts` **still not run against production** — now unblocked by the npm
+  fix above, this is next.
+- Confirm SES's Account dashboard says **Production access** (not Sandbox) and that the one test send
+  shows **Delivered**, not just accepted — not independently re-verified from this session.
+- Round 23 (`5f19f59`) and Round 24's OAuth-icon/promo-card fix (`1c6ce1e`) are both still on `dev`, not
+  merged to `main`.
+
 ## Round 24: real OAuth icons on login/signup, login promo card now actually rotates
 
 Follow-up to Round 23's login-page polish pass — user reported two visible gaps after using it: (1) the
