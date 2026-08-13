@@ -877,6 +877,14 @@ model InterviewSession {
   experienceLevel String?  // "entry" | "mid" | "senior" — plain string like Opportunity.applicationMethod, not an enum: the set may grow
   difficulty      String?  // "easy" | "medium" | "hard"
   targetQuestions Int      @default(6) // planned number of top-level questions; follow-ups don't count against this
+  // Groq PlayAI TTS voice ID (see VOICES in src/lib/text-to-speech.ts) used
+  // to read every question in this session aloud — chosen once at creation
+  // so a single interview doesn't switch voices mid-conversation. Plain
+  // string, not an enum: Groq's own voice roster can change independently
+  // of a schema migration. Falls back to browser speechSynthesis (no real
+  // voice identity) if TTS is unconfigured or a request fails, so this
+  // value being stale/renamed on Groq's side never breaks the interview.
+  voice String @default("Celeste-PlayAI")
 
   // "IN_PROGRESS" | "COMPLETED" | "ABANDONED" — plain string, not an enum,
   // deliberately mirroring Opportunity.status: this set is likely to grow
