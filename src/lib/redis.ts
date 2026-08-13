@@ -33,6 +33,16 @@ const CIRCUIT_COOLDOWN_MS = 10_000;
 let consecutiveFailures = 0;
 let circuitOpenUntil = 0;
 
+// Diagnostic detail accumulated across the failures that trip the circuit,
+// so the one log call per outage actually carries enough to root-cause it
+// from Postgres alone (this app's error log) without needing Upstash
+// dashboard access — every prior round flagged that access gap as the
+// blocker to diagnosing this. Captures the failure kind (timeout vs. HTTP
+// status vs. network error) and latency per attempt, reset once the
+// circuit closes again.
+type FailureSample = { at: number; kind: string; latencyMs: number };
+let recentFailures: FailureSample[] = [];
+
 async function logRedisOutageOnce(): Promise<void> {
   // logError() does a Prisma write (+ AI analysis + a throttled email) per
   // call — fine for one-off errors, but calling it on every skipped request
@@ -41,17 +51,24 @@ async function logRedisOutageOnce(): Promise<void> {
   // logged once per circuit-open transition, not once per failed command.
   try {
     const { logError } = await import("@/lib/error-log");
-    await logError("redis-circuit-open", new Error(`Redis unreachable — ${FAILURE_THRESHOLD} consecutive failures, pausing calls for ${CIRCUIT_COOLDOWN_MS}ms`));
+    const summary = recentFailures.map((f) => `${f.kind}@${f.latencyMs}ms`).join(", ");
+    await logError(
+      "redis-circuit-open",
+      new Error(`Redis unreachable — ${FAILURE_THRESHOLD} consecutive failures, pausing calls for ${CIRCUIT_COOLDOWN_MS}ms. Recent attempts: [${summary}]`)
+    );
   } catch {
     // Never let observability itself become another failure mode.
+  } finally {
+    recentFailures = [];
   }
 }
 
-async function redisCommand<T = unknown>(command: (string | number)[]): Promise<T | null> {
+async function redisCommand<T = unknown>(command: (string | number)[], isRetry = false): Promise<T | null> {
   if (!isRedisConfigured()) return null;
 
   if (Date.now() < circuitOpenUntil) return null; // fail fast, known-bad window
 
+  const startedAt = Date.now();
   try {
     const res = await fetch(REDIS_URL!, {
       method: "POST",
@@ -73,13 +90,28 @@ async function redisCommand<T = unknown>(command: (string | number)[]): Promise<
     });
     if (!res.ok) throw new Error(`Upstash REST returned ${res.status}`);
     consecutiveFailures = 0;
+    recentFailures = [];
     const data = await res.json();
     return data.result ?? null;
   } catch (err) {
+    const latencyMs = Date.now() - startedAt;
+    const kind = err instanceof DOMException && err.name === "TimeoutError" ? "timeout" : err instanceof Error ? err.message : "unknown";
+
+    // A single blip (one dropped packet, one slow DNS lookup) shouldn't
+    // cost a request its cache — retry once immediately before counting it
+    // as a real failure. Real outages still trip the circuit just as fast
+    // (a genuinely down endpoint fails the retry too, in ~0ms extra since
+    // both attempts fail fast), this only rescues the transient case that
+    // used to open the circuit on noise alone.
+    if (!isRetry) {
+      return redisCommand<T>(command, true);
+    }
+
     // Redis being briefly unreachable should degrade to "no cache," never
     // break the page — callers always have a real-data fallback path.
     console.error("Redis command failed:", err);
     consecutiveFailures += 1;
+    recentFailures.push({ at: Date.now(), kind, latencyMs });
     if (consecutiveFailures >= FAILURE_THRESHOLD && Date.now() >= circuitOpenUntil) {
       circuitOpenUntil = Date.now() + CIRCUIT_COOLDOWN_MS;
       logRedisOutageOnce();

@@ -31,7 +31,14 @@ npm install
 Create a free project at [supabase.com](https://supabase.com) → Project Settings → Database.
 
 - **Local dev (`DATABASE_URL`)** — copy the **Session pooler** connection string (not the direct
-  connection — it often fails on Windows/home networks due to IPv6).
+  connection — it often fails on Windows/home networks due to IPv6), and append
+  `?connection_limit=20` to it. Session pooler's own default already leaves Prisma with a small
+  pool (observed as low as `connection_limit: 5` in real error output) — fine for `next dev` alone,
+  but a `next dev` server and a parallel Playwright-driven Prisma client (`npx playwright test`)
+  contend for that same small pool and will intermittently throw `Timed out fetching a new
+  connection from the connection pool` on real, otherwise-passing specs (confirmed root cause of
+  `team-chat`/`session-replay-capture`'s local E2E flakiness — not a code bug). `20` is comfortably
+  above what dev + a single-worker Playwright run needs concurrently.
 - **Production/Vercel (`DATABASE_URL`)** — use the **Transaction pooler** string instead (port
   `6543`), with `?pgbouncer=true&connection_limit=1` appended. Vercel runs many concurrent
   serverless function instances, each opening its own Prisma connection pool; Session pooler mode
