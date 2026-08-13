@@ -79,7 +79,7 @@ export default function VoiceInterviewPanel({ sessionId, initialTurnIndex, initi
   const audioElRef = useRef<HTMLAudioElement | null>(null);
 
   // Plays a browser-synthesized fallback voice — used only when the real
-  // AI voice (Groq PlayAI TTS, below) is unconfigured or its request
+  // AI voice (Groq Orpheus TTS, below) is unconfigured or its request
   // fails. Kept as a distinct function so speakAi() below can call it
   // directly instead of duplicating the browser-TTS setup.
   const speakBrowser = useCallback((text: string) => {
@@ -119,7 +119,7 @@ export default function VoiceInterviewPanel({ sessionId, initialTurnIndex, initi
     speakFallbackRef.current = setTimeout(() => finish(true), 6000);
   }, []);
 
-  // Plays the question with a real AI voice (Groq PlayAI TTS, chosen at
+  // Plays the question with a real AI voice (Groq Orpheus TTS, chosen at
   // interview creation) fetched from /api/interviews/[id]/speak, falling
   // back to the browser's built-in speechSynthesis on any failure —
   // unconfigured server, rate limit, network error, or Groq itself being

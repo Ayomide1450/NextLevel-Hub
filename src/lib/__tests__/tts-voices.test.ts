@@ -15,7 +15,7 @@ describe("tts-voices", () => {
   it("isValidVoice rejects anything not in the roster", () => {
     expect(isValidVoice("Nonexistent-Voice")).toBe(false);
     expect(isValidVoice("")).toBe(false);
-    expect(isValidVoice("celeste-playai")).toBe(false); // case-sensitive — must match the real Groq voice id exactly
+    expect(isValidVoice("Diana")).toBe(false); // case-sensitive — must match the real Groq voice id exactly
   });
 
   it("has at least one male and one female voice", () => {

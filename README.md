@@ -60,7 +60,7 @@ copy .env.example .env
 Fill in:
 - `DATABASE_URL` — from step 2
 - `NEXTAUTH_SECRET` — run `npx auth secret` to generate one
-- `GROQ_API_KEY` — from [console.groq.com/keys](https://console.groq.com/keys) (required for AI features to work — without it they'll return a clear error instead of failing silently). The AI Voice Interview's spoken questions (`src/lib/text-to-speech.ts`, Groq's `playai-tts` model) need this same key, but PlayAI TTS specifically needs its terms accepted once per account in the Groq console (Playground → try any `playai-tts` voice) before this key can call it — until then, `generateSpeech()` throws and the interview transparently falls back to the browser's own built-in voice, it never breaks.
+- `GROQ_API_KEY` — from [console.groq.com/keys](https://console.groq.com/keys) (required for AI features to work — without it they'll return a clear error instead of failing silently). The AI Voice Interview's spoken questions (`src/lib/text-to-speech.ts`, Groq-hosted Orpheus model `canopylabs/orpheus-v1-english`) use this same key — no separate opt-in needed. If Groq ever changes/retires this model again (it already migrated once, off the older `playai-tts` models), `generateSpeech()` throws and the interview transparently falls back to the browser's own built-in voice — it never breaks.
 - `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` — optional, see below
 - `LINKEDIN_CLIENT_ID` / `LINKEDIN_CLIENT_SECRET` — optional, see below
 
