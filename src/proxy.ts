@@ -78,6 +78,16 @@ function buildCspHeader(nonce: string) {
     // source-file of just "http://.../:1" with no other detail). Standard,
     // non-weakening CSP keyword — doesn't relax enforcement, just enriches
     // the report.
+    // A trickle of script-src "blocked eval" CSP reports from posthog-js is
+    // expected here in production and NOT something to chase further — its
+    // Toolbar/hedgehog-mode feature probes for eval support at load time
+    // and, per PostHog's own docs, gracefully no-ops that one decorative
+    // feature when it's blocked; core analytics/pageview capture is
+    // unaffected either way (confirmed against
+    // https://posthog.com/docs/advanced/content-security-policy and
+    // https://github.com/PostHog/posthog-js/issues/1918). Not worth adding
+    // 'unsafe-eval' for — that would be a real CSP weakening for an Easter
+    // egg nobody here uses.
     `script-src 'self' 'nonce-${nonce}' 'report-sample'${isDev ? " 'unsafe-eval'" : ""} https://challenges.cloudflare.com https://static.cloudflareinsights.com https://us-assets.i.posthog.com https://vercel.live`,
     `style-src 'self' 'unsafe-inline' 'report-sample' https://vercel.live`,
     "img-src 'self' https: data:",
