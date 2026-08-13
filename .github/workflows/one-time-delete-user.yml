@@ -1,0 +1,33 @@
+name: One-time - hard-delete a user by email
+
+# Permanent deletion, deliberately never triggered by an agent session —
+# this is the human-operated cleanup path. Built to remove the
+# qa.tester@nextlevelhub.xyz test account, accidentally created against
+# production instead of dev's own separate database (see
+# seed-test-user.ts / one-time-seed-test-user.yml). Uses the same
+# production-db secrets as every other one-time workflow here, because
+# that's specifically where the account needs to be removed FROM.
+on:
+  workflow_dispatch:
+    inputs:
+      email:
+        description: "Email of the account to permanently delete"
+        required: true
+
+jobs:
+  delete-user:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: production-db
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+      - run: npm ci
+      - name: Run delete-user-by-email
+        env:
+          DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+          DIRECT_URL: ${{ secrets.PROD_DIRECT_URL }}
+        run: npx tsx prisma/delete-user-by-email.ts "${{ inputs.email }}"
