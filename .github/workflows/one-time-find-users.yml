@@ -1,0 +1,30 @@
+name: One-time - search for users by email/name (read-only)
+
+# Read-only companion to one-time-delete-user.yml — find the exact email
+# of a stray/test account (e.g. one created by curl-ing
+# /api/auth/register directly, bypassing the browser and Turnstile)
+# before deleting it, rather than guessing.
+on:
+  workflow_dispatch:
+    inputs:
+      query:
+        description: "Search term to match against email or name (e.g. \"curl\", \"test\")"
+        required: true
+
+jobs:
+  find-users:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: production-db
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+      - run: npm ci
+      - name: Run find-users
+        env:
+          DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+          DIRECT_URL: ${{ secrets.PROD_DIRECT_URL }}
+        run: npx tsx prisma/find-users.ts "${{ inputs.query }}"
