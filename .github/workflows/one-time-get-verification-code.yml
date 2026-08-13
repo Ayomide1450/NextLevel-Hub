@@ -1,0 +1,33 @@
+name: One-time - look up a login verification code
+
+# Read-only companion to one-time-seed-test-user.yml. The test account it
+# creates (e.g. qa.tester@nextlevelhub.xyz) isn't a real mailbox, so the
+# new-device verification code device-trust.ts emails on first login has
+# nowhere to actually arrive. This runs prisma/get-verification-code.ts
+# (read-only, no writes) against the same production-db secrets to print
+# the current active code instead. Safe to leave in the repo and rerun
+# anytime a test account needs this.
+on:
+  workflow_dispatch:
+    inputs:
+      email:
+        description: "Email of the account whose code you need"
+        required: true
+
+jobs:
+  get-code:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: production-db
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+      - run: npm ci
+      - name: Run get-verification-code
+        env:
+          DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+          DIRECT_URL: ${{ secrets.PROD_DIRECT_URL }}
+        run: npx tsx prisma/get-verification-code.ts "${{ inputs.email }}"
