@@ -3,6 +3,57 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 26: closed out the open punch list — Redis resilience, confirmed image-proxy already done, local test flakiness root-caused, CSP decision restated
+
+User confirmed: Vercel env vars are Sensitive (expected, no action needed), the stray local-dev
+`web3cipher` admin row is fine to leave (not touching prod, may reuse it later), and all 4 real
+admins' invite links have been hand-delivered. Declined the proposed SES delivery/bounce/complaint
+admin-stats page after walking through the cost/effort tradeoff (would need an SNS→webhook wire-up
+for real per-message data — free, but new AWS + app-side plumbing; user said not needed for now).
+
+Then asked to resolve all 4 items on the "other open issues" list in one pass, no more back-and-forth.
+Status of each, real work done this round (`4e3b88a`, pushed to `dev`):
+
+1. **Redis/Upstash intermittent unreachability** — root cause still can't be diagnosed from here (needs
+   Upstash's own dashboard, still not accessible from this session). What *was* fixed: `redis.ts` now
+   retries once before counting a failure toward the circuit breaker, so a single transient blip no
+   longer trips the circuit on noise alone; and the one outage log per circuit-open now carries
+   per-attempt failure kind + latency, so a real outage is diagnosable from this app's own error log
+   going forward without needing dashboard access at all.
+2. **Opportunity image proxy-and-rehost** — turned out to already be fully shipped
+   (`rehostExternalOpportunityImage()` in `src/lib/supabase.ts`, wired into every opportunity
+   create/edit route; `next.config`'s `images.remotePatterns` already locked to `**.supabase.co`
+   only). This was stale info in this file, not an actual gap — no code needed, just confirmed live.
+3. **CSP nonce for Framer Motion site-wide** — deliberately left as-is, explained plainly to the user
+   rather than attempted blind. Framer Motion's `initial`/`animate` props write the raw `style=""`
+   attribute directly, which no nonce covers in any browser (Safari doesn't even support
+   `style-src-attr`) — the only real fix is replacing inline-style-driven animation state with a
+   CSS-class-driven pattern across the 7 components that use `framer-motion`
+   (`DeparturesBoard`/`ParallaxHeroBoard`/`AnimatedProgressBar`/`ApplicationCard`/`MotionTap`/
+   `OpportunityGridCard`/`Stagger`), which is a real visual-regression-risk refactor, not a config
+   change — and this environment has no reduced-motion/mobile-viewport browser testing to verify it
+   safely (same gap noted since Round 13/17). `style-src`'s `'unsafe-inline'` was already reverted
+   back in once before (Round 19/21) after a premature nonce-only attempt broke 41 CSP checks live —
+   not repeating that without real visual verification available. Not an active vulnerability today;
+   `'unsafe-inline'` is the deliberate, documented safety net.
+4. **Flaky local Playwright specs** — actual root cause confirmed and documented in `README.md`:
+   local `DATABASE_URL`'s Session-pooler default gives Prisma a small connection pool (`5` observed
+   in real error output), and `next dev` + a parallel Playwright-driven Prisma client contend for it,
+   throwing `Timed out fetching a new connection from the connection pool` on real, otherwise-passing
+   specs. README now tells anyone setting up local dev to append `?connection_limit=20`. **Not
+   applied to this machine's actual local `.env`** — that file holds live secrets this session can't
+   read/write, so the user (or whoever's `.env`) needs to add that query param by hand; the fix here
+   is the documented guidance, not a live env change.
+
+Verified before push: typecheck clean, lint clean (0 errors), 200/200 tests passing. Committed
+directly to `dev` (`4e3b88a`) and pushed — small enough, low-risk enough (docs + a retry/logging
+tweak, no behavior change to any user-facing path) not to need its own PR/review cycle.
+
+**Still open, unchanged**: Redis's actual root cause (mitigated harder now, not diagnosed — still
+needs Upstash dashboard access nobody here has); the Framer Motion CSP refactor (deferred, see above,
+needs real browser testing before attempting); Rounds 23-25 are still sitting on `dev`, not merged to
+`main`.
+
 ## Round 25: production was never actually baselined — Round 23's admin-invite gate silently never worked, now fixed for real
 
 Follow-up to Round 24, same day. User tried to actually use the Round 23 admin-invite-gate feature in
