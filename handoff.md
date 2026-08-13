@@ -3,6 +3,77 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 27: real AI voice for the Voice Interview (Groq PlayAI TTS) — was only ever the robotic browser default before
+
+User asked "merge dev into main" (done — **PR #67**, all checks green, merged as `98edac4`) then flagged
+the interview voice: "not sweet or beautiful," always male, "we haven't complete that part." Confirmed —
+`VoiceInterviewPanel.tsx` only ever used the browser's built-in `speechSynthesis`, no voice ever selected,
+so it just used whatever the OS defaulted to (Windows Chrome: "Microsoft David," male). Never wired to a
+real TTS provider.
+
+Asked one clarifying question (Groq PlayAI TTS — same provider already used for chat/Whisper, no new
+account — vs. a dedicated provider like ElevenLabs needing new signup); user picked Groq. Shipped
+(`4f4961a`, pushed to `dev`, **not yet merged to `main`** — this is new, unheard-audio work, holding for
+the user to actually try it first):
+
+- `src/lib/text-to-speech.ts` / `tts-voices.ts` — Groq `playai-tts` wrapper via plain `fetch` (installed
+  `groq-sdk` version predates `audio.speech`). Constants (`VOICES`, `DEFAULT_VOICE`, `isValidVoice`) split
+  into `tts-voices.ts` specifically so the client-side voice picker doesn't pull `Buffer`/the secret-bearing
+  fetch call into the browser bundle.
+- New `POST /api/interviews/[id]/speak` — takes `turnIndex`, not raw text, so it can't become an open
+  billable-TTS relay; looks up that turn's question server-side.
+- `InterviewSession.voice` (new column, hand-written migration
+  `20260813090000_add_interview_session_voice` — see note below on why hand-written) — chosen once at
+  creation, stays consistent for the whole session.
+- `VoiceInterviewPanel.speak()` now fetches real audio and plays it via a normal `<audio>` element, falling
+  back to the old browser `speechSynthesis` on any failure (unconfigured, rate-limited, Groq down, network
+  drop) — same fail-open pattern as every other AI call site in this app; a stuck "Speaking..." state stays
+  impossible either way.
+- New interview setup page: a voice picker (3 female / 3 male from Groq's PlayAI roster) with a plain note
+  that it silently falls back if unavailable.
+- 7 new unit tests (`tts-voices.test.ts`, `text-to-speech.test.ts`) — voice roster + Groq call
+  success/failure/invalid-voice-falls-back-to-default paths. Full suite: **207/207 passing**. Lint 0
+  errors/31 pre-existing warnings, typecheck clean.
+
+**One real manual step still needed on the user's end**: PlayAI TTS requires accepting its terms once per
+Groq account (console.groq.com → Playground → try any `playai-tts` voice) before `GROQ_API_KEY` can call
+it — documented in README. Until that's done, every interview question transparently uses the old browser
+fallback voice, exactly like before this change — nothing breaks either way, this is purely upside once
+done.
+
+**New environment limitation hit this round, not caused by this change**: this sandboxed session now masks
+`DATABASE_URL` as a literal `[SENSITIVE]` string wherever it's read (confirmed via both `prisma migrate dev`
+and `npm run build` failing identically on it) — so neither a real local migration nor a full local
+production build could be run this round. Worked around the migration by hand-writing the `.sql` file
+(same fallback this repo has used before, e.g. Round 22's `EmailLog` migration) rather than running
+`migrate dev`/`db push` against a real connection. The build gap is real but bounded: typecheck/lint/tests
+(207/207) don't need a live DB and are all clean; CI's build job (real secrets, not masked) will be the
+first genuine full-build check, same as every PR. **Worth flagging if this masking persists in future
+sessions** — it's new behavior, not present in Round 25/26's session.
+
+## Round 27 correction (same session): playai-tts is deprecated — swapped to Orpheus before this ever shipped
+
+User caught it: "no playai-tts." Research confirmed why — Groq deprecated `playai-tts` platform-wide,
+migrated everyone to Canopy Labs' **Orpheus** models. Fixed before merge, not after (this was still
+sitting unmerged on `dev`):
+
+- Model swapped to `canopylabs/orpheus-v1-english`; voice roster (`tts-voices.ts`) rebuilt with Groq's real
+  Orpheus voices — `diana`/`autumn`/`hannah` (female), `daniel`/`austin`/`troy` (male), default `diana`.
+  Dropped the invented "warm, professional"-style taglines the old roster had — kept to name + Groq's own
+  documented gender only, nothing not actually sourced.
+- **Real constraint handled, not just a rename**: Orpheus caps a single request's `input` at 200
+  characters — this app's interview questions run up to ~40 words, over that cap in a real fraction of
+  cases. Added `splitTextForTts()` (sentence-boundary splitting, word-boundary hard-split fallback) +
+  `concatWav()` (parses each clip's WAV `fmt`/`data` chunks, stitches sample data under one header) so a
+  long question still plays as one seamless clip instead of erroring or silently degrading to the browser
+  voice on every question over the cap.
+- Migration `20260813090000_add_interview_session_voice` edited in place (default `'diana'`, was
+  `'Celeste-PlayAI'`) — safe, it was never applied to any real database.
+- Test suite grew from 207 to **214/214 passing** — direct coverage for the new chunking/stitching logic,
+  not just the happy path. Lint 0 errors/31 pre-existing warnings, typecheck clean. Pushed to `dev`
+  (`a135ac9`). Still holding off `main` — same reasoning as above, wants the user to actually hear it
+  first.
+
 ## Round 26: closed out the open punch list — Redis resilience, confirmed image-proxy already done, local test flakiness root-caused, CSP decision restated
 
 User confirmed: Vercel env vars are Sensitive (expected, no action needed), the stray local-dev

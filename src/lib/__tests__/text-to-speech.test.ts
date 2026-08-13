@@ -1,0 +1,164 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { generateSpeech, isTextToSpeechConfigured, splitTextForTts, concatWav } from "@/lib/text-to-speech";
+
+/** Builds a minimal, valid canonical PCM WAV buffer wrapping the given sample bytes — enough for parseWav/concatWav to round-trip. */
+function makeWav(sampleBytes: number[]): Buffer {
+  const data = Buffer.from(sampleBytes);
+  const fmt = Buffer.alloc(16);
+  fmt.writeUInt16LE(1, 0); // PCM
+  fmt.writeUInt16LE(1, 2); // mono
+  fmt.writeUInt32LE(24000, 4); // sample rate
+  fmt.writeUInt32LE(48000, 8); // byte rate
+  fmt.writeUInt16LE(2, 12); // block align
+  fmt.writeUInt16LE(16, 14); // bits per sample
+
+  const riffHeader = Buffer.alloc(12);
+  riffHeader.write("RIFF", 0, "ascii");
+  riffHeader.writeUInt32LE(4 + (8 + fmt.length) + (8 + data.length), 4);
+  riffHeader.write("WAVE", 8, "ascii");
+
+  const fmtHeader = Buffer.alloc(8);
+  fmtHeader.write("fmt ", 0, "ascii");
+  fmtHeader.writeUInt32LE(fmt.length, 4);
+
+  const dataHeader = Buffer.alloc(8);
+  dataHeader.write("data", 0, "ascii");
+  dataHeader.writeUInt32LE(data.length, 4);
+
+  return Buffer.concat([riffHeader, fmtHeader, fmt, dataHeader, data]);
+}
+
+describe("isTextToSpeechConfigured", () => {
+  const original = process.env.GROQ_API_KEY;
+  afterEach(() => {
+    process.env.GROQ_API_KEY = original;
+  });
+
+  it("is true only when GROQ_API_KEY is set", () => {
+    process.env.GROQ_API_KEY = "test-key";
+    expect(isTextToSpeechConfigured()).toBe(true);
+    delete process.env.GROQ_API_KEY;
+    expect(isTextToSpeechConfigured()).toBe(false);
+  });
+});
+
+describe("splitTextForTts", () => {
+  it("returns the whole text as one chunk when it's already under the cap", () => {
+    expect(splitTextForTts("Tell me about yourself.", 200)).toEqual(["Tell me about yourself."]);
+  });
+
+  it("splits on sentence boundaries, never mid-sentence, when it fits", () => {
+    const text = "Why do you want this role? What is your biggest strength?";
+    const chunks = splitTextForTts(text, 30);
+    for (const c of chunks) expect(c.length).toBeLessThanOrEqual(30);
+    expect(chunks.join(" ")).toContain("Why do you want this role?");
+    expect(chunks.join(" ")).toContain("What is your biggest strength?");
+  });
+
+  it("hard-splits a single sentence that alone exceeds the cap, on word boundaries", () => {
+    const longSentence = "This is a single very long run-on sentence that just keeps going and going without any punctuation to break on at all";
+    const chunks = splitTextForTts(longSentence, 40);
+    expect(chunks.length).toBeGreaterThan(1);
+    for (const c of chunks) expect(c.length).toBeLessThanOrEqual(40);
+    // No word should have been dropped or mangled by the split.
+    expect(chunks.join(" ").replace(/\s+/g, " ")).toBe(longSentence);
+  });
+
+  it("every chunk respects the 200-char default cap (Orpheus's real limit)", () => {
+    const question =
+      "Tell me about a time you disagreed with a teammate's technical decision, how you handled the disagreement, what the eventual outcome was for the project, and what you'd do differently next time. Also walk me through how you'd apply that lesson today.";
+    const chunks = splitTextForTts(question);
+    for (const c of chunks) expect(c.length).toBeLessThanOrEqual(200);
+  });
+});
+
+describe("concatWav", () => {
+  it("returns the single buffer unchanged when there's only one", () => {
+    const wav = makeWav([1, 2, 3, 4]);
+    expect(concatWav([wav])).toBe(wav);
+  });
+
+  it("stitches multiple WAV clips' sample data into one valid WAV", () => {
+    const a = makeWav([1, 2, 3, 4]);
+    const b = makeWav([5, 6, 7, 8]);
+    const combined = concatWav([a, b]);
+
+    expect(combined.toString("ascii", 0, 4)).toBe("RIFF");
+    expect(combined.toString("ascii", 8, 12)).toBe("WAVE");
+    // The combined data chunk should carry both clips' sample bytes, in order.
+    const dataStart = combined.indexOf("data") + 8;
+    const combinedData = combined.subarray(dataStart);
+    expect(Array.from(combinedData)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+  });
+});
+
+describe("generateSpeech", () => {
+  beforeEach(() => {
+    process.env.GROQ_API_KEY = "test-key";
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("returns the raw audio bytes for a short question (single chunk), falling back to the default voice for an unknown id", async () => {
+    let sentBody: Record<string, unknown> = {};
+    const fakeWav = makeWav([1, 2, 3, 4]);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        sentBody = JSON.parse(init.body as string);
+        return {
+          ok: true,
+          arrayBuffer: async () => fakeWav.buffer.slice(fakeWav.byteOffset, fakeWav.byteOffset + fakeWav.byteLength),
+        } as unknown as Response;
+      })
+    );
+
+    const result = await generateSpeech("Tell me about yourself.", "Not-A-Real-Voice");
+
+    expect(Buffer.compare(result, fakeWav)).toBe(0);
+    expect(sentBody.voice).toBe("diana"); // invalid voice silently falls back to the default, never sent as-is
+    expect(sentBody.input).toBe("Tell me about yourself.");
+    expect(sentBody.model).toBe("canopylabs/orpheus-v1-english");
+  });
+
+  it("issues one request per >200-char chunk and stitches the results", async () => {
+    const longQuestion =
+      "Tell me about a time you disagreed with a teammate's technical decision, how you handled the disagreement, what the eventual outcome was for the project, and what you'd do differently next time. Also walk me through how you'd apply that lesson today.";
+    const expectedChunks = splitTextForTts(longQuestion);
+    expect(expectedChunks.length).toBeGreaterThan(1); // sanity check this fixture actually exercises chunking
+
+    let callCount = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        callCount += 1;
+        const wav = makeWav([callCount]); // one distinct sample byte per call, so ordering is verifiable
+        return {
+          ok: true,
+          arrayBuffer: async () => wav.buffer.slice(wav.byteOffset, wav.byteOffset + wav.byteLength),
+        } as unknown as Response;
+      })
+    );
+
+    const result = await generateSpeech(longQuestion, "diana");
+    expect(callCount).toBe(expectedChunks.length);
+
+    const dataStart = result.indexOf("data") + 8;
+    const combinedData = Array.from(result.subarray(dataStart));
+    expect(combinedData).toEqual(expectedChunks.map((_, i) => i + 1)); // stitched in call order
+  });
+
+  it("throws with the upstream status when Groq returns a non-OK response", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: false,
+        status: 400,
+        text: async () => "model not found",
+      } as unknown as Response))
+    );
+
+    await expect(generateSpeech("Tell me about yourself.", "diana")).rejects.toThrow(/400/);
+  });
+});

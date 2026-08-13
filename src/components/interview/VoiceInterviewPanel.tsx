@@ -76,8 +76,13 @@ export default function VoiceInterviewPanel({ sessionId, initialTurnIndex, initi
   const analyserRef = useRef<AnalyserNode | null>(null);
   const rafRef = useRef<number | null>(null);
   const speakFallbackRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const audioElRef = useRef<HTMLAudioElement | null>(null);
 
-  const speak = useCallback((text: string) => {
+  // Plays a browser-synthesized fallback voice — used only when the real
+  // AI voice (Groq Orpheus TTS, below) is unconfigured or its request
+  // fails. Kept as a distinct function so speakAi() below can call it
+  // directly instead of duplicating the browser-TTS setup.
+  const speakBrowser = useCallback((text: string) => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) {
       // No TTS support at all (very old browser) — skip straight to idle so
       // the user can still read the question and record their answer.
@@ -85,8 +90,6 @@ export default function VoiceInterviewPanel({ sessionId, initialTurnIndex, initi
       setError("This browser can't read questions aloud — read the question above, then record your answer when ready.");
       return;
     }
-    setState("speaking");
-    setError("");
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.rate = 1;
 
@@ -116,12 +119,61 @@ export default function VoiceInterviewPanel({ sessionId, initialTurnIndex, initi
     speakFallbackRef.current = setTimeout(() => finish(true), 6000);
   }, []);
 
+  // Plays the question with a real AI voice (Groq Orpheus TTS, chosen at
+  // interview creation) fetched from /api/interviews/[id]/speak, falling
+  // back to the browser's built-in speechSynthesis on any failure —
+  // unconfigured server, rate limit, network error, or Groq itself being
+  // down. This mirrors the fail-open pattern used throughout this app: a
+  // degraded voice, never a stuck or broken interview.
+  const speak = useCallback(
+    (text: string, forTurnIndex: number) => {
+      setState("speaking");
+      setError("");
+
+      if (audioElRef.current) {
+        audioElRef.current.pause();
+        audioElRef.current = null;
+      }
+
+      fetch(`/api/interviews/${sessionId}/speak`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ turnIndex: forTurnIndex }),
+      })
+        .then(async (res) => {
+          if (!res.ok) throw new Error(`speak ${res.status}`);
+          const blob = await res.blob();
+          const url = URL.createObjectURL(blob);
+          const audio = new Audio(url);
+          audioElRef.current = audio;
+          audio.onended = () => {
+            URL.revokeObjectURL(url);
+            setState("idle");
+          };
+          audio.onerror = () => {
+            URL.revokeObjectURL(url);
+            speakBrowser(text); // real voice failed to play — fall back rather than strand the user
+          };
+          await audio.play();
+        })
+        .catch(() => {
+          // Covers: TTS not configured (501), rate-limited (429), Groq
+          // error (502), or the fetch itself never completing — all
+          // degrade to the same free browser-voice fallback.
+          speakBrowser(text);
+        });
+    },
+    [sessionId, speakBrowser]
+  );
+
   // Best-effort: speak the opening question on mount. Browsers commonly
-  // block speechSynthesis here because there's no user gesture behind a
-  // mount effect (especially Safari/iOS) — that's why the "Play Question"
-  // button below always exists as the reliable, gesture-backed fallback.
+  // block the *fallback* browser speechSynthesis here because there's no
+  // user gesture behind a mount effect (especially Safari/iOS) — the real
+  // AI-voice path plays via a normal <audio> element, which isn't subject
+  // to that restriction, so this works reliably even on mount. The "Play
+  // Question" button below still exists as a manual retry either way.
   useEffect(() => {
-    speak(initialQuestion);
+    speak(initialQuestion, initialTurnIndex);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only ever run once, for the opening question
   }, []);
 
@@ -260,7 +312,7 @@ export default function VoiceInterviewPanel({ sessionId, initialTurnIndex, initi
       setTurnIndex(data.turnIndex);
       setQuestion(data.question);
       setLastTranscript("");
-      speak(data.question);
+      speak(data.question, data.turnIndex);
     } catch (err) {
       setError(friendlyErrorMessage(err, "Something went wrong getting the next question."));
       setState("idle");
@@ -287,6 +339,7 @@ export default function VoiceInterviewPanel({ sessionId, initialTurnIndex, initi
       streamRef.current?.getTracks().forEach((t) => t.stop());
       teardownAudioViz();
       if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
+      audioElRef.current?.pause();
     };
   }, []);
 
@@ -312,7 +365,7 @@ export default function VoiceInterviewPanel({ sessionId, initialTurnIndex, initi
             we're not already mid-speech/mid-recording. */}
         {(state === "idle" || state === "reviewing") && (
           <button
-            onClick={() => speak(question)}
+            onClick={() => speak(question, turnIndex)}
             title="Play question aloud"
             className="flex items-center gap-1.5 text-xs font-semibold text-ink/50 hover:text-ink/80 shrink-0 border border-line-2 rounded-lg px-2.5 py-1.5"
           >

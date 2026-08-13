@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Sparkles } from "lucide-react";
 import UpgradeModal from "@/components/ui/UpgradeModal";
+import { VOICES, DEFAULT_VOICE } from "@/lib/tts-voices";
 
 const INTERVIEW_TYPES: { value: string; label: string; enabled: boolean }[] = [
   { value: "HR", label: "HR / General Screening", enabled: true },
@@ -38,6 +39,7 @@ export default function NewInterviewPage() {
   const [experienceLevel, setExperienceLevel] = useState("mid");
   const [difficulty, setDifficulty] = useState("medium");
   const [targetQuestions, setTargetQuestions] = useState(6);
+  const [voice, setVoice] = useState(DEFAULT_VOICE);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
@@ -51,7 +53,7 @@ export default function NewInterviewPage() {
       const res = await fetch("/api/interviews", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type, role, industry, experienceLevel, difficulty, targetQuestions }),
+        body: JSON.stringify({ type, role, industry, experienceLevel, difficulty, targetQuestions, voice }),
       });
       const data = await res.json();
 
@@ -164,6 +166,27 @@ export default function NewInterviewPage() {
               </button>
             ))}
           </div>
+        </div>
+
+        <div>
+          <label className="text-xs font-semibold text-ink/70 mb-2 block">Interviewer voice</label>
+          <div className="grid grid-cols-2 gap-2">
+            {VOICES.map((v) => (
+              <button
+                type="button"
+                key={v.id}
+                onClick={() => setVoice(v.id)}
+                className={`text-left text-sm px-3.5 py-2.5 rounded-xl border ${
+                  voice === v.id ? "border-ink bg-ink/5 text-ink font-semibold" : "border-line-2 text-ink/65"
+                }`}
+              >
+                {v.label}
+              </button>
+            ))}
+          </div>
+          <p className="text-[11px] text-ink/45 mt-2">
+            A real AI voice reads each question aloud. If it&apos;s ever unavailable, your browser&apos;s own voice is used instead.
+          </p>
         </div>
 
         {error && <div className="text-coral text-xs bg-coral/10 border border-coral/30 rounded-lg px-3.5 py-2.5">{error}</div>}

@@ -4,6 +4,7 @@ import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { getUsageStatus, recordUsage } from "@/lib/usage";
 import { isSpeechToTextConfigured } from "@/lib/speech-to-text";
+import { isValidVoice, DEFAULT_VOICE } from "@/lib/tts-voices";
 import { isInterviewTypeSupported, startInterview } from "@/lib/voice-interview-ai";
 import { logError } from "@/lib/error-log";
 import type { InterviewType } from "@prisma/client";
@@ -72,6 +73,7 @@ export async function POST(request: Request) {
   const industry: string | null = typeof body.industry === "string" && body.industry.trim() ? body.industry.trim().slice(0, 200) : null;
   const experienceLevel: string | null = ["entry", "mid", "senior"].includes(body.experienceLevel) ? body.experienceLevel : null;
   const difficulty: string | null = ["easy", "medium", "hard"].includes(body.difficulty) ? body.difficulty : null;
+  const voice: string = typeof body.voice === "string" && isValidVoice(body.voice) ? body.voice : DEFAULT_VOICE;
 
   // Checked BEFORE the AI call and recorded only AFTER it succeeds — a
   // failed opening-question generation must not cost the user their weekly
@@ -100,6 +102,7 @@ export async function POST(request: Request) {
         experienceLevel,
         difficulty,
         targetQuestions,
+        voice,
         turns: { create: { turnIndex: 0, questionText: openingQuestion } },
       },
     });

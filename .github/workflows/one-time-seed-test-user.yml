@@ -1,0 +1,43 @@
+name: One-time - seed a test customer account
+
+# For "signup is broken/blocked right now, I need a working login to
+# actually test with" (e.g. Turnstile not verifying) — creates/resets a
+# real, already-verified User account directly, bypassing /signup (and
+# therefore Turnstile) entirely. Same secrets-based path as
+# one-time-check-admins.yml / prod-schema-push.yml (local `vercel env pull`
+# has repeatedly failed to produce a working DATABASE_URL for ad-hoc
+# scripts here — see prisma/BASELINE-MIGRATION-RUNBOOK.md). Safe to leave
+# in the repo and rerun anytime: prisma/seed-test-user.ts upserts, so
+# re-running with the same email just resets that account's password
+# instead of erroring or duplicating it.
+on:
+  workflow_dispatch:
+    inputs:
+      email:
+        description: "Email for the test account"
+        required: true
+      password:
+        description: "Password for the test account (min 8 characters)"
+        required: true
+      name:
+        description: "Display name (optional)"
+        required: false
+        default: "Test User"
+
+jobs:
+  seed-test-user:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: production-db
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+      - run: npm ci
+      - name: Run seed-test-user
+        env:
+          DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+          DIRECT_URL: ${{ secrets.PROD_DIRECT_URL }}
+        run: npx tsx prisma/seed-test-user.ts "${{ inputs.email }}" "${{ inputs.password }}" "${{ inputs.name }}"
