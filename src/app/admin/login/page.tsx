@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getDeviceIdFromCookieHeader } from "@/lib/device-trust";
 import { computeAdminFingerprint, isAnyAdminDeviceTrusted } from "@/lib/admin-device-trust";
 import { isValidUnusedInvite } from "@/lib/admin-invite";
+import { logError } from "@/lib/error-log";
 import AdminLoginFormClient from "./AdminLoginFormClient";
 
 /**
@@ -45,10 +46,29 @@ export default async function AdminLoginPage({ searchParams }: { searchParams: P
   const ip = headersList.get("cf-connecting-ip")?.trim() || headersList.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
   const fingerprint = deviceId ?? computeAdminFingerprint(ip, headersList.get("user-agent") || "unknown");
 
-  const [deviceTrusted, hasValidInvite] = await Promise.all([
-    isAnyAdminDeviceTrusted(fingerprint),
-    invite ? isValidUnusedInvite(invite) : Promise.resolve(false),
-  ]);
+  // Neither check had error handling — a transient DB hiccup (pool
+  // timeout, brief network blip; this app has plenty of documented
+  // instances of both elsewhere) threw all the way up through this async
+  // Server Component with nothing to catch it, producing exactly the
+  // generic "An error occurred in the Server Components render" crash
+  // seen in production (ErrorLog source "client-error", digest 887050638,
+  // repeated on this exact page). Caught here and treated as "deny" —
+  // consistent with this gate's own documented fail-CLOSED design (unlike
+  // the customer-side device-trust flow, which is deliberately fail-open)
+  // — so a DB blip now degrades to the same real notFound() a genuinely
+  // unauthorized visitor sees, instead of an ugly unhandled crash. Logged
+  // distinctly so a spike here is diagnosable as "the DB was flaky," not
+  // confused with an actual unauthorized-access attempt.
+  let deviceTrusted = false;
+  let hasValidInvite = false;
+  try {
+    [deviceTrusted, hasValidInvite] = await Promise.all([
+      isAnyAdminDeviceTrusted(fingerprint),
+      invite ? isValidUnusedInvite(invite) : Promise.resolve(false),
+    ]);
+  } catch (err) {
+    await logError("admin-login-page-gate", err);
+  }
 
   if (!deviceTrusted && !hasValidInvite) notFound();
 
