@@ -30,13 +30,18 @@ async function main() {
 
   console.log(`Unresolved errors in the last ${days} day(s), grouped by source:`);
   for (const row of unresolved) {
+    // Full message + stack, not truncated — csp-violation's source-file/
+    // sample detail lives in `stack`, and client-error's digest/url live
+    // deep in `message`, past what a short preview would ever reach.
     const latest = await prisma.errorLog.findFirst({
       where: { source: row.source, createdAt: { gte: since }, resolved: false },
       orderBy: { createdAt: "desc" },
-      select: { message: true, createdAt: true },
+      select: { message: true, stack: true, createdAt: true },
     });
-    console.log(`\n  [${row._count._all}x] ${row.source}`);
-    console.log(`    latest: ${latest?.createdAt.toISOString()} — ${latest?.message.slice(0, 200)}`);
+    console.log(`\n  ===== [${row._count._all}x] ${row.source} =====`);
+    console.log(`  latest: ${latest?.createdAt.toISOString()}`);
+    console.log(`  message: ${latest?.message}`);
+    if (latest?.stack) console.log(`  stack:\n${latest.stack}`);
   }
 }
 
