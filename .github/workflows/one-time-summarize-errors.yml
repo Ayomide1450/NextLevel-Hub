@@ -1,0 +1,30 @@
+name: One-time - summarize unresolved production errors (read-only)
+
+# Read-only rollup of ErrorLog (the same table /admin/ops's dashboard
+# reads) for a fleet-wide "what's actually broken right now" check
+# without going through the admin UI.
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "How many days back to look (default 7)"
+        required: false
+        default: "7"
+
+jobs:
+  summarize-errors:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: production-db
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+      - run: npm ci
+      - name: Run summarize-errors
+        env:
+          DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+          DIRECT_URL: ${{ secrets.PROD_DIRECT_URL }}
+        run: npx tsx prisma/summarize-errors.ts "${{ inputs.days }}"
