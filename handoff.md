@@ -51,6 +51,29 @@ production build could be run this round. Worked around the migration by hand-wr
 first genuine full-build check, same as every PR. **Worth flagging if this masking persists in future
 sessions** — it's new behavior, not present in Round 25/26's session.
 
+## Round 27 correction (same session): playai-tts is deprecated — swapped to Orpheus before this ever shipped
+
+User caught it: "no playai-tts." Research confirmed why — Groq deprecated `playai-tts` platform-wide,
+migrated everyone to Canopy Labs' **Orpheus** models. Fixed before merge, not after (this was still
+sitting unmerged on `dev`):
+
+- Model swapped to `canopylabs/orpheus-v1-english`; voice roster (`tts-voices.ts`) rebuilt with Groq's real
+  Orpheus voices — `diana`/`autumn`/`hannah` (female), `daniel`/`austin`/`troy` (male), default `diana`.
+  Dropped the invented "warm, professional"-style taglines the old roster had — kept to name + Groq's own
+  documented gender only, nothing not actually sourced.
+- **Real constraint handled, not just a rename**: Orpheus caps a single request's `input` at 200
+  characters — this app's interview questions run up to ~40 words, over that cap in a real fraction of
+  cases. Added `splitTextForTts()` (sentence-boundary splitting, word-boundary hard-split fallback) +
+  `concatWav()` (parses each clip's WAV `fmt`/`data` chunks, stitches sample data under one header) so a
+  long question still plays as one seamless clip instead of erroring or silently degrading to the browser
+  voice on every question over the cap.
+- Migration `20260813090000_add_interview_session_voice` edited in place (default `'diana'`, was
+  `'Celeste-PlayAI'`) — safe, it was never applied to any real database.
+- Test suite grew from 207 to **214/214 passing** — direct coverage for the new chunking/stitching logic,
+  not just the happy path. Lint 0 errors/31 pre-existing warnings, typecheck clean. Pushed to `dev`
+  (`a135ac9`). Still holding off `main` — same reasoning as above, wants the user to actually hear it
+  first.
+
 ## Round 26: closed out the open punch list — Redis resilience, confirmed image-proxy already done, local test flakiness root-caused, CSP decision restated
 
 User confirmed: Vercel env vars are Sensitive (expected, no action needed), the stray local-dev
