@@ -3,6 +3,41 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 27, part 4: whole-site bug sweep against real production ErrorLog data — found and fixed a real crash
+
+User asked to check the whole site for unresolved issues/bugs. Ran the `summarize-errors.ts` workflow
+(fixed mid-round — it was truncating exactly the detail needed to diagnose anything, see below) against
+real production ErrorLog data instead of guessing. Findings:
+
+- **Real bug, fixed** (`7a344e2`, PR #74, merged): `/admin/login`'s page-level gate
+  (`isAnyAdminDeviceTrusted`/`isValidUnusedInvite`) had zero error handling — a transient DB hiccup threw
+  straight through the Server Component, producing 9 unresolved "Server Components render" crashes over 2
+  weeks (digest `887050638`). Fixed by catching and defaulting to deny — same fail-closed intent the gate
+  already documented (Round 23), just replacing an unhandled crash with the real `notFound()` an actual
+  unauthorized visitor already sees, logged to a distinct `admin-login-page-gate` source so a future spike
+  reads as "DB was flaky" not "someone's probing the gate." The real security boundary in `auth.ts`'s
+  `authorize()` already had proper try/catch — only this page-level convenience check was missing it.
+- **Investigated, confirmed harmless, documented so it's not re-chased**: `csp-violation` (`script-src
+  blocked eval`, 15x/14 days) is posthog-js's Toolbar/hedgehog-mode feature probing for eval support and
+  gracefully no-opping when CSP blocks it — confirmed against PostHog's own docs
+  (posthog.com/docs/advanced/content-security-policy) and GitHub issue #1918. Core analytics/pageview
+  capture unaffected either way. Not worth loosening CSP with `unsafe-eval` for a decorative Easter egg —
+  left `unsafe-eval` out, added a `proxy.ts` comment instead so this doesn't get re-investigated.
+- **Already understood, no new action**: `redis-circuit-open` (11x/14 days) — Redis is still genuinely
+  going down periodically; the Round 26 fix only capped blast radius and added diagnostics, it never
+  claimed to fix Upstash's own reliability, which still needs dashboard access nobody here has.
+  `admin-login: SUCCESS` rows (20x/14 days) aren't errors at all — that route deliberately logs every
+  login attempt including success to the same table for audit purposes (confirmed in its own code
+  comment); the summary script just naively counted every unresolved row without distinguishing audit
+  entries from real errors.
+- **Tooling fix along the way** (`404fc14`): `summarize-errors.ts` was only printing a 200-char-truncated
+  `message`, which cut off before ever reaching csp-violation's `stack` field (where source-file/sample
+  detail lives) or client-error's digest/URL (which live deep in a long `message` string). Now prints
+  both fields in full — this is what actually made the two real findings above diagnosable at all.
+
+Local verification before every merge this round: typecheck clean, lint 0 errors/31 pre-existing warnings,
+214/214 tests passing.
+
 ## Round 27: real AI voice for the Voice Interview (Groq PlayAI TTS) — was only ever the robotic browser default before
 
 User asked "merge dev into main" (done — **PR #67**, all checks green, merged as `98edac4`) then flagged
