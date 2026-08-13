@@ -51,6 +51,43 @@ production build could be run this round. Worked around the migration by hand-wr
 first genuine full-build check, same as every PR. **Worth flagging if this masking persists in future
 sessions** — it's new behavior, not present in Round 25/26's session.
 
+## Round 27, part 3: test-account seeding mistake — created it in production instead of dev's own separate DB, built cleanup
+
+User couldn't complete `/signup` on a **dev-branch Vercel preview** — Turnstile wasn't verifying —
+and asked for a test account to log in with instead. Built `prisma/seed-test-user.ts` +
+`.github/workflows/one-time-seed-test-user.yml` (same `production-db` GitHub secrets path every
+other one-time workflow here uses) and ran it — **wrong call**: `dev` has its own **separate
+database** from production, which the user then stated explicitly. The account
+(`qa.tester@nextlevelhub.xyz`) ended up in **production**, not wherever the dev preview actually
+points. User tested successfully against production directly instead (confirmed working, including
+hitting the new-device verification-code pause — expected, unrelated to the mistake), then asked for
+the stray account to be removed from production.
+
+**Cleaned up**: `prisma/delete-user-by-email.ts` + `.github/workflows/one-time-delete-user.yml`
+(PR #70, merged) — hard-deletes a `User` row by email; every `User` relation in `schema.prisma` is
+`onDelete: Cascade` so nothing else needs manual cleanup. Deliberately not run from this session —
+permanent deletion stays human-triggered, same policy as every destructive action. **User still
+needs to actually run this workflow** (Actions tab → "One-time - hard-delete a user by email" → Run
+workflow → email `qa.tester@nextlevelhub.xyz`) — not done as of this note.
+
+Also built along the way, before the mistake was caught: `prisma/get-verification-code.ts` +
+`.github/workflows/one-time-get-verification-code.yml` (PR #69, merged) — read-only lookup for a
+test account's new-device login code, since a fake `@nextlevelhub.xyz` address isn't a real mailbox.
+Turned out not to matter for this round (user tested on their own real production account instead),
+but left in the repo — reusable if a future test account needs this again, once seeded to the right
+database.
+
+**Saved to memory** (`feedback_dev_prod_separate_databases.md`): dev and production have separate
+databases — confirm which environment before running any DB-touching script here again. No
+dev-scoped equivalent of the `production-db` GitHub secrets has been found/set up as of this note —
+if that's needed again, ask the user where dev's database credentials actually live rather than
+defaulting to `production-db`.
+
+**Still open**: the actual Turnstile-not-verifying bug on the dev preview that started this whole
+detour was never diagnosed or fixed — the test-account request was a workaround for it, not a fix.
+Worth a real look next: check `NEXT_PUBLIC_TURNSTILE_SITE_KEY`/`TURNSTILE_SECRET_KEY` are actually
+set (and for the right domain) on whichever Vercel environment that preview deployment uses.
+
 ## Round 27 correction (same session): playai-tts is deprecated — swapped to Orpheus before this ever shipped
 
 User caught it: "no playai-tts." Research confirmed why — Groq deprecated `playai-tts` platform-wide,
