@@ -4,12 +4,19 @@ name: Frequent health check
 # (see vercel.json — synthetic-checks + send-digests already use both slots),
 # so real-time-ish detection can't come from Vercel Cron. This runs on
 # GitHub's free CI minutes instead (same reasoning as crawl.yml) and just
-# pings the existing /api/cron/synthetic-checks route every 10 minutes —
-# no new endpoint, reuses the same CRON_SECRET auth and the same
-# alerting/backfill logic that route already runs on every hit.
+# pings the existing /api/cron/synthetic-checks route — no new endpoint,
+# reuses the same CRON_SECRET auth and the same alerting/backfill logic
+# that route already runs on every hit.
+#
+# Cadence: was */10 (144 runs/day, ~4,300+ billed minutes/month on its own -
+# the single biggest driver of this repo hitting GitHub Free's 2,000-minute
+# cap within its first couple of days). Hourly (24 runs/day, ~720 min/month)
+# still catches a sustained outage well within an hour while cutting this
+# workflow's usage by 6x. Trigger a run manually from the Actions tab
+# (workflow_dispatch) for anything more real-time than that.
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "0 * * * *"
   workflow_dispatch: {} # lets you also trigger a run manually from the Actions tab
 
 jobs:
