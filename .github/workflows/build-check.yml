@@ -10,6 +10,15 @@ on:
   push:
   pull_request:
 
+# Cancels a still-running run for the same branch/PR the moment a newer
+# push arrives, instead of letting a now-superseded run burn its 4 jobs'
+# worth of minutes to completion - the common case during active
+# development (several pushes in quick succession). No functional loss:
+# only the stale, no-longer-relevant run is cancelled, never the latest one.
+concurrency:
+  group: build-check-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   lint:
     runs-on: ubuntu-latest
