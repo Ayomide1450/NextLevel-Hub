@@ -3,6 +3,30 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 28: GitHub Actions minutes fully exhausted — scoped build-check's push trigger, user paused further changes
+
+User reported all three scheduled workflows (`health-check`, `crawl`, `db-backup`) failing instantly
+("in 3 seconds") and flagged a GitHub billing warning: **2,000/2,000 included Actions minutes used** for
+this billing cycle. Confirmed via `gh run list` — every scheduled run in the last 24h+ fails immediately
+(quota block, not a real job failure) and confirmed the repo is private (`gh repo view`), so the
+2,000 min/month free-tier cap applies. This is on top of the previous commit (`6ebe047`, already on
+`dev` before this round) that had already cut `health-check` from every-10-min to hourly.
+
+Asked the user how to handle it (wait for reset / raise spending limit / go public / trim usage only) —
+chose **"wait for reset + trim usage."** Fixed the other big lever: `build-check.yml`'s `push:` trigger
+was unscoped, so all 4 jobs (lint/typecheck/test/build) re-ran on every commit to *every* branch,
+including scratch/feature branches, not just `main`/`dev`. Scoped it to `push: branches: [main, dev]` —
+`pull_request:` is untouched, so any branch opening a PR still gets full CI coverage before merge; this
+only skips redundant runs on intermediate pushes to branches that aren't yet part of a PR. Committed
+(`833c70e`) and pushed to `dev`.
+
+**User then said to stop** — minutes are exhausted for this cycle regardless, so no further workflow
+changes were made this round. Nothing else was touched (no code changes, no crawl/backup frequency
+changes). **Next time this comes up**: minutes reset automatically next billing cycle; the two commits
+above (hourly health-check + scoped build-check push) should keep steady-state usage comfortably under
+2,000/month once that happens — no other action needed unless the user wants further trimming (e.g.
+crawl/backup frequency) or one of the other billing options (spending limit / public repo).
+
 ## Round 27, part 4: whole-site bug sweep against real production ErrorLog data — found and fixed a real crash
 
 User asked to check the whole site for unresolved issues/bugs. Ran the `summarize-errors.ts` workflow
