@@ -147,8 +147,19 @@ body {
   mask-image: linear-gradient(to right, transparent, black 5%, black 95%, transparent);
   -webkit-mask-image: linear-gradient(to right, transparent, black 5%, black 95%, transparent);
 }
-.departures-board-hero-clip {
-  clip-path: polygon(0% 0%, 6% 0%, 8% 4%, 92% 4%, 94% 0%, 100% 0%, 100% 96%, 94% 96%, 92% 100%, 8% 100%, 6% 96%, 0% 96%);
+/* Decorative "torn boarding pass" notch — a percentage-based dip cut into the
+   top/bottom edges. On mobile, opportunity titles wrap to 2 lines
+   (line-clamp-2 in DeparturesBoard), which makes the card much taller than on
+   desktop; since the notch depth scales with that height while the header/
+   row padding stays fixed pixels, the notch ends up biting through the
+   "DEPARTURES BOARD" label and clock on narrow screens (confirmed live).
+   Scoped to sm+ where card height stays predictable enough for the notch to
+   land clear of real content — mobile just gets the plain rounded-rect card
+   (border-radius from the parent's `rounded-[20px]` still applies either way). */
+@media (min-width: 640px) {
+  .departures-board-hero-clip {
+    clip-path: polygon(0% 0%, 6% 0%, 8% 4%, 92% 4%, 94% 0%, 100% 0%, 100% 96%, 94% 96%, 92% 100%, 8% 100%, 6% 96%, 0% 96%);
+  }
 }
 
 /* A real, distinctive focus language for every text input/textarea/select in
