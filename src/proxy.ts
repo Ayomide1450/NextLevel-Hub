@@ -240,9 +240,17 @@ export default auth(async (req) => {
   // for why every markdown response also carries this same Vary value.
   const markdownRoute = markdownRouteFor(pathname);
   if (markdownRoute && prefersMarkdown(req.headers.get("accept"))) {
-    return withDeviceCookie(
-      NextResponse.rewrite(new URL(markdownRoute, req.nextUrl.origin), { request: { headers: requestHeaders } })
-    );
+    // req.nextUrl.clone(), not `new URL(path, req.nextUrl.origin)` — a plain
+    // URL object loses the internal NextURL state Vercel's edge uses to
+    // recognize a rewrite as staying within the same deployment. Confirmed
+    // live: the plain-URL form made this visibly 308-redirect to the
+    // markdown route (Location + Refresh headers) instead of the invisible
+    // same-URL rewrite this feature depends on — cloning the request's own
+    // NextURL and only swapping its pathname is the pattern Next.js's own
+    // docs use for exactly this reason.
+    const url = req.nextUrl.clone();
+    url.pathname = markdownRoute;
+    return withDeviceCookie(NextResponse.rewrite(url, { request: { headers: requestHeaders } }));
   }
   // !!req.auth?.user, not !!req.auth — a known next-auth v5 beta issue
   // (GHSA-8fpg-xm3f-6cx3) means a config/provider error can make req.auth a
