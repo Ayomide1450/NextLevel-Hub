@@ -3,39 +3,10 @@ import { NextResponse } from "next/server";
 import { getMaintenanceStateForMiddleware } from "@/lib/maintenance-cache";
 import { parseDsnOrigin } from "@/lib/sentry-dsn";
 import { prefersMarkdown } from "@/lib/accept-negotiation";
+import { isMarkdownEligible, markdownResponseFor } from "@/lib/markdown-negotiation";
 
 const DEVICE_COOKIE = "nlh_device_id";
 const DEVICE_COOKIE_MAX_AGE = 365 * 24 * 60 * 60; // 1 year
-
-// Every path this site can serve a text/markdown representation of, mapped
-// to the /md/* route handler that renders it (see that directory —
-// Prisma needs a Node runtime, so the markdown itself is built there, not
-// here in Edge middleware; this file only decides whether to rewrite).
-// Deliberately an allowlist, not "any 404-shaped path" — a path this site
-// legitimately serves as HTML but has no markdown route for (e.g. /pricing)
-// must keep rendering its normal page, not a false 404, just because an
-// agent asked for markdown.
-//
-// Lives under /md — went through two wrong names first, both confirmed live:
-// /api/markdown/* rewrote into a path this same matcher/config excludes,
-// which made Vercel's edge fall back to a visible 308 redirect instead of an
-// invisible rewrite (unlike the /maintenance rewrite above, which isn't
-// under /api/ and really is invisible). /_markdown/* avoided that, but
-// Next.js treats any `_`-prefixed app-directory folder as a private folder
-// — excluded from routing entirely (https://nextjs.org/docs/app/getting-started/project-structure#private-folders)
-// — so the route didn't exist at all (confirmed: a direct GET 404'd with
-// x-matched-path: /_not-found). /md is a plain folder (routable) that isn't
-// excluded by the matcher below (rewritable invisibly). Disallowed in
-// robots.ts alongside /api/ since it's only ever meant to be reached via
-// content negotiation on the canonical URL, not indexed as its own path.
-function markdownRouteFor(pathname: string): string | null {
-  if (pathname === "/") return "/md/home";
-  if (pathname === "/about") return "/md/about";
-  if (pathname === "/opportunities") return "/md/opportunities";
-  const opportunityMatch = pathname.match(/^\/opportunities\/([^/]+)$/);
-  if (opportunityMatch) return `/md/opportunities/${opportunityMatch[1]}`;
-  return null;
-}
 
 // Protects every /app/* and /admin/* route — see Document 03 (Information
 // Architecture, section 6: Access Matrix). Unauthenticated users hitting
@@ -234,23 +205,17 @@ export default auth(async (req) => {
 
   // Markdown content negotiation (acceptmarkdown.com) — an agent sending
   // `Accept: text/markdown` for one of the paths this site has a markdown
-  // representation for gets rewritten (same URL, no redirect) to the
-  // matching /md/* route instead of the normal HTML page. See
-  // markdownRouteFor above for the allowlist and src/lib/markdown-response.ts
-  // for why every markdown response also carries this same Vary value.
-  const markdownRoute = markdownRouteFor(pathname);
-  if (markdownRoute && prefersMarkdown(req.headers.get("accept"))) {
-    // req.nextUrl.clone(), not `new URL(path, req.nextUrl.origin)` — a plain
-    // URL object loses the internal NextURL state Vercel's edge uses to
-    // recognize a rewrite as staying within the same deployment. Confirmed
-    // live: the plain-URL form made this visibly 308-redirect to the
-    // markdown route (Location + Refresh headers) instead of the invisible
-    // same-URL rewrite this feature depends on — cloning the request's own
-    // NextURL and only swapping its pathname is the pattern Next.js's own
-    // docs use for exactly this reason.
-    const url = req.nextUrl.clone();
-    url.pathname = markdownRoute;
-    return withDeviceCookie(NextResponse.rewrite(url, { request: { headers: requestHeaders } }));
+  // representation for gets that content back at the same URL (no redirect,
+  // no rewrite — see markdownResponseFor above for why). See
+  // src/lib/markdown-response.ts for why every markdown response also
+  // carries this same Vary value.
+  const markdownEligible = isMarkdownEligible(pathname);
+  if (markdownEligible && prefersMarkdown(req.headers.get("accept"))) {
+    const mdResponse = await markdownResponseFor(req, pathname);
+    if (mdResponse) {
+      const wrapped = new NextResponse(mdResponse.body, { status: mdResponse.status, headers: mdResponse.headers });
+      return withDeviceCookie(wrapped);
+    }
   }
   // !!req.auth?.user, not !!req.auth — a known next-auth v5 beta issue
   // (GHSA-8fpg-xm3f-6cx3) means a config/provider error can make req.auth a
@@ -275,10 +240,10 @@ export default auth(async (req) => {
   function withDeviceCookie(response: NextResponse) {
     response.headers.set("Content-Security-Policy", cspHeader);
     // See the markdown-negotiation block above — this same helper wraps
-    // both the markdown branch's rewrite AND every normal HTML response
+    // both the markdown branch's response AND every normal HTML response
     // for a markdown-eligible path, so setting Vary here (rather than only
     // in the branch above) covers both variants a cache might see.
-    if (markdownRoute) {
+    if (markdownEligible) {
       response.headers.set("Vary", "Accept, Accept-Encoding");
     }
     if (!req.cookies.get(DEVICE_COOKIE)) {
