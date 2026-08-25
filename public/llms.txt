@@ -16,3 +16,4 @@ NextLevel Hub aggregates real, currently-open opportunities from verified source
 - `/robots.txt` disallows `/app/`, `/admin/`, `/recruiter/`, `/api/`, and `/interview/` — those are authenticated product surfaces, not content, and are correctly excluded from crawling/indexing.
 - Opportunity data changes frequently (deadlines pass, new listings are added) — prefer fetching fresh rather than caching content from this site for more than a few hours.
 - There is no public read API. Structured data is only exposed via the JSON-LD embedded in each opportunity detail page and via `/sitemap.xml`.
+- Markdown content negotiation is supported on `/`, `/about`, `/opportunities`, and every `/opportunities/{id}` — send `Accept: text/markdown` and get back a `text/markdown; charset=utf-8` document at the same URL instead of the rendered HTML page (responses vary on `Accept`, so cache correctly). Any other path ignores that header and serves its normal HTML.

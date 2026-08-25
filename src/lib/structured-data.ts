@@ -66,3 +66,28 @@ export function buildOpportunityJsonLd(opportunity: Opportunity): object {
     url,
   };
 }
+
+/**
+ * Homepage identity structured data — Organization nested inside WebSite,
+ * the combination Google/LLM crawlers use to resolve "who runs this site"
+ * and "what is it" programmatically instead of inferring it from prose.
+ * `sameAs` (official social profiles) is deliberately omitted: this app has
+ * no confirmed, live social accounts anywhere in the codebase, and listing
+ * a guessed or dead profile would actively hurt brand-entity resolution
+ * rather than help it. Add real profile URLs here once they exist.
+ */
+export function buildOrganizationJsonLd(): object {
+  return {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: "NextLevel Hub",
+    url: APP_URL,
+    description:
+      "Discover, prepare for, and win the scholarship, job, grant or fellowship that moves you forward.",
+    publisher: {
+      "@type": "Organization",
+      name: "NextLevel Hub",
+      url: APP_URL,
+    },
+  };
+}
