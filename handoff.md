@@ -3,6 +3,26 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 32: found and fixed a live prod outage on `/api/admin/opportunities` — sharp/Turbopack native-binary bug — pushed to `dev`, NOT yet merged to `main`
+
+User pasted a production runtime error log: `/api/admin/opportunities` was throwing
+`ERR_DLOPEN_FAILED: libvips-cpp.so.8.18.3: cannot open shared object file` — sharp's native binary
+failing to load under Vercel's linux-x64 runtime. Confirmed `package-lock.json` already declares the
+correct `@img/sharp-linux-x64`/`sharp-libvips-linux-x64` optional deps, so this wasn't a missing/stale
+lockfile problem — it's Turbopack's server bundler mis-tracing sharp's native `.node`/`.so` files into
+the Vercel function bundle (a known Next.js/Turbopack + sharp failure mode). Fix: added
+`serverExternalPackages: ["sharp"]` to `next.config.js` — tells Next to `require()` sharp straight from
+`node_modules` at runtime instead of pulling it through Turbopack's module graph. This is the affected
+codepath's only entry point (`src/lib/supabase.ts`'s `rehostExternalOpportunityImage` and the two crop
+functions), so any admin/recruiter opportunity-image upload or edit was broken in prod until this ships.
+
+Also did a general health pass while in here: `npx tsc --noEmit` clean, `npm run lint` clean (0
+errors/warnings), `npm run test` 245/245 passing — no other regressions found. Committed
+(`8efd422`) and **pushed to `origin/dev`** per this repo's convention, but **not merged to `main` /
+deployed** — this is a live prod bug, so flagged for the user to confirm before merging
+`dev`→`main` (previous rounds merged via `gh pr merge --admin` since GitHub Actions minutes have been
+exhausted repeatedly this project — check that's still the situation before merging).
+
 ## Round 31: "Is Agentic" readiness fixes — shipped and live-verified, including a real Next.js platform bug hit and fixed along the way
 
 User supplied an Ora "Is Agentic" audit (71/100) with 5 findings, in priority order. Fixed the 4 that are
