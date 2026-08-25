@@ -1,13 +1,22 @@
 name: Build check
 
-# Runs on every push and pull request. Structured as separate, parallel
-# jobs rather than one long sequential job — lint/typecheck/test fail fast
-# (seconds, not minutes) and run concurrently, so a real problem surfaces
-# quickly instead of waiting behind a 15-minute build first. All four are
-# genuine gates now: a failure in any one fails the whole workflow, not
-# just a swallowed continue-on-error step.
+# Runs on pushes to main/dev and on pull requests. Structured as separate,
+# parallel jobs rather than one long sequential job — lint/typecheck/test
+# fail fast (seconds, not minutes) and run concurrently, so a real problem
+# surfaces quickly instead of waiting behind a 15-minute build first. All
+# four are genuine gates now: a failure in any one fails the whole
+# workflow, not just a swallowed continue-on-error step.
+#
+# `push` is scoped to main/dev (not every branch) to cut Actions-minutes
+# usage — a private repo's free tier is capped at 2,000 min/month, and an
+# unscoped `push:` re-runs all 4 jobs on every commit to every scratch/
+# feature branch too. PRs (from any branch) still get full coverage via
+# `pull_request:` below, so nothing loses CI coverage before merge — this
+# only skips redundant runs on intermediate pushes to non-main/dev branches
+# that aren't yet part of a PR.
 on:
   push:
+    branches: [main, dev]
   pull_request:
 
 # Cancels a still-running run for the same branch/PR the moment a newer

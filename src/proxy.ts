@@ -88,7 +88,11 @@ function buildCspHeader(nonce: string) {
     // https://github.com/PostHog/posthog-js/issues/1918). Not worth adding
     // 'unsafe-eval' for — that would be a real CSP weakening for an Easter
     // egg nobody here uses.
-    `script-src 'self' 'nonce-${nonce}' 'report-sample'${isDev ? " 'unsafe-eval'" : ""} https://challenges.cloudflare.com https://static.cloudflareinsights.com https://us-assets.i.posthog.com https://vercel.live`,
+    // https://www.googletagmanager.com serves both gtag.js and GA4's own
+    // sourced script — only loaded client-side, and only after cookie
+    // consent (see GoogleAnalytics.tsx), same gate PostHog/session-replay
+    // already go through.
+    `script-src 'self' 'nonce-${nonce}' 'report-sample'${isDev ? " 'unsafe-eval'" : ""} https://challenges.cloudflare.com https://static.cloudflareinsights.com https://us-assets.i.posthog.com https://vercel.live https://www.googletagmanager.com`,
     `style-src 'self' 'unsafe-inline' 'report-sample' https://vercel.live`,
     "img-src 'self' https: data:",
     "font-src 'self' data: https://vercel.live",
@@ -98,8 +102,9 @@ function buildCspHeader(nonce: string) {
     // finish a challenge, which connect-src (not script-src) gates. Without
     // this, Turnstile fails to complete and falls back to a broken
     // "troubleshoot" error state in its iframe on any page that renders it
-    // (signup, login, etc).
-    `connect-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com https://cloudflareinsights.com https://us.i.posthog.com https://us-assets.i.posthog.com${errorTrackingOrigin ? ` ${errorTrackingOrigin}` : ""} https://vercel.live wss://ws-us3.pusher.com`,
+    // (signup, login, etc). https://www.google-analytics.com/https://region1.google-analytics.com
+    // are GA4's actual event-collection endpoints gtag.js calls under the hood.
+    `connect-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com https://cloudflareinsights.com https://us.i.posthog.com https://us-assets.i.posthog.com${errorTrackingOrigin ? ` ${errorTrackingOrigin}` : ""} https://vercel.live wss://ws-us3.pusher.com https://www.google-analytics.com https://region1.google-analytics.com https://www.googletagmanager.com`,
     "frame-src https://*.daily.co https://meet.jit.si https://challenges.cloudflare.com https://vercel.live",
     "object-src 'none'",
     "base-uri 'self'",

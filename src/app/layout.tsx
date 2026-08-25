@@ -18,6 +18,7 @@ import HelpWidget from "@/components/HelpWidget";
 import OfflineBanner from "@/components/OfflineBanner";
 import { Suspense } from "react";
 import PostHogPageView from "@/components/PostHogPageView";
+import GoogleAnalytics from "@/components/GoogleAnalytics";
 import SystemStatusBanner from "@/components/SystemStatusBanner";
 import CookieConsent from "@/components/CookieConsent";
 import ErrorBoundary from "@/components/ErrorBoundary";
@@ -90,6 +91,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <SkipToContent />
           <Suspense fallback={null}>
             <PostHogPageView />
+            <GoogleAnalytics />
           </Suspense>
           <SessionReplayRecorder />
           <SessionProviderWrapper>
