@@ -3,6 +3,32 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 29: departures-board mobile notch fix pushed to `dev`, still no handoff at the time it landed — GitHub Actions minutes still NOT confirmed reset
+
+Picked up a fresh session with no memory of this round's actual work — found commit `58b856c` already
+sitting on local `dev`, one commit ahead of `origin/dev`, with no handoff entry describing it (it landed
+after Round 28's write-up was committed, so it was never documented). Reconstructed from the commit itself:
+on mobile, opportunity titles wrap to 2 lines (`line-clamp-2`), making the hero departures board taller
+than on desktop; the decorative torn-ticket notch is percentage-of-height based, so on a taller mobile card
+it dips deep enough to clip through the fixed-padding "DEPARTURES BOARD" label and clock (confirmed live via
+screenshot per the commit message). Fix: scoped the notch `clip-path` to `sm+` in `src/styles/globals.css`
+— mobile now just gets the plain rounded-rect card instead of the notched one, since card height isn't
+predictable there. Desktop/tablet visual unchanged.
+
+**Pushed to `origin/dev`** this round (was local-only before). **Not merged to `main`** — `main` is still
+sitting at `960eb9f` (the Actions-minutes CI commit), several rounds behind `dev` including this fix and
+everything back through Round 27.
+
+**GitHub Actions minutes: still NOT confirmed reset as of this note.** Round 28 ended with the user
+explicitly saying "stop" because the 2,000/2,000 monthly cap was hit and further workflow changes
+wouldn't help until the billing cycle rolls over — **do not touch CI/workflow files or assume minutes are
+available again without the user confirming it first.**
+
+Also present, not addressed this round (pre-existing, cosmetic): a stray 0-byte untracked `vercel` file at
+repo root (dated Aug 12, empty — looks like an accidental shell-redirect artifact, not part of the
+project) and an uncommitted `tsconfig.tsbuildinfo` diff (regenerated build artifact, safe to ignore or
+`git checkout`). Left both as-is pending the user's call.
+
 ## Round 28: GitHub Actions minutes fully exhausted — scoped build-check's push trigger, user paused further changes
 
 User reported all three scheduled workflows (`health-check`, `crawl`, `db-backup`) failing instantly
