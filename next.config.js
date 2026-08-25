@@ -2,6 +2,17 @@ const { withSentryConfig } = require("@sentry/nextjs");
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // sharp (src/lib/supabase.ts's rehostExternalOpportunityImage/crop paths)
+  // ships prebuilt native bindings per-platform (@img/sharp-linux-x64 etc.).
+  // Left to Turbopack's default server bundling, those .node/.so binaries
+  // get traced/copied incorrectly into the Vercel function bundle — surfaces
+  // in production as "Could not load the sharp module using the linux-x64
+  // runtime / ERR_DLOPEN_FAILED: libvips-cpp.so...: cannot open shared
+  // object file" on any route that imports sharp (e.g. /api/admin/
+  // opportunities). Declaring it here makes Next require() it directly from
+  // node_modules at runtime instead of pulling it through Turbopack's module
+  // graph, which is the documented fix for this exact failure mode.
+  serverExternalPackages: ["sharp"],
   images: {
     // Scoped to just our own storage. Admin/recruiter-pasted opportunity
     // image URLs used to be allowed through unrestricted (any https:// host)

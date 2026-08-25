@@ -3,67 +3,110 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
-## Round 31: "Is Agentic" readiness fixes — markdown content negotiation, agent-friendly 404, homepage JSON-LD
+## Round 32: found and fixed a live prod outage on `/api/admin/opportunities` — sharp/Turbopack native-binary bug — pushed to `dev`, NOT yet merged to `main`
+
+User pasted a production runtime error log: `/api/admin/opportunities` was throwing
+`ERR_DLOPEN_FAILED: libvips-cpp.so.8.18.3: cannot open shared object file` — sharp's native binary
+failing to load under Vercel's linux-x64 runtime. Confirmed `package-lock.json` already declares the
+correct `@img/sharp-linux-x64`/`sharp-libvips-linux-x64` optional deps, so this wasn't a missing/stale
+lockfile problem — it's Turbopack's server bundler mis-tracing sharp's native `.node`/`.so` files into
+the Vercel function bundle (a known Next.js/Turbopack + sharp failure mode). Fix: added
+`serverExternalPackages: ["sharp"]` to `next.config.js` — tells Next to `require()` sharp straight from
+`node_modules` at runtime instead of pulling it through Turbopack's module graph. This is the affected
+codepath's only entry point (`src/lib/supabase.ts`'s `rehostExternalOpportunityImage` and the two crop
+functions), so any admin/recruiter opportunity-image upload or edit was broken in prod until this ships.
+
+Also did a general health pass while in here: `npx tsc --noEmit` clean, `npm run lint` clean (0
+errors/warnings), `npm run test` 245/245 passing — no other regressions found. Committed
+(`8efd422`) and **pushed to `origin/dev`** per this repo's convention, but **not merged to `main` /
+deployed** — this is a live prod bug, so flagged for the user to confirm before merging
+`dev`→`main` (previous rounds merged via `gh pr merge --admin` since GitHub Actions minutes have been
+exhausted repeatedly this project — check that's still the situation before merging).
+
+## Round 31: "Is Agentic" readiness fixes — shipped and live-verified, including a real Next.js platform bug hit and fixed along the way
 
 User supplied an Ora "Is Agentic" audit (71/100) with 5 findings, in priority order. Fixed the 4 that are
 actually code-addressable; the 5th (brand-name search discoverability) is inherently off-page/business
-work, not something a code change closes — see note below.
+work — see note below. **All of this is now confirmed live on `nextlevelhub.xyz`**, not just shipped —
+five deploys this round, the last four spent finding and fixing one bug (see below), everything re-curled
+against production after the final deploy.
 
 **Markdown content negotiation (acceptmarkdown.com) — was completely absent, not just missing a header.**
-Built it from scratch: `src/lib/accept-negotiation.ts`'s `prefersMarkdown()` parses the `Accept` header
-(q-value aware) to decide whether a client prefers `text/markdown` over `text/html`. `src/proxy.ts` now
-rewrites (same URL, no redirect) `/`, `/about`, `/opportunities`, and every `/opportunities/{id}` to a
-matching `/api/markdown/*` route handler when that header says so — Prisma needs a Node runtime, which
-Edge middleware doesn't have, hence the rewrite-to-a-route-handler shape rather than generating markdown
-in middleware directly. Every response for those four path shapes (both the markdown branch **and** the
-normal HTML render) now carries `Vary: Accept, Accept-Encoding` — added in `withDeviceCookie` — which is
-the specific thing the audit flagged as missing; without it a CDN can serve whichever variant it cached
-first regardless of what a later request actually asked for. `src/lib/markdown-response.ts` is the shared
-response shape (`Content-Type: text/markdown; charset=utf-8` + that same `Vary`) every markdown route
-uses. Opportunity descriptions are already stored in a lightweight markdown dialect
-(`src/lib/simple-markdown.ts`'s comment confirms this) so the detail route passes them through unmodified
-rather than re-rendering. `public/llms.txt` updated to document the new capability. Any path outside
-those four shapes ignores the header and serves normal HTML — deliberately an allowlist, not "any path,"
-so a legitimate page without a markdown route (e.g. `/pricing`) never gets a false 404 just because an
-agent asked for markdown.
+`src/lib/accept-negotiation.ts`'s `prefersMarkdown()` parses the `Accept` header (q-value aware) to decide
+whether a client prefers `text/markdown`. `/`, `/about`, `/opportunities`, and every `/opportunities/{id}`
+now serve a real `text/markdown; charset=utf-8` document at the same URL when that header says so —
+**confirmed live via curl**, not just unit-tested. Every response for those four path shapes (markdown
+and HTML alike) carries `Vary: Accept, Accept-Encoding` — the specific thing the audit flagged as
+missing. The route handlers themselves live at `src/app/md/*` (four `route.ts` files — Prisma needs a
+Node runtime), disallowed in `robots.txt` since they're only meant to be reached via content negotiation.
+Opportunity descriptions are already stored in a lightweight markdown dialect (`src/lib/simple-markdown.ts`)
+so the detail route passes them through unmodified. `public/llms.txt` documents the capability.
+
+**The actual hard part this round — a real, open Next.js bug, not application code.** The first working
+version of this feature used `NextResponse.rewrite()` in `src/proxy.ts` to hand off to those `/md/*`
+routes. Live it 308-redirected (`Location`/`Refresh` headers, `text/plain "Redirecting..."` body) instead
+of transparently rewriting — confirmed with curl right after each of four consecutive deploys, three of
+which were wrong guesses at the cause (moving the route out from under `/api/` on the theory the proxy's
+own matcher-exclusion broke it; moving off a leading-underscore `_markdown` folder after discovering
+Next.js treats `_`-prefixed app-directory folders as private/unroutable — a real, separate bug that WAS
+fixed by that move, confirmed via direct GET, but wasn't the redirect's cause; switching
+`new URL(path, origin)` to `req.nextUrl.clone()` on the theory the plain URL lost internal rewrite state).
+None of the three changed the symptom at all — same 308, byte-identical headers, every time. That
+pattern (identical failure across genuinely different fixes) was the tell that the bug wasn't in this
+codebase. It's [vercel/next.js#91844](https://github.com/vercel/next.js/issues/91844) and
+[#91845](https://github.com/vercel/next.js/issues/91845), both filed March 2026, both still open as of
+this round: `NextResponse.rewrite()` in middleware, under Vercel's standalone-style serving, always falls
+back to a visible redirect regardless of target — confirmed via Vercel runtime logs showing this
+middleware executes as `serverless-middleware` (Node.js), not `edge-function`. **Real fix**: stopped using
+`NextResponse.rewrite()` for this feature entirely — `src/lib/markdown-negotiation.ts` imports each
+`/md/*` route handler's `GET()` and calls it directly from `proxy.ts`, returning its `Response` wrapped
+for the device-cookie/CSP/Vary treatment. No rewrite, so the upstream bug never fires. Confirmed live:
+`curl -H "Accept: text/markdown" https://www.nextlevelhub.xyz/` now returns `200 text/markdown` with real
+content, not a redirect. The `/md/*` files themselves are unchanged and still directly reachable (also
+tested live, 200 both ways). **Worth knowing for next time**: any future `NextResponse.rewrite()` added to
+`src/proxy.ts` should be assumed broken the same way until proven otherwise on a real deployment — the
+pre-existing `/maintenance` rewrite (same `new URL(path, origin)` pattern) was never touched or confirmed
+either way this round, flagged here rather than fixed speculatively.
 
 **Agent-friendly 404s.** `src/app/not-found.tsx` (Next.js already returns a real HTTP 404 status for
-this via convention — confirmed still true, not the gap) now also prints plain recovery links (Browse
-opportunities, Sitemap, llms.txt) below the existing Home/Contact buttons, so an agent hitting a dead
-link has somewhere concrete to go instead of a dead end.
+this via convention — confirmed still true) now also prints plain recovery links (Browse opportunities,
+Sitemap, llms.txt) below the existing Home/Contact buttons. Confirmed live: `curl -o /dev/null -w
+"%{http_code}"` on a nonexistent path → `404`, body contains all three links.
 
-**JSON-LD on the homepage.** Was genuinely absent — `src/app/opportunities/[id]/page.tsx` already had
-per-listing `JobPosting`/`Article` JSON-LD (`buildOpportunityJsonLd` in `src/lib/structured-data.ts`), but
-nothing existed at the site level. Added `buildOrganizationJsonLd()` (a `WebSite` wrapping an
-`Organization` publisher — the combination crawlers use to resolve site identity) and rendered it on
-`src/app/page.tsx` with the same per-request CSP nonce pattern the detail page already uses.
-`sameAs`/social profile URLs deliberately omitted — nothing in this codebase confirms a live, real social
-account, and a guessed or dead one would hurt entity resolution more than help it; add real URLs here
-once they exist.
+**JSON-LD on the homepage.** Was genuinely absent — the opportunity detail page already had per-listing
+`JobPosting`/`Article` JSON-LD, nothing existed site-wide. Added `buildOrganizationJsonLd()` (`WebSite`
+wrapping an `Organization` publisher) rendered on `src/app/page.tsx` with the existing CSP nonce pattern.
+Confirmed live in the homepage's raw HTML. `sameAs`/social profile URLs deliberately omitted — nothing in
+this codebase confirms a live, real social account; add real URLs here once they exist.
 
-**Content without JavaScript** — investigated, not changed. The homepage is already a fully SSR'd async
-Server Component (confirmed via `layout.tsx`'s own comment: every HTML route is forced dynamic, ƒ not ○,
-specifically so nonce'd CSP doesn't break on a cached page) with one `<h1>`, and a real h1→h2→h3
-hierarchy (gates/categories/AI-feature cards all nest under their section's h2). The audit's "flat
-heading structure" ding is against content/markup that already meets its own stated bar (H1 + 500+ raw
-chars) — recommend re-running the scan against this branch once deployed rather than guessing at further
-markup changes blind, since the grading logic behind that specific phrase isn't published.
+**Content without JavaScript** — investigated, not changed. Homepage is already fully SSR'd, one `<h1>`,
+real h1→h2→h3 hierarchy — already meets the audit's own stated bar (H1 + 500+ raw chars). The "flat
+heading structure" ding's exact grading logic isn't published; recommend re-running the Ora scan now that
+this round's deploy is live rather than guessing at further markup changes blind.
 
-**Brand-name discoverability — not code-addressable, flagged for the user.** Verified what code controls:
-no apex→www redirect chain (`curl -I https://nextlevelhub.xyz` → single 308 straight to `www`, confirmed
-live), and the new Organization JSON-LD strengthens the entity signal. The rest (press mentions linking
-to the canonical domain, consistent NAP across business listings, waiting out fresh-domain indexing lag)
-needs the user's own outreach/business actions, not a code change — nothing here to build.
+**Brand-name discoverability — not code-addressable, flagged for the user.** Verified live: no apex→www
+redirect chain (`curl -I https://nextlevelhub.xyz` → single 308 straight to `www`), and the new
+Organization JSON-LD strengthens the entity signal. The rest (press mentions linking to the canonical
+domain, consistent NAP across business listings, waiting out fresh-domain indexing lag) needs the user's
+own outreach/business actions.
 
-**Verification**: `npx tsc --noEmit` clean, `npm run lint` scoped to every changed/new file clean (0
-errors — the full-repo lint run surfaced only pre-existing warnings in files this round never touched:
-`DeparturesBoard.tsx`, `FormattedTextarea.tsx`, `LiveClock.tsx`, all React 19 `react-hooks/*` lint rules,
-not something this round introduced), `npm run test` 236/236 passing (22 new: 9 for `prefersMarkdown`, 4
-for `markdownResponse`, 2 for `buildOrganizationJsonLd`, 7 for the four `/api/markdown/*` route handlers
-mocking Prisma). Not yet deployed/verified live — this is sitting on `dev`, not merged to `main` — so the
-`curl -H "Accept: text/markdown" ...` / `curl -o /dev/null -w "%{http_code}" .../nonexistent-path` checks
-from the audit's own recommended-fix text still need to be re-run against production after a real deploy,
-not just against this local branch.
+**Unrelated, noticed in passing, not touched**: `/opportunities` (both the markdown route and the normal
+HTML page) currently shows "0 open right now" / "No opportunities yet" — confirmed this is real prod data
+state, not a bug from this round's changes (both variants agree, and the homepage's "14+ opportunities
+tracked" counts everything regardless of open/closed status, a different query). Worth a look if it's not
+expected.
+
+**Verification**: `npx tsc --noEmit` clean throughout, `npm run test` 254/254 passing by the end (27 new:
+9 `prefersMarkdown`, 4 `markdownResponse`, 2 `buildOrganizationJsonLd`, 7 for the four `/md/*` route
+handlers, 9 for `markdown-negotiation.ts`'s dispatch logic), lint clean on every changed file. A real
+local `next build` (Turbopack) confirmed Prisma imports cleanly into the middleware bundle with no
+Edge-runtime objection — the thing that made calling route handlers directly from `proxy.ts` viable.
+Everything above is **re-verified against production** after the final deploy (commit `49bcc3e` on
+`main`), not just locally — see the curl commands cited per-fixture above if this needs spot-checking
+again. Also discovered mid-round: GitHub Actions CI is fully blocked account-wide ("recent account
+payments have failed or your spending limit needs to be increased") — every PR this round merged via
+`gh pr merge --admin`, relying on local tsc/lint/test instead. **Needs the user's GitHub Billing & plans
+page**, not something fixable from here.
 
 ## Round 30: launch-day SEO push — GA4 wired, `dev` merged to `main`, found and fixed a real www/apex canonical mismatch breaking Search Console
 
