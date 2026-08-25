@@ -2,17 +2,33 @@ const { withSentryConfig } = require("@sentry/nextjs");
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  // sharp (src/lib/supabase.ts's rehostExternalOpportunityImage/crop paths)
-  // ships prebuilt native bindings per-platform (@img/sharp-linux-x64 etc.).
-  // Left to Turbopack's default server bundling, those .node/.so binaries
-  // get traced/copied incorrectly into the Vercel function bundle — surfaces
-  // in production as "Could not load the sharp module using the linux-x64
-  // runtime / ERR_DLOPEN_FAILED: libvips-cpp.so...: cannot open shared
-  // object file" on any route that imports sharp (e.g. /api/admin/
-  // opportunities). Declaring it here makes Next require() it directly from
-  // node_modules at runtime instead of pulling it through Turbopack's module
-  // graph, which is the documented fix for this exact failure mode.
-  serverExternalPackages: ["sharp"],
+  // sharp (src/lib/supabase.ts's rehostExternalOpportunityImage/crop paths,
+  // used by every image-upload route: opportunity images, avatars, resume/
+  // application-document handling, team-chat/task attachments, AI-generated
+  // opportunity images) ships prebuilt native bindings per platform
+  // (@img/sharp-linux-x64 etc.). sharp is already externalized by Next's
+  // server bundler by default (confirmed live — the runtime error itself
+  // says "Failed to load external module sharp-..."), so adding it to
+  // serverExternalPackages changed nothing; the real gap is one step later,
+  // in Vercel's output file tracing (@vercel/nft) deciding which files ship
+  // inside the deployed function bundle. Static analysis of sharp/libvips's
+  // dynamic dlopen() calls misses the native .so file, so it's silently
+  // left out of the bundle — surfaces in production as "Could not load the
+  // sharp module using the linux-x64 runtime / ERR_DLOPEN_FAILED:
+  // libvips-cpp.so...: cannot open shared object file", confirmed live on
+  // /api/admin/opportunities even after the serverExternalPackages change
+  // deployed. outputFileTracingIncludes force-includes the actual native
+  // binary directories (glibc + musl, since Vercel's runtime image can
+  // vary) into every route's bundle so the file is physically present at
+  // runtime regardless of what tracing inferred.
+  outputFileTracingIncludes: {
+    "/**": [
+      "./node_modules/@img/sharp-linux-x64/**",
+      "./node_modules/@img/sharp-libvips-linux-x64/**",
+      "./node_modules/@img/sharp-linuxmusl-x64/**",
+      "./node_modules/@img/sharp-libvips-linuxmusl-x64/**",
+    ],
+  },
   images: {
     // Scoped to just our own storage. Admin/recruiter-pasted opportunity
     // image URLs used to be allowed through unrestricted (any https:// host)
