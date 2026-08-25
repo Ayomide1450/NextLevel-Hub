@@ -3,6 +3,68 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 31: "Is Agentic" readiness fixes — markdown content negotiation, agent-friendly 404, homepage JSON-LD
+
+User supplied an Ora "Is Agentic" audit (71/100) with 5 findings, in priority order. Fixed the 4 that are
+actually code-addressable; the 5th (brand-name search discoverability) is inherently off-page/business
+work, not something a code change closes — see note below.
+
+**Markdown content negotiation (acceptmarkdown.com) — was completely absent, not just missing a header.**
+Built it from scratch: `src/lib/accept-negotiation.ts`'s `prefersMarkdown()` parses the `Accept` header
+(q-value aware) to decide whether a client prefers `text/markdown` over `text/html`. `src/proxy.ts` now
+rewrites (same URL, no redirect) `/`, `/about`, `/opportunities`, and every `/opportunities/{id}` to a
+matching `/api/markdown/*` route handler when that header says so — Prisma needs a Node runtime, which
+Edge middleware doesn't have, hence the rewrite-to-a-route-handler shape rather than generating markdown
+in middleware directly. Every response for those four path shapes (both the markdown branch **and** the
+normal HTML render) now carries `Vary: Accept, Accept-Encoding` — added in `withDeviceCookie` — which is
+the specific thing the audit flagged as missing; without it a CDN can serve whichever variant it cached
+first regardless of what a later request actually asked for. `src/lib/markdown-response.ts` is the shared
+response shape (`Content-Type: text/markdown; charset=utf-8` + that same `Vary`) every markdown route
+uses. Opportunity descriptions are already stored in a lightweight markdown dialect
+(`src/lib/simple-markdown.ts`'s comment confirms this) so the detail route passes them through unmodified
+rather than re-rendering. `public/llms.txt` updated to document the new capability. Any path outside
+those four shapes ignores the header and serves normal HTML — deliberately an allowlist, not "any path,"
+so a legitimate page without a markdown route (e.g. `/pricing`) never gets a false 404 just because an
+agent asked for markdown.
+
+**Agent-friendly 404s.** `src/app/not-found.tsx` (Next.js already returns a real HTTP 404 status for
+this via convention — confirmed still true, not the gap) now also prints plain recovery links (Browse
+opportunities, Sitemap, llms.txt) below the existing Home/Contact buttons, so an agent hitting a dead
+link has somewhere concrete to go instead of a dead end.
+
+**JSON-LD on the homepage.** Was genuinely absent — `src/app/opportunities/[id]/page.tsx` already had
+per-listing `JobPosting`/`Article` JSON-LD (`buildOpportunityJsonLd` in `src/lib/structured-data.ts`), but
+nothing existed at the site level. Added `buildOrganizationJsonLd()` (a `WebSite` wrapping an
+`Organization` publisher — the combination crawlers use to resolve site identity) and rendered it on
+`src/app/page.tsx` with the same per-request CSP nonce pattern the detail page already uses.
+`sameAs`/social profile URLs deliberately omitted — nothing in this codebase confirms a live, real social
+account, and a guessed or dead one would hurt entity resolution more than help it; add real URLs here
+once they exist.
+
+**Content without JavaScript** — investigated, not changed. The homepage is already a fully SSR'd async
+Server Component (confirmed via `layout.tsx`'s own comment: every HTML route is forced dynamic, ƒ not ○,
+specifically so nonce'd CSP doesn't break on a cached page) with one `<h1>`, and a real h1→h2→h3
+hierarchy (gates/categories/AI-feature cards all nest under their section's h2). The audit's "flat
+heading structure" ding is against content/markup that already meets its own stated bar (H1 + 500+ raw
+chars) — recommend re-running the scan against this branch once deployed rather than guessing at further
+markup changes blind, since the grading logic behind that specific phrase isn't published.
+
+**Brand-name discoverability — not code-addressable, flagged for the user.** Verified what code controls:
+no apex→www redirect chain (`curl -I https://nextlevelhub.xyz` → single 308 straight to `www`, confirmed
+live), and the new Organization JSON-LD strengthens the entity signal. The rest (press mentions linking
+to the canonical domain, consistent NAP across business listings, waiting out fresh-domain indexing lag)
+needs the user's own outreach/business actions, not a code change — nothing here to build.
+
+**Verification**: `npx tsc --noEmit` clean, `npm run lint` scoped to every changed/new file clean (0
+errors — the full-repo lint run surfaced only pre-existing warnings in files this round never touched:
+`DeparturesBoard.tsx`, `FormattedTextarea.tsx`, `LiveClock.tsx`, all React 19 `react-hooks/*` lint rules,
+not something this round introduced), `npm run test` 236/236 passing (22 new: 9 for `prefersMarkdown`, 4
+for `markdownResponse`, 2 for `buildOrganizationJsonLd`, 7 for the four `/api/markdown/*` route handlers
+mocking Prisma). Not yet deployed/verified live — this is sitting on `dev`, not merged to `main` — so the
+`curl -H "Accept: text/markdown" ...` / `curl -o /dev/null -w "%{http_code}" .../nonexistent-path` checks
+from the audit's own recommended-fix text still need to be re-run against production after a real deploy,
+not just against this local branch.
+
 ## Round 30: launch-day SEO push — GA4 wired, `dev` merged to `main`, found and fixed a real www/apex canonical mismatch breaking Search Console
 
 User set up Google Search Console, Bing Webmaster Tools, and Google Analytics themselves today

@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
+import { buildOrganizationJsonLd } from "@/lib/structured-data";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import NewsletterForm from "@/components/ui/NewsletterForm";
@@ -103,8 +105,14 @@ export default async function LandingPage() {
     { value: "<15s", label: "AI RESUME REVIEW" },
     { value: roundedCount(homepageStats.applicationsTracked), label: "APPLICATIONS TRACKED" },
   ];
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     <div>
+      <script
+        type="application/ld+json"
+        nonce={nonce}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(buildOrganizationJsonLd()) }}
+      />
       <Navbar />
       <main>
 

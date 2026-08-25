@@ -2,9 +2,27 @@ import { auth } from "@/auth.config";
 import { NextResponse } from "next/server";
 import { getMaintenanceStateForMiddleware } from "@/lib/maintenance-cache";
 import { parseDsnOrigin } from "@/lib/sentry-dsn";
+import { prefersMarkdown } from "@/lib/accept-negotiation";
 
 const DEVICE_COOKIE = "nlh_device_id";
 const DEVICE_COOKIE_MAX_AGE = 365 * 24 * 60 * 60; // 1 year
+
+// Every path this site can serve a text/markdown representation of, mapped
+// to the /api/markdown/* route handler that renders it (see that directory —
+// Prisma needs a Node runtime, so the markdown itself is built there, not
+// here in Edge middleware; this file only decides whether to rewrite).
+// Deliberately an allowlist, not "any 404-shaped path" — a path this site
+// legitimately serves as HTML but has no markdown route for (e.g. /pricing)
+// must keep rendering its normal page, not a false 404, just because an
+// agent asked for markdown.
+function markdownRouteFor(pathname: string): string | null {
+  if (pathname === "/") return "/api/markdown/home";
+  if (pathname === "/about") return "/api/markdown/about";
+  if (pathname === "/opportunities") return "/api/markdown/opportunities";
+  const opportunityMatch = pathname.match(/^\/opportunities\/([^/]+)$/);
+  if (opportunityMatch) return `/api/markdown/opportunities/${opportunityMatch[1]}`;
+  return null;
+}
 
 // Protects every /app/* and /admin/* route — see Document 03 (Information
 // Architecture, section 6: Access Matrix). Unauthenticated users hitting
@@ -201,6 +219,18 @@ export default auth(async (req) => {
     );
   }
 
+  // Markdown content negotiation (acceptmarkdown.com) — an agent sending
+  // `Accept: text/markdown` for one of the paths this site has a markdown
+  // representation for gets rewritten (same URL, no redirect) to the
+  // matching /api/markdown/* route instead of the normal HTML page. See
+  // markdownRouteFor above for the allowlist and src/lib/markdown-response.ts
+  // for why every markdown response also carries this same Vary value.
+  const markdownRoute = markdownRouteFor(pathname);
+  if (markdownRoute && prefersMarkdown(req.headers.get("accept"))) {
+    return withDeviceCookie(
+      NextResponse.rewrite(new URL(markdownRoute, req.nextUrl.origin), { request: { headers: requestHeaders } })
+    );
+  }
   // !!req.auth?.user, not !!req.auth — a known next-auth v5 beta issue
   // (GHSA-8fpg-xm3f-6cx3) means a config/provider error can make req.auth a
   // truthy error OBJECT with no .user, which would make every anonymous
@@ -223,6 +253,13 @@ export default auth(async (req) => {
 
   function withDeviceCookie(response: NextResponse) {
     response.headers.set("Content-Security-Policy", cspHeader);
+    // See the markdown-negotiation block above — this same helper wraps
+    // both the markdown branch's rewrite AND every normal HTML response
+    // for a markdown-eligible path, so setting Vary here (rather than only
+    // in the branch above) covers both variants a cache might see.
+    if (markdownRoute) {
+      response.headers.set("Vary", "Accept, Accept-Encoding");
+    }
     if (!req.cookies.get(DEVICE_COOKIE)) {
       response.cookies.set(DEVICE_COOKIE, crypto.randomUUID(), {
         httpOnly: true,

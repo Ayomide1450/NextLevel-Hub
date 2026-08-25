@@ -15,10 +15,21 @@ export default function NotFound() {
         <p className="text-ink/65 text-[15px] mb-8">
           The page you&apos;re looking for may have moved, been renamed, or never existed. Let&apos;s get you back on track.
         </p>
-        <div className="flex flex-col sm:flex-row gap-3 justify-center">
+        <div className="flex flex-col sm:flex-row gap-3 justify-center mb-8">
           <Link href="/" className="bg-gold text-ink font-semibold text-sm px-6 py-3 rounded-xl">Go home</Link>
           <Link href="/contact" className="border-[1.5px] border-line-2 text-ink font-semibold text-sm px-6 py-3 rounded-xl">Contact support</Link>
         </div>
+        {/* Recovery links for automated/agent traffic hitting a dead link —
+            a sitemap and llms.txt let a crawler or agent re-orient itself
+            instead of just seeing a dead end. Plain text links, not styled
+            as primary actions, since a human rarely wants these. */}
+        <p className="font-mono text-[12px] text-ink/50">
+          <Link href="/opportunities" className="underline hover:text-ink">Browse opportunities</Link>
+          {" · "}
+          <Link href="/sitemap.xml" className="underline hover:text-ink">Sitemap</Link>
+          {" · "}
+          <Link href="/llms.txt" className="underline hover:text-ink">llms.txt</Link>
+        </p>
       </div>
     </div>
   );
