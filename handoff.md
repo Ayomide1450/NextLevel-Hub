@@ -3,6 +3,53 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 30: launch-day SEO push — GA4 wired, `dev` merged to `main`, found and fixed a real www/apex canonical mismatch breaking Search Console
+
+User set up Google Search Console, Bing Webmaster Tools, and Google Analytics themselves today
+(launch day) and asked what else was needed. Audit found the OG-image and JobPosting-structured-data
+work was **already fully shipped** in earlier rounds (`opengraph-image.tsx`, `buildOpportunityJsonLd`
+in `src/lib/structured-data.ts`) — nothing to build there. The one genuine gap: GA4 wasn't wired at
+all (only PostHog existed).
+
+**GA4 shipped** (`0a322b1`, `src/components/GoogleAnalytics.tsx`) — zero-effect until
+`NEXT_PUBLIC_GA_MEASUREMENT_ID` is set (same add-a-key pattern as `src/lib/ai.ts`), and gated behind
+the existing cookie-consent system (`src/lib/cookie-consent.ts`) so it never sets `_ga`/`_ga_*`
+cookies before the user accepts — same rule PostHog/session-replay already follow. Added
+`googletagmanager.com`/`google-analytics.com` to `src/proxy.ts`'s CSP `script-src`/`connect-src`, or
+GA would've been silently blocked. Verified: typecheck clean, lint 0 errors/32 warnings (31
+pre-existing +1 new, same accepted `set-state-in-effect` pattern `CookieConsent.tsx` itself already
+uses), 214/214 tests.
+
+**Real bug found and fixed**: user reported GSC saying "sitemap can't be read" after submitting it.
+The sitemap itself was live and valid (`200 OK`, correct XML) — the actual problem was a **canonical
+domain mismatch**: the code's hardcoded fallback (`metadataBase`, etc.) assumes `www.nextlevelhub.xyz`,
+but production's `NEXTAUTH_URL` env var was set to the apex (`nextlevelhub.xyz`), so every `<loc>` in
+the sitemap and the `Sitemap:` line in robots.txt pointed at apex — which then 308-redirects to www at
+the edge. Google's sitemap fetcher is picky about a sitemap declaring URLs that redirect elsewhere.
+**User fixed `NEXTAUTH_URL` in Vercel directly.** Caught a second wrinkle: `sitemap.xml`/`robots.txt`
+are pre-rendered as **static** files at build time (see `layout.tsx`'s own comment on this), not
+regenerated per-request — confirmed via `Age: 825698` on the live response — so the env var fix alone
+wouldn't take effect without a new production deploy.
+
+**Merged `dev` → `main`** (`f1284c3`, direct merge — no PR, since GitHub Actions minutes are still
+exhausted and CI can't gate it; verified locally instead: lint/typecheck/test all clean matching CI's
+bar). This merge's redeploy is what actually applies the corrected `NEXTAUTH_URL` to the static
+sitemap/robots output. **Not independently re-verified post-deploy this round** — confirm
+`https://www.nextlevelhub.xyz/sitemap.xml`'s `<loc>` entries say `www` now, and re-submit/re-fetch the
+sitemap in GSC once that's confirmed.
+
+Also gave the user a real answer on "how do I rank #1": content volume/freshness (crawl pipeline
+actually running), long-tail keyword targeting per listing (not competing on "jobs"/"scholarships"
+head terms), backlinks (the actual top Google ranking factor — outreach work, not code), Core Web
+Vitals, and confirmed Google-for-Jobs eligibility is already live via the JobPosting schema — worth
+checking GSC's Enhancements tab in a week or two to confirm it's being detected. Set expectations:
+new-domain sandboxing means weeks/months before rankings show up at all, not a same-day result.
+
+**Still open**: Actions minutes not confirmed reset (don't touch CI further without checking billing
+first); local production builds still can't run in this sandbox (`DATABASE_URL` masked as
+`[SENSITIVE]`, same Round 27 limitation) — production's own build succeeded fine since it has real
+secrets, just can't be verified from here directly, only via Vercel's deployment API.
+
 ## Round 29: departures-board mobile notch fix pushed to `dev`, still no handoff at the time it landed — GitHub Actions minutes still NOT confirmed reset
 
 Picked up a fresh session with no memory of this round's actual work — found commit `58b856c` already
