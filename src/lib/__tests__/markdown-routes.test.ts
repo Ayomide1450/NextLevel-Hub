@@ -9,10 +9,10 @@ vi.mock("@/lib/prisma", () => ({
 }));
 
 import { prisma } from "@/lib/prisma";
-import { GET as getHome } from "@/app/_markdown/home/route";
-import { GET as getAbout } from "@/app/_markdown/about/route";
-import { GET as getOpportunities } from "@/app/_markdown/opportunities/route";
-import { GET as getOpportunity } from "@/app/_markdown/opportunities/[id]/route";
+import { GET as getHome } from "@/app/md/home/route";
+import { GET as getAbout } from "@/app/md/about/route";
+import { GET as getOpportunities } from "@/app/md/opportunities/route";
+import { GET as getOpportunity } from "@/app/md/opportunities/[id]/route";
 
 const mockedFindMany = prisma.opportunity.findMany as unknown as ReturnType<typeof vi.fn>;
 const mockedFindUnique = prisma.opportunity.findUnique as unknown as ReturnType<typeof vi.fn>;
@@ -38,7 +38,7 @@ const sampleOpportunity = {
   salaryPeriod: null,
 };
 
-describe("/_markdown/home", () => {
+describe("/md/home", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("serves a markdown document with the expected content-negotiation headers", async () => {
@@ -59,7 +59,7 @@ describe("/_markdown/home", () => {
   });
 });
 
-describe("/_markdown/about", () => {
+describe("/md/about", () => {
   it("serves static markdown mirroring the About page copy", async () => {
     const res = await getAbout();
     expect(res.headers.get("Content-Type")).toBe("text/markdown; charset=utf-8");
@@ -68,7 +68,7 @@ describe("/_markdown/about", () => {
   });
 });
 
-describe("/_markdown/opportunities", () => {
+describe("/md/opportunities", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("lists open opportunities as markdown links", async () => {
@@ -87,7 +87,7 @@ describe("/_markdown/opportunities", () => {
   });
 });
 
-describe("/_markdown/opportunities/[id]", () => {
+describe("/md/opportunities/[id]", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("renders the full opportunity as markdown, passing the description through unmodified", async () => {
