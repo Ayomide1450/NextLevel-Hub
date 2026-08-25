@@ -11,10 +11,10 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: "*",
       allow: "/",
-      // /_markdown/ powers markdown content negotiation (see src/proxy.ts) —
+      // /md/ powers markdown content negotiation (see src/proxy.ts) —
       // only ever reached by rewrite when a request's own Accept header asks
       // for it, never meant to be crawled/indexed as its own separate path.
-      disallow: ["/app/", "/admin/", "/recruiter/", "/api/", "/interview/", "/_markdown/"],
+      disallow: ["/app/", "/admin/", "/recruiter/", "/api/", "/interview/", "/md/"],
     },
     sitemap: `${APP_URL}/sitemap.xml`,
   };

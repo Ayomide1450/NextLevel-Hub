@@ -8,7 +8,7 @@ const DEVICE_COOKIE = "nlh_device_id";
 const DEVICE_COOKIE_MAX_AGE = 365 * 24 * 60 * 60; // 1 year
 
 // Every path this site can serve a text/markdown representation of, mapped
-// to the /_markdown/* route handler that renders it (see that directory —
+// to the /md/* route handler that renders it (see that directory —
 // Prisma needs a Node runtime, so the markdown itself is built there, not
 // here in Edge middleware; this file only decides whether to rewrite).
 // Deliberately an allowlist, not "any 404-shaped path" — a path this site
@@ -16,20 +16,24 @@ const DEVICE_COOKIE_MAX_AGE = 365 * 24 * 60 * 60; // 1 year
 // must keep rendering its normal page, not a false 404, just because an
 // agent asked for markdown.
 //
-// Lives under /_markdown, NOT /api/markdown — confirmed live that rewriting
-// into /api/* (a path this same matcher/config excludes below) makes
-// Vercel's edge fall back to a visible 308 redirect instead of an invisible
-// rewrite, unlike the /maintenance rewrite above which isn't under /api/ and
-// really is invisible. /_markdown isn't excluded by anything, so the
-// rewrite works as intended: same URL, no redirect. Disallowed in
+// Lives under /md — went through two wrong names first, both confirmed live:
+// /api/markdown/* rewrote into a path this same matcher/config excludes,
+// which made Vercel's edge fall back to a visible 308 redirect instead of an
+// invisible rewrite (unlike the /maintenance rewrite above, which isn't
+// under /api/ and really is invisible). /_markdown/* avoided that, but
+// Next.js treats any `_`-prefixed app-directory folder as a private folder
+// — excluded from routing entirely (https://nextjs.org/docs/app/getting-started/project-structure#private-folders)
+// — so the route didn't exist at all (confirmed: a direct GET 404'd with
+// x-matched-path: /_not-found). /md is a plain folder (routable) that isn't
+// excluded by the matcher below (rewritable invisibly). Disallowed in
 // robots.ts alongside /api/ since it's only ever meant to be reached via
 // content negotiation on the canonical URL, not indexed as its own path.
 function markdownRouteFor(pathname: string): string | null {
-  if (pathname === "/") return "/_markdown/home";
-  if (pathname === "/about") return "/_markdown/about";
-  if (pathname === "/opportunities") return "/_markdown/opportunities";
+  if (pathname === "/") return "/md/home";
+  if (pathname === "/about") return "/md/about";
+  if (pathname === "/opportunities") return "/md/opportunities";
   const opportunityMatch = pathname.match(/^\/opportunities\/([^/]+)$/);
-  if (opportunityMatch) return `/_markdown/opportunities/${opportunityMatch[1]}`;
+  if (opportunityMatch) return `/md/opportunities/${opportunityMatch[1]}`;
   return null;
 }
 
@@ -231,7 +235,7 @@ export default auth(async (req) => {
   // Markdown content negotiation (acceptmarkdown.com) — an agent sending
   // `Accept: text/markdown` for one of the paths this site has a markdown
   // representation for gets rewritten (same URL, no redirect) to the
-  // matching /_markdown/* route instead of the normal HTML page. See
+  // matching /md/* route instead of the normal HTML page. See
   // markdownRouteFor above for the allowlist and src/lib/markdown-response.ts
   // for why every markdown response also carries this same Vary value.
   const markdownRoute = markdownRouteFor(pathname);
