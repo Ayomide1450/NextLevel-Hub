@@ -34,9 +34,8 @@ wouldn't take effect without a new production deploy.
 **Merged `dev` → `main`** (`f1284c3`, direct merge — no PR, since GitHub Actions minutes are still
 exhausted and CI can't gate it; verified locally instead: lint/typecheck/test all clean matching CI's
 bar). This merge's redeploy is what actually applies the corrected `NEXTAUTH_URL` to the static
-sitemap/robots output. **Not independently re-verified post-deploy this round** — confirm
-`https://www.nextlevelhub.xyz/sitemap.xml`'s `<loc>` entries say `www` now, and re-submit/re-fetch the
-sitemap in GSC once that's confirmed.
+sitemap/robots output. **Verified post-deploy** (same round, via curl): `https://www.nextlevelhub.xyz
+/sitemap.xml`'s `<loc>` entries and robots.txt's `Sitemap:` line both correctly say `www` now.
 
 Also gave the user a real answer on "how do I rank #1": content volume/freshness (crawl pipeline
 actually running), long-tail keyword targeting per listing (not competing on "jobs"/"scholarships"
@@ -44,6 +43,30 @@ head terms), backlinks (the actual top Google ranking factor — outreach work, 
 Vitals, and confirmed Google-for-Jobs eligibility is already live via the JobPosting schema — worth
 checking GSC's Enhancements tab in a week or two to confirm it's being detected. Set expectations:
 new-domain sandboxing means weeks/months before rankings show up at all, not a same-day result.
+
+**Follow-up in the same round: live-verified in Search Console via browser automation.** User's Chrome
+was signed into the wrong Google account at first (`webmillermills@gmail.com`, zero properties) — the
+real property lives under `ayomidegabriel15@gmail.com`; switched accounts (user did the actual
+sign-in/credential entry, not this session) and confirmed directly in GSC:
+- **Homepage is already indexed** ("Page is indexed", confirmed via URL Inspection).
+- **Sitemap fetch is fixed for real** — GSC's own Live Test on `sitemap.xml` returned "URL is available
+  to Google" / "Page can be indexed." The Sitemaps table's lingering "Couldn't fetch" status was
+  confirmed to be stale (from before the `NEXTAUTH_URL` fix deployed), not an ongoing block — GSC only
+  re-fetches submitted sitemaps on its own schedule, it doesn't react to the site changing underneath it.
+- Used **Request Indexing** on both the sitemap URL and the homepage (pushes into Google's priority
+  crawl queue) and **re-submitted the sitemap** fresh to speed up the next real crawl attempt, rather
+  than waiting on Google's default schedule.
+- Noted a harmless leftover: a second sitemap entry at the bare apex domain submitted **14 Sept 2024**
+  (predates this app entirely — almost certainly left over from whoever owned/registered
+  nextlevelhub.xyz before). No delete option was available in the UI (0 discovered pages makes the
+  per-row menu's actions grey out) — inert, not worth chasing further.
+- Settings page briefly showed "No robots.txt file" despite it demonstrably existing — this was the
+  same staleness, not a real Cloudflare block; the Live Test result is the trustworthy signal, and it
+  passed clean.
+
+**Still open / worth checking in a day or two**: Sitemaps report should flip to "Success" with a real
+discovered-page count once Google's crawler actually revisits — not yet confirmed, only the live-test
+proxy for it. Worth a follow-up check rather than assuming it's done.
 
 **Still open**: Actions minutes not confirmed reset (don't touch CI further without checking billing
 first); local production builds still can't run in this sandbox (`DATABASE_URL` masked as
