@@ -23,9 +23,14 @@ import asyncio
 import datetime
 import hashlib
 import os
+import sys
+import urllib.robotparser
+from urllib.parse import urlparse
 import uuid
 import psycopg2
 from crawl4ai import AsyncWebCrawler
+
+CRAWLER_USER_AGENT = "NextLevelHubBot/1.0 (+https://nextlevelhub.example/crawler)"
 
 # How many sources crawl concurrently. Deliberately modest — this is a
 # shared connection pool (psycopg2 connection reused across the batch) and
@@ -98,9 +103,29 @@ def log_crawl_run(conn, started_at, attempted: int, succeeded: int, failed: int)
     conn.commit()
 
 
+def allowed_by_robots(url: str) -> bool:
+    """Checks robots.txt for this exact URL before crawling it — fails open
+    (allows) only if robots.txt itself can't be fetched/parsed at all, since
+    a source with no robots.txt (or a network hiccup fetching it) shouldn't
+    permanently block a listing the site otherwise wants indexed; an
+    explicit Disallow is always honored."""
+    try:
+        parsed = urlparse(url)
+        robots_url = f"{parsed.scheme}://{parsed.netloc}/robots.txt"
+        parser = urllib.robotparser.RobotFileParser()
+        parser.set_url(robots_url)
+        parser.read()
+        return parser.can_fetch(CRAWLER_USER_AGENT, url)
+    except Exception:
+        return True
+
+
 async def crawl_one(crawler: AsyncWebCrawler, conn, source, semaphore: asyncio.Semaphore) -> bool:
     """Returns True on a successful crawl+insert, False otherwise."""
     async with semaphore:
+        if not allowed_by_robots(source["url"]):
+            print(f"SKIP (robots.txt disallows): {source['name']}")
+            return False
         try:
             result = await crawler.arun(url=source["url"])
             if result.success and result.markdown and len(result.markdown) > 200:
@@ -122,6 +147,14 @@ async def main():
     conn = psycopg2.connect(database_url)
     sources = fetch_active_sources(conn)
     due_sources = [s for s in sources if due_for_crawl(s)]
+
+    # --limit N — manual/test runs only (e.g. verifying the pipeline end to
+    # end against one real source instead of crawling everything). The
+    # scheduled GitHub Actions run never passes this, so production crawls
+    # are unaffected.
+    if "--limit" in sys.argv:
+        limit = int(sys.argv[sys.argv.index("--limit") + 1])
+        due_sources = due_sources[:limit]
 
     semaphore = asyncio.Semaphore(CONCURRENCY)
     succeeded = 0
