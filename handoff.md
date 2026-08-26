@@ -3,6 +3,41 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 36: live end-to-end test of the crawler pipeline + found/fixed a real prod-affecting bug — all 3 primary AI providers were dead
+
+Continuation of Round 35, same PR #82. Ran the actual pipeline for real against dev (not mocked): installed
+`crawl4ai`/Playwright locally, ran `python scripts/crawl.py --limit 3` (new `--limit` flag, test/manual-only)
+against 3 real sources, then called the real `processCrawlQueueBatch()` directly (couldn't use the admin UI
+button — no admin credentials, and entering a password on the user's behalf is off-limits regardless).
+MTN's old source domain is genuinely dead (`ERR_NAME_NOT_RESOLVED`, confirmed independently via `curl`) —
+correctly recorded as failed. Chevening crawled fine but the AI correctly returned zero items (nothing
+importable on that specific page) — `outcome: NO_CONTENT`. Mastercard Foundation Scholars produced a real,
+correctly-rewritten `AI_DRAFT` opportunity with genuine extracted `applyUrl`, tags, and `freshnessFlag:
+UNCLEAR` (no deadline stated) — user chose to keep this real test data in dev rather than delete it.
+
+**The actual finding:** all 3 of Groq/Gemini/OpenRouter 404'd during that live extraction call, falling
+through to Mistral (the 4th/last-resort provider) silently — `llama-3.3-70b-versatile` and Groq's entire
+Llama 3.x lineup are gone from their catalog, `gemini-1.5-flash` is deprecated/removed, and OpenRouter's
+free `meta-llama/llama-3.1-8b-instruct:free` no longer exists. This isn't scoped to the crawler — `src/lib/ai.ts`
+is the single AI entry point for the whole app (Resume Analyzer, Cover Letter Generator, AI Coach, this
+pipeline), so **every AI feature in production has been running on Mistral only**, silently, for however
+long those upstream deprecations have been in effect. Fixed by querying each provider's live model-list
+endpoint directly and re-verifying the new ids against the real APIs before committing (not just "no error
+thrown" — actual 200 responses): Groq → `openai/gpt-oss-120b`, Gemini → `gemini-flash-latest` (Google's own
+rolling alias, chosen specifically so a future sunset doesn't silently repeat this), OpenRouter →
+`google/gemma-4-31b-it:free`. Also added the `robots.txt` check to `scripts/crawl.py` that was a stated
+requirement but hadn't actually been implemented until this round's live run made it obviously overdue.
+
+Committed (`5c4702c`), pushed to the same PR #82 branch. `tsc`/lint/284 tests all still clean — this round
+added no new tests (it's a live-API model-id fix + a Python-side compliance check, nothing with a
+meaningfully unit-testable branch beyond what's already covered).
+
+**Next step for whoever picks this up:** deploy this branch (or at least cherry-pick the `src/lib/ai.ts` fix
+alone if it needs to ship faster than the rest of PR #82) — every AI feature in prod is currently degraded
+to whichever quality tier Mistral's free `mistral-small-latest` provides, not the intended Groq-first
+quality. Worth a quick spot-check of the AI Coach / Resume Analyzer's actual output quality in prod to see
+if this explains any quality complaints.
+
 ## Round 35: Opportunity Aggregation Phase 2 — continuous monitoring, dedup, change detection — same PR #82, still open
 
 Same branch as Round 34 (`feature/opportunity-aggregation-phase1`, commit `7ebd22e`), PR #82 into `dev`,
