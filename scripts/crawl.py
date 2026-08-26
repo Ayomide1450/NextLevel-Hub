@@ -11,16 +11,29 @@ outside the Next.js app.
 Sources used to live in scripts/sources.json (now retired — see
 prisma/seed-opportunity-sources.ts for the one-time import into
 OpportunitySource). Admins manage sources from /admin/opportunity-sources
-instead of editing this repo.
+instead of editing this repo — there is no limit on how many sources can be
+added; CONCURRENCY below just bounds how many crawl at once per run so a
+large source list doesn't blow past the GitHub Actions job timeout or hammer
+sites all at the same instant.
 
 Requires env var DATABASE_URL (same connection string the app already uses),
 set as a GitHub Actions secret, never committed to the repo.
 """
 import asyncio
+import datetime
+import hashlib
 import os
 import uuid
 import psycopg2
 from crawl4ai import AsyncWebCrawler
+
+# How many sources crawl concurrently. Deliberately modest — this is a
+# shared connection pool (psycopg2 connection reused across the batch) and
+# politeness toward the crawled sites matters more than raw throughput; a
+# source list of 50+ just takes proportionally longer, it doesn't need more
+# concurrency than this to still finish comfortably inside the 20-minute
+# job timeout.
+CONCURRENCY = 5
 
 
 def fetch_active_sources(conn):
@@ -40,7 +53,6 @@ def due_for_crawl(source) -> bool:
     # crawled before is always due.
     if source["lastCrawledAt"] is None:
         return True
-    import datetime
     elapsed = datetime.datetime.now(datetime.timezone.utc) - source["lastCrawledAt"].replace(tzinfo=datetime.timezone.utc)
     return elapsed.total_seconds() >= source["crawlFrequencyHours"] * 3600
 
@@ -52,11 +64,16 @@ def insert_result(conn, source_id: str, source_name: str, source_url: str, markd
     # just as valid a primary key value; the column is a plain String, no
     # format is enforced at the database level.
     row_id = uuid.uuid4().hex
+    # sha256 of the FULL markdown (before the Next.js side's 12000-char
+    # truncation for the AI call) — this is what process-crawl-queue
+    # compares against Opportunity.sourceContentHash to tell "unchanged"
+    # from "changed" on a re-crawl without needing another AI call.
+    content_hash = hashlib.sha256(markdown.encode("utf-8")).hexdigest()
     with conn.cursor() as cur:
         cur.execute(
-            '''INSERT INTO "RawCrawlResult" (id, "sourceName", "sourceUrl", markdown, processed, "crawledAt", "sourceId")
-               VALUES (%s, %s, %s, %s, false, NOW(), %s)''',
-            (row_id, source_name, source_url, markdown, source_id),
+            '''INSERT INTO "RawCrawlResult" (id, "sourceName", "sourceUrl", markdown, processed, "crawledAt", "sourceId", "contentHash")
+               VALUES (%s, %s, %s, %s, false, NOW(), %s, %s)''',
+            (row_id, source_name, source_url, markdown, source_id, content_hash),
         )
     conn.commit()
 
@@ -67,35 +84,59 @@ def mark_crawled(conn, source_id: str):
     conn.commit()
 
 
+def log_crawl_run(conn, started_at, attempted: int, succeeded: int, failed: int):
+    # phase="FETCH" — the counterpart "EXTRACT" phase CrawlRun row is logged
+    # by src/lib/crawl-queue.ts on the Next.js side. Together these are the
+    # crawl history shown on /admin/crawler-monitoring.
+    row_id = uuid.uuid4().hex
+    with conn.cursor() as cur:
+        cur.execute(
+            '''INSERT INTO "CrawlRun" (id, phase, trigger, "startedAt", "finishedAt", "sourcesAttempted", "sourcesSucceeded", "sourcesFailed")
+               VALUES (%s, 'FETCH', 'CRON', %s, NOW(), %s, %s, %s)''',
+            (row_id, started_at, attempted, succeeded, failed),
+        )
+    conn.commit()
+
+
+async def crawl_one(crawler: AsyncWebCrawler, conn, source, semaphore: asyncio.Semaphore) -> bool:
+    """Returns True on a successful crawl+insert, False otherwise."""
+    async with semaphore:
+        try:
+            result = await crawler.arun(url=source["url"])
+            if result.success and result.markdown and len(result.markdown) > 200:
+                insert_result(conn, source["id"], source["name"], source["url"], result.markdown)
+                mark_crawled(conn, source["id"])
+                print(f"OK: {source['name']}")
+                return True
+            print(f"SKIP (thin/failed content): {source['name']}")
+            return False
+        except Exception as err:
+            # One bad source should never take down the whole run — log it and move on.
+            print(f"FAILED: {source['name']} — {err}")
+            return False
+
+
 async def main():
+    started_at = datetime.datetime.now(datetime.timezone.utc)
     database_url = os.environ["DATABASE_URL"]
     conn = psycopg2.connect(database_url)
     sources = fetch_active_sources(conn)
     due_sources = [s for s in sources if due_for_crawl(s)]
 
-    crawled = 0
+    semaphore = asyncio.Semaphore(CONCURRENCY)
+    succeeded = 0
     failed = 0
 
     async with AsyncWebCrawler() as crawler:
-        for source in due_sources:
-            try:
-                result = await crawler.arun(url=source["url"])
-                if result.success and result.markdown and len(result.markdown) > 200:
-                    insert_result(conn, source["id"], source["name"], source["url"], result.markdown)
-                    mark_crawled(conn, source["id"])
-                    crawled += 1
-                    print(f"OK: {source['name']}")
-                else:
-                    failed += 1
-                    print(f"SKIP (thin/failed content): {source['name']}")
-            except Exception as err:
-                # One bad source should never take down the whole run —
-                # log it and move on to the next one.
-                failed += 1
-                print(f"FAILED: {source['name']} — {err}")
+        outcomes = await asyncio.gather(*(crawl_one(crawler, conn, source, semaphore) for source in due_sources))
+    succeeded = sum(1 for ok in outcomes if ok)
+    failed = len(outcomes) - succeeded
+
+    if due_sources:
+        log_crawl_run(conn, started_at, len(due_sources), succeeded, failed)
 
     conn.close()
-    print(f"\nDone. {len(sources)} active source(s), {len(due_sources)} due. Crawled: {crawled}, Failed/skipped: {failed}")
+    print(f"\nDone. {len(sources)} active source(s), {len(due_sources)} due. Crawled: {succeeded}, Failed/skipped: {failed}")
 
 
 if __name__ == "__main__":

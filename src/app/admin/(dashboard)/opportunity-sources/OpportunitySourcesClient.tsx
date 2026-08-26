@@ -99,12 +99,16 @@ export default function OpportunitySourcesClient({ initialSources }: { initialSo
                 <th className="px-5 py-3">Method</th>
                 <th className="px-5 py-3">Frequency</th>
                 <th className="px-5 py-3">Last crawled</th>
+                <th className="px-5 py-3">Next crawl</th>
                 <th className="px-5 py-3">Status</th>
                 <th className="px-5 py-3"></th>
               </tr>
             </thead>
             <tbody>
-              {sources.map((s) => (
+              {sources.map((s) => {
+                const nextCrawlAt = s.lastCrawledAt ? new Date(new Date(s.lastCrawledAt).getTime() + s.crawlFrequencyHours * 3600 * 1000) : null;
+                const dueNow = !s.lastCrawledAt || (nextCrawlAt ? nextCrawlAt.getTime() <= Date.now() : false);
+                return (
                 <tr key={s.id} className="border-t border-line">
                   <td className="px-5 py-3">
                     <div className="font-medium text-ink">{s.name}</div>
@@ -113,6 +117,9 @@ export default function OpportunitySourcesClient({ initialSources }: { initialSo
                   <td className="px-5 py-3 text-ink/65 font-mono text-xs">{s.method}</td>
                   <td className="px-5 py-3 text-ink/65 text-xs">every {s.crawlFrequencyHours}h</td>
                   <td className="px-5 py-3 text-ink/65 text-xs">{s.lastCrawledAt ? new Date(s.lastCrawledAt).toLocaleDateString() : "Never"}</td>
+                  <td className="px-5 py-3 text-xs">
+                    {!s.isActive ? <span className="text-ink/30">—</span> : dueNow ? <span className="text-teal font-semibold">Due now</span> : <span className="text-ink/65">{nextCrawlAt?.toLocaleDateString()}</span>}
+                  </td>
                   <td className="px-5 py-3">
                     <span className={`font-mono text-[11px] font-semibold px-2 py-1 rounded-md ${s.isActive ? "bg-teal/10 text-teal" : "bg-muted text-ink/50"}`}>
                       {s.isActive ? "Active" : "Paused"}
@@ -124,10 +131,11 @@ export default function OpportunitySourcesClient({ initialSources }: { initialSo
                     </button>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
               {sources.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-5 py-8 text-center text-ink/50 text-sm">No sources configured yet.</td>
+                  <td colSpan={7} className="px-5 py-8 text-center text-ink/50 text-sm">No sources configured yet.</td>
                 </tr>
               )}
             </tbody>

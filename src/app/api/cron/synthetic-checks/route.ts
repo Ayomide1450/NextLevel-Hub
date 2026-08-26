@@ -8,6 +8,7 @@ import { logError } from "@/lib/error-log";
 import { deleteSessionReplay, rehostExternalOpportunityImage } from "@/lib/supabase";
 import { computeApplicationMatchScore } from "@/lib/match-score";
 import { pruneEventTables } from "@/lib/prune-events";
+import { processCrawlQueueBatch } from "@/lib/crawl-queue";
 
 const ERROR_AUTO_RESOLVE_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -247,5 +248,19 @@ export async function GET(request: Request) {
     logError("cron/synthetic-checks:event-pruning", err);
   }
 
-  return NextResponse.json({ checkedAt: new Date().toISOString(), results, embeddingBackfill, paymentReconciliation, replayCleanup, errorAutoResolve, imageBackfill, eventPruning });
+  // Piggybacks here too, same Hobby-plan-cron-limit reasoning as the blocks
+  // above — this is what makes the opportunity crawler "continuous"
+  // monitoring instead of "only when an admin remembers to click Process
+  // queue now": drains a bounded batch of RawCrawlResult rows daily,
+  // detecting new/updated/duplicate/expired listings automatically. See
+  // src/lib/crawl-queue.ts.
+  let crawlQueueDrain = null;
+  try {
+    crawlQueueDrain = await processCrawlQueueBatch("CRON");
+  } catch (err) {
+    console.error("Daily crawl-queue drain failed:", err);
+    logError("cron/synthetic-checks:crawl-queue-drain", err);
+  }
+
+  return NextResponse.json({ checkedAt: new Date().toISOString(), results, embeddingBackfill, paymentReconciliation, replayCleanup, errorAutoResolve, imageBackfill, eventPruning, crawlQueueDrain });
 }

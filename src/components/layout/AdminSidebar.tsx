@@ -57,6 +57,7 @@ export default function AdminSidebar({
     { href: "/admin/opportunities", label: "Opportunities", icon: Briefcase, minRank: "STAFF" as AdminRole },
     { href: "/admin/ai-suggestions", label: "AI Suggestions", icon: Sparkles, minRank: "STAFF" as AdminRole },
     { href: "/admin/opportunity-sources", label: "Opportunity Sources", icon: Radar, minRank: "MANAGER" as AdminRole },
+    { href: "/admin/crawler-monitoring", label: "Crawler Monitoring", icon: Activity, minRank: "MANAGER" as AdminRole },
     { href: "/admin/submissions", label: "Submissions", icon: Inbox, minRank: "STAFF" as AdminRole },
     { href: "/admin/deletion-requests", label: "Deletion Requests", icon: Trash2, minRank: "MANAGER" as AdminRole },
     { href: "/admin/audit-log", label: "Audit Log", icon: FileClock, minRank: "MANAGER" as AdminRole },
