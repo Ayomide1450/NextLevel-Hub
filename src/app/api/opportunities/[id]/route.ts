@@ -71,6 +71,7 @@ const EDITABLE_FIELDS = [
   "salaryCurrency",
   "salaryPeriod",
   "requiredSkills",
+  "tags",
 ] as const;
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -101,6 +102,9 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   }
   if (Array.isArray(data.requiredSkills)) {
     data.requiredSkills = data.requiredSkills.map((s) => String(s).trim()).filter(Boolean);
+  }
+  if (Array.isArray(data.tags)) {
+    data.tags = data.tags.map((t) => String(t).trim().toLowerCase()).filter(Boolean);
   }
 
   if (typeof data.category === "string" && !Object.values(OpportunityCategory).includes(data.category as OpportunityCategory)) {

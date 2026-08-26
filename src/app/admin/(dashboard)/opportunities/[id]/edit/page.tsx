@@ -3,6 +3,7 @@ import ClientRedirect from "@/components/ClientRedirect";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import OpportunityForm from "@/components/ui/OpportunityForm";
+import ImportReviewPanel from "@/components/ui/ImportReviewPanel";
 
 export default async function AdminEditOpportunityPage({ params }: { params: Promise<{ id: string }> }) {
   // Re-verify against the DB, not just middleware's JWT-level check — a
@@ -11,12 +12,24 @@ export default async function AdminEditOpportunityPage({ params }: { params: Pro
   if (!admin) return <ClientRedirect to="/admin" />;
 
   const { id } = await params;
-  const opportunity = await prisma.opportunity.findUnique({ where: { id } });
+  const opportunity = await prisma.opportunity.findUnique({
+    where: { id },
+    include: { rawCrawlResult: { select: { markdown: true } } },
+  });
   if (!opportunity) notFound();
 
   return (
     <div>
       <h2 className="font-display text-2xl text-ink font-semibold mb-6">Edit opportunity</h2>
+      {opportunity.sourceUrl && (
+        <ImportReviewPanel
+          opportunityId={opportunity.id}
+          status={opportunity.status}
+          sourceName={opportunity.sourceName}
+          sourceUrl={opportunity.sourceUrl}
+          rawMarkdown={opportunity.rawCrawlResult?.markdown ?? null}
+        />
+      )}
       <OpportunityForm
         initial={{
           id: opportunity.id,
@@ -40,6 +53,7 @@ export default async function AdminEditOpportunityPage({ params }: { params: Pro
           salaryCurrency: opportunity.salaryCurrency || "",
           salaryPeriod: opportunity.salaryPeriod || "",
           requiredSkills: opportunity.requiredSkills,
+          tags: opportunity.tags,
         }}
       />
     </div>

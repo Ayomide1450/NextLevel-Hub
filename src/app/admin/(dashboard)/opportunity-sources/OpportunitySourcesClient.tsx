@@ -1,0 +1,139 @@
+"use client";
+import { useState } from "react";
+
+type Source = {
+  id: string;
+  name: string;
+  url: string;
+  method: string;
+  extractionHints: string | null;
+  isActive: boolean;
+  crawlFrequencyHours: number;
+  lastCrawledAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export default function OpportunitySourcesClient({ initialSources }: { initialSources: Source[] }) {
+  const [sources, setSources] = useState(initialSources);
+  const [name, setName] = useState("");
+  const [url, setUrl] = useState("");
+  const [hints, setHints] = useState("");
+  const [frequency, setFrequency] = useState("24");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  async function addSource() {
+    setError("");
+    if (!name.trim() || !url.trim()) {
+      setError("Name and URL are required.");
+      return;
+    }
+    setSaving(true);
+    const res = await fetch("/api/admin/opportunity-sources", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, url, extractionHints: hints, crawlFrequencyHours: Number(frequency) }),
+    });
+    setSaving(false);
+    if (!res.ok) {
+      const data = await res.json();
+      setError(data.error || "Something went wrong.");
+      return;
+    }
+    const created = await res.json();
+    setSources((prev) => [{ ...created }, ...prev]);
+    setName("");
+    setUrl("");
+    setHints("");
+    setFrequency("24");
+  }
+
+  async function toggleActive(source: Source) {
+    const res = await fetch(`/api/admin/opportunity-sources/${source.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isActive: !source.isActive }),
+    });
+    if (!res.ok) return;
+    const updated = await res.json();
+    setSources((prev) => prev.map((s) => (s.id === source.id ? updated : s)));
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="bg-white border border-line rounded-2xl p-6 space-y-3.5">
+        <h3 className="text-sm font-semibold text-ink">Add a source</h3>
+        {error && <div className="bg-coral/10 border border-coral/30 text-coral text-[13px] rounded-lg px-3.5 py-2.5">{error}</div>}
+        <div className="grid sm:grid-cols-2 gap-3.5">
+          <div>
+            <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Name</label>
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Chevening Scholarships" className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
+          </div>
+          <div>
+            <label className="text-xs font-semibold text-ink/70 mb-1.5 block">URL</label>
+            <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://..." className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
+          </div>
+        </div>
+        <div>
+          <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Extraction hints (optional)</label>
+          <input value={hints} onChange={(e) => setHints(e.target.value)} placeholder="e.g. eligibility is usually under a 'Who can apply' heading" className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
+        </div>
+        <div className="flex items-end gap-3">
+          <div>
+            <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Crawl frequency (hours)</label>
+            <input type="number" min="1" value={frequency} onChange={(e) => setFrequency(e.target.value)} className="w-28 border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm" />
+          </div>
+          <button onClick={addSource} disabled={saving} className="bg-gold text-ink font-semibold text-sm px-5 py-2.5 rounded-xl disabled:opacity-60">
+            {saving ? "Adding..." : "Add source"}
+          </button>
+        </div>
+      </div>
+
+      <div className="bg-white border border-line rounded-2xl overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="bg-muted text-left font-mono text-[11px] uppercase text-ink/50">
+                <th className="px-5 py-3">Name</th>
+                <th className="px-5 py-3">Method</th>
+                <th className="px-5 py-3">Frequency</th>
+                <th className="px-5 py-3">Last crawled</th>
+                <th className="px-5 py-3">Status</th>
+                <th className="px-5 py-3"></th>
+              </tr>
+            </thead>
+            <tbody>
+              {sources.map((s) => (
+                <tr key={s.id} className="border-t border-line">
+                  <td className="px-5 py-3">
+                    <div className="font-medium text-ink">{s.name}</div>
+                    <a href={s.url} target="_blank" rel="noreferrer" className="text-[11px] text-ink/50 hover:text-teal break-all">{s.url}</a>
+                  </td>
+                  <td className="px-5 py-3 text-ink/65 font-mono text-xs">{s.method}</td>
+                  <td className="px-5 py-3 text-ink/65 text-xs">every {s.crawlFrequencyHours}h</td>
+                  <td className="px-5 py-3 text-ink/65 text-xs">{s.lastCrawledAt ? new Date(s.lastCrawledAt).toLocaleDateString() : "Never"}</td>
+                  <td className="px-5 py-3">
+                    <span className={`font-mono text-[11px] font-semibold px-2 py-1 rounded-md ${s.isActive ? "bg-teal/10 text-teal" : "bg-muted text-ink/50"}`}>
+                      {s.isActive ? "Active" : "Paused"}
+                    </span>
+                  </td>
+                  <td className="px-5 py-3 text-right">
+                    <button onClick={() => toggleActive(s)} className="text-xs font-semibold text-ink/70 hover:text-ink underline">
+                      {s.isActive ? "Pause" : "Resume"}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+              {sources.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="px-5 py-8 text-center text-ink/50 text-sm">No sources configured yet.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}

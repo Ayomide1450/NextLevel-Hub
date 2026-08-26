@@ -141,11 +141,20 @@ calling the shared grant function. Stripe is not integrated and has no environme
 ### Content pipeline: nightly crawl → AI extraction
 
 `scripts/crawl.py` runs nightly via GitHub Actions (`.github/workflows/crawl.yml`, free CI minutes, no
-server) using Crawl4AI against sources in `scripts/sources.json`, writing raw markdown directly to
-`RawCrawlResult` via a plain Postgres connection — completely outside the Next.js app / Prisma Client.
+server) using Crawl4AI against active `OpportunitySource` rows (`method: "HTML"` only — RSS/sitemap/API/
+structured-data are configurable in `/admin/opportunity-sources` for a later phase but not crawled yet),
+writing raw markdown directly to `RawCrawlResult` via a plain Postgres connection — completely outside the
+Next.js app / Prisma Client. Sources used to live in `scripts/sources.json`; that file is retired in favor
+of admin-managed `OpportunitySource` rows (`prisma/seed-opportunity-sources.ts` does the one-time import).
 The Next.js side (`/api/admin/process-crawl-queue`) later turns unprocessed rows into `AI_DRAFT`
-opportunities using the same AI-extraction path as the Tavily live-search pipeline
-(`src/lib/tavily.ts`).
+opportunities — including a genuinely AI-extracted `applyUrl` (validated via
+`src/lib/validate-external-url.ts`'s SSRF guard, never a guess) and `sourceUrl`/`sourceName`/`tags` —
+using the same AI-extraction path as the Tavily live-search pipeline (`src/lib/tavily.ts`). Review happens
+on the existing `/admin/opportunities` list (already surfaces `AI_DRAFT` rows) and the existing
+`/admin/opportunities/[id]/edit` page, which shows the original crawled markdown alongside the editable
+fields (`ImportReviewPanel`) with Publish/Reject actions (`POST /api/admin/opportunities/[id]/review`) —
+deliberately not a separate review page. Duplicate detection and source change-monitoring are not yet
+built (see `docs/superpowers/specs/2026-08-26-opportunity-aggregation-phase1-design.md`).
 
 ### Notifications
 

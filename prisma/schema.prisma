@@ -541,6 +541,21 @@ model Opportunity {
   postedByAdminId   String?
   postedByAdminName String? // denormalized on purpose — attribution should survive even if the admin account is later deleted
 
+  // Aggregation/import provenance — all nullable, so manually-created
+  // opportunities (the vast majority of rows) are entirely unaffected.
+  // sourceUrl/sourceName are the public-facing "Source: {sourceName}"
+  // attribution (see the opportunity detail page); rawCrawlResultId links
+  // back to the exact crawled content so the admin review UI can show the
+  // original markdown next to the AI-rewritten fields without duplicating
+  // that content onto Opportunity itself.
+  sourceUrl        String?
+  sourceName       String?
+  importedAt       DateTime? // set once, when the AI-draft row is first created
+  lastCheckedAt    DateTime? // touched on re-crawls of the same source; not yet used for diffing (that's the deferred source-monitoring phase)
+  tags             String[] @default([])
+  rawCrawlResultId String?
+  rawCrawlResult   RawCrawlResult? @relation(fields: [rawCrawlResultId], references: [id])
+
   // [status, createdAt] covers by far the most common query shape across
   // the app: "WHERE status = 'PUBLISHED' ORDER BY createdAt DESC" — the
   // homepage, both opportunity listing pages, and the admin dashboard all
@@ -1470,13 +1485,47 @@ model TalentPoolEntry {
 // way the Tavily live-search pipeline already does.
 model RawCrawlResult {
   id         String   @id @default(cuid())
-  sourceName String   // e.g. "Chevening Scholarships" — from scripts/sources.json
+  sourceName String   // denormalized from OpportunitySource.name at crawl time — kept even if the source row is later edited/deleted, so a result stays self-contained
   sourceUrl  String
   markdown   String   // clean extracted content from Crawl4AI
   processed  Boolean  @default(false)
   crawledAt  DateTime @default(now())
 
+  // Nullable: rows written before OpportunitySource existed (or by any
+  // future ad-hoc crawl not tied to a configured source) stay valid without
+  // backfilling.
+  sourceId String?
+  source   OpportunitySource? @relation(fields: [sourceId], references: [id])
+
+  opportunities Opportunity[] // imported opportunities that trace back to this exact crawl result
+
   @@index([processed, crawledAt])
+}
+
+// Configurable crawl source, replacing the old hardcoded scripts/sources.json
+// — scripts/crawl.py reads these rows directly via its existing plain
+// Postgres connection (no Prisma Client there), same as it read the JSON
+// file before. Admins manage sources from /admin/opportunity-sources
+// instead of needing a code deploy to add/pause one.
+model OpportunitySource {
+  id     String @id @default(cuid())
+  name   String
+  url    String
+  // Only "HTML" is actually implemented today (Crawl4AI page fetch, same as
+  // the original script). The other values exist so a later phase adding
+  // RSS/sitemap/API/structured-data acquisition doesn't need a migration —
+  // the admin UI only allows selecting "HTML" for now.
+  method              String   @default("HTML") // "HTML" | "RSS" | "SITEMAP" | "API" | "STRUCTURED_DATA"
+  extractionHints     String?  // free-text notes fed into the AI extraction prompt, e.g. "eligibility is usually under a 'Who can apply' heading"
+  isActive            Boolean  @default(true)
+  crawlFrequencyHours Int      @default(24)
+  lastCrawledAt       DateTime?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  crawlResults RawCrawlResult[]
+
+  @@index([isActive])
 }
 
 model CareerApplication {
