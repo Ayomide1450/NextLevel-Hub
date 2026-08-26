@@ -541,6 +541,36 @@ model Opportunity {
   postedByAdminId   String?
   postedByAdminName String? // denormalized on purpose — attribution should survive even if the admin account is later deleted
 
+  // Aggregation/import provenance — all nullable, so manually-created
+  // opportunities (the vast majority of rows) are entirely unaffected.
+  // sourceUrl/sourceName are the public-facing "Source: {sourceName}"
+  // attribution (see the opportunity detail page); rawCrawlResultId links
+  // back to the exact crawled content so the admin review UI can show the
+  // original markdown next to the AI-rewritten fields without duplicating
+  // that content onto Opportunity itself.
+  sourceUrl        String?
+  sourceName       String?
+  importedAt       DateTime? // set once, when the AI-draft row is first created
+  lastCheckedAt    DateTime? // touched every time a re-crawl of the same source is compared against this opportunity, whether or not it changed
+  tags             String[] @default([])
+  rawCrawlResultId String?
+  rawCrawlResult   RawCrawlResult? @relation("CreatedFromCrawlResult", fields: [rawCrawlResultId], references: [id])
+  matchedByCrawlResults RawCrawlResult[] @relation("MatchedCrawlResults") // every later re-crawl that matched back to this opportunity, not just the one that created it
+  changes OpportunityChange[]
+
+  // sha256 of the most recent crawled markdown checked against this
+  // opportunity — lets process-crawl-queue tell "unchanged" from "changed"
+  // on a re-crawl without an AI call. freshnessFlag is set to "UNCLEAR"
+  // when the AI extraction couldn't confidently tell whether the source
+  // listing is still open — surfaced in the review UI instead of guessing.
+  // hasPendingSourceChanges is true when a re-crawl detected a change to an
+  // already-PUBLISHED opportunity that hasn't been reviewed/applied yet
+  // (see OpportunityChange) — the live fields are deliberately left
+  // untouched until an admin applies the change explicitly.
+  sourceContentHash       String?
+  freshnessFlag           String?  // "UNCLEAR" | null
+  hasPendingSourceChanges Boolean  @default(false)
+
   // [status, createdAt] covers by far the most common query shape across
   // the app: "WHERE status = 'PUBLISHED' ORDER BY createdAt DESC" — the
   // homepage, both opportunity listing pages, and the admin dashboard all
@@ -1470,13 +1500,118 @@ model TalentPoolEntry {
 // way the Tavily live-search pipeline already does.
 model RawCrawlResult {
   id         String   @id @default(cuid())
-  sourceName String   // e.g. "Chevening Scholarships" — from scripts/sources.json
+  sourceName String   // denormalized from OpportunitySource.name at crawl time — kept even if the source row is later edited/deleted, so a result stays self-contained
   sourceUrl  String
   markdown   String   // clean extracted content from Crawl4AI
   processed  Boolean  @default(false)
   crawledAt  DateTime @default(now())
 
+  // sha256 of the full markdown, computed by scripts/crawl.py at insert
+  // time (before the 12000-char truncation the AI extraction step applies)
+  // — the cheap, exact signal process-crawl-queue uses to tell "this page
+  // hasn't actually changed since we last saw it" apart from "it changed,"
+  // without re-running the AI on unchanged content.
+  contentHash String?
+
+  // What the extraction step (process-crawl-queue) did with this result —
+  // null until processed. Surfaced on /admin/crawler-monitoring as the
+  // crawl history the user asked for (new/updated/duplicate/expired/failed/
+  // needs-review), not just a boolean "processed" flag.
+  outcome String? // "NEW" | "UPDATED" | "DUPLICATE" | "EXPIRED" | "FAILED" | "NEEDS_REVIEW"
+
+  // Set when this result matched an existing Opportunity (same source page
+  // re-crawled, or a high-confidence title/organization match) — lets the
+  // admin review UI link "this crawl result" to "the opportunity it
+  // updated" instead of only ever pointing at newly-created ones.
+  matchedOpportunityId String?
+  matchedOpportunity   Opportunity? @relation("MatchedCrawlResults", fields: [matchedOpportunityId], references: [id])
+
+  // Nullable: rows written before OpportunitySource existed (or by any
+  // future ad-hoc crawl not tied to a configured source) stay valid without
+  // backfilling.
+  sourceId String?
+  source   OpportunitySource? @relation(fields: [sourceId], references: [id])
+
+  opportunities Opportunity[] @relation("CreatedFromCrawlResult") // imported opportunities that trace back to this exact crawl result
+  changes       OpportunityChange[]
+
   @@index([processed, crawledAt])
+  @@index([outcome])
+}
+
+// One row per pipeline run — the "FETCH" phase (scripts/crawl.py, written
+// via its plain Postgres connection, same as RawCrawlResult) and the
+// "EXTRACT" phase (process-crawl-queue, via Prisma) each log their own row.
+// Powers the admin Crawler Monitoring screen: what ran, when, and the
+// new/updated/duplicate/expired/failed/needs-review breakdown the user
+// asked for as "crawl history."
+model CrawlRun {
+  id        String    @id @default(cuid())
+  phase     String    // "FETCH" | "EXTRACT"
+  trigger   String    @default("CRON") // "CRON" | "MANUAL" — MANUAL for an admin clicking "Process queue now"
+  startedAt DateTime  @default(now())
+  finishedAt DateTime?
+
+  sourcesAttempted Int @default(0) // FETCH only
+  sourcesSucceeded Int @default(0) // FETCH only
+  sourcesFailed    Int @default(0) // FETCH only
+
+  itemsNew         Int @default(0) // EXTRACT only
+  itemsUpdated     Int @default(0)
+  itemsDuplicate   Int @default(0)
+  itemsExpired     Int @default(0)
+  itemsFailed      Int @default(0)
+  itemsNeedsReview Int @default(0)
+
+  @@index([phase, startedAt])
+}
+
+// A single field-level diff detected on re-crawling a source whose content
+// has already been imported. Deliberately does NOT get applied to the
+// opportunity automatically when that opportunity is already PUBLISHED —
+// see Opportunity.hasPendingSourceChanges — the admin reviews and applies
+// (or dismisses) it explicitly, per "detect the change and notify the
+// administrator rather than silently changing the published opportunity."
+model OpportunityChange {
+  id            String   @id @default(cuid())
+  opportunityId String
+  opportunity   Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  field         String   // e.g. "deadline", "eligibility", "benefits", "description", "documentsNeeded", "applyUrl"
+  oldValue      String?
+  newValue      String?
+  detectedAt    DateTime @default(now())
+  appliedAt     DateTime? // null = still pending admin review; set once an admin applies it via the review UI
+
+  rawCrawlResultId String?
+  rawCrawlResult    RawCrawlResult? @relation(fields: [rawCrawlResultId], references: [id])
+
+  @@index([opportunityId, appliedAt])
+}
+
+// Configurable crawl source, replacing the old hardcoded scripts/sources.json
+// — scripts/crawl.py reads these rows directly via its existing plain
+// Postgres connection (no Prisma Client there), same as it read the JSON
+// file before. Admins manage sources from /admin/opportunity-sources
+// instead of needing a code deploy to add/pause one.
+model OpportunitySource {
+  id     String @id @default(cuid())
+  name   String
+  url    String
+  // Only "HTML" is actually implemented today (Crawl4AI page fetch, same as
+  // the original script). The other values exist so a later phase adding
+  // RSS/sitemap/API/structured-data acquisition doesn't need a migration —
+  // the admin UI only allows selecting "HTML" for now.
+  method              String   @default("HTML") // "HTML" | "RSS" | "SITEMAP" | "API" | "STRUCTURED_DATA"
+  extractionHints     String?  // free-text notes fed into the AI extraction prompt, e.g. "eligibility is usually under a 'Who can apply' heading"
+  isActive            Boolean  @default(true)
+  crawlFrequencyHours Int      @default(24)
+  lastCrawledAt       DateTime?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  crawlResults RawCrawlResult[]
+
+  @@index([isActive])
 }
 
 model CareerApplication {

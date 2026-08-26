@@ -141,11 +141,40 @@ calling the shared grant function. Stripe is not integrated and has no environme
 ### Content pipeline: nightly crawl → AI extraction
 
 `scripts/crawl.py` runs nightly via GitHub Actions (`.github/workflows/crawl.yml`, free CI minutes, no
-server) using Crawl4AI against sources in `scripts/sources.json`, writing raw markdown directly to
-`RawCrawlResult` via a plain Postgres connection — completely outside the Next.js app / Prisma Client.
+server) using Crawl4AI against active `OpportunitySource` rows (`method: "HTML"` only — RSS/sitemap/API/
+structured-data are configurable in `/admin/opportunity-sources` for a later phase but not crawled yet),
+writing raw markdown directly to `RawCrawlResult` via a plain Postgres connection — completely outside the
+Next.js app / Prisma Client. Sources used to live in `scripts/sources.json`; that file is retired in favor
+of admin-managed `OpportunitySource` rows (`prisma/seed-opportunity-sources.ts` does the one-time import).
 The Next.js side (`/api/admin/process-crawl-queue`) later turns unprocessed rows into `AI_DRAFT`
-opportunities using the same AI-extraction path as the Tavily live-search pipeline
-(`src/lib/tavily.ts`).
+opportunities — including a genuinely AI-extracted `applyUrl` (validated via
+`src/lib/validate-external-url.ts`'s SSRF guard, never a guess) and `sourceUrl`/`sourceName`/`tags` —
+using the same AI-extraction path as the Tavily live-search pipeline (`src/lib/tavily.ts`). Review happens
+on the existing `/admin/opportunities` list (already surfaces `AI_DRAFT` rows) and the existing
+`/admin/opportunities/[id]/edit` page, which shows the original crawled markdown alongside the editable
+fields (`ImportReviewPanel`) with Publish/Reject actions (`POST /api/admin/opportunities/[id]/review`) —
+deliberately not a separate review page.
+
+**Continuous monitoring, dedup, and change detection** (Phase 2, on top of the above): the actual
+extract/rewrite/dedup logic lives in `src/lib/crawl-queue.ts`'s `processCrawlQueueBatch()`, shared by both
+the manual admin trigger (`POST /api/admin/process-crawl-queue`) and a daily piggyback on the
+`synthetic-checks` cron (`src/app/api/cron/synthetic-checks/route.ts`) — this is what makes monitoring
+"continuous" rather than "only when an admin clicks a button," within the Hobby-plan 2-cron-job cap (see
+that route's own comments). `scripts/crawl.py` computes a sha256 `RawCrawlResult.contentHash` at crawl time
+and logs its own `CrawlRun` (`phase: "FETCH"`) row via the same plain-Postgres connection; the extraction
+step logs a second `CrawlRun` (`phase: "EXTRACT"`). A re-crawl whose hash matches `Opportunity.
+sourceContentHash` is a no-op (`RawCrawlResult.outcome: "DUPLICATE"`); a changed hash runs
+`src/lib/opportunity-dedup.ts`'s `findMatchingOpportunity()` (exact URL match, then Jaccard title
+similarity within the same organization) to find what it's an update to. Updating a not-yet-published draft
+happens in place; updating an already-`PUBLISHED` opportunity instead writes `OpportunityChange` rows and
+sets `hasPendingSourceChanges: true` — the live fields are deliberately left untouched until an admin
+applies (or dismisses) the diff via `SourceChangesPanel` on the edit page
+(`POST /api/admin/opportunities/[id]/apply-source-changes`), never a silent change to something already
+public. A listing the AI can't confidently place in time gets `freshness: "UNCLEAR"` →
+`Opportunity.freshnessFlag`, surfaced as a badge on `/admin/opportunities` rather than guessed either way;
+`freshness: "EXPIRED"` items are never imported at all. `/admin/crawler-monitoring` (MANAGER+) is the
+crawl-history/source-status dashboard for all of this. RSS/sitemap/API acquisition methods beyond HTML are
+still not built — `OpportunitySource.method` has the field, nothing crawls those yet.
 
 ### Notifications
 

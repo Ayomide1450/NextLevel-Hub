@@ -21,9 +21,21 @@ import Groq from "groq-sdk";
 //   OPENROUTER_API_KEY   https://openrouter.ai/keys  (use a ":free" model)
 //   MISTRAL_API_KEY      https://console.mistral.ai/api-keys
 
-const GROQ_MODEL = "llama-3.3-70b-versatile";
-const GEMINI_MODEL = "gemini-1.5-flash";
-const OPENROUTER_MODEL = "meta-llama/llama-3.1-8b-instruct:free";
+// Model ids drift as providers deprecate/rename models out from under a
+// hardcoded string — this exact thing happened (see handoff.md Round 35):
+// llama-3.3-70b-versatile and the rest of Groq's Llama 3.x lineup were
+// removed entirely, gemini-1.5-flash was sunset, and OpenRouter's free
+// meta-llama/llama-3.1-8b-instruct:free listing disappeared — all three
+// primary/fallback providers were silently 404ing and every request was
+// quietly landing on Mistral, the last-resort 4th provider, with nothing
+// surfacing the failure short of reading server logs. Re-verify against
+// each provider's live model list if this starts happening again:
+//   Groq:       GET https://api.groq.com/openai/v1/models
+//   Gemini:     GET https://generativelanguage.googleapis.com/v1beta/models?key=...
+//   OpenRouter: GET https://openrouter.ai/api/v1/models (filter id ending ":free")
+const GROQ_MODEL = "openai/gpt-oss-120b";
+const GEMINI_MODEL = "gemini-flash-latest"; // Google's own rolling alias for the current recommended Flash model — avoids re-pinning to a version number that gets deprecated later
+const OPENROUTER_MODEL = "google/gemma-4-31b-it:free";
 const MISTRAL_MODEL = "mistral-small-latest";
 
 let groqClient: Groq | null = null;

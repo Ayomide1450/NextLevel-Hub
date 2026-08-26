@@ -71,10 +71,20 @@ export default async function AdminOpportunitiesPage({
                 <td className="px-5 py-3 font-medium text-ink">{o.title}</td>
                 <td className="px-5 py-3 text-ink/65">{categoryLabels[o.category] ?? o.category}</td>
                 <td className="px-5 py-3 text-ink/65 font-mono text-xs">{o.deadline ? formatDateOnly(o.deadline) : "No deadline"}</td>
-                <td className="px-5 py-3">
+                <td className="px-5 py-3 space-x-1.5 whitespace-nowrap">
                   <span className={`font-mono text-[11px] font-semibold px-2 py-1 rounded-md ${STATUS_STYLE[o.status] ?? "bg-muted text-ink/50"}`}>
                     {opportunityStatusLabel(o.status)}
                   </span>
+                  {o.freshnessFlag === "UNCLEAR" && (
+                    <span className="font-mono text-[11px] font-semibold px-2 py-1 rounded-md bg-coral/10 text-coral" title="The crawler couldn't confidently tell if this listing is still open — verify before publishing.">
+                      Needs freshness check
+                    </span>
+                  )}
+                  {o.hasPendingSourceChanges && (
+                    <span className="font-mono text-[11px] font-semibold px-2 py-1 rounded-md bg-gold/10 text-gold-deep" title="The source page changed since this was published — review the diff.">
+                      Source changed
+                    </span>
+                  )}
                 </td>
                 <td className="px-5 py-3 text-ink/65 text-xs">{o.postedByAdminName || "—"}</td>
                 <td className="px-5 py-3 text-right space-x-3">
