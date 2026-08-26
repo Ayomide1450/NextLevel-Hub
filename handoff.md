@@ -3,6 +3,58 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 34: Opportunity Aggregation & Publishing System — Phase 1 (foundation), pushed to a feature branch off `dev`, NOT yet merged
+
+User asked for a full intelligent opportunity-aggregation platform (crawl external sites → AI extract/
+rewrite → dedupe → admin review with source-vs-rewrite compare → publish → monitor sources for changes).
+Started via brainstorming/writing-plans skills to scope it, but user interrupted ("BUILD DONT USE SKILLS")
+and asked to build directly instead — see `[[feedback_skip_skills_just_build]]` memory now saved. Kept the
+already-approved Phase 1 design doc (`docs/superpowers/specs/2026-08-26-opportunity-aggregation-phase1-design.md`)
+as the blueprint and implemented it directly without further plan documents.
+
+**Branch:** `feature/opportunity-aggregation-phase1` off `dev` (not `dev` itself, not merged anywhere yet —
+needs review + a PR into `dev` before it goes further). Single commit `eeeb4bb`.
+
+**What shipped:**
+- `OpportunitySource` DB table replaces hardcoded `scripts/sources.json` — admins manage crawl sources
+  from `/admin/opportunity-sources` (MANAGER+). `scripts/crawl.py` now reads active `method: "HTML"`
+  sources from the DB via its existing plain-Postgres connection and respects each source's
+  `crawlFrequencyHours` instead of crawling everything every night regardless.
+- `Opportunity` gained `sourceUrl`/`sourceName`/`importedAt`/`lastCheckedAt`/`tags` +
+  `rawCrawlResultId` — all nullable/defaulted, zero impact on manually-created rows. Public opportunity
+  pages (both `/opportunities/[id]` and `/app/opportunities/[id]`) show "Source: {sourceName}" when set.
+- `process-crawl-queue` rewritten: genuinely AI-extracted `applyUrl` (the old hardcoded
+  `"REPLACE-ME-..."` placeholder is gone) validated through a new SSRF-safe checker
+  (`src/lib/validate-external-url.ts` — rejects private/loopback/link-local IPs including the
+  `169.254.169.254` cloud-metadata address, resolves hostnames via DNS before trusting them), plus tags
+  and required-field/category normalization pulled into a tested pure module
+  (`src/lib/opportunity-import.ts`).
+- **No new review page** — reused the existing `/admin/opportunities` list (already showed `AI_DRAFT`)
+  and `/admin/opportunities/[id]/edit` page. New `ImportReviewPanel` component shows the original
+  crawled markdown next to the editable fields, with Publish/Reject buttons
+  (`POST /api/admin/opportunities/[id]/review`, STAFF+, logged via the existing
+  `AdminAuditLog`/`logAdminAction` — deliberately a separate route from the general `PATCH`, so the
+  STAFF→MANAGER→MASTER deletion-approval chain can't be bypassed through it).
+- Migration hand-written at `prisma/migrations/20260826120000_opportunity_aggregation_phase1/migration.sql`
+  — this sandbox still can't reach any real `DATABASE_URL`/`DIRECT_URL` (same limitation noted in Round 27
+  and every round since), so `npx prisma migrate dev` couldn't be run to generate/apply it automatically.
+  **The user needs to run `npx prisma migrate dev` locally to apply it to dev**, or let the existing
+  `prod-schema-push.yml` workflow apply it on merge to `main`. Also still needs to run
+  `npx tsc && npx prisma migrate dev && npx tsx prisma/seed-opportunity-sources.ts` once, to import the
+  old `scripts/sources.json` entries into the new table before deleting that file.
+- Verified: `tsc --noEmit` clean, `npm run lint` clean (0 errors, 32 pre-existing warnings unrelated to
+  this change), `npm run test` 266/266 passing (21 new: `validate-external-url.test.ts`,
+  `opportunity-import.test.ts`).
+
+**Deferred to later phases** (see the design doc): duplicate detection, source change-monitoring/diff
+history (`OpportunityVersion`/`OpportunityChange` tables deliberately not built yet — nothing populates
+them until that phase), RSS/sitemap/API/structured-data acquisition (`OpportunitySource.method` field
+exists for this, only `"HTML"` is wired up), SEO field generation.
+
+**Next steps for whoever picks this up:** run the migration + seed script against dev, manually verify one
+crawl→AI-draft→review→publish cycle end-to-end (no live DB access here to do that myself), then open a PR
+from `feature/opportunity-aggregation-phase1` into `dev`.
+
 ## Round 33: RSS feed + autodiscovery for Google "Preferred Sources"/Follow eligibility, plus CSP-violation triage
 
 User reported "5 CSP-VIOLATION" errors and asked for a "preferred sources badge" for more Google visibility.
