@@ -36,6 +36,15 @@ export const metadata = {
   metadataBase: new URL("https://www.nextlevelhub.xyz"),
   title: "NextLevel Hub — Board your next opportunity",
   description: "Discover, prepare for, and win the scholarship, job, grant or fellowship that moves you forward.",
+  // RSS autodiscovery — the mechanism that lets Google (and any reader) find
+  // /feed.xml without being told the URL directly, which is what makes this
+  // site eligible to show a "Follow" option in Search/Discover and be added
+  // as a Preferred Source. See src/app/feed.xml/route.ts for the feed itself.
+  alternates: {
+    types: {
+      "application/rss+xml": [{ url: "/feed.xml", title: "NextLevel Hub — Latest Opportunities" }],
+    },
+  },
   openGraph: {
     title: "NextLevel Hub — Board your next opportunity",
     description: "Discover, prepare for, and win the scholarship, job, grant or fellowship that moves you forward.",
