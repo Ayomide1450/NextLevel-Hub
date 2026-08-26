@@ -90,8 +90,21 @@ export type CrawlQueueBatchResult = {
  * (POST /api/admin/process-crawl-queue) and the daily synthetic-checks cron
  * piggyback — see that route for why this isn't its own Vercel Cron entry
  * (Hobby plan caps a project at 2).
+ *
+ * batchSize is a ceiling on how many rows to FETCH, not a promise to
+ * process all of them — Vercel Hobby hard-caps every function at 60s
+ * regardless of maxDuration, and per-item AI latency varies enough (a
+ * provider fallback chain, a slow model, a large page) that a fixed batch
+ * size alone isn't safe (this exact route timed out in production at 15 —
+ * see handoff.md Round 37). TIME_BUDGET_MS below is what actually protects
+ * the deadline: the loop stops picking up new items once it's spent, and
+ * whatever's left just waits for the next MANUAL click or CRON tick —
+ * RawCrawlResult rows are never lost, only deferred.
  */
+const TIME_BUDGET_MS = 45_000; // leaves ~15s headroom under the 60s Hobby ceiling for the final CrawlRun write + response serialization
+
 export async function processCrawlQueueBatch(trigger: "MANUAL" | "CRON", batchSize = trigger === "MANUAL" ? 15 : 6): Promise<CrawlQueueBatchResult> {
+  const loopStartedAt = Date.now();
   const startedAt = new Date();
   const stats: CrawlQueueBatchResult = { processed: 0, itemsNew: 0, itemsUpdated: 0, itemsDuplicate: 0, itemsExpired: 0, itemsFailed: 0, itemsNeedsReview: 0 };
 
@@ -113,6 +126,7 @@ export async function processCrawlQueueBatch(trigger: "MANUAL" | "CRON", batchSi
   const today = new Date().toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
 
   for (const item of queue) {
+    if (Date.now() - loopStartedAt > TIME_BUDGET_MS) break; // out of time budget — remaining rows stay unprocessed, picked up next run
     stats.processed++;
     let outcome: string = "FAILED";
 
