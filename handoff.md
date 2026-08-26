@@ -3,6 +3,44 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 33: RSS feed + autodiscovery for Google "Preferred Sources"/Follow eligibility, plus CSP-violation triage
+
+User reported "5 CSP-VIOLATION" errors and asked for a "preferred sources badge" for more Google visibility.
+
+**CSP violations**: no new investigation needed — this is Round 27's already-root-caused,
+already-documented `csp-violation` (`script-src blocked eval`) noise from PostHog's Toolbar/hedgehog-mode
+feature probing for `eval` support and gracefully no-opping when CSP blocks it. Analytics/pageview capture
+unaffected; deliberately not loosening CSP with `unsafe-eval` for it (see `proxy.ts` comment). Could not
+independently re-pull today's specific 5 events — this sandbox still can't reach production's
+`DATABASE_URL` (masked `[SENSITIVE]`, same limitation since Round 27/25), so `summarize-errors.ts` fails
+locally. Told the user to flag it if the message text differs from "blocked eval."
+
+**"Preferred sources badge"**: asked one clarifying question first — turned out to mean Google's
+Preferred-Sources/"Follow" feature (Search/Discover), not a visible on-site UI badge. That feature isn't
+something you toggle via a badge; the actual code-addressable lever is a **discoverable RSS feed**, since
+Google (and readers generally) need a real feed to attach a "Follow" affordance to. Shipped (`32f8c54`,
+pushed to `dev`, **not yet merged to `main`**):
+- `src/app/feed.xml/route.ts` — RSS 2.0, latest 100 `PUBLISHED` opportunities, same
+  `where: { status: "PUBLISHED" }` pattern as `sitemap.ts`. Plain-text descriptions (strips this app's
+  markdown dialect rather than rendering it — RSS readers don't interpret markdown either).
+  `s-maxage=1800` cache since it's DB-backed per-request, not a Next.js static special-file like
+  sitemap/robots.
+- `layout.tsx`'s `metadata.alternates.types["application/rss+xml"]` — the actual autodiscovery mechanism;
+  without this tag nothing (Google or otherwise) finds `/feed.xml` unless told the URL directly.
+- Verified: tsc clean, lint clean, 245/245 tests passing (no new tests added — this is markup/route
+  plumbing, not business logic; nothing here has a meaningfully testable branch beyond what typecheck
+  already covers).
+
+**What's still the user's own action, not code**: registering with Google Publisher Center / News is a
+manual step outside this repo; a feed existing is necessary but not sufficient for the Preferred Sources
+UI to actually appear for NextLevel Hub. Same category as Round 31's brand-name-discoverability item —
+flagged, not something further code can fix. Worth re-running an Ora-style audit or checking GSC's
+Enhancements tab in a few weeks once this deploys and Google re-crawls.
+
+**Still open from Round 32**: sharp/Turbopack native-binary fix (`13fa970`) is on both `dev` and `main` now
+(confirmed via `git log` this round — `main` and `origin/dev` are in sync at that commit), so that item is
+resolved, not still pending merge as this file previously said.
+
 ## Round 32: found and fixed a live prod outage on `/api/admin/opportunities` — sharp/Turbopack native-binary bug — pushed to `dev`, NOT yet merged to `main`
 
 User pasted a production runtime error log: `/api/admin/opportunities` was throwing
