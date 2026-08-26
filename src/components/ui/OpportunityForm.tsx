@@ -43,6 +43,7 @@ type Initial = {
   salaryCurrency?: string;
   salaryPeriod?: string;
   requiredSkills?: string[];
+  tags?: string[];
 };
 
 function buildFormState(initial: Initial) {
@@ -67,6 +68,7 @@ function buildFormState(initial: Initial) {
     salaryCurrency: initial.salaryCurrency || "",
     salaryPeriod: initial.salaryPeriod || "",
     requiredSkills: initial.requiredSkills || [],
+    tags: initial.tags || [],
   };
 }
 
@@ -415,6 +417,12 @@ export default function OpportunityForm({
           Required skills (optional)
         </label>
         <SkillsInput value={form.requiredSkills} onChange={(skills) => set("requiredSkills", skills)} />
+      </div>
+      <div>
+        <label className="text-xs font-semibold text-ink/70 mb-1.5 block">
+          Tags (optional)
+        </label>
+        <SkillsInput value={form.tags} onChange={(tags) => set("tags", tags)} />
       </div>
       <div className="grid grid-cols-2 gap-3.5">
         <div>

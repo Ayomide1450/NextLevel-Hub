@@ -20,7 +20,7 @@ export default function ProcessCrawlQueueButton() {
     setStatus(
       data.processed === 0
         ? "Nothing new in the crawl queue — check back after tonight's crawl runs."
-        : `Processed ${data.processed} crawled page(s), created ${data.created} draft(s) for review below.`
+        : `Processed ${data.processed} crawled page(s): ${data.itemsNew} new, ${data.itemsUpdated} updated, ${data.itemsDuplicate} duplicate, ${data.itemsExpired} expired, ${data.itemsFailed} failed${data.itemsNeedsReview ? `, ${data.itemsNeedsReview} flagged for review` : ""}. Full history: /admin/crawler-monitoring.`
     );
     router.refresh();
   }

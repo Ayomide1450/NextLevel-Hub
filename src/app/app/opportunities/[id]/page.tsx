@@ -216,10 +216,19 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
               </Link>
             </div>
           )}
-          <div className="pt-3 flex items-center justify-between">
+          <div className="pt-3 flex items-center justify-between flex-wrap gap-2">
             <ShareButton opportunityId={opportunity.id} title={opportunity.title} />
             <ReportOpportunityButton opportunityId={opportunity.id} />
           </div>
+
+          {opportunity.sourceUrl && (
+            <p className="text-[12.5px] text-ink/45">
+              Source:{" "}
+              <a href={opportunity.sourceUrl} target="_blank" rel="noreferrer" className="text-ink/60 hover:text-teal underline">
+                {opportunity.sourceName || opportunity.sourceUrl}
+              </a>
+            </p>
+          )}
         </div>
 
         <div>
