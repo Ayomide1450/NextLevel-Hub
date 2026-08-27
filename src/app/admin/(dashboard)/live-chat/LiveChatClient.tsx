@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect } from "react";
 import { useStickToBottom } from "@/hooks/useStickToBottom";
+import { usePolling } from "@/hooks/usePolling";
 
 type Message = { id: string; senderType: string; senderName: string; content: string };
 type Conversation = {
@@ -20,17 +21,12 @@ export default function LiveChatClient() {
   const [input, setInput] = useState("");
   const { containerRef, bottomRef, handleScroll, notifyOwnAction, scrollToBottomIfNeeded } = useStickToBottom(activeId);
 
-  useEffect(() => {
-    async function poll() {
-      const res = await fetch("/api/admin/live-chat");
-      if (!res.ok) return;
-      const data = await res.json();
-      setConversations(data.conversations);
-    }
-    poll();
-    const interval = setInterval(poll, POLL_INTERVAL_MS);
-    return () => clearInterval(interval);
-  }, []);
+  usePolling(async () => {
+    const res = await fetch("/api/admin/live-chat");
+    if (!res.ok) return;
+    const data = await res.json();
+    setConversations(data.conversations);
+  }, POLL_INTERVAL_MS);
 
   useEffect(() => {
     if (tab === "history" && !historyLoaded) {

@@ -3,6 +3,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { Bell, Menu } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { playRingTone } from "@/lib/ring-tone";
+import { usePolling } from "@/hooks/usePolling";
 
 type NotificationItem = { id: string; type: string; message: string; readAt: string | null; createdAt: string };
 
@@ -47,11 +48,7 @@ export default function Topbar({ onMenuClick }: { onMenuClick?: () => void }) {
     }
   }, []);
 
-  useEffect(() => {
-    poll();
-    const interval = setInterval(poll, POLL_INTERVAL_MS);
-    return () => clearInterval(interval);
-  }, [poll]);
+  usePolling(poll, POLL_INTERVAL_MS);
 
   async function toggleNotifications() {
     const opening = !notifOpen;

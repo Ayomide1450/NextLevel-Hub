@@ -11,6 +11,7 @@ import NewChannelModal from "./NewChannelModal";
 import NewDmModal from "./NewDmModal";
 import CreateTaskModal from "./CreateTaskModal";
 import type { ChannelSummary, DmSummary } from "./types";
+import { usePolling } from "@/hooks/usePolling";
 
 // Deliberately slower than message polling, and slower than a first pass at
 // this used (10s) — channel/DM membership rarely changes moment-to-moment,
@@ -44,11 +45,7 @@ function TeamChatShellInner() {
     if (dmsRes.ok) setDms((await dmsRes.json()).dms ?? []);
   }, []);
 
-  useEffect(() => {
-    loadLists();
-    const interval = setInterval(loadLists, CHANNEL_LIST_POLL_MS);
-    return () => clearInterval(interval);
-  }, [loadLists]);
+  usePolling(loadLists, CHANNEL_LIST_POLL_MS);
 
   // Default to General the first time nothing is selected.
   useEffect(() => {

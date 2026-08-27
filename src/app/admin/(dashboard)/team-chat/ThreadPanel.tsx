@@ -5,6 +5,7 @@ import { X, Send } from "lucide-react";
 import type { ChannelMessage } from "./types";
 import { ROLE_LABEL } from "./types";
 import { ROLE_DOT } from "@/lib/admin-roles";
+import { usePolling } from "@/hooks/usePolling";
 
 const POLL_INTERVAL_MS = 3000;
 
@@ -40,9 +41,9 @@ export default function ThreadPanel({
 
   useEffect(() => {
     load();
-    const interval = setInterval(load, POLL_INTERVAL_MS);
-    return () => clearInterval(interval);
   }, [load]);
+
+  usePolling(load, POLL_INTERVAL_MS);
 
   async function handleSend() {
     const content = input.trim();

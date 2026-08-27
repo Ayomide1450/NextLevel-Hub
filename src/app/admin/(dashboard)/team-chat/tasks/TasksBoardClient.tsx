@@ -1,11 +1,12 @@
 "use client";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { useSession } from "next-auth/react";
 import { Plus } from "lucide-react";
 import { hasAdminRank, type AdminRole } from "@/lib/admin-roles";
 import type { AdminTask, AdminTaskStatus } from "../types";
 import CreateTaskModal from "../CreateTaskModal";
 import TaskDetailPanel from "./TaskDetailPanel";
+import { usePolling } from "@/hooks/usePolling";
 
 const COLUMNS: { status: AdminTaskStatus; label: string }[] = [
   { status: "TODO", label: "To Do" },
@@ -30,11 +31,7 @@ export default function TasksBoardClient() {
     if (res.ok) setTasks((await res.json()).tasks ?? []);
   }, []);
 
-  useEffect(() => {
-    load();
-    const interval = setInterval(load, POLL_INTERVAL_MS);
-    return () => clearInterval(interval);
-  }, [load]);
+  usePolling(load, POLL_INTERVAL_MS);
 
   return (
     <div>

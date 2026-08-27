@@ -3,6 +3,50 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 37, part 3: jsdom itself was broken in production too — swapped to linkedom; plus a real embeddings-alert logging gap found along the way
+
+The "fixed" state from part 2 (`serverExternalPackages: ["jsdom"]`) turned out not to actually work — the
+user re-tried the same crawl and got the identical `ERR_REQUIRE_ESM` crash, confirmed via `vercel logs`.
+Marking jsdom external stops Turbopack from bundling it, but Turbopack's own require-shim for loading that
+external still can't do the CJS/ESM interop jsdom's internals need — same "marking it external doesn't
+help" story as this repo's existing `sharp` Turbopack issue, just a different underlying cause. Rather than
+keep fighting Turbopack, replaced jsdom entirely with **`linkedom`** (`8ff1955`) — a lightweight, pure-JS
+DOM implementation (css-select/cssom/htmlparser2, no ESM-only or native transitive deps) that's a standard
+pairing with Readability specifically to sidestep jsdom's serverless/bundler baggage. No `next.config.js`
+entry needed — it just bundles normally. Re-verified the exact extraction against the real failing page
+end-to-end before deploying: identical clean 5.6k-char article output as the jsdom version. Confirmed via
+a real local `next build`: zero jsdom/linkedom/ESM errors anywhere in the log (the build's one unrelated
+failure — `/sitemap.xml` erroring at static-generation time — is this sandbox's pre-existing
+`DATABASE_URL`-masked-as-`[SENSITIVE]` limitation, not caused by this change). Deployed
+(`d092078`), confirmed Ready with zero errors in `vercel logs`, and the user confirmed the crawl actually
+worked this time.
+
+**Second finding from the same test run**: the freshly-created draft's embedding generation logged a
+production alert — "Embedding generation returned null for opportunity ... despite GEMINI_API_KEY being
+set" — with an AI-triage guess of "invalid key/permissions." Pulled the real error via `vercel logs`: it
+was a plain 8-second timeout calling Gemini's embedding API, a transient network blip, not a config
+problem — but `generateEmbedding()` only ever `console.error`'d the actual detail and returned a bare
+`null`, so the alert (and anything triaging it) never saw what really happened. Fixed (`4247497`,
+merged `a68958a`): `generateEmbedding()` now returns `{ embedding, error }` instead of a bare
+`number[] | null`, with a real, specific message on every failure path (missing key, empty text, non-2xx
+HTTP response with body, malformed response, thrown error/timeout). Both call sites that raise alerts
+(`vector-search.ts`, `candidate-search.ts`) now log the real reason; the two call sites that only care
+about success just destructure `embedding` and ignore `error`. 8 new tests lock in that the real message
+survives for each failure path, including the exact TimeoutError scenario that prompted this. No
+functional change — that opportunity's embedding just picks up on the next backfill run like normal, same
+as any other transient embedding failure always has.
+
+**Verification across all three fixes in this part**: `tsc --noEmit` clean, lint clean, **301/301 tests
+passing**. All merged straight to `main` via `gh pr merge --admin` (Actions is still quota-blocked — every
+run, including a fresh `workflow_dispatch` of the existing prod error-summary workflow, still fails in ~3s
+with zero steps executed).
+
+**Debugging method worth repeating**: `vercel logs <deployment-url>` (CLI already authenticated + linked
+to this project) was what actually cracked both bugs — GitHub Actions being quota-blocked meant the usual
+"dispatch a one-off script against prod" pattern (Round 25's playbook) wasn't available, so real-time
+runtime logs from a live deployment were the only working window into production this session. Worth
+reaching for first next time Actions is down and a live bug needs diagnosing.
+
 ## Round 37, part 2: live prod bug in the ad-hoc crawl feature — same round, found and fixed within the hour, merged to `main` (`39b3d4e`)
 
 Immediately after Round 37 deployed, user tried "Crawl a URL now" on a real page

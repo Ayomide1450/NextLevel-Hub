@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect, useRef, useCallback } from "react";
+import { usePolling } from "@/hooks/usePolling";
 import { useSession } from "next-auth/react";
 import { Send, Paperclip, Pin, MoreHorizontal, Pencil, Trash2, MessageSquareText, Search, Users, ListTodo, X, FileText, Image as ImageIcon, Video, ChevronLeft } from "lucide-react";
 import type { ChannelMessage, DmReceipt } from "./types";
@@ -99,9 +100,9 @@ export default function ChannelView({
     setTab("messages");
     loadMessages();
     loadPinned();
-    const interval = setInterval(loadMessages, POLL_INTERVAL_MS);
-    return () => clearInterval(interval);
   }, [channel.id, loadMessages, loadPinned]);
+
+  usePolling(loadMessages, POLL_INTERVAL_MS);
 
   useEffect(() => {
     fetch(`/api/admin/channels/${channel.id}/read`, { method: "POST" }).catch(() => {});
