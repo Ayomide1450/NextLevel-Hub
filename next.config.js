@@ -2,6 +2,19 @@ const { withSentryConfig } = require("@sentry/nextjs");
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // jsdom (src/lib/adhoc-crawl.ts's Readability-based article extraction for
+  // the ad-hoc single-URL crawl) failed live in production with
+  // "Error [ERR_REQUIRE_ESM]: require() of ES Module .../@exodus/bytes/
+  // encoding-lite.js ... not supported" — Turbopack's server bundler
+  // rewrites jsdom's internal require() calls into its own externalRequire
+  // wrapper, which can't do the CJS/ESM interop Node's real require() would
+  // handle fine for one of jsdom's transitive deps (html-encoding-sniffer ->
+  // @exodus/bytes). serverExternalPackages tells Next to require() jsdom
+  // straight from node_modules at runtime instead of pulling it through
+  // Turbopack's module graph — the standard fix for exactly this class of
+  // ESM-interop bundling failure (distinct from sharp's issue below, which
+  // is an output-tracing gap, not a bundler-rewrite one).
+  serverExternalPackages: ["jsdom"],
   // sharp (src/lib/supabase.ts's rehostExternalOpportunityImage/crop paths,
   // used by every image-upload route: opportunity images, avatars, resume/
   // application-document handling, team-chat/task attachments, AI-generated
