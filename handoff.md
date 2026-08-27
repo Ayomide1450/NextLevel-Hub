@@ -3,6 +3,44 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 37: ad-hoc single-URL crawl + cleaned up Round 36's leftover test data — pushed to `dev` (`27a2037`)
+
+User asked to understand how crawling works ("i want to be able to crawl anything") and to delete the
+recent test crawl data they'd noticed. Explained the current model (nightly `OpportunitySource`-based
+HTML crawl → AI extraction → `AI_DRAFT` review, no ad-hoc single-URL option existed) and confirmed via
+`AskUserQuestion` they wanted: (1) a real ad-hoc single-URL crawl feature, and (2) a full wipe of the
+recent test crawl data, not just the drafts.
+
+**Shipped**: "Crawl a URL now" on `/admin/crawler-monitoring` (MANAGER+, same rank as source management).
+Paste any URL → fetched with a plain `fetch()` (SSRF-guarded via the existing `validate-external-url.ts`,
+realistic browser UA, 20s timeout, HTML-content-type check) → converted to markdown with a newly-added
+`turndown` dependency (script/style/nav/footer/iframe stripped) → written to a `RawCrawlResult` row
+(`sourceId: null`, same as any pre-`OpportunitySource` row) → immediately run through the *exact same*
+AI-extraction/dedup/change-detection logic the nightly crawl uses, landing as an `AI_DRAFT` for review —
+no waiting for the next scheduled run, no need to register it as a recurring source first.
+`src/lib/crawl-queue.ts` was refactored (not duplicated) to make this possible: the per-item
+extract/dedupe/import body that used to live inline in `processCrawlQueueBatch`'s loop is now
+`processOneRawCrawlResult()`, shared by both the batch loop and the new `src/lib/adhoc-crawl.ts`.
+
+**Known limitation, stated in the ad-hoc module's own comment**: this runs inside the Next.js server
+(Vercel Function), not Crawl4AI/Playwright, so JS-rendered-only pages won't extract cleanly — fine for
+the large majority of server-rendered opportunity-listing pages, not a fix for genuinely SPA-rendered ones.
+
+**Verified**: `npx tsc --noEmit` clean, `npm run lint` clean on every changed/new file (one real
+`react/no-unescaped-entities` error caught and fixed in `CrawlUrlForm.tsx`), `npm run test` **292/292
+passing** (8 new: `adhoc-crawl.test.ts` — invalid URL, SSRF-blocked URL, AI-not-configured, fetch
+throwing, non-2xx, non-HTML content-type, empty-content page, and the full success path asserting
+`RawCrawlResult`/`CrawlRun` writes and that extraction was actually invoked).
+
+**Cleanup**: confirmed via a one-off script (not committed, deleted after use) that dev's DB held exactly
+the Round 36 live-test artifacts — the Mastercard Foundation Scholars `AI_DRAFT` opportunity, its 2
+`RawCrawlResult` rows (Chevening + Mastercard Foundation), and 3 associated `CrawlRun` log rows (1
+EXTRACT + 2 FETCH). Deleted all of it per the user's explicit choice ("all recent crawl data," not just
+the drafts) — re-queried afterward and confirmed all three tables are empty of that data now.
+
+**Pushed to `origin/dev`** (`27a2037`), not merged to `main` — new admin-facing feature, holding for the
+user to try it first per this repo's usual pattern for unverified UI changes.
+
 ## Round 36: live end-to-end test of the crawler pipeline + found/fixed a real prod-affecting bug — all 3 primary AI providers were dead
 
 Continuation of Round 35, same PR #82. Ran the actual pipeline for real against dev (not mocked): installed
