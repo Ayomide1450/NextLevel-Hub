@@ -3,6 +3,37 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 37, part 2: live prod bug in the ad-hoc crawl feature — same round, found and fixed within the hour, merged to `main` (`39b3d4e`)
+
+Immediately after Round 37 deployed, user tried "Crawl a URL now" on a real page
+(`scholarshipregion.com/united-nations-youth-townhall`) and got no result — no error, no draft. Diagnosed
+via `vercel logs` (CLI already authenticated + linked, used directly rather than GitHub Actions, which is
+still quota-blocked — all workflow_dispatch/push runs still fail in ~3s with zero steps executed): the
+request actually returned **HTTP 200**, i.e. no exception — so the pipeline ran to completion and just
+found nothing.
+
+**Root cause, confirmed by reproducing locally against the real page**: `scholarshipregion.com` is
+WordPress with a mega-menu (category links — "Scholarships in USA/Canada/UK/...") that isn't wrapped in a
+`<nav>` tag. The ad-hoc crawler's tag-stripping (`turndown.remove(["nav", "footer", ...])`) never touched
+it, so it survived straight into the markdown — and alone filled the entire first-12,000-character window
+`processOneRawCrawlResult` sends to the AI (a real cap from Round 35, sized to Vercel's Hobby timeout).
+The actual article never made it into the prompt, so the AI correctly reported "no opportunity here" on a
+page that genuinely has one. The nightly Crawl4AI path never hits this — Crawl4AI does real main-content
+extraction; this ad-hoc path's naive tag-stripping did not.
+
+**Fixed** (`src/lib/adhoc-crawl.ts`): added `@mozilla/readability` + `jsdom` (the same boilerplate-removal
+library behind Firefox's reader view) — the fetched HTML is run through Readability first, and only its
+extracted article body goes to turndown; falls back to the old whole-document approach if Readability
+can't find an article (a genuinely link-heavy index page, say). Verified against the real failing page:
+markdown dropped from 43k chars of mostly nav junk to 5.6k chars of clean article content — title,
+eligibility, deadline, all real, comfortably inside the AI's window. New regression test reproduces the
+exact failure shape (a `<nav>`-free mega-menu padded past 12k chars, followed by a real article) and
+asserts the article text survives into what actually gets stored/sent. Full suite **293/293 passing**,
+tsc/lint clean.
+
+Merged straight to `main` (`39b3d4e`, same `gh pr merge --admin` pattern — Actions is still quota-blocked)
+since this is a live-broken feature that had just shipped, not new unverified work to hold back.
+
 ## Round 37: ad-hoc single-URL crawl + cleaned up Round 36's leftover test data — pushed to `dev` (`27a2037`)
 
 User asked to understand how crawling works ("i want to be able to crawl anything") and to delete the
