@@ -6,6 +6,7 @@ import AdminSidebar from "./AdminSidebar";
 import IncomingCallBanner from "./IncomingCallBanner";
 import AdminMessageBanner from "./AdminMessageBanner";
 import { playRingTone } from "@/lib/ring-tone";
+import { usePolling } from "@/hooks/usePolling";
 import type { AdminRole } from "@/lib/admin-roles";
 
 type WaitingConversation = { id: string; userName: string; userEmail: string; createdAt: string };
@@ -62,72 +63,61 @@ export default function AdminShellClient({
     }
   }, [hasProfilePhoto, pathname, router]);
 
-  useEffect(() => {
-    async function poll() {
-      try {
-        const res = await fetch("/api/admin/live-chat");
-        if (!res.ok) return;
-        const data = await res.json();
-        const waitingNow: WaitingConversation[] = (data.conversations ?? []).filter(
-          (c: { status: string }) => c.status === "WAITING"
-        );
-        setWaiting(waitingNow);
+  usePolling(async () => {
+    try {
+      const res = await fetch("/api/admin/live-chat");
+      if (!res.ok) return;
+      const data = await res.json();
+      const waitingNow: WaitingConversation[] = (data.conversations ?? []).filter(
+        (c: { status: string }) => c.status === "WAITING"
+      );
+      setWaiting(waitingNow);
 
-        const currentIds = new Set(waitingNow.map((c) => c.id));
-        const hasNewArrival = waitingNow.some((c) => !knownIds.current.has(c.id));
-        knownIds.current = currentIds;
+      const currentIds = new Set(waitingNow.map((c) => c.id));
+      const hasNewArrival = waitingNow.some((c) => !knownIds.current.has(c.id));
+      knownIds.current = currentIds;
 
-        if (!mutedRef.current && currentIds.size > 0) {
-          const now = Date.now();
-          if (hasNewArrival || now - lastRingAt.current > RE_RING_INTERVAL_MS) {
-            playRingTone();
-            lastRingAt.current = now;
-          }
+      if (!mutedRef.current && currentIds.size > 0) {
+        const now = Date.now();
+        if (hasNewArrival || now - lastRingAt.current > RE_RING_INTERVAL_MS) {
+          playRingTone();
+          lastRingAt.current = now;
         }
-      } catch {
-        // non-fatal — the badge/banner just won't update this cycle
       }
+    } catch {
+      // non-fatal — the badge/banner just won't update this cycle
     }
-    poll();
-    const interval = setInterval(poll, POLL_INTERVAL_MS);
-    return () => clearInterval(interval);
-  }, []);
+  }, POLL_INTERVAL_MS);
 
   // Panel-wide poll for per-channel/DM unread counts — deliberately a
   // lightweight aggregate endpoint (one query pass, not full message lists)
   // since this runs on every admin page, not just the team chat page.
   // Rings once per channel that crosses from 0→N (or increases) while the
   // admin isn't actively viewing that specific channel right now.
-  useEffect(() => {
-    if (!hasProfilePhoto) return; // gated behind the profile-photo requirement above
-    async function poll() {
-      try {
-        const res = await fetch("/api/admin/channels/unread");
-        if (!res.ok) return;
-        const data = await res.json();
-        const channels: ChannelUnread[] = data.channels ?? [];
-        setUnreadChannels(channels);
+  usePolling(async () => {
+    try {
+      const res = await fetch("/api/admin/channels/unread");
+      if (!res.ok) return;
+      const data = await res.json();
+      const channels: ChannelUnread[] = data.channels ?? [];
+      setUnreadChannels(channels);
 
-        let shouldRing = false;
-        for (const c of channels) {
-          const previous = knownCountByChannel.current.get(c.channelId) ?? 0;
-          const isViewingThisChannel = pathname === "/admin/team-chat" && activeChannelRef.current === c.channelId;
-          if (c.count > previous && !isViewingThisChannel) shouldRing = true;
-        }
-        knownCountByChannel.current = new Map(channels.map((c) => [c.channelId, c.count]));
-
-        if (shouldRing && !messagesMutedRef.current) {
-          playRingTone();
-          setMessageBannerDismissed(false);
-        }
-      } catch {
-        // non-fatal — badge just won't update this cycle
+      let shouldRing = false;
+      for (const c of channels) {
+        const previous = knownCountByChannel.current.get(c.channelId) ?? 0;
+        const isViewingThisChannel = pathname === "/admin/team-chat" && activeChannelRef.current === c.channelId;
+        if (c.count > previous && !isViewingThisChannel) shouldRing = true;
       }
+      knownCountByChannel.current = new Map(channels.map((c) => [c.channelId, c.count]));
+
+      if (shouldRing && !messagesMutedRef.current) {
+        playRingTone();
+        setMessageBannerDismissed(false);
+      }
+    } catch {
+      // non-fatal — badge just won't update this cycle
     }
-    poll();
-    const interval = setInterval(poll, POLL_INTERVAL_MS);
-    return () => clearInterval(interval);
-  }, [hasProfilePhoto, pathname]);
+  }, POLL_INTERVAL_MS, hasProfilePhoto); // gated behind the profile-photo requirement above
 
   return (
     <div className={`md:grid md:grid-cols-[220px_1fr] bg-paper ${isTeamChatPage ? "h-dvh" : "min-h-dvh"}`}>

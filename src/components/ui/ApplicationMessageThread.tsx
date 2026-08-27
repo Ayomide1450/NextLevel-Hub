@@ -1,7 +1,8 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Send } from "lucide-react";
 import { useStickToBottom } from "@/hooks/useStickToBottom";
+import { usePolling } from "@/hooks/usePolling";
 
 type Message = { id: string; senderType: string; senderName: string; content: string; createdAt: string };
 
@@ -12,15 +13,16 @@ export default function ApplicationMessageThread({ applicationId, myRole }: { ap
   const [sendError, setSendError] = useState("");
   const { containerRef, bottomRef, handleScroll, notifyOwnAction, scrollToBottomIfNeeded } = useStickToBottom(applicationId);
 
-  useEffect(() => {
-    async function poll() {
-      const res = await fetch(`/api/applications/${applicationId}/messages`);
-      if (res.ok) setMessages((await res.json()).messages);
-    }
-    poll();
-    const interval = setInterval(poll, 4000);
-    return () => clearInterval(interval);
+  const poll = useCallback(async () => {
+    const res = await fetch(`/api/applications/${applicationId}/messages`);
+    if (res.ok) setMessages((await res.json()).messages);
   }, [applicationId]);
+
+  useEffect(() => {
+    poll();
+  }, [poll]);
+
+  usePolling(poll, 4000);
 
   useEffect(() => {
     scrollToBottomIfNeeded();
