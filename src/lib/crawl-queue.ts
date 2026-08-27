@@ -103,21 +103,23 @@ export type CrawlQueueBatchResult = {
  */
 const TIME_BUDGET_MS = 45_000; // leaves ~15s headroom under the 60s Hobby ceiling for the final CrawlRun write + response serialization
 
-export async function processCrawlQueueBatch(trigger: "MANUAL" | "CRON", batchSize = trigger === "MANUAL" ? 15 : 6): Promise<CrawlQueueBatchResult> {
-  const loopStartedAt = Date.now();
-  const startedAt = new Date();
-  const stats: CrawlQueueBatchResult = { processed: 0, itemsNew: 0, itemsUpdated: 0, itemsDuplicate: 0, itemsExpired: 0, itemsFailed: 0, itemsNeedsReview: 0 };
+type QueueItem = {
+  id: string;
+  sourceUrl: string;
+  sourceName: string;
+  markdown: string;
+  contentHash: string | null;
+  source?: { extractionHints: string | null } | null;
+};
 
-  if (!isAiConfigured()) return stats;
-
-  const queue = await prisma.rawCrawlResult.findMany({
-    where: { processed: false },
-    take: batchSize,
-    orderBy: { crawledAt: "asc" },
-    include: { source: { select: { extractionHints: true } } },
-  });
-  if (queue.length === 0) return stats;
-
+/**
+ * Extracts + imports a single already-stored RawCrawlResult row. Shared by
+ * the batch loop below (nightly/cron/manual "process queue") and the ad-hoc
+ * single-URL crawl (src/lib/adhoc-crawl.ts) — an admin-pasted URL goes
+ * through this exact same rewrite/dedup/change-detection logic, just without
+ * waiting for the next batch to reach it. Mutates `stats` in place.
+ */
+export async function processOneRawCrawlResult(item: QueueItem, stats: CrawlQueueBatchResult): Promise<void> {
   // Models don't reliably know today's real-world date on their own (their
   // internal sense of "now" skews toward their training cutoff) — telling it
   // explicitly is what makes "is this still open" reasoning about crawled
@@ -125,12 +127,10 @@ export async function processCrawlQueueBatch(trigger: "MANUAL" | "CRON", batchSi
   // model's training data considered current.
   const today = new Date().toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
 
-  for (const item of queue) {
-    if (Date.now() - loopStartedAt > TIME_BUDGET_MS) break; // out of time budget — remaining rows stay unprocessed, picked up next run
-    stats.processed++;
-    let outcome: string = "FAILED";
+  stats.processed++;
+  let outcome: string = "FAILED";
 
-    try {
+  try {
       const hints = item.source?.extractionHints ? `\n\nExtraction hints for this source: ${item.source.extractionHints}` : "";
       const result = await generateJson<{ items: Draft[] }>([
         { role: "system", content: SYSTEM_PROMPT },
@@ -300,7 +300,27 @@ export async function processCrawlQueueBatch(trigger: "MANUAL" | "CRON", batchSi
       // One bad item shouldn't stop the whole batch — mark it processed
       // anyway so it doesn't get retried forever, and move on.
       await prisma.rawCrawlResult.update({ where: { id: item.id }, data: { processed: true, outcome: "FAILED" } }).catch(() => {});
-    }
+  }
+}
+
+export async function processCrawlQueueBatch(trigger: "MANUAL" | "CRON", batchSize = trigger === "MANUAL" ? 15 : 6): Promise<CrawlQueueBatchResult> {
+  const loopStartedAt = Date.now();
+  const startedAt = new Date();
+  const stats: CrawlQueueBatchResult = { processed: 0, itemsNew: 0, itemsUpdated: 0, itemsDuplicate: 0, itemsExpired: 0, itemsFailed: 0, itemsNeedsReview: 0 };
+
+  if (!isAiConfigured()) return stats;
+
+  const queue = await prisma.rawCrawlResult.findMany({
+    where: { processed: false },
+    take: batchSize,
+    orderBy: { crawledAt: "asc" },
+    include: { source: { select: { extractionHints: true } } },
+  });
+  if (queue.length === 0) return stats;
+
+  for (const item of queue) {
+    if (Date.now() - loopStartedAt > TIME_BUDGET_MS) break; // out of time budget — remaining rows stay unprocessed, picked up next run
+    await processOneRawCrawlResult(item, stats);
   }
 
   await prisma.crawlRun.create({
