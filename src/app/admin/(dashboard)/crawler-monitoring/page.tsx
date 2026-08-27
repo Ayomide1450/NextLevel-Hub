@@ -2,6 +2,7 @@ import ClientRedirect from "@/components/ClientRedirect";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { prisma } from "@/lib/prisma";
 import ProcessCrawlQueueButton from "@/app/admin/(dashboard)/ai-suggestions/ProcessCrawlQueueButton";
+import CrawlUrlForm from "./CrawlUrlForm";
 
 const OUTCOME_STYLE: Record<string, string> = {
   NEW: "bg-teal/10 text-teal",
@@ -47,6 +48,8 @@ export default async function CrawlerMonitoringPage() {
           themselves are managed at <a href="/admin/opportunity-sources" className="text-teal font-semibold">/admin/opportunity-sources</a>.
         </p>
       </div>
+
+      <CrawlUrlForm />
 
       <div className="grid sm:grid-cols-3 gap-4">
         <div className="bg-white border border-line rounded-2xl p-5">
