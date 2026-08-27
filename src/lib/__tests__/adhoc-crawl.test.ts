@@ -104,6 +104,36 @@ describe("crawlAndExtractUrl", () => {
     if (result.ok) expect(result.rawCrawlResultId).toBe("raw-1");
   });
 
+  it("strips a large boilerplate mega-menu that isn't wrapped in <nav> so real article content survives the AI's 12000-char window (real bug: scholarshipregion.com)", async () => {
+    // A <nav>-free WordPress-style mega-menu, deliberately padded well past
+    // 12,000 characters, followed by the actual article — reproduces the
+    // real page that triggered this fix (see adhoc-crawl.ts's own comment).
+    const menuItem = "<li><a href='https://example.com/category/x'>Scholarships in Some Long Category Name</a></li>";
+    const megaMenu = `<div id="mega-menu">${menuItem.repeat(400)}</div>`; // ~40k+ chars, no <nav>/<footer> wrapper
+    const article = `
+      <article>
+        <h1>United Nations Youth Townhall in Germany 2026</h1>
+        <p>Applications are now open for the 2026 United Nations Youth Townhall, a fully funded program bringing
+        young people together in Heidelberg, Germany to build intergenerational trust and collaboration.</p>
+        <h2>Eligibility</h2>
+        <p>Applicants must be between 18 and 35 years old and comfortable engaging in English.</p>
+        <h2>How to apply</h2>
+        <p>Apply via the official <a href="https://example.com/apply">application form</a> before the deadline.</p>
+      </article>`;
+    mockFetchOnce({ body: `<html><body>${megaMenu}${article}</body></html>` });
+    mockedCreate.mockResolvedValue({ id: "raw-2", sourceUrl: "https://example.com/listing", sourceName: "Ad-hoc: example.com", markdown: "irrelevant", contentHash: "hash" });
+    mockedRunCreate.mockResolvedValue({});
+
+    const result = await crawlAndExtractUrl("https://example.com/listing");
+
+    expect(result.ok).toBe(true);
+    const storedMarkdown = mockedCreate.mock.calls[0][0].data.markdown as string;
+    // The real regression: the menu alone used to occupy the entire
+    // first-12000-char window the AI sees, so the article never got in.
+    expect(storedMarkdown.slice(0, 12_000)).toContain("United Nations Youth Townhall");
+    expect(storedMarkdown.slice(0, 12_000)).toContain("Eligibility");
+  });
+
   it("rejects a page with no extractable text content", async () => {
     mockFetchOnce({ body: "<html><head></head><body></body></html>" });
     const result = await crawlAndExtractUrl("https://example.com/blank");
