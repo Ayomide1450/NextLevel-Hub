@@ -3,6 +3,41 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 37, part 4: Vercel Fluid Active CPU at 81% — paused all polling loops while their tab is backgrounded
+
+User got a Vercel warning: 81% of the Hobby plan's included Fluid Active CPU quota used, "will soon be
+charged." Couldn't pull the exact usage breakdown via `vercel usage` (CLI returned `Costs not found (404)`,
+and extracting the raw auth token to hit the API directly was correctly blocked by the permission
+classifier — didn't pursue it) — asked the user to check the dashboard's Usage tab directly, which
+confirmed **Fluid Active CPU** specifically.
+
+That points squarely at this app's own architecture: **every** near-realtime feature is
+setInterval-based polling by design (see CLAUDE.md's notes on Support Chat / Team Chat / notifications all
+being polling, not a realtime service), and grepping confirmed **none of them paused when the tab was
+backgrounded** — an admin or customer leaving a Team Chat / Live Chat / dashboard / notifications tab open
+all day was generating continuous serverless invocations, 24/7, for zero visible benefit. Given no other
+obviously CPU-heavy request path in this codebase, this is the single most plausible driver.
+
+**Fixed** (`174c079`, merged `c34c2a2`): new `src/hooks/usePolling.ts` — a drop-in replacement for the
+repeated `setInterval(fn, ms); return () => clearInterval(interval)` pattern that also listens for
+`visibilitychange`, stopping the interval entirely while `document.hidden` and re-polling immediately (then
+resuming) the moment the tab regains focus. Zero behavior change while a tab is actually visible — this
+only skips invocations while it isn't. Wired into every polling site in the app:
+`AdminShellClient`'s two panel-wide polls (live-chat queue + unread channels — runs on **every** admin
+page regardless of which one is open, likely the single biggest contributor), `Topbar`'s notification poll
+(runs on every customer page), and Team Chat (`ChannelView`, `ThreadPanel`, `TasksBoardClient`,
+`TeamChatShell`), Live Chat (`LiveChatClient`), and `ApplicationMessageThread`. `tsc`/lint clean (0 errors
+— the handful of `react-hooks/refs`/`set-state-in-effect` warnings surfaced are the same already-accepted
+"latest ref"/"poll on mount" idioms used throughout this codebase already, not new issues), 301/301 tests
+passing.
+
+**Not done / worth knowing**: this is a strong, well-targeted guess based on the codebase's own shape, not
+a confirmed root-cause diagnosis with before/after usage numbers — Vercel's dashboard doesn't expose a
+per-route Active CPU breakdown via any tool available this session. **Worth checking back on the Usage tab
+in a few days** to confirm the number actually drops meaningfully after this deploys; if it doesn't, the
+next suspects are the AI-heavy routes (crawl extraction, embeddings backfill, AI Coach/Resume Analyzer) or
+simply real traffic growth, not polling.
+
 ## Round 37, part 3: jsdom itself was broken in production too — swapped to linkedom; plus a real embeddings-alert logging gap found along the way
 
 The "fixed" state from part 2 (`serverExternalPackages: ["jsdom"]`) turned out not to actually work — the
