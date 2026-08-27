@@ -1,5 +1,5 @@
 import TurndownService from "turndown";
-import { JSDOM } from "jsdom";
+import { parseHTML } from "linkedom";
 import { Readability } from "@mozilla/readability";
 import { prisma } from "@/lib/prisma";
 import { validateExternalUrl } from "@/lib/validate-external-url";
@@ -24,20 +24,32 @@ import { processOneRawCrawlResult, type CrawlQueueBatchResult } from "@/lib/craw
  * (same limitation any server-side fetch has), but the vast majority of
  * opportunity-listing pages are plain server-rendered HTML.
  *
- * Real-world bug found and fixed: a first version just tag-stripped the
- * whole document before turndown. On WordPress-style sites (e.g.
- * scholarshipregion.com) the mega-menu/category sidebar isn't wrapped in a
- * <nav> tag at all, so it survived stripping and filled the entire first
- * 12,000 characters that processOneRawCrawlResult sends to the AI (a real
- * Vercel-timeout-driven cap, see crawl-queue.ts) — the actual article never
- * got seen, so the AI correctly reported "no opportunity here" on real
- * opportunity pages. Crawl4AI (the nightly Python path) never hit this
- * because it does real main-content extraction; naive tag-stripping here did
- * not. Fixed by running Mozilla's Readability (the same boilerplate-removal
- * library Firefox's reader view uses) on the fetched HTML first, and only
- * turndown-ing its extracted article body — falling back to the old
- * tag-stripped whole-document approach if Readability can't find an article
- * (e.g. a listing/index page that's legitimately mostly links).
+ * Real-world bugs found and fixed, both live in production, both within the
+ * same afternoon:
+ * 1. A first version just tag-stripped the whole document before turndown.
+ *    On WordPress-style sites (e.g. scholarshipregion.com) the mega-menu/
+ *    category sidebar isn't wrapped in a <nav> tag at all, so it survived
+ *    stripping and filled the entire first 12,000 characters that
+ *    processOneRawCrawlResult sends to the AI (a real Vercel-timeout-driven
+ *    cap, see crawl-queue.ts) — the actual article never got seen, so the AI
+ *    correctly reported "no opportunity here" on real opportunity pages.
+ *    Crawl4AI (the nightly Python path) never hit this because it does real
+ *    main-content extraction; naive tag-stripping here did not. Fixed by
+ *    running Mozilla's Readability (the same boilerplate-removal library
+ *    Firefox's reader view uses) on the fetched HTML first, turndown-ing
+ *    only its extracted article body.
+ * 2. Readability needs a DOM to parse. The obvious choice, `jsdom`, threw
+ *    `ERR_REQUIRE_ESM` in production (`node_modules/@exodus/bytes/
+ *    encoding-lite.js`, a transitive dep of jsdom's `html-encoding-sniffer`)
+ *    — Turbopack's server bundler externalizes the package per
+ *    serverExternalPackages, but its own require-shim for loading that
+ *    external still can't handle jsdom's internal synchronous require() of
+ *    a pure-ESM file (confirmed: adding jsdom to next.config.js's
+ *    serverExternalPackages did NOT fix it — same "marking it external
+ *    doesn't help" story as this file's sharp comment). Swapped to
+ *    `linkedom` instead — a lightweight, serverless-friendly DOM
+ *    implementation with no heavy/ESM-only transitive deps, widely used
+ *    with Readability specifically for this reason.
  */
 const turndown = new TurndownService({ headingStyle: "atx", codeBlockStyle: "fenced" });
 turndown.remove(["script", "style", "nav", "footer", "noscript", "iframe"]);
@@ -46,8 +58,8 @@ const MAX_MARKDOWN_CHARS = 40_000; // generous ceiling before extraction's own 1
 
 function extractArticleHtml(html: string, url: string): string {
   try {
-    const dom = new JSDOM(html, { url });
-    const article = new Readability(dom.window.document).parse();
+    const { document } = parseHTML(html, { location: { href: url } });
+    const article = new Readability(document as unknown as Document).parse();
     if (article?.content && article.content.trim().length > 200) return article.content;
   } catch {
     // Readability can throw on malformed/unusual markup — fall through to the whole document.
