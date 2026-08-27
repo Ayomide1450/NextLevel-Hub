@@ -1,4 +1,6 @@
 import TurndownService from "turndown";
+import { JSDOM } from "jsdom";
+import { Readability } from "@mozilla/readability";
 import { prisma } from "@/lib/prisma";
 import { validateExternalUrl } from "@/lib/validate-external-url";
 import { hashContent } from "@/lib/content-hash";
@@ -21,11 +23,37 @@ import { processOneRawCrawlResult, type CrawlQueueBatchResult } from "@/lib/craw
  * Python crawler. That means JS-rendered-only pages won't extract cleanly
  * (same limitation any server-side fetch has), but the vast majority of
  * opportunity-listing pages are plain server-rendered HTML.
+ *
+ * Real-world bug found and fixed: a first version just tag-stripped the
+ * whole document before turndown. On WordPress-style sites (e.g.
+ * scholarshipregion.com) the mega-menu/category sidebar isn't wrapped in a
+ * <nav> tag at all, so it survived stripping and filled the entire first
+ * 12,000 characters that processOneRawCrawlResult sends to the AI (a real
+ * Vercel-timeout-driven cap, see crawl-queue.ts) — the actual article never
+ * got seen, so the AI correctly reported "no opportunity here" on real
+ * opportunity pages. Crawl4AI (the nightly Python path) never hit this
+ * because it does real main-content extraction; naive tag-stripping here did
+ * not. Fixed by running Mozilla's Readability (the same boilerplate-removal
+ * library Firefox's reader view uses) on the fetched HTML first, and only
+ * turndown-ing its extracted article body — falling back to the old
+ * tag-stripped whole-document approach if Readability can't find an article
+ * (e.g. a listing/index page that's legitimately mostly links).
  */
 const turndown = new TurndownService({ headingStyle: "atx", codeBlockStyle: "fenced" });
 turndown.remove(["script", "style", "nav", "footer", "noscript", "iframe"]);
 
 const MAX_MARKDOWN_CHARS = 40_000; // generous ceiling before extraction's own 12000-char slice — just bounds what we store/hash
+
+function extractArticleHtml(html: string, url: string): string {
+  try {
+    const dom = new JSDOM(html, { url });
+    const article = new Readability(dom.window.document).parse();
+    if (article?.content && article.content.trim().length > 200) return article.content;
+  } catch {
+    // Readability can throw on malformed/unusual markup — fall through to the whole document.
+  }
+  return html;
+}
 
 export type AdhocCrawlResult =
   | { ok: true; rawCrawlResultId: string; stats: CrawlQueueBatchResult }
@@ -60,7 +88,8 @@ export async function crawlAndExtractUrl(url: string): Promise<AdhocCrawlResult>
 
   let markdown: string;
   try {
-    markdown = turndown.turndown(html).trim().slice(0, MAX_MARKDOWN_CHARS);
+    const articleHtml = extractArticleHtml(html, url);
+    markdown = turndown.turndown(articleHtml).trim().slice(0, MAX_MARKDOWN_CHARS);
   } catch {
     return { ok: false, error: "Couldn't parse that page's HTML." };
   }
