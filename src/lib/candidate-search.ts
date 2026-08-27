@@ -34,10 +34,10 @@ export async function updateCandidateEmbedding(userId: string): Promise<boolean>
   const text = buildCandidateEmbeddingText(profile);
   if (!text.trim()) return false; // nothing worth embedding yet
 
-  const embedding = await generateEmbedding(text);
+  const { embedding, error } = await generateEmbedding(text);
   if (!embedding) {
     if (isEmbeddingConfigured()) {
-      logError("candidate-search:updateCandidateEmbedding", new Error(`Embedding generation returned null for user ${userId} despite GEMINI_API_KEY being set`));
+      logError("candidate-search:updateCandidateEmbedding", new Error(`Embedding generation failed for user ${userId}: ${error}`));
     }
     return false;
   }
@@ -74,7 +74,7 @@ export async function searchCandidates(params: {
   const { query, skills, education, country, limit = 20 } = params;
 
   if (query?.trim()) {
-    const embedding = await generateEmbedding(query);
+    const { embedding } = await generateEmbedding(query);
     if (!embedding) return [];
 
     const conditions: Prisma.Sql[] = [

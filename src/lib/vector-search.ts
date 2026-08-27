@@ -30,13 +30,13 @@ export async function updateOpportunityEmbedding(opportunityId: string): Promise
   });
   if (!opp) return false;
 
-  const embedding = await generateEmbedding(buildOpportunityEmbeddingText(opp));
+  const { embedding, error } = await generateEmbedding(buildOpportunityEmbeddingText(opp));
   if (!embedding) {
     // Only worth an alert if a key IS set and it still failed (rate limit,
     // API error, network blip) — GEMINI_API_KEY simply not being configured
     // yet is an expected, unremarkable state, not a failure.
     if (isEmbeddingConfigured()) {
-      logError("embeddings:updateOpportunityEmbedding", new Error(`Embedding generation returned null for opportunity ${opportunityId} despite GEMINI_API_KEY being set`));
+      logError("embeddings:updateOpportunityEmbedding", new Error(`Embedding generation failed for opportunity ${opportunityId}: ${error}`));
     }
     return false; // leave the existing embedding (if any) as-is rather than clearing it
   }
@@ -75,7 +75,7 @@ export type SimilarOpportunity = { id: string; title: string; organization: stri
 
 /** Natural-language semantic search — embeds the query, finds the closest opportunities by cosine distance. */
 export async function semanticSearchOpportunities(query: string, limit = 10): Promise<SimilarOpportunity[]> {
-  const embedding = await generateEmbedding(query);
+  const { embedding } = await generateEmbedding(query);
   if (!embedding) return [];
 
   return prisma.$queryRaw<SimilarOpportunity[]>`
