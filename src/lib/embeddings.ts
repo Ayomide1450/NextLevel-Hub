@@ -12,10 +12,21 @@ export function isEmbeddingConfigured(): boolean {
   return Boolean(process.env.GEMINI_API_KEY);
 }
 
-/** Returns a 768-dim embedding vector for the given text, or null if unconfigured/failed. Never throws — callers should treat null as "skip this, don't block on it." */
-export async function generateEmbedding(text: string): Promise<number[] | null> {
+export type EmbeddingResult = { embedding: number[]; error?: undefined } | { embedding: null; error: string };
+
+/**
+ * Returns a 768-dim embedding vector for the given text, or `embedding: null`
+ * with a real `error` string if unconfigured/failed. Never throws — callers
+ * should treat a null embedding as "skip this, don't block on it," but
+ * should still surface `error` in any alert they raise, rather than a
+ * generic "returned null" message with no detail. That gap is what made a
+ * plain 8s network timeout to Gemini get mis-triaged as a key/permissions
+ * problem in production — see handoff.md.
+ */
+export async function generateEmbedding(text: string): Promise<EmbeddingResult> {
   const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || !text.trim()) return null;
+  if (!apiKey) return { embedding: null, error: "GEMINI_API_KEY is not set." };
+  if (!text.trim()) return { embedding: null, error: "No text to embed." };
 
   try {
     const res = await fetch(
@@ -32,15 +43,18 @@ export async function generateEmbedding(text: string): Promise<number[] | null> 
       }
     );
     if (!res.ok) {
-      console.error("Gemini embedding error:", await res.text());
-      return null;
+      const body = await res.text();
+      console.error("Gemini embedding error:", body);
+      return { embedding: null, error: `Gemini API returned HTTP ${res.status}: ${body.slice(0, 500)}` };
     }
     const data = await res.json();
     const values = data?.embedding?.values;
-    return Array.isArray(values) ? values : null;
+    if (!Array.isArray(values)) return { embedding: null, error: "Gemini response had no embedding values." };
+    return { embedding: values };
   } catch (err) {
     console.error("Embedding generation failed:", err);
-    return null;
+    const message = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+    return { embedding: null, error: message };
   }
 }
 
