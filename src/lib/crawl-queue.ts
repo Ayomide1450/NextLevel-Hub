@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { generateJson, isAiConfigured } from "@/lib/ai";
+import { generateJson } from "@/lib/ai";
 import { logError } from "@/lib/error-log";
 import { validateExternalUrl } from "@/lib/validate-external-url";
 import { hashContent } from "@/lib/content-hash";
@@ -17,12 +17,16 @@ import {
 
 const CATEGORIES = OPPORTUNITY_CATEGORIES;
 
-// Same system prompt/reasoning as generate-suggestions-live — this module is
-// the other half of the Crawl4AI pipeline: scripts/crawl.py only crawls and
-// stores raw Markdown, it does NOT call any AI itself. This is what turns
-// that queued content into reviewable AI_DRAFT opportunities (or applies a
-// detected change to an existing one — see processCrawlQueueBatch below).
-// Extraction requirements — never invent a fact not present in the source —
+// Extraction prompt for turning a crawled/fetched page's raw markdown into
+// reviewable AI_DRAFT opportunities (or applying a detected change to an
+// existing one) — used by the ad-hoc single-URL crawl (src/lib/adhoc-crawl.ts).
+// The old nightly Crawl4AI/GitHub-Actions pipeline (scripts/crawl.py) that
+// used to feed a processing queue here was removed — GitHub Actions minutes
+// were exhausted often enough that the scheduled job silently stopped
+// running for over a week without anyone noticing (see handoff.md), and
+// "Crawl a URL now" covers the actual use case without needing a queue,
+// a cron, or Python at all. Extraction requirements — never invent a fact
+// not present in the source —
 // are enforced by this prompt AND by the required-field filter, a
 // deadline/URL parser that only ever accepts well-formed values, and a
 // freshness classifier that defaults to "send to review" rather than
@@ -80,29 +84,6 @@ export type CrawlQueueBatchResult = {
   itemsNeedsReview: number;
 };
 
-/**
- * Processes a bounded batch of unprocessed RawCrawlResult rows: AI-extract,
- * classify freshness, hash-compare against anything already imported from
- * the same page, and either create a new AI_DRAFT opportunity, apply an
- * in-place update to a not-yet-published draft, flag a pending change on an
- * already-PUBLISHED opportunity for admin review, or skip a genuine
- * duplicate/expired listing. Called from both the manual admin route
- * (POST /api/admin/process-crawl-queue) and the daily synthetic-checks cron
- * piggyback — see that route for why this isn't its own Vercel Cron entry
- * (Hobby plan caps a project at 2).
- *
- * batchSize is a ceiling on how many rows to FETCH, not a promise to
- * process all of them — Vercel Hobby hard-caps every function at 60s
- * regardless of maxDuration, and per-item AI latency varies enough (a
- * provider fallback chain, a slow model, a large page) that a fixed batch
- * size alone isn't safe (this exact route timed out in production at 15 —
- * see handoff.md Round 37). TIME_BUDGET_MS below is what actually protects
- * the deadline: the loop stops picking up new items once it's spent, and
- * whatever's left just waits for the next MANUAL click or CRON tick —
- * RawCrawlResult rows are never lost, only deferred.
- */
-const TIME_BUDGET_MS = 45_000; // leaves ~15s headroom under the 60s Hobby ceiling for the final CrawlRun write + response serialization
-
 type QueueItem = {
   id: string;
   sourceUrl: string;
@@ -113,11 +94,9 @@ type QueueItem = {
 };
 
 /**
- * Extracts + imports a single already-stored RawCrawlResult row. Shared by
- * the batch loop below (nightly/cron/manual "process queue") and the ad-hoc
- * single-URL crawl (src/lib/adhoc-crawl.ts) — an admin-pasted URL goes
- * through this exact same rewrite/dedup/change-detection logic, just without
- * waiting for the next batch to reach it. Mutates `stats` in place.
+ * Extracts + imports a single already-stored RawCrawlResult row — the shared
+ * extraction/dedup/change-detection logic behind the ad-hoc single-URL crawl
+ * (src/lib/adhoc-crawl.ts). Mutates `stats` in place.
  */
 export async function processOneRawCrawlResult(item: QueueItem, stats: CrawlQueueBatchResult): Promise<void> {
   // Models don't reliably know today's real-world date on their own (their
@@ -295,48 +274,10 @@ export async function processOneRawCrawlResult(item: QueueItem, stats: CrawlQueu
       await prisma.rawCrawlResult.update({ where: { id: item.id }, data: { processed: true, outcome, contentHash, matchedOpportunityId } });
     } catch (err) {
       console.error(`Crawl-queue processing failed for ${item.sourceName}:`, err);
-      logError("crawl-queue:processCrawlQueueBatch", err);
+      logError("crawl-queue:processOneRawCrawlResult", err);
       stats.itemsFailed++;
       // One bad item shouldn't stop the whole batch — mark it processed
       // anyway so it doesn't get retried forever, and move on.
       await prisma.rawCrawlResult.update({ where: { id: item.id }, data: { processed: true, outcome: "FAILED" } }).catch(() => {});
-  }
-}
-
-export async function processCrawlQueueBatch(trigger: "MANUAL" | "CRON", batchSize = trigger === "MANUAL" ? 15 : 6): Promise<CrawlQueueBatchResult> {
-  const loopStartedAt = Date.now();
-  const startedAt = new Date();
-  const stats: CrawlQueueBatchResult = { processed: 0, itemsNew: 0, itemsUpdated: 0, itemsDuplicate: 0, itemsExpired: 0, itemsFailed: 0, itemsNeedsReview: 0 };
-
-  if (!isAiConfigured()) return stats;
-
-  const queue = await prisma.rawCrawlResult.findMany({
-    where: { processed: false },
-    take: batchSize,
-    orderBy: { crawledAt: "asc" },
-    include: { source: { select: { extractionHints: true } } },
-  });
-  if (queue.length === 0) return stats;
-
-  for (const item of queue) {
-    if (Date.now() - loopStartedAt > TIME_BUDGET_MS) break; // out of time budget — remaining rows stay unprocessed, picked up next run
-    await processOneRawCrawlResult(item, stats);
-  }
-
-  await prisma.crawlRun.create({
-    data: {
-      phase: "EXTRACT",
-      trigger,
-      startedAt,
-      finishedAt: new Date(),
-      itemsNew: stats.itemsNew,
-      itemsUpdated: stats.itemsUpdated,
-      itemsDuplicate: stats.itemsDuplicate,
-      itemsExpired: stats.itemsExpired,
-      itemsFailed: stats.itemsFailed,
-      itemsNeedsReview: stats.itemsNeedsReview,
-    },
-  });
-
-  return stats;
+    }
 }

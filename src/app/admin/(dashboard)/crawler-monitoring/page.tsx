@@ -1,7 +1,6 @@
 import ClientRedirect from "@/components/ClientRedirect";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { prisma } from "@/lib/prisma";
-import ProcessCrawlQueueButton from "@/app/admin/(dashboard)/ai-suggestions/ProcessCrawlQueueButton";
 import CrawlUrlForm from "./CrawlUrlForm";
 
 const OUTCOME_STYLE: Record<string, string> = {
@@ -25,7 +24,7 @@ export default async function CrawlerMonitoringPage() {
   const admin = await getVerifiedAdmin("MANAGER");
   if (!admin) return <ClientRedirect to="/admin" />;
 
-  const [sources, runs, recentResults, pendingCount] = await Promise.all([
+  const [sources, runs, recentResults] = await Promise.all([
     prisma.opportunitySource.findMany({ orderBy: { createdAt: "desc" } }),
     prisma.crawlRun.findMany({ orderBy: { startedAt: "desc" }, take: 20 }),
     prisma.rawCrawlResult.findMany({
@@ -34,73 +33,45 @@ export default async function CrawlerMonitoringPage() {
       take: 30,
       select: { id: true, sourceName: true, sourceUrl: true, outcome: true, crawledAt: true, matchedOpportunityId: true },
     }),
-    prisma.rawCrawlResult.count({ where: { processed: false } }),
   ]);
-
-  const now = Date.now();
 
   return (
     <div className="max-w-5xl space-y-6">
       <div>
         <h2 className="font-display text-2xl text-ink font-semibold mb-1">Crawler monitoring</h2>
         <p className="text-sm text-ink/65">
-          Source status, crawl history, and the queue backlog across every configured opportunity source. Sources
-          themselves are managed at <a href="/admin/opportunity-sources" className="text-teal font-semibold">/admin/opportunity-sources</a>.
+          History of every crawl run so far. The old nightly scheduled crawl was removed (GitHub Actions minutes
+          kept running out, silently) — <strong>&quot;Crawl a URL now&quot; below is the only way anything gets
+          crawled today.</strong> Configured sources at <a href="/admin/opportunity-sources" className="text-teal font-semibold">/admin/opportunity-sources</a> are
+          kept for reference but nothing auto-crawls them anymore.
         </p>
       </div>
 
       <CrawlUrlForm />
 
-      <div className="grid sm:grid-cols-3 gap-4">
-        <div className="bg-white border border-line rounded-2xl p-5">
-          <div className="font-mono text-[11px] uppercase text-ink/50">Active sources</div>
-          <div className="text-2xl font-semibold text-ink mt-1">{sources.filter((s) => s.isActive).length}</div>
-        </div>
-        <div className="bg-white border border-line rounded-2xl p-5">
-          <div className="font-mono text-[11px] uppercase text-ink/50">Queue backlog</div>
-          <div className="text-2xl font-semibold text-ink mt-1">{pendingCount}</div>
-        </div>
-        <div className="bg-white border border-line rounded-2xl p-5 flex flex-col justify-between">
-          <div className="font-mono text-[11px] uppercase text-ink/50 mb-2">Process now</div>
-          <ProcessCrawlQueueButton />
-        </div>
-      </div>
-
       <div className="bg-white border border-line rounded-2xl overflow-hidden">
         <div className="px-5 py-3.5 border-b border-line">
-          <h3 className="text-sm font-semibold text-ink">Source status</h3>
+          <h3 className="text-sm font-semibold text-ink">Configured sources (not auto-crawled)</h3>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="bg-muted text-left font-mono text-[11px] uppercase text-ink/50">
                 <th className="px-5 py-3">Name</th>
-                <th className="px-5 py-3">Status</th>
-                <th className="px-5 py-3">Last crawl</th>
-                <th className="px-5 py-3">Next crawl</th>
+                <th className="px-5 py-3">URL</th>
+                <th className="px-5 py-3">Last crawled</th>
               </tr>
             </thead>
             <tbody>
-              {sources.map((s) => {
-                const nextCrawlAt = s.lastCrawledAt ? new Date(s.lastCrawledAt.getTime() + s.crawlFrequencyHours * 3600 * 1000) : null;
-                const dueNow = !s.lastCrawledAt || (nextCrawlAt ? nextCrawlAt.getTime() <= now : false);
-                return (
-                  <tr key={s.id} className="border-t border-line">
-                    <td className="px-5 py-3 font-medium text-ink">{s.name}</td>
-                    <td className="px-5 py-3">
-                      <span className={`font-mono text-[11px] font-semibold px-2 py-1 rounded-md ${s.isActive ? "bg-teal/10 text-teal" : "bg-muted text-ink/50"}`}>
-                        {s.isActive ? "Active" : "Paused"}
-                      </span>
-                    </td>
-                    <td className="px-5 py-3 text-ink/65 text-xs">{s.lastCrawledAt ? s.lastCrawledAt.toLocaleString() : "Never"}</td>
-                    <td className="px-5 py-3 text-xs">
-                      {!s.isActive ? <span className="text-ink/40">—</span> : dueNow ? <span className="text-teal font-semibold">Due now</span> : <span className="text-ink/65">{nextCrawlAt?.toLocaleString()}</span>}
-                    </td>
-                  </tr>
-                );
-              })}
+              {sources.map((s) => (
+                <tr key={s.id} className="border-t border-line">
+                  <td className="px-5 py-3 font-medium text-ink">{s.name}</td>
+                  <td className="px-5 py-3 text-ink/65 text-xs">{s.url}</td>
+                  <td className="px-5 py-3 text-ink/65 text-xs">{s.lastCrawledAt ? s.lastCrawledAt.toLocaleString() : "Never"}</td>
+                </tr>
+              ))}
               {sources.length === 0 && (
-                <tr><td colSpan={4} className="px-5 py-8 text-center text-ink/50 text-sm">No sources configured yet.</td></tr>
+                <tr><td colSpan={3} className="px-5 py-8 text-center text-ink/50 text-sm">No sources configured.</td></tr>
               )}
             </tbody>
           </table>

@@ -23,7 +23,6 @@ import {
   FileClock,
   ShieldAlert,
   LogOut,
-  Sparkles,
   CreditCard,
   Settings,
   Video,
@@ -55,7 +54,6 @@ export default function AdminSidebar({
   const items = [
     { href: "/admin", label: "Overview", icon: LayoutGrid, exact: true, minRank: "STAFF" as AdminRole },
     { href: "/admin/opportunities", label: "Opportunities", icon: Briefcase, minRank: "STAFF" as AdminRole },
-    { href: "/admin/ai-suggestions", label: "AI Suggestions", icon: Sparkles, minRank: "STAFF" as AdminRole },
     { href: "/admin/opportunity-sources", label: "Opportunity Sources", icon: Radar, minRank: "MANAGER" as AdminRole },
     { href: "/admin/crawler-monitoring", label: "Crawler Monitoring", icon: Activity, minRank: "MANAGER" as AdminRole },
     { href: "/admin/submissions", label: "Submissions", icon: Inbox, minRank: "STAFF" as AdminRole },
