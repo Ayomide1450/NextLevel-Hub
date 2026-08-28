@@ -3,6 +3,64 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 37, part 5: embedding timeouts confirmed recurring (fixed for real) + homepage stats investigated + nightly crawler & AI Suggestions page removed
+
+**Embeddings, round 2**: user reported still seeing the alert after Round 37 part 3's logging fix. Pulled
+`vercel logs` again — same `TimeoutError`, on a *different* opportunity/request, confirming this is a
+genuinely recurring failure (8s budget too tight for Gemini's embedding endpoint in real traffic), not the
+one-off it looked like at first. Fixed for real (`fc1873c`, merged `37645e0`): raised the timeout to 15s
+and added one retry specifically for timeout/network errors (mirrors `src/lib/redis.ts`'s existing
+retry-once pattern) — a non-2xx HTTP response does NOT retry, since it'd just fail identically. 4
+new/updated tests (persists-through-retry, recovers-on-retry, non-2xx-doesn't-retry). 303/303 passing.
+
+**Homepage stats investigation — real data, not a bug, refused to fake it.** User asked (in caps) to
+"automatically make the countries covered to 100." Traced the actual computation
+(`src/lib/homepage-stats.ts` — a real `COUNT(DISTINCT country)` over `PUBLISHED` + non-expired
+opportunities) and **declined the literal ask** — hardcoding a fake platform-coverage number for visitors
+is a real trust/integrity problem on a job-application platform, not just an "easy edit." Walked the user
+through what the numbers actually meant instead: confirmed 37 total opportunities exist but only 20 show
+as "tracked" because 17 are `PUBLISHED`-but-past-deadline (correctly excluded, not a bug) — and separately
+confirmed **zero** `AI_DRAFT` rows exist (ruling out the crawl-review backlog as the cause).
+
+**Root cause of the stale inventory, found via `gh run list`**: the nightly `crawl.yml` GitHub Actions job
+has been failing **every single night for 9+ consecutive days**, each run completing in 2-5s with zero
+steps executed — the same Actions-quota-exhaustion signature seen everywhere else this session, just
+nobody had checked this specific workflow's run history. That's the real reason 17 opportunities' deadlines
+quietly expired with nothing crawled to replace them.
+
+**User's decision, given all of the above: remove the nightly crawler and the separate AI Suggestions page
+entirely** ("I am not using it"), keeping only "Crawl a URL now" (built earlier today) as the sole crawl
+path. Shipped (`f258c01`, merged `835de34`):
+- Deleted `.github/workflows/crawl.yml` + `scripts/crawl.py`/`requirements.txt`/`sources.json` (the
+  Crawl4AI/Playwright pipeline).
+- Deleted `/admin/ai-suggestions` (page + its 3 client components) and its **4 backing routes**
+  (`generate-suggestions`, `generate-suggestions-live`, `approve-ai-draft`, `discard-ai-draft`) — a
+  separate general-AI-knowledge/Tavily-live-search suggestion feature, unrelated to the crawl pipeline,
+  confirmed via git history to have no other caller. `src/lib/tavily.ts` had no other consumer either,
+  removed too.
+- `src/lib/crawl-queue.ts`: removed `processCrawlQueueBatch` (the batch loop over queued `RawCrawlResult`
+  rows) — kept `processOneRawCrawlResult`, which `adhoc-crawl.ts` already calls directly/synchronously,
+  no queue needed. Dropped the now-pointless `crawlQueueDrain` piggyback from the `synthetic-checks` cron
+  (its unrelated `embeddingBackfill` piggyback is untouched — embeddings still self-heal daily).
+- `/admin/opportunity-sources` and the `OpportunitySource` table are **kept** (not part of this removal,
+  still useful for reference/reuse), but `/admin/crawler-monitoring`'s copy and stats were updated to drop
+  the now-meaningless "queue backlog"/"next crawl due" indicators. Deleted
+  `prisma/seed-opportunity-sources.ts` too — one-time job already done, and it read a file
+  (`scripts/sources.json`) that no longer exists.
+- Updated stale schema.prisma comments referencing the deleted script.
+
+**Verification**: local sandbox's `next build` stalled with no output for 9+ minutes on this round
+(recurring sandbox flakiness, same class of issue noted in earlier rounds — not a real failure signal) —
+relied instead on `tsc --noEmit` (clean), full `npm run lint` (0 errors, same 32 pre-existing warnings),
+303/303 tests, and a `Grep`-based dependency sweep confirming zero dangling references to anything
+deleted. **Vercel's real deploy built and went Ready in ~3 minutes with zero errors in `vercel logs`**,
+confirming the sandbox stall was a local artifact, not a real problem with the change.
+
+**Debugging pattern that mattered again this round**: `gh run list --workflow=<name>.yml --limit N`
+immediately shows a workflow's real failure history/cadence — this is what actually caught the 9-day-silent
+crawl outage, versus the more common `gh api .../jobs` per-run drill-down used earlier for confirming the
+zero-steps signature on any *individual* run.
+
 ## Round 37, part 4: Vercel Fluid Active CPU at 81% — paused all polling loops while their tab is backgrounded
 
 User got a Vercel warning: 81% of the Hobby plan's included Fluid Active CPU quota used, "will soon be
