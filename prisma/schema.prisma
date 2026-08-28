@@ -1506,11 +1506,11 @@ model RawCrawlResult {
   processed  Boolean  @default(false)
   crawledAt  DateTime @default(now())
 
-  // sha256 of the full markdown, computed by scripts/crawl.py at insert
-  // time (before the 12000-char truncation the AI extraction step applies)
-  // — the cheap, exact signal process-crawl-queue uses to tell "this page
-  // hasn't actually changed since we last saw it" apart from "it changed,"
-  // without re-running the AI on unchanged content.
+  // sha256 of the full markdown, computed at insert time (before the
+  // 12000-char truncation the AI extraction step applies) — the cheap,
+  // exact signal used to tell "this page hasn't actually changed since we
+  // last saw it" apart from "it changed," without re-running the AI on
+  // unchanged content.
   contentHash String?
 
   // What the extraction step (process-crawl-queue) did with this result —
@@ -1539,12 +1539,12 @@ model RawCrawlResult {
   @@index([outcome])
 }
 
-// One row per pipeline run — the "FETCH" phase (scripts/crawl.py, written
-// via its plain Postgres connection, same as RawCrawlResult) and the
-// "EXTRACT" phase (process-crawl-queue, via Prisma) each log their own row.
-// Powers the admin Crawler Monitoring screen: what ran, when, and the
-// new/updated/duplicate/expired/failed/needs-review breakdown the user
-// asked for as "crawl history."
+// One row per ad-hoc single-URL crawl (src/lib/adhoc-crawl.ts) — phase is
+// always "EXTRACT" today. The old nightly Crawl4AI/GitHub-Actions pipeline
+// (scripts/crawl.py, "FETCH" phase) that used to also log here was removed
+// (see handoff.md) after its scheduled job silently stopped running for
+// over a week when Actions minutes ran out. Powers the admin Crawler
+// Monitoring screen's crawl history.
 model CrawlRun {
   id        String    @id @default(cuid())
   phase     String    // "FETCH" | "EXTRACT"
@@ -1588,11 +1588,13 @@ model OpportunityChange {
   @@index([opportunityId, appliedAt])
 }
 
-// Configurable crawl source, replacing the old hardcoded scripts/sources.json
-// — scripts/crawl.py reads these rows directly via its existing plain
-// Postgres connection (no Prisma Client there), same as it read the JSON
-// file before. Admins manage sources from /admin/opportunity-sources
-// instead of needing a code deploy to add/pause one.
+// Configured crawl sources — kept for reference/reuse in "Crawl a URL now"
+// (src/lib/adhoc-crawl.ts), but nothing auto-crawls these rows anymore. The
+// nightly Python pipeline that used to read them on a schedule
+// (scripts/crawl.py + .github/workflows/crawl.yml) was removed after
+// GitHub Actions minutes ran out and the scheduled job silently stopped
+// running for over a week without anyone noticing — see handoff.md.
+// Admins still manage sources from /admin/opportunity-sources.
 model OpportunitySource {
   id     String @id @default(cuid())
   name   String
