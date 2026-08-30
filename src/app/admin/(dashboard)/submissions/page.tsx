@@ -57,7 +57,7 @@ export default async function AdminSubmissionsPage({
             documentsNeeded={s.documentsNeeded}
             benefits={s.benefits}
             imageUrl={s.imageUrl}
-            country={s.country}
+            country={s.destinationCountry}
             remote={s.remote}
             funding={s.funding}
           />

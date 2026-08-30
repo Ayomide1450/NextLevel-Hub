@@ -488,7 +488,12 @@ model Opportunity {
   organization String
   description  String
   category     OpportunityCategory
-  country      String?
+  // Where the opportunity is based/hosted (a job's location, a scholarship
+  // program's administering country) — renamed from `country` to make that
+  // distinction explicit now that eligibleCountries exists separately below.
+  // @map keeps the underlying DB column named "country" so this rename
+  // needed no migration.
+  destinationCountry String? @map("country")
   remote       Boolean             @default(false)
   funding      String? // free-text, e.g. "Fully Funded" — kept alongside the structured fields below, not replaced by them, since most scholarship/grant listings have no numeric salary at all
   // Structured pay range, additive to `funding` above — lets cards/detail
@@ -514,7 +519,13 @@ model Opportunity {
   // column is written/read via $executeRaw/$queryRaw only — see lib/embeddings.ts.
   embedding    Unsupported("vector(768)")?
   imageUrl        String? // shown on cards and the detail page — a real photo/graphic reads much better than text alone
-  eligibility     String? // who can apply — countries, education level, age, etc.
+  eligibility     String? // who can apply — education level, age, etc. (free text; structured nationality eligibility lives in eligibleCountries below)
+  // Structured list of countries whose citizens/residents are eligible to
+  // apply — distinct from destinationCountry (where the opportunity is
+  // physically/administratively based). Empty array means "not specified,"
+  // not "no country eligible" — most listings still only fill in the free-text
+  // `eligibility` field above.
+  eligibleCountries String[] @default([])
   howToApply      String? // the actual application steps/process
   documentsNeeded String? // e.g. transcript, passport, recommendation letters
   benefits        String? // what winning/being accepted actually includes
@@ -578,11 +589,12 @@ model Opportunity {
   // sort in one pass, rather than filtering first and sorting the
   // (potentially large) result set afterward.
   @@index([status, createdAt])
-  // category and country are the two most common standalone filters
-  // (browsing by type, matching, recommendations) — without individual
-  // indexes on them, every one of those queries was a full table scan.
+  // category and destinationCountry are the two most common standalone
+  // filters (browsing by type, matching, recommendations) — without
+  // individual indexes on them, every one of those queries was a full
+  // table scan.
   @@index([category])
-  @@index([country])
+  @@index([destinationCountry])
   // deadline is filtered on ("still open") and sorted by independently of
   // status/category in several places (e.g. saved-search matching).
   @@index([deadline])

@@ -28,7 +28,7 @@ export async function GET() {
       ? opportunities.map((o) =>
           [
             `### [${o.title}](/opportunities/${o.id})`,
-            `${o.organization} · ${categoryLabels[o.category as keyof typeof categoryLabels] ?? o.category}${o.country ? ` · ${o.country}` : ""}${o.remote ? " · Remote" : ""}`,
+            `${o.organization} · ${categoryLabels[o.category as keyof typeof categoryLabels] ?? o.category}${o.destinationCountry ? ` · ${o.destinationCountry}` : ""}${o.remote ? " · Remote" : ""}`,
             `Closes: ${closesLabel(o.deadline)}`,
           ].join("\n")
         )

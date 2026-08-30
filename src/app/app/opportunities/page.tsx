@@ -72,7 +72,7 @@ export default async function OpportunitiesSearchPage({
     AND: [
       { OR: [{ deadline: null }, { deadline: { gte: new Date() } }] },
       ...(category ? [{ category: category as never }] : []),
-      ...(countryVariants ? [{ country: { in: countryVariants } }] : []),
+      ...(countryVariants ? [{ destinationCountry: { in: countryVariants } }] : []),
       ...(isRemote ? [{ remote: true }] : []),
       ...(useSemanticResults
         ? [{ id: { in: semanticIds } }]
@@ -235,7 +235,7 @@ export default async function OpportunitiesSearchPage({
               id={o.id}
               title={o.title}
               organization={o.organization}
-              country={o.country}
+              country={o.destinationCountry}
               remote={o.remote}
               categoryLabel={categoryLabels[o.category] ?? o.category}
               deadline={o.deadline}

@@ -16,7 +16,7 @@ export async function GET(request: Request) {
       AND: [
         { OR: [{ deadline: null }, { deadline: { gte: new Date() } }] },
         ...(categories.length > 0 ? [{ category: { in: categories as never[] } }] : []),
-        ...(country && country !== "Other" ? [{ OR: [{ country }, { remote: true }] }] : []),
+        ...(country && country !== "Other" ? [{ OR: [{ destinationCountry: country }, { remote: true }] }] : []),
       ],
     },
   });

@@ -44,7 +44,7 @@ export default async function AdminEditOpportunityPage({ params }: { params: Pro
           organization: opportunity.organization,
           description: opportunity.description,
           category: opportunity.category,
-          country: opportunity.country || "",
+          destinationCountry: opportunity.destinationCountry || "",
           remote: opportunity.remote,
           funding: opportunity.funding || "",
           deadline: opportunity.deadline ? opportunity.deadline.toISOString() : "",
@@ -60,6 +60,7 @@ export default async function AdminEditOpportunityPage({ params }: { params: Pro
           salaryCurrency: opportunity.salaryCurrency || "",
           salaryPeriod: opportunity.salaryPeriod || "",
           requiredSkills: opportunity.requiredSkills,
+          eligibleCountries: opportunity.eligibleCountries,
           tags: opportunity.tags,
         }}
       />

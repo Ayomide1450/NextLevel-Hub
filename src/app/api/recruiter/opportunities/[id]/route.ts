@@ -40,7 +40,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   }
 
   const body = await request.json();
-  const { title, organization, description, category, country, remote, funding, deadline, applicationMethod, applyUrl, eligibility, howToApply, documentsNeeded, benefits, imageUrl, screeningQuestions, salaryMin, salaryMax, salaryCurrency, salaryPeriod, requiredSkills } = body;
+  const { title, organization, description, category, destinationCountry, remote, funding, deadline, applicationMethod, applyUrl, eligibility, eligibleCountries, howToApply, documentsNeeded, benefits, imageUrl, screeningQuestions, salaryMin, salaryMax, salaryCurrency, salaryPeriod, requiredSkills } = body;
 
   if (!title || !organization || !description || !category) {
     return NextResponse.json({ error: "Missing required fields." }, { status: 400 });
@@ -89,13 +89,14 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       organization,
       description,
       category,
-      country: country || null,
+      destinationCountry: destinationCountry || null,
       remote: Boolean(remote),
       funding: funding || null,
       deadline: deadline ? new Date(deadline) : null,
       applicationMethod: method,
       applyUrl: method === "EXTERNAL" ? applyUrl : null,
       eligibility: eligibility || null,
+      eligibleCountries: Array.isArray(eligibleCountries) ? eligibleCountries.map((c: string) => String(c).trim()).filter(Boolean) : [],
       howToApply: howToApply || null,
       documentsNeeded: documentsNeeded || null,
       benefits: benefits || null,

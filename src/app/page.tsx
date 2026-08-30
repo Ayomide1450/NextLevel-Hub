@@ -94,7 +94,7 @@ export default async function LandingPage() {
   const heroRows = realOpportunities.map((o) => ({
     id: o.id,
     dest: o.title,
-    org: `${o.organization} · ${o.country || (o.remote ? "Remote" : "")}`,
+    org: `${o.organization} · ${o.destinationCountry || (o.remote ? "Remote" : "")}`,
     type: CATEGORY_DISPLAY[o.category] ?? o.category,
     closes: closesLabel(o.deadline),
     status: boardStatus(o.deadline),

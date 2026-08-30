@@ -36,8 +36,18 @@ export function buildOpportunityJsonLd(opportunity: Opportunity): object {
       hiringOrganization: { "@type": "Organization", name: opportunity.organization },
       employmentType: opportunity.category === "INTERNSHIP" ? "INTERN" : "FULL_TIME",
       ...(opportunity.remote
-        ? { jobLocationType: "TELECOMMUTE", applicantLocationRequirements: { "@type": "Country", name: opportunity.country || "Any" } }
-        : { jobLocation: { "@type": "Place", address: { "@type": "PostalAddress", addressCountry: opportunity.country || undefined } } }),
+        ? {
+            jobLocationType: "TELECOMMUTE",
+            // For a remote posting, schema.org's applicantLocationRequirements
+            // means "which countries may apply from" — that's eligibleCountries,
+            // not destinationCountry (which is where the org itself is based
+            // and isn't meaningful for a remote role).
+            applicantLocationRequirements:
+              opportunity.eligibleCountries.length > 0
+                ? opportunity.eligibleCountries.map((c) => ({ "@type": "Country", name: c }))
+                : { "@type": "Country", name: "Any" },
+          }
+        : { jobLocation: { "@type": "Place", address: { "@type": "PostalAddress", addressCountry: opportunity.destinationCountry || undefined } } }),
       ...(hasSalary
         ? {
             baseSalary: {

@@ -12,7 +12,7 @@ const CATEGORIES = [
 
 const emptyForm = {
   title: "", organization: "", description: "", category: "REMOTE_JOB",
-  country: "", remote: false, funding: "", deadline: "", applicationMethod: "INTERNAL", applyUrl: "", imageUrl: "",
+  destinationCountry: "", remote: false, funding: "", deadline: "", applicationMethod: "INTERNAL", applyUrl: "", imageUrl: "",
   eligibility: "", howToApply: "", documentsNeeded: "", benefits: "",
   salaryMin: "", salaryMax: "", salaryCurrency: "", salaryPeriod: "",
 };
@@ -47,7 +47,7 @@ function PostJobForm() {
         if (!source) return;
         setForm({
           title: source.title || "", organization: source.organization || "", description: source.description || "",
-          category: source.category || "REMOTE_JOB", country: source.country || "", remote: source.remote || false,
+          category: source.category || "REMOTE_JOB", destinationCountry: source.destinationCountry || "", remote: source.remote || false,
           funding: source.funding || "", deadline: "", applicationMethod: source.applicationMethod || "INTERNAL",
           applyUrl: source.applyUrl || "", imageUrl: source.imageUrl || "", eligibility: source.eligibility || "",
           howToApply: source.howToApply || "", documentsNeeded: source.documentsNeeded || "", benefits: source.benefits || "",
@@ -78,7 +78,7 @@ function PostJobForm() {
         const source: Source = await res.json();
         setForm({
           title: source.title || "", organization: source.organization || "", description: source.description || "",
-          category: source.category || "REMOTE_JOB", country: source.country || "", remote: source.remote || false,
+          category: source.category || "REMOTE_JOB", destinationCountry: source.destinationCountry || "", remote: source.remote || false,
           funding: source.funding || "", deadline: source.deadline ? source.deadline.slice(0, 10) : "",
           applicationMethod: source.applicationMethod || "INTERNAL",
           applyUrl: source.applyUrl || "", imageUrl: source.imageUrl || "", eligibility: source.eligibility || "",
@@ -156,7 +156,7 @@ function PostJobForm() {
           {CATEGORIES.map((c) => <option key={c} value={c}>{categoryLabels[c] ?? c}</option>)}
         </select>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <input aria-label="Country (optional)" placeholder="Country (optional)" value={form.country} onChange={(e) => setForm((f) => ({ ...f, country: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
+          <input aria-label="Destination country (optional)" placeholder="Destination country (optional)" value={form.destinationCountry} onChange={(e) => setForm((f) => ({ ...f, destinationCountry: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
           <input aria-label="Funding / salary (optional)" placeholder="Funding / salary (optional)" value={form.funding} onChange={(e) => setForm((f) => ({ ...f, funding: e.target.value }))} className="border border-line-2 rounded-lg px-3.5 py-2.5 text-sm" />
         </div>
         <div>

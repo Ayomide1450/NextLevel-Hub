@@ -58,12 +58,13 @@ const EDITABLE_FIELDS = [
   "organization",
   "description",
   "category",
-  "country",
+  "destinationCountry",
   "remote",
   "funding",
   "applicationMethod",
   "applyUrl",
   "eligibility",
+  "eligibleCountries",
   "howToApply",
   "documentsNeeded",
   "benefits",
@@ -105,6 +106,9 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   }
   if (Array.isArray(data.tags)) {
     data.tags = data.tags.map((t) => String(t).trim().toLowerCase()).filter(Boolean);
+  }
+  if (Array.isArray(data.eligibleCountries)) {
+    data.eligibleCountries = data.eligibleCountries.map((c) => String(c).trim()).filter(Boolean);
   }
 
   if (typeof data.category === "string" && !Object.values(OpportunityCategory).includes(data.category as OpportunityCategory)) {

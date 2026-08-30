@@ -27,7 +27,7 @@ type Initial = {
   organization?: string;
   description?: string;
   category?: string;
-  country?: string;
+  destinationCountry?: string;
   remote?: boolean;
   funding?: string;
   deadline?: string;
@@ -43,6 +43,7 @@ type Initial = {
   salaryCurrency?: string;
   salaryPeriod?: string;
   requiredSkills?: string[];
+  eligibleCountries?: string[];
   tags?: string[];
 };
 
@@ -52,7 +53,7 @@ function buildFormState(initial: Initial) {
     organization: initial.organization || "",
     description: initial.description || "",
     category: initial.category || categories[0],
-    country: initial.country || "",
+    destinationCountry: initial.destinationCountry || "",
     remote: initial.remote || false,
     funding: initial.funding || "",
     deadline: initial.deadline ? initial.deadline.slice(0, 10) : "",
@@ -68,6 +69,7 @@ function buildFormState(initial: Initial) {
     salaryCurrency: initial.salaryCurrency || "",
     salaryPeriod: initial.salaryPeriod || "",
     requiredSkills: initial.requiredSkills || [],
+    eligibleCountries: initial.eligibleCountries || [],
     tags: initial.tags || [],
   };
 }
@@ -427,11 +429,12 @@ export default function OpportunityForm({
       <div className="grid grid-cols-2 gap-3.5">
         <div>
           <label className="text-xs font-semibold text-ink/70 mb-1.5 block">
-            Country
+            Destination country
           </label>
+          <p className="text-[11px] text-ink/40 mb-1.5">Where this opportunity is based/hosted — not who&apos;s eligible to apply (see Eligible countries below).</p>
           <input
-            value={form.country}
-            onChange={(e) => set("country", e.target.value)}
+            value={form.destinationCountry}
+            onChange={(e) => set("destinationCountry", e.target.value)}
             className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm"
           />
         </div>
@@ -458,13 +461,19 @@ export default function OpportunityForm({
       </label>
       <div>
         <label className="text-xs font-semibold text-ink/70 mb-1.5 block">
-          Eligibility — who can apply (countries, education level, age, etc.)
+          Eligibility — who can apply (education level, age, etc.)
         </label>
         <FormattedTextarea
           value={form.eligibility}
           onChange={(v) => set("eligibility", v)}
           minHeightClass="min-h-[80px]"
         />
+      </div>
+      <div>
+        <label className="text-xs font-semibold text-ink/70 mb-1.5 block">
+          Eligible countries (optional — leave blank if open to any/unspecified)
+        </label>
+        <SkillsInput value={form.eligibleCountries} onChange={(countries) => set("eligibleCountries", countries)} />
       </div>
       <div>
         <label className="text-xs font-semibold text-ink/70 mb-1.5 block">
