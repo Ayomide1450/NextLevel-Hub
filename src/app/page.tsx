@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { buildOrganizationJsonLd } from "@/lib/structured-data";
@@ -27,6 +28,14 @@ import {
   MessageCircle,
   Mic,
 } from "lucide-react";
+
+// Explicit canonical — layout.tsx's metadataBase alone doesn't emit a
+// <link rel="canonical"> tag, and every page needs its own (this one isn't
+// inherited safely by child routes, which each need their own distinct
+// canonical rather than all pointing back at the homepage).
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+};
 
 const CATEGORY_DISPLAY: Record<string, string> = {
   SCHOLARSHIP: "Scholarship", REMOTE_JOB: "Remote Job", JOB: "Job", INTERNSHIP: "Internship",
