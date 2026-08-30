@@ -268,6 +268,12 @@ export default auth(async (req) => {
 
   function withDeviceCookie(response: NextResponse) {
     response.headers.set("Content-Security-Policy", cspHeader);
+    // TEMP DIAGNOSTIC — remove once the *.vercel.app redirect (above) is
+    // confirmed working live. Two prior attempts at that redirect deployed
+    // successfully but didn't fire on next-level-hub-orpin.vercel.app, so
+    // surfacing the actual runtime values instead of guessing further.
+    response.headers.set("x-debug-hostname", req.nextUrl.hostname);
+    response.headers.set("x-debug-vercel-env", String(process.env.VERCEL_ENV));
     // See the markdown-negotiation block above — this same helper wraps
     // both the markdown branch's response AND every normal HTML response
     // for a markdown-eligible path, so setting Vary here (rather than only
