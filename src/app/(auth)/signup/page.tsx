@@ -279,9 +279,14 @@ function SignupForm() {
             <div className="bg-muted rounded-2xl p-6 mb-6 text-center">
               {loadingCount ? (
                 <Loader2 size={28} className="animate-spin text-gold mx-auto" />
+              ) : matchCount === null ? (
+                // The count fetch failed (network hiccup, API down) — say so
+                // honestly instead of falling back to a fabricated number
+                // that has no relationship to real data.
+                <p className="text-ink/65 text-sm">Couldn&apos;t load a live count right now — you&apos;ll still see real matches after signup.</p>
               ) : (
                 <>
-                  <div className="font-display text-[40px] font-semibold text-ink">{matchCount ?? "12,400+"}</div>
+                  <div className="font-display text-[40px] font-semibold text-ink">{matchCount}</div>
                   <p className="text-ink/65 text-sm mt-1">
                     {matchCount === 1 ? "opportunity" : "opportunities"} matching what you picked{country ? ` in ${country}` : ""}
                   </p>

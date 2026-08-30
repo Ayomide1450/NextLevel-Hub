@@ -1,14 +1,26 @@
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
+import { computeHomepageStats, roundedCount } from "@/lib/homepage-stats";
+import { getOrSetCache, CACHE_KEYS, CACHE_TTL } from "@/lib/cache";
 
-const gates = [
-  { num: "GATE 01", title: "Discover", desc: "Complete your profile once. Our AI continuously matches you against 12,400+ live opportunities — scholarships, jobs, grants, fellowships — and ranks them by fit." },
-  { num: "GATE 02", title: "Prepare", desc: "Upload your resume for an instant ATS score and section-by-section feedback. Generate a tailored cover letter for any opportunity in seconds." },
-  { num: "GATE 03", title: "Apply", desc: "Apply directly on the official site — we never intercept your application. We just make sure you never miss a deadline." },
-  { num: "GATE 04", title: "Arrive", desc: "Track every application's status from Interested through Offer, with reminders, notes, and a full history in one place." },
-];
+function buildGates(totalOpportunities: number) {
+  return [
+    { num: "GATE 01", title: "Discover", desc: `Complete your profile once. Our AI continuously matches you against ${roundedCount(totalOpportunities)} live opportunities — scholarships, jobs, grants, fellowships — and ranks them by fit.` },
+    { num: "GATE 02", title: "Prepare", desc: "Upload your resume for an instant ATS score and section-by-section feedback. Generate a tailored cover letter for any opportunity in seconds." },
+    { num: "GATE 03", title: "Apply", desc: "Apply directly on the official site — we never intercept your application. We just make sure you never miss a deadline." },
+    { num: "GATE 04", title: "Arrive", desc: "Track every application's status from Interested through Offer, with reminders, notes, and a full history in one place." },
+  ];
+}
 
-export default function HowItWorksPage() {
+export default async function HowItWorksPage() {
+  // Real DB-backed count, same source and cache as the homepage's own
+  // stats — this used to be a hardcoded "12,400+" with no relation to
+  // reality (real count is in the tens, not thousands), which is a real
+  // trust problem on a page an AI crawler or a skeptical user might take
+  // at face value.
+  const homepageStats = await getOrSetCache(CACHE_KEYS.HOMEPAGE_STATS, CACHE_TTL.HOMEPAGE_STATS, computeHomepageStats);
+  const gates = buildGates(homepageStats.totalOpportunities);
+
   return (
     <div>
       <Navbar />
