@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { logError } from "@/lib/error-log";
 
 // POST /api/log-client-error — { message, digest?, stack?, url }
 // Deliberately open (no auth) — a crash can happen to someone not logged in,
@@ -24,12 +24,17 @@ export async function POST(request: Request) {
     const safeUrl = String(url || "unknown").slice(0, 500);
     const safeDigest = String(digest || "none").slice(0, 200);
     const safeStack = typeof stack === "string" ? stack.slice(0, 2000) : "";
-    await prisma.errorLog.create({
-      data: {
-        source: "client-error",
-        message: `[client-reported, untrusted] ${safeMessage} | url: ${safeUrl} | digest: ${safeDigest}${safeStack ? `\n${safeStack}` : ""}`,
-      },
-    });
+    // logError() (not a raw prisma.errorLog.create()) — this used to write
+    // directly to the table and skip logError()'s alert email entirely,
+    // meaning a real client-side crash (like the one that broke
+    // /admin/opportunities/new) generated zero notification, ever, no
+    // matter how many times it recurred. Routing through the same shared
+    // helper every other error source uses gets this the same throttled
+    // (30 min per source) email + AI triage as everything else.
+    await logError(
+      "client-error",
+      `[client-reported, untrusted] ${safeMessage} | url: ${safeUrl} | digest: ${safeDigest}${safeStack ? `\n${safeStack}` : ""}`
+    );
   } catch (err) {
     console.error("Failed to log client error:", err);
   }
