@@ -11,25 +11,30 @@ export default function SkillsInput({
   placeholder?: string;
 }) {
   const [draft, setDraft] = useState("");
+  // Defensive fallback — a caller restoring an older/malformed saved shape
+  // (e.g. a localStorage draft saved before a field existed) could hand
+  // this undefined instead of an array; treat that as empty rather than
+  // crashing the whole page on .length/.map/.some.
+  const items = Array.isArray(value) ? value : [];
 
   function commit() {
     const skill = draft.trim();
-    if (skill && !value.some((s) => s.toLowerCase() === skill.toLowerCase())) {
-      onChange([...value, skill]);
+    if (skill && !items.some((s) => s.toLowerCase() === skill.toLowerCase())) {
+      onChange([...items, skill]);
     }
     setDraft("");
   }
 
   return (
     <div>
-      {value.length > 0 && (
+      {items.length > 0 && (
         <div className="flex flex-wrap gap-1.5 mb-2">
-          {value.map((skill, i) => (
+          {items.map((skill, i) => (
             <span key={i} className="flex items-center gap-1.5 bg-muted text-ink/70 text-xs font-semibold px-2.5 py-1 rounded-full">
               {skill}
               <button
                 type="button"
-                onClick={() => onChange(value.filter((_, idx) => idx !== i))}
+                onClick={() => onChange(items.filter((_, idx) => idx !== i))}
                 className="text-ink/40 hover:text-coral"
                 aria-label={`Remove ${skill}`}
               >

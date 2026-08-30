@@ -104,13 +104,19 @@ export default function OpportunityForm({
   useEffect(() => {
     const draft = loadDraft<ReturnType<typeof buildFormState>>(draftKey);
     if (!draft) return;
-    setForm(draft.data);
+    // Merge over fresh defaults rather than replacing wholesale — a draft
+    // saved before a new field existed (e.g. eligibleCountries) otherwise
+    // restores with that key simply missing, and SkillsInput/etc. crash
+    // calling .length on undefined. Merging guarantees every key the
+    // current form shape expects is always present, old draft or not.
+    const mergedData = { ...buildFormState(initial), ...draft.data };
+    setForm(mergedData);
     setRestoredDraft(true);
     if (draft.resume && !hasResumedRef.current) {
       hasResumedRef.current = true;
       // Clear the resume flag right away so a retry that fails again for a
       // real reason (still-invalid data, etc.) doesn't loop forever.
-      saveDraft(draftKey, draft.data, { resume: false });
+      saveDraft(draftKey, mergedData, { resume: false });
       setResuming(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
