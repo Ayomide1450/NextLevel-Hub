@@ -191,16 +191,18 @@ export default auth(async (req) => {
   // one host class that isn't a "domain" Vercel's dashboard redirect
   // setting can cover.
   //
-  // Deliberately gated on "not preview" rather than "is production" —
-  // an earlier version checked `VERCEL_ENV === "production"` and it never
-  // fired on a real production deployment (confirmed live), most likely
-  // because this project doesn't expose VERCEL_ENV as reliably as assumed.
-  // Checking "!== preview" instead means this still correctly skips real
-  // preview/branch deployments (which are legitimately only reachable via
-  // their own *.vercel.app host, gated by the existing VERCEL_BRANCH_URL
-  // check above) while no longer depending on VERCEL_ENV resolving to the
-  // exact literal string "production" to actually do its job.
-  if (req.nextUrl.hostname.endsWith(".vercel.app") && process.env.VERCEL_ENV !== "preview") {
+  // Real root cause of two earlier failed attempts here (confirmed via a
+  // temporary debug header, then removed): req.nextUrl.hostname is
+  // normalized by Vercel/Next.js to the project's primary configured
+  // domain regardless of which actual domain the request came in on — it
+  // reported "nextlevelhub.xyz" even for a request that actually hit
+  // next-level-hub-orpin.vercel.app. The real incoming host only ever
+  // lives in the Host header itself, not req.nextUrl. That same debug
+  // header also confirmed process.env.VERCEL_ENV WAS reporting
+  // "production" correctly the whole time — the env check was never the
+  // problem, so it's restored here rather than dropped.
+  const requestHost = req.headers.get("host") || "";
+  if (process.env.VERCEL_ENV === "production" && requestHost.endsWith(".vercel.app")) {
     const canonicalUrl = new URL(pathname + req.nextUrl.search, "https://www.nextlevelhub.xyz");
     const response = NextResponse.redirect(canonicalUrl, 301);
     response.headers.set("Content-Security-Policy", cspHeader);
@@ -268,12 +270,6 @@ export default auth(async (req) => {
 
   function withDeviceCookie(response: NextResponse) {
     response.headers.set("Content-Security-Policy", cspHeader);
-    // TEMP DIAGNOSTIC — remove once the *.vercel.app redirect (above) is
-    // confirmed working live. Two prior attempts at that redirect deployed
-    // successfully but didn't fire on next-level-hub-orpin.vercel.app, so
-    // surfacing the actual runtime values instead of guessing further.
-    response.headers.set("x-debug-hostname", req.nextUrl.hostname);
-    response.headers.set("x-debug-vercel-env", String(process.env.VERCEL_ENV));
     // See the markdown-negotiation block above — this same helper wraps
     // both the markdown branch's response AND every normal HTML response
     // for a markdown-eligible path, so setting Vary here (rather than only
