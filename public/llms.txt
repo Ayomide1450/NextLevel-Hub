@@ -1,19 +1,29 @@
 # NextLevel Hub
 
-> A career/opportunity platform: discover, prepare for, and apply to scholarships, jobs, internships, grants, and fellowships. Free to browse; an account is required to save opportunities, apply, or use AI tools (resume review, cover letter drafting, AI coach).
+> A career/opportunity platform: discover, prepare for, and apply to scholarships, jobs, internships, grants, and fellowships. Free to browse; an account is required to save opportunities, apply, or use AI tools (resume review, cover letter drafting, AI coach, mock interview).
 
-NextLevel Hub aggregates real, currently-open opportunities from verified sources (crawled and AI-extracted), each with eligibility, required documents, how-to-apply steps, and a deadline. Listings are plain HTML pages, one per opportunity, each carrying schema.org JSON-LD (`JobPosting` for jobs/internships, `Article` otherwise) — parse that instead of scraping the rendered layout.
+NextLevel Hub combines opportunity discovery with the AI tools it takes to actually win one. Opportunities are scattered across hundreds of individual organization websites — NextLevel Hub aggregates real, currently-open listings from verified sources (crawled and AI-extracted, plus admin/recruiter-submitted), each with eligibility, required documents, how-to-apply steps, and a deadline, so they're searchable and comparable in one place. The product is built around a four-step workflow: **Discover** (AI-matched opportunities based on a user's profile) → **Prepare** (resume scoring/feedback, AI-generated cover letters) → **Apply** (always on the opportunity's own official site — NextLevel Hub never intercepts or gatekeeps an application) → **Arrive** (tracking every application's status from interest through offer).
+
+## Content categories
+
+Opportunities are one of: Scholarship, Remote Job, Job, Internship, Grant, Fellowship, Competition, Conference, Free Training, Paid Training, United Nations program, or Leadership Program. Each listing carries structured fields beyond free text: a destination country (where the opportunity is based/hosted), an optional list of eligible countries (which nationalities/residencies may apply, when the source specifies it), funding type, a structured salary range where applicable, required skills/tags, and an application method (external — apply on the official site — or internal, on NextLevel Hub itself).
 
 ## Key pages
 
 - [Browse opportunities](/opportunities): full, filterable listing of every currently open opportunity — the canonical index for this site's content.
-- [Opportunity detail pages](/opportunities/): one per listing, at `/opportunities/{id}`; full text of eligibility, required documents, how-to-apply, and benefits.
-- [Sitemap](/sitemap.xml): complete, machine-readable list of every public URL on this site, updated on every deploy.
-- [About](/about): what this platform is and who runs it.
+- [Opportunity detail pages](/opportunities/): one per listing, at `/opportunities/{id}`; full text of eligibility, required documents, how-to-apply steps, and benefits, plus `JobPosting`/`Article` JSON-LD (see below).
+- [How it works](/how-it-works): the Discover → Prepare → Apply → Arrive workflow explained.
+- [About](/about): what this platform is, who it's for, and why it exists.
+- [Pricing](/pricing): free vs. paid tier details.
+- [For Recruiters](/for-recruiters): the employer/recruiter-facing side of the platform (posting jobs, reviewing applicants) — a separate product surface from the candidate-facing opportunity discovery described above.
+- [Contact](/contact) / [Careers](/careers): standard company pages.
+- [RSS feed](/feed.xml): the 100 most recently published opportunities, for anything that prefers polling a feed over re-crawling the listing page.
+- [Sitemap](/sitemap.xml): machine-readable list of every public URL on this site, regenerated on every deploy.
 
 ## Notes for automated access
 
 - `/robots.txt` disallows `/app/`, `/admin/`, `/recruiter/`, `/api/`, and `/interview/` — those are authenticated product surfaces, not content, and are correctly excluded from crawling/indexing.
-- Opportunity data changes frequently (deadlines pass, new listings are added) — prefer fetching fresh rather than caching content from this site for more than a few hours.
-- There is no public read API. Structured data is only exposed via the JSON-LD embedded in each opportunity detail page and via `/sitemap.xml`.
+- Opportunity data changes frequently (deadlines pass, new listings are added continuously) — prefer fetching fresh rather than caching content from this site for more than a few hours. A listing's `deadline` field is the authoritative signal for whether it's still open; don't assume a URL that was open last time still is.
+- There is no public read API. Structured data is exposed two ways: schema.org JSON-LD embedded in each opportunity detail page (`JobPosting` for jobs/internships/remote jobs, `Article` for everything else — parse that instead of scraping the rendered layout), and the plain XML list at `/sitemap.xml`.
 - Markdown content negotiation is supported on `/`, `/about`, `/opportunities`, and every `/opportunities/{id}` — send `Accept: text/markdown` and get back a `text/markdown; charset=utf-8` document at the same URL instead of the rendered HTML page (responses vary on `Accept`, so cache correctly). Any other path ignores that header and serves its normal HTML.
+- Any specific opportunity counts, "X live opportunities"-style figures, or growth numbers seen in marketing copy elsewhere on this site should be treated as illustrative, not authoritative — the real, current count is whatever `/sitemap.xml` or `/opportunities` actually lists at fetch time.
