@@ -178,9 +178,9 @@ export default auth(async (req) => {
     return response;
   }
 
-  // Production requests reaching Vercel's own auto-generated deployment
-  // hostname (*.vercel.app) instead of the real custom domain — this
-  // happens whenever anything (a stray link, a crawler that discovered the
+  // Requests reaching Vercel's own auto-generated deployment hostname
+  // (*.vercel.app) instead of the real custom domain — this happens
+  // whenever anything (a stray link, a crawler that discovered the
   // deployment URL directly, an old bookmark) hits the app at that host.
   // Vercel serves identical 200 content there with no redirect/noindex of
   // its own, which both dilutes SEO signal (Google can index the same page
@@ -189,13 +189,18 @@ export default auth(async (req) => {
   // it onto the canonical domain — same intent as the apex→www redirect
   // already configured at the Vercel-domain level (Round 30), just for the
   // one host class that isn't a "domain" Vercel's dashboard redirect
-  // setting can cover. Scoped to production only so preview/branch
-  // deployments (which are legitimately only reachable via their own
-  // *.vercel.app host) are untouched.
-  if (
-    process.env.VERCEL_ENV === "production" &&
-    req.nextUrl.hostname.endsWith(".vercel.app")
-  ) {
+  // setting can cover.
+  //
+  // Deliberately gated on "not preview" rather than "is production" —
+  // an earlier version checked `VERCEL_ENV === "production"` and it never
+  // fired on a real production deployment (confirmed live), most likely
+  // because this project doesn't expose VERCEL_ENV as reliably as assumed.
+  // Checking "!== preview" instead means this still correctly skips real
+  // preview/branch deployments (which are legitimately only reachable via
+  // their own *.vercel.app host, gated by the existing VERCEL_BRANCH_URL
+  // check above) while no longer depending on VERCEL_ENV resolving to the
+  // exact literal string "production" to actually do its job.
+  if (req.nextUrl.hostname.endsWith(".vercel.app") && process.env.VERCEL_ENV !== "preview") {
     const canonicalUrl = new URL(pathname + req.nextUrl.search, "https://www.nextlevelhub.xyz");
     const response = NextResponse.redirect(canonicalUrl, 301);
     response.headers.set("Content-Security-Policy", cspHeader);
