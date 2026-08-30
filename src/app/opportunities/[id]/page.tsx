@@ -295,14 +295,6 @@ export default async function PublicOpportunityDetailPage({ params }: { params: 
               <ShareButton opportunityId={opportunity.id} title={opportunity.title} />
               <ReportOpportunityButton opportunityId={opportunity.id} />
             </StaggerItem>
-            {opportunity.sourceUrl && (
-              <StaggerItem className="text-[12.5px] text-ink/45">
-                Source:{" "}
-                <a href={opportunity.sourceUrl} target="_blank" rel="noreferrer" className="text-ink/60 hover:text-teal underline">
-                  {opportunity.sourceName || opportunity.sourceUrl}
-                </a>
-              </StaggerItem>
-            )}
           </Stagger>
 
           <div>

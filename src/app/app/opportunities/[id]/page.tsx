@@ -221,14 +221,6 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
             <ReportOpportunityButton opportunityId={opportunity.id} />
           </div>
 
-          {opportunity.sourceUrl && (
-            <p className="text-[12.5px] text-ink/45">
-              Source:{" "}
-              <a href={opportunity.sourceUrl} target="_blank" rel="noreferrer" className="text-ink/60 hover:text-teal underline">
-                {opportunity.sourceName || opportunity.sourceUrl}
-              </a>
-            </p>
-          )}
         </div>
 
         <div>
