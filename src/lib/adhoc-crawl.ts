@@ -112,7 +112,7 @@ export async function crawlAndExtractUrl(url: string): Promise<AdhocCrawlResult>
 
   const rawResult = await prisma.rawCrawlResult.create({
     data: {
-      sourceName: `Ad-hoc: ${parsedUrl.hostname}`,
+      sourceName: parsedUrl.hostname,
       sourceUrl: url,
       markdown,
       contentHash,

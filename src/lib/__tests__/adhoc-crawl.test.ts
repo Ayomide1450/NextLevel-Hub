@@ -83,7 +83,7 @@ describe("crawlAndExtractUrl", () => {
 
   it("on success: converts HTML to markdown, stores a RawCrawlResult, runs extraction, and logs a CrawlRun", async () => {
     mockFetchOnce({ body: "<html><body><h1>Scholarship</h1><p>Apply <a href='https://x.com/apply'>here</a>.</p></body></html>" });
-    mockedCreate.mockResolvedValue({ id: "raw-1", sourceUrl: "https://example.com/listing", sourceName: "Ad-hoc: example.com", markdown: "# Scholarship\n\nApply [here](https://x.com/apply).", contentHash: "hash" });
+    mockedCreate.mockResolvedValue({ id: "raw-1", sourceUrl: "https://example.com/listing", sourceName: "example.com", markdown: "# Scholarship\n\nApply [here](https://x.com/apply).", contentHash: "hash" });
     mockedRunCreate.mockResolvedValue({});
 
     const result = await crawlAndExtractUrl("https://example.com/listing");
@@ -93,7 +93,7 @@ describe("crawlAndExtractUrl", () => {
       expect.objectContaining({
         data: expect.objectContaining({
           sourceUrl: "https://example.com/listing",
-          sourceName: "Ad-hoc: example.com",
+          sourceName: "example.com",
           sourceId: null,
           markdown: expect.stringContaining("Scholarship"),
         }),
@@ -121,7 +121,7 @@ describe("crawlAndExtractUrl", () => {
         <p>Apply via the official <a href="https://example.com/apply">application form</a> before the deadline.</p>
       </article>`;
     mockFetchOnce({ body: `<html><body>${megaMenu}${article}</body></html>` });
-    mockedCreate.mockResolvedValue({ id: "raw-2", sourceUrl: "https://example.com/listing", sourceName: "Ad-hoc: example.com", markdown: "irrelevant", contentHash: "hash" });
+    mockedCreate.mockResolvedValue({ id: "raw-2", sourceUrl: "https://example.com/listing", sourceName: "example.com", markdown: "irrelevant", contentHash: "hash" });
     mockedRunCreate.mockResolvedValue({});
 
     const result = await crawlAndExtractUrl("https://example.com/listing");
