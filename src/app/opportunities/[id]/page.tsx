@@ -122,7 +122,7 @@ export default async function PublicOpportunityDetailPage({ params }: { params: 
             <div className="text-ink/65 text-[14.5px] mb-6 break-words">{opportunity.organization}</div>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-5 border-t border-dashed border-line-2">
               {[
-                { label: "Gate (Country)", value: opportunity.country || (opportunity.remote ? "Remote" : "—") },
+                { label: "Gate (Country)", value: opportunity.destinationCountry || (opportunity.remote ? "Remote" : "—") },
                 { label: "Class (Funding)", value: formatSalaryRange(opportunity) || opportunity.funding || "—" },
                 { label: "Boarding (Deadline)", value: formatDate(opportunity.deadline) },
                 { label: "Status", value: isClosed ? "Closed" : "Open" },
@@ -177,7 +177,7 @@ export default async function PublicOpportunityDetailPage({ params }: { params: 
               />
             </StaggerItem>
 
-            {opportunity.eligibility && (
+            {(opportunity.eligibility || opportunity.eligibleCountries.length > 0) && (
               <StaggerItem className="bg-white border border-line rounded-2xl p-6">
                 <div className="flex items-center gap-2.5 mb-3.5">
                   <span className="w-8 h-8 rounded-lg bg-teal/10 flex items-center justify-center flex-shrink-0">
@@ -185,10 +185,19 @@ export default async function PublicOpportunityDetailPage({ params }: { params: 
                   </span>
                   <h2 className="text-[15px] font-semibold text-ink">Who can apply</h2>
                 </div>
-                <div
-                  className="text-[14.5px] text-ink/70 leading-[1.85] [&_strong]:text-ink [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1 [&_p]:mb-3.5"
-                  dangerouslySetInnerHTML={{ __html: renderSimpleMarkdown(opportunity.eligibility) }}
-                />
+                {opportunity.eligibility && (
+                  <div
+                    className="text-[14.5px] text-ink/70 leading-[1.85] [&_strong]:text-ink [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1 [&_p]:mb-3.5"
+                    dangerouslySetInnerHTML={{ __html: renderSimpleMarkdown(opportunity.eligibility) }}
+                  />
+                )}
+                {opportunity.eligibleCountries.length > 0 && (
+                  <div className="mt-3.5 pt-3.5 border-t border-line flex flex-wrap gap-1.5">
+                    {opportunity.eligibleCountries.map((c) => (
+                      <span key={c} className="text-[12px] font-medium bg-teal/10 text-teal px-2.5 py-1 rounded-full">{c}</span>
+                    ))}
+                  </div>
+                )}
               </StaggerItem>
             )}
 

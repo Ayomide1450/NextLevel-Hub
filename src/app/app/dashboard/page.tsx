@@ -102,7 +102,7 @@ export default async function DashboardPage() {
     return {
       id: o.id,
       dest: o.title,
-      org: `${o.organization}${o.country ? ` · ${o.country}` : o.remote ? " · Remote" : ""}`,
+      org: `${o.organization}${o.destinationCountry ? ` · ${o.destinationCountry}` : o.remote ? " · Remote" : ""}`,
       type: o.category.replace("_", " "),
       closes: days === null ? "No deadline" : `${days} days`,
       status: (days !== null && days <= 5 ? "final" : "boarding") as "final" | "boarding",

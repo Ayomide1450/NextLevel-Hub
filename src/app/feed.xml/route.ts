@@ -44,7 +44,7 @@ export async function GET() {
       organization: true,
       description: true,
       category: true,
-      country: true,
+      destinationCountry: true,
       remote: true,
       createdAt: true,
     },
@@ -55,7 +55,7 @@ export async function GET() {
   const items = opportunities
     .map((o) => {
       const url = `${APP_URL}/opportunities/${o.id}`;
-      const location = o.remote ? "Remote" : o.country || "Location varies";
+      const location = o.remote ? "Remote" : o.destinationCountry || "Location varies";
       return `    <item>
       <title>${escapeXml(o.title)} — ${escapeXml(o.organization)}</title>
       <link>${escapeXml(url)}</link>

@@ -84,7 +84,7 @@ export default async function PublicOpportunitiesPage() {
                   </div>
                   <div className="p-5">
                     <h3 className="text-base font-semibold text-ink mb-1.5">{o.title}</h3>
-                    <div className="text-[12.5px] text-ink/65 mb-3">{o.organization}{o.country ? ` · ${o.country}` : ""}</div>
+                    <div className="text-[12.5px] text-ink/65 mb-3">{o.organization}{o.destinationCountry ? ` · ${o.destinationCountry}` : ""}</div>
                     <div className="flex items-center justify-between gap-2">
                       {salaryDisplay && <span className="font-mono text-[11px] font-semibold px-2.5 py-1 rounded-md bg-muted text-ink/65 truncate">{salaryDisplay}</span>}
                       <span className="font-mono text-xs text-ink/65 ml-auto whitespace-nowrap">{o.deadline ? `Closes in ${closesLabel(o.deadline)}` : "No deadline"}</span>

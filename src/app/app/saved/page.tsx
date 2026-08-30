@@ -49,7 +49,7 @@ export default async function SavedOpportunitiesPage() {
               { label: categoryLabels[s.opportunity.category] ?? s.opportunity.category, tone: "teal" as const },
             ]}
             closes={formatDate(s.opportunity.deadline)}
-            route={s.opportunity.remote ? "ANY → RMT" : s.opportunity.country?.slice(0, 3).toUpperCase() || "—"}
+            route={s.opportunity.remote ? "ANY → RMT" : s.opportunity.destinationCountry?.slice(0, 3).toUpperCase() || "—"}
             savedDefault={true}
           />
           );
