@@ -20,6 +20,7 @@ const STATUS_STYLES: Record<"boarding" | "open" | "final", { label: string; badg
 export const metadata: Metadata = {
   title: "Browse Opportunities — Scholarships, Jobs, Grants & Fellowships | NextLevel Hub",
   description: "Find open scholarships, remote jobs, internships, grants, and fellowships — updated daily. Nigeria-first, open to the world.",
+  alternates: { canonical: "/opportunities" },
 };
 
 export default async function PublicOpportunitiesPage() {

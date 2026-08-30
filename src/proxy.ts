@@ -178,6 +178,30 @@ export default auth(async (req) => {
     return response;
   }
 
+  // Production requests reaching Vercel's own auto-generated deployment
+  // hostname (*.vercel.app) instead of the real custom domain — this
+  // happens whenever anything (a stray link, a crawler that discovered the
+  // deployment URL directly, an old bookmark) hits the app at that host.
+  // Vercel serves identical 200 content there with no redirect/noindex of
+  // its own, which both dilutes SEO signal (Google can index the same page
+  // at two different URLs) and means the *.vercel.app host was the one
+  // actually showing up in search instead of the real domain. 301-redirect
+  // it onto the canonical domain — same intent as the apex→www redirect
+  // already configured at the Vercel-domain level (Round 30), just for the
+  // one host class that isn't a "domain" Vercel's dashboard redirect
+  // setting can cover. Scoped to production only so preview/branch
+  // deployments (which are legitimately only reachable via their own
+  // *.vercel.app host) are untouched.
+  if (
+    process.env.VERCEL_ENV === "production" &&
+    req.nextUrl.hostname.endsWith(".vercel.app")
+  ) {
+    const canonicalUrl = new URL(pathname + req.nextUrl.search, "https://www.nextlevelhub.xyz");
+    const response = NextResponse.redirect(canonicalUrl, 301);
+    response.headers.set("Content-Security-Policy", cspHeader);
+    return response;
+  }
+
   // Maintenance mode — checked first, before anything else. Toggled from
   // /admin/settings (see src/lib/site-config.ts), which writes to Postgres
   // and mirrors the flag into Redis for this Edge-runtime read — no
