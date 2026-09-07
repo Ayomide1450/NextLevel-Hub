@@ -34,8 +34,16 @@ jobs:
     timeout-minutes: 15
     environment: production-db # reuses the same PROD_DIRECT_URL secret prod-schema-push.yml uses, no new secret needed
     steps:
-      - name: Install postgresql-client
-        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      # Ubuntu's default apt package lags behind Supabase's server version
+      # (currently Postgres 17), and pg_dump refuses to run against a newer
+      # server than itself ("aborting because of server version mismatch").
+      # Pull client tools straight from the official PGDG apt repo instead,
+      # pinned to major version 17 so this can't silently drift stale again.
+      - name: Install postgresql-client-17
+        run: |
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
 
       # PROD_DIRECT_URL: Supabase's Session pooler (port 5432), the same
       # non-transaction-pooled connection prod-schema-push.yml uses for DDL.
