@@ -3,6 +3,10 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedAdmin } from "@/lib/admin-session";
 import { logAdminAction } from "@/lib/admin-audit";
+import { sendEmail } from "@/lib/email";
+import { escapeHtml } from "@/lib/html-escape";
+
+const APP_URL = process.env.NEXTAUTH_URL || "http://localhost:3000";
 
 // GET /api/admin/admins — list all admin accounts (MASTER only)
 export async function GET() {
@@ -50,6 +54,23 @@ export async function POST(request: Request) {
     targetId: created.id,
     details: `${created.email} as ${role}`,
   });
+
+  // Deliberately does NOT include the password — sending a plaintext
+  // credential by email is a real security anti-pattern (mail is often
+  // unencrypted in transit/at rest, forwarded, or archived). The creating
+  // admin still has to hand over the password out-of-band; this just
+  // confirms the account exists and gives the new admin a real, visible
+  // "your account was just created" signal, plus a place to set their own
+  // password once they're in (see /admin/profile's Change Password card).
+  sendEmail(
+    created.email,
+    "Your NextLevel Hub admin account was created",
+    `<p>Hi ${escapeHtml(created.name)},</p>
+     <p>An admin account was just created for you on NextLevel Hub as a <strong>${escapeHtml(role)}</strong>.</p>
+     <p>Sign in at <a href="${APP_URL}/admin/login">${APP_URL}/admin/login</a> using the credentials
+     ${escapeHtml(admin.name)} gave you, then update your password from your profile page once you're in.</p>
+     <p>If you weren't expecting this, contact ${escapeHtml(admin.name)} or another Master Admin.</p>`
+  ).catch(() => {}); // best-effort — account creation itself already succeeded regardless
 
   return NextResponse.json({ admin: created }, { status: 201 });
 }
