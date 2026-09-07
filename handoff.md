@@ -3,6 +3,58 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 38: nightly db-backup was silently broken 3+ nights (Postgres 17 vs pg_dump 16) — fixed and live-verified; project health check clean; admins can now change their own password + new-admin-creation notification email
+
+**Nightly database backup was failing every single night** (confirmed via `gh run list` — Sept 5/6/7 all
+`failure`, ~20-30s runs, long enough to actually run, not a quota block). Root cause: Supabase's server is
+on Postgres **17.6**; the workflow installed Ubuntu's default `postgresql-client` (16.x) — `pg_dump`
+refuses to run against a newer server than itself. CLAUDE.md/the workflow's own comment already flags this
+daily `pg_dump` artifact as the *only* backup mechanism on Supabase's free tier — this meant **zero working
+backups for 3+ nights** until fixed. First fix attempt (installing `postgresql-client-17` from the official
+PGDG apt repo) merged (PR #102) but a manual `workflow_dispatch` verification run **still failed** — turned
+out `ubuntu-latest` ships an older client preinstalled, and adding v17 alongside it doesn't repoint the
+unversioned `/usr/bin/pg_dump` PATH symlink. Second fix (PR #103, same round): call
+`/usr/lib/postgresql/17/bin/pg_dump` explicitly. **Manually triggered a third run after that and it
+actually succeeded** — confirmed live, not just "should work now."
+
+**GitHub Actions minutes — confirmed fine, not the emergency earlier rounds (28/29) suggested.** Computed
+real month-to-date usage from `gh run list` timestamps (Sept, 7 days in): **8.4 minutes used, ~0.4% of the
+2000/month cap**, projecting to ~36 min/month if nothing else runs. `build-check.yml` (the heaviest
+workflow) hadn't run at all this month — no pushes yet. The old exhaustion was a since-fixed unscoped
+`push:` trigger (Round 28); nothing is currently eating quota. Also had to `gh auth switch` between three
+linked GitHub accounts this round (`veriscatech-pixel`/`Ayomide1450`/`Ayomide12`) to find one with real repo
+access, and separately walk the user through a `gh auth refresh -s workflow` device-code approval to get
+`workflow` scope onto their own git push credential — `.github/workflows/*.yml` changes need that scope
+specifically and none of the three accounts had both repo access and it by default.
+
+**Full project health check, all clean**: `tsc --noEmit` clean, lint 0 errors/32 pre-existing warnings,
+**311/311 tests passing**, and pulled real production error data via the `one-time-summarize-errors.yml`
+workflow (this sandbox still can't reach prod's `DATABASE_URL` directly) — last 7 days show nothing new or
+actionable: 24 legitimate `admin-login: SUCCESS` audit rows (not errors), 1 already-diagnosed PostHog CSP
+eval-probe (Round 27), 1 already-diagnosed transient Redis blip (Round 26). Nothing to chase.
+
+**Admin password gap, found via a user question ("when I add an admin... where they able to change their
+password") — confirmed there was genuinely no way**, short of a Master Admin editing `passwordHash` in
+Prisma Studio by hand. Shipped, pushed to `dev` (`6e73d45`), **not yet merged to `main`** — new UI/feature
+work, holding per this repo's usual pattern:
+- New `ChangePasswordCard` on `/admin/profile` (`POST /api/admin/profile/change-password`) — requires
+  current password (same reasoning as the customer reset-confirm flow: a left-unlocked laptop with an
+  active session shouldn't be enough to silently take over the account), same password-strength rules as
+  signup, blocks reusing the identical password, rate-limited (10/15min), audit-logged
+  (`SELF_CHANGE_PASSWORD`), best-effort change-notification email that never blocks the actual change on
+  send failure.
+- `POST /api/admin/admins` (new-admin creation) now sends a real notification email — previously sent
+  **nothing at all**, confirmed by reading the route. Deliberately does NOT include the password itself
+  (plaintext-credential email is its own security anti-pattern) — the creating admin still hands over
+  credentials out-of-band; the email just confirms the account exists and points the new admin at the new
+  Change Password card.
+- 8 new tests on the change-password route (auth, rate-limit, weak password, wrong current password,
+  same-password-reuse block, success + audit log, success even when the notification email itself fails).
+- **Still true, not addressed this round**: no session-invalidation mechanism exists for `AdminUser` at all
+  (no `sessionVersion` field, unlike `User`) — a password change doesn't force-logout other active admin
+  sessions. Not fixed here; flagged for whoever picks this up next if it matters (the customer-side
+  `sessionVersion` pattern in `reset-password/route.ts` is the model to copy if so).
+
 ## Round 37, part 5: embedding timeouts confirmed recurring (fixed for real) + homepage stats investigated + nightly crawler & AI Suggestions page removed
 
 **Embeddings, round 2**: user reported still seeing the alert after Round 37 part 3's logging fix. Pulled
