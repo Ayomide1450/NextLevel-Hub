@@ -57,7 +57,11 @@ jobs:
           set -euo pipefail
           DATE=$(date -u +%Y-%m-%d)
           echo "BACKUP_DATE=$DATE" >> "$GITHUB_ENV"
-          pg_dump "$PROD_DIRECT_URL" --no-owner --no-privileges | gzip > "db-backup-$DATE.sql.gz"
+          # Not plain `pg_dump`: ubuntu-latest ships an older postgresql-client
+          # preinstalled, and installing v17 alongside it doesn't repoint the
+          # unversioned PATH symlink — it stays on the old one unless called
+          # by its versioned path explicitly.
+          /usr/lib/postgresql/17/bin/pg_dump "$PROD_DIRECT_URL" --no-owner --no-privileges | gzip > "db-backup-$DATE.sql.gz"
 
       - name: Upload backup artifact
         uses: actions/upload-artifact@v4
