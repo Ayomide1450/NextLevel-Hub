@@ -27,9 +27,14 @@ export async function computeHomepageStats(): Promise<HomepageStats> {
   // Total is just the sum of the per-category counts above — same
   // activeFilter, so this avoids a separate opportunity.count() query entirely.
   const total = categoryGroups.reduce((sum, g) => sum + g._count, 0);
+  // Same activeFilter as the category/total counts above (PUBLISHED and not yet expired) — this used
+  // to be PUBLISHED-only, which pulled in expired listings the other three homepage stats already
+  // exclude, so "Countries Covered" quietly counted a bigger, inconsistent population than
+  // "Opportunities Tracked" sat right next to on the page.
   const countryRows = await prisma.$queryRaw<{ country: string }[]>`
     SELECT DISTINCT country FROM "Opportunity"
-    WHERE status = 'PUBLISHED' AND country IS NOT NULL AND TRIM(country) != ''
+    WHERE status = 'PUBLISHED' AND (deadline IS NULL OR deadline >= NOW())
+      AND country IS NOT NULL AND TRIM(country) != ''
   `;
   const applicationsTracked = await prisma.application.count();
 
