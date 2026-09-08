@@ -3,6 +3,40 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 39: removed the public homepage's "Applications Tracked" stat; found and fixed the real cause of Vercel's Function Storage cap (10GB) being maxed out
+
+**Removed "APPLICATIONS TRACKED" from the public homepage's stat strip** (`src/app/page.tsx`) at the
+user's request — a low, not-very-meaningful number sitting next to Opportunities Tracked / Countries
+Covered / AI Resume Review. Deleted the `applicationsTracked` field/query from `computeHomepageStats()`
+(`src/lib/homepage-stats.ts`) and updated its test rather than leaving dead code. The admin dashboard's
+own separate "Applications tracked" stat card is untouched. (Note: this was *not* the customer dashboard's
+"Application pipeline"/"Upcoming deadlines" widgets at `/app/dashboard` — asked the user to disambiguate
+first via AskUserQuestion, since "home page application tracker" could have meant either; turned out to
+mean this homepage stat.)
+
+**Found the real cause of the user-reported "Function Storage 100% of 10GB" Vercel alert.**
+`next.config.js`'s `outputFileTracingIncludes` (added to force sharp's native `.so` bindings into the
+deployed bundle — see the surrounding comment for why that force-include exists at all, that part's still
+correct and necessary) was keyed on `"/**"` — every single route, not just the ones that use sharp. That
+duplicated the ~28MB `@img/sharp-*` native-binary directory into all 180+ API route bundles (most of which
+import `src/lib/supabase.ts` for unrelated storage helpers, or don't import it at all, since sharp is only
+actually invoked by `rehostExternalOpportunityImage`/`generateOpportunityImage`/`uploadAvatar`/
+`uploadTeamChatFile`/`uploadContactAttachment`). 180 routes × 28MB is on its own most of the 10GB cap,
+without counting deployment retention multiplying it further. Fixed by scoping the include to just the 11
+route paths that actually call one of those five functions (grepped for each call site to confirm, not
+guessed). `next.config.js` loads and evaluates cleanly (`node -e "require('./next.config.js')"`); a full
+local `npm run build` got through bundling successfully and failed only at `/sitemap.xml` prerendering on
+a pre-existing, unrelated local `DATABASE_URL` connectivity issue (not caused by this change) — typecheck
+and lint (0 errors, 32 pre-existing warnings) both clean. Pushed to `dev`, not yet verified live against
+the actual Vercel Function Storage number — **next session should check the Vercel dashboard after this
+deploys** to confirm the usage number actually drops and the alert clears.
+
+**Also worth knowing**: "Vercel Function Storage" is the total size of all deployed serverless function
+bundles across retained deployments, not a database/blob storage number — so this was a bundling-config
+problem, not a data-volume one. If the number is still high after this fix rolls out, the next suspect
+would be deployment retention (how many old deployments Vercel is keeping) rather than another
+bundling leak.
+
 ## Round 38: nightly db-backup was silently broken 3+ nights (Postgres 17 vs pg_dump 16) — fixed and live-verified; project health check clean; admins can now change their own password + new-admin-creation notification email
 
 **Nightly database backup was failing every single night** (confirmed via `gh run list` — Sept 5/6/7 all

@@ -8,7 +8,6 @@ const NON_COUNTRY_PATTERN = /^(all countries|worldwide|world\s*wide|any\s*countr
 export type HomepageStats = {
   totalOpportunities: number;
   countriesCovered: number;
-  applicationsTracked: number;
   categoryCounts: Partial<Record<string, number>>;
 };
 
@@ -36,8 +35,6 @@ export async function computeHomepageStats(): Promise<HomepageStats> {
     WHERE status = 'PUBLISHED' AND (deadline IS NULL OR deadline >= NOW())
       AND country IS NOT NULL AND TRIM(country) != ''
   `;
-  const applicationsTracked = await prisma.application.count();
-
   const countrySet = new Set<string>();
   for (const { country } of countryRows) {
     const trimmed = country.trim();
@@ -48,7 +45,6 @@ export async function computeHomepageStats(): Promise<HomepageStats> {
   return {
     totalOpportunities: total,
     countriesCovered: countrySet.size,
-    applicationsTracked,
     categoryCounts: Object.fromEntries(categoryGroups.map((g) => [g.category, g._count])),
   };
 }

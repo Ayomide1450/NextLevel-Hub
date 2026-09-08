@@ -112,7 +112,6 @@ export default async function LandingPage() {
     { value: roundedCount(homepageStats.totalOpportunities), label: "OPPORTUNITIES TRACKED" },
     { value: String(homepageStats.countriesCovered), label: "COUNTRIES COVERED" },
     { value: "<15s", label: "AI RESUME REVIEW" },
-    { value: roundedCount(homepageStats.applicationsTracked), label: "APPLICATIONS TRACKED" },
   ];
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
