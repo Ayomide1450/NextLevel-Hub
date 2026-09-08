@@ -1,5 +1,12 @@
 const { withSentryConfig } = require("@sentry/nextjs");
 
+const SHARP_NATIVE_GLOBS = [
+  "./node_modules/@img/sharp-linux-x64/**",
+  "./node_modules/@img/sharp-libvips-linux-x64/**",
+  "./node_modules/@img/sharp-linuxmusl-x64/**",
+  "./node_modules/@img/sharp-libvips-linuxmusl-x64/**",
+];
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   // NOTE: jsdom was tried here for src/lib/adhoc-crawl.ts's Readability-based
@@ -29,15 +36,31 @@ const nextConfig = {
   // /api/admin/opportunities even after the serverExternalPackages change
   // deployed. outputFileTracingIncludes force-includes the actual native
   // binary directories (glibc + musl, since Vercel's runtime image can
-  // vary) into every route's bundle so the file is physically present at
-  // runtime regardless of what tracing inferred.
+  // vary) so the file is physically present at runtime regardless of what
+  // tracing inferred.
+  //
+  // Scoped to only the routes that actually call a sharp-touching
+  // src/lib/supabase.ts function (rehostExternalOpportunityImage,
+  // generateOpportunityImage, uploadAvatar, uploadTeamChatFile,
+  // uploadContactAttachment) — NOT "/**". A blanket "/**" here was
+  // duplicating this ~28MB @img directory into all 180+ API route bundles
+  // (most of which import src/lib/supabase.ts for unrelated storage
+  // helpers, or don't import it at all), which is what actually blew
+  // through Vercel's Function Storage cap — not the app's real image
+  // volume. Add a new pattern here if a future route starts calling one of
+  // those functions.
   outputFileTracingIncludes: {
-    "/**": [
-      "./node_modules/@img/sharp-linux-x64/**",
-      "./node_modules/@img/sharp-libvips-linux-x64/**",
-      "./node_modules/@img/sharp-linuxmusl-x64/**",
-      "./node_modules/@img/sharp-libvips-linuxmusl-x64/**",
-    ],
+    "/api/opportunities/[id]": SHARP_NATIVE_GLOBS,
+    "/api/recruiter/opportunities": SHARP_NATIVE_GLOBS,
+    "/api/recruiter/opportunities/[id]": SHARP_NATIVE_GLOBS,
+    "/api/admin/opportunities": SHARP_NATIVE_GLOBS,
+    "/api/admin/generate-opportunity-image": SHARP_NATIVE_GLOBS,
+    "/api/admin/channels/[id]/attachments": SHARP_NATIVE_GLOBS,
+    "/api/admin/tasks/[id]/attachments": SHARP_NATIVE_GLOBS,
+    "/api/profile/avatar": SHARP_NATIVE_GLOBS,
+    "/api/admin/profile/avatar": SHARP_NATIVE_GLOBS,
+    "/api/contact": SHARP_NATIVE_GLOBS,
+    "/api/cron/synthetic-checks": SHARP_NATIVE_GLOBS,
   },
   images: {
     // Scoped to just our own storage. Admin/recruiter-pasted opportunity
