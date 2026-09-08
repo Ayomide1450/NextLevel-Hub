@@ -2,12 +2,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mockGroupBy = vi.fn();
 const mockQueryRaw = vi.fn();
-const mockApplicationCount = vi.fn();
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     opportunity: { groupBy: (...args: unknown[]) => mockGroupBy(...args) },
-    application: { count: (...args: unknown[]) => mockApplicationCount(...args) },
     $queryRaw: (...args: unknown[]) => mockQueryRaw(...args),
   },
 }));
@@ -18,13 +16,11 @@ describe("computeHomepageStats", () => {
   beforeEach(() => {
     mockGroupBy.mockReset();
     mockQueryRaw.mockReset();
-    mockApplicationCount.mockReset();
   });
 
   it("passes the same active (PUBLISHED, not-expired) filter to the category groupBy and the country query", async () => {
     mockGroupBy.mockResolvedValue([{ category: "SCHOLARSHIP", _count: 5 }]);
     mockQueryRaw.mockResolvedValue([{ country: "Nigeria" }]);
-    mockApplicationCount.mockResolvedValue(0);
 
     await computeHomepageStats();
 
@@ -50,7 +46,6 @@ describe("computeHomepageStats", () => {
       { country: "Pan-Africa" },
       { country: "Ghana" },
     ]);
-    mockApplicationCount.mockResolvedValue(0);
 
     const stats = await computeHomepageStats();
     expect(stats.countriesCovered).toBe(2); // Nigeria + Ghana, "Worldwide"/"Pan-Africa" excluded
@@ -62,11 +57,9 @@ describe("computeHomepageStats", () => {
       { category: "FELLOWSHIP", _count: 1 },
     ]);
     mockQueryRaw.mockResolvedValue([]);
-    mockApplicationCount.mockResolvedValue(4);
 
     const stats = await computeHomepageStats();
     expect(stats.totalOpportunities).toBe(21);
-    expect(stats.applicationsTracked).toBe(4);
     expect(stats.categoryCounts).toEqual({ SCHOLARSHIP: 20, FELLOWSHIP: 1 });
   });
 });
