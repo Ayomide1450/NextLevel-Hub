@@ -430,7 +430,12 @@ export default function OpportunityForm({
         <label className="text-xs font-semibold text-ink/70 mb-1.5 block">
           Tags (optional)
         </label>
-        <SkillsInput value={form.tags} onChange={(tags) => set("tags", tags)} />
+        <SkillsInput
+          value={form.tags}
+          onChange={(tags) => set("tags", tags)}
+          placeholder="e.g. remote, fully-funded, undergraduate — press Enter to add"
+          ariaLabel="Add a tag"
+        />
       </div>
       <div className="grid grid-cols-2 gap-3.5">
         <div>
@@ -479,7 +484,12 @@ export default function OpportunityForm({
         <label className="text-xs font-semibold text-ink/70 mb-1.5 block">
           Eligible countries (optional — leave blank if open to any/unspecified)
         </label>
-        <SkillsInput value={form.eligibleCountries} onChange={(countries) => set("eligibleCountries", countries)} />
+        <SkillsInput
+          value={form.eligibleCountries}
+          onChange={(countries) => set("eligibleCountries", countries)}
+          placeholder="e.g. Nigeria, Kenya, South Africa — press Enter to add"
+          ariaLabel="Add an eligible country"
+        />
       </div>
       <div>
         <label className="text-xs font-semibold text-ink/70 mb-1.5 block">

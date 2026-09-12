@@ -14,7 +14,7 @@ import MotionTap from "@/components/ui/MotionTap";
 import FlightPathLabel from "@/components/ui/FlightPathLabel";
 import ParallaxHeroBoard from "@/components/ui/ParallaxHeroBoard";
 import { getOrSetCache, CACHE_KEYS, CACHE_TTL } from "@/lib/cache";
-import { computeHomepageStats, roundedCount } from "@/lib/homepage-stats";
+import { computeHomepageStats } from "@/lib/homepage-stats";
 import {
   GraduationCap,
   Laptop,
@@ -52,19 +52,19 @@ const gates = [
   { num: "GATE 04", title: "Arrive", desc: "Interview, offer, acceptance — one status line per application, not five open tabs." },
 ];
 
-// `categories` is one entry per card; each lists every raw enum value that
-// counts toward it, so Training (which is FREE_TRAINING/PAID_TRAINING as two
-// separate categories in the data model — see OpportunityCategory in
-// schema.prisma) can show a single combined "open" count instead of needing
-// two separate cards or undercounting by only checking one of them.
+// `categories` is one entry per homepage card (icon + display name only —
+// no live "X open" count anymore, see git history if that's ever wanted
+// back; it previously mapped each card to the raw enum value(s) it grouped,
+// e.g. Training covering both FREE_TRAINING/PAID_TRAINING from
+// OpportunityCategory in schema.prisma, purely to compute that count).
 const categories = [
-  { icon: GraduationCap, name: "Scholarships", categories: ["SCHOLARSHIP"] },
-  { icon: Laptop, name: "Remote Jobs", categories: ["REMOTE_JOB"] },
-  { icon: FileText, name: "Internships", categories: ["INTERNSHIP"] },
-  { icon: BookOpen, name: "Training", categories: ["FREE_TRAINING", "PAID_TRAINING"] },
-  { icon: Landmark, name: "Grants", categories: ["GRANT"] },
-  { icon: Award, name: "Fellowships", categories: ["FELLOWSHIP"] },
-  { icon: Trophy, name: "Competitions", categories: ["COMPETITION"] },
+  { icon: GraduationCap, name: "Scholarships" },
+  { icon: Laptop, name: "Remote Jobs" },
+  { icon: FileText, name: "Internships" },
+  { icon: BookOpen, name: "Training" },
+  { icon: Landmark, name: "Grants" },
+  { icon: Award, name: "Fellowships" },
+  { icon: Trophy, name: "Competitions" },
 ];
 
 const aiFeatures = [
@@ -109,7 +109,6 @@ export default async function LandingPage() {
     status: boardStatus(o.deadline),
   }));
   const stats = [
-    { value: roundedCount(homepageStats.totalOpportunities), label: "OPPORTUNITIES TRACKED" },
     { value: String(homepageStats.countriesCovered), label: "COUNTRIES COVERED" },
     { value: "<15s", label: "AI RESUME REVIEW" },
   ];
@@ -169,7 +168,7 @@ export default async function LandingPage() {
               </div>
             </FadeInSection>
             <FadeInSection delayMs={320}>
-              <div className="font-mono text-xs text-ink/75 font-medium">No credit card · 3-minute setup · {roundedCount(homepageStats.totalOpportunities)} opportunities tracked</div>
+              <div className="font-mono text-xs text-ink/75 font-medium">No credit card · 3-minute setup</div>
             </FadeInSection>
           </div>
 
@@ -225,9 +224,6 @@ export default async function LandingPage() {
               </span>
               <div>
                 <h3 className="text-[15.5px] font-semibold text-ink">{c.name}</h3>
-                <span className="font-mono text-xs font-medium text-ink/75">
-                  {roundedCount(c.categories.reduce((sum, cat) => sum + (homepageStats.categoryCounts[cat] ?? 0), 0))} open
-                </span>
               </div>
             </StaggerItem>
           ))}

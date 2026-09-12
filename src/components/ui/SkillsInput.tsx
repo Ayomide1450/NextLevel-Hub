@@ -5,10 +5,18 @@ export default function SkillsInput({
   value,
   onChange,
   placeholder = "e.g. React, SQL, Figma — press Enter to add",
+  ariaLabel = "Add a required skill",
 }: {
   value: string[];
   onChange: (skills: string[]) => void;
   placeholder?: string;
+  // Generic tag-input, reused for things that aren't skills at all (e.g.
+  // eligible countries in OpportunityForm) — both the placeholder and this
+  // label default to skill-flavored copy, so a caller using it for
+  // something else must override both, not just the placeholder, or a
+  // screen reader still announces "Add a required skill" while sighted
+  // users see a countries field.
+  ariaLabel?: string;
 }) {
   const [draft, setDraft] = useState("");
   // Defensive fallback — a caller restoring an older/malformed saved shape
@@ -45,7 +53,7 @@ export default function SkillsInput({
         </div>
       )}
       <input
-        aria-label="Add a required skill"
+        aria-label={ariaLabel}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => {
