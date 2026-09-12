@@ -32,6 +32,25 @@ export default function FadeInSection({
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
+
+    // Real, reproducible bug: content already in the viewport at mount (the
+    // whole hero, on first load) could stay stuck at opacity:0 forever —
+    // IntersectionObserver's spec promises its callback fires "at the next
+    // available opportunity," not synchronously before paint, and confirmed
+    // live that opportunity sometimes never arrives until an actual scroll
+    // event happens. A page that loads with its entire hero invisible until
+    // the user scrolls is a broken first impression, not a cosmetic nit.
+    // Checking the bounding rect synchronously on mount and revealing
+    // immediately if it's already on-screen sidesteps waiting on the
+    // observer at all for above-the-fold content; the observer still
+    // handles the real scroll-triggered case for everything below the fold.
+    const rect = el.getBoundingClientRect();
+    const alreadyVisible = rect.top < window.innerHeight && rect.bottom > 0;
+    if (alreadyVisible) {
+      setVisible(true);
+      return;
+    }
+
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {

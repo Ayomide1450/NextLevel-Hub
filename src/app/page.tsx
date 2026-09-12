@@ -14,7 +14,6 @@ import MotionTap from "@/components/ui/MotionTap";
 import FlightPathLabel from "@/components/ui/FlightPathLabel";
 import ParallaxHeroBoard from "@/components/ui/ParallaxHeroBoard";
 import { getOrSetCache, CACHE_KEYS, CACHE_TTL } from "@/lib/cache";
-import { computeHomepageStats } from "@/lib/homepage-stats";
 import {
   GraduationCap,
   Laptop,
@@ -84,19 +83,19 @@ const postcards = [
 ];
 
 export default async function LandingPage() {
-  const [realOpportunitiesRaw, homepageStats] = await Promise.all([
-    getOrSetCache(
-      CACHE_KEYS.FEATURED_OPPORTUNITIES,
-      CACHE_TTL.FEATURED_OPPORTUNITIES,
-      () =>
-        prisma.opportunity.findMany({
-          where: { status: "PUBLISHED", OR: [{ deadline: null }, { deadline: { gte: new Date() } }] },
-          orderBy: { createdAt: "desc" },
-          take: 4,
-        })
-    ),
-    getOrSetCache(CACHE_KEYS.HOMEPAGE_STATS, CACHE_TTL.HOMEPAGE_STATS, computeHomepageStats),
-  ]);
+  // No more homepage stats fetch here — the stat strip (opportunities
+  // tracked, countries covered, AI resume review) was removed entirely per
+  // user request; see git history if it's ever wanted back.
+  const realOpportunitiesRaw = await getOrSetCache(
+    CACHE_KEYS.FEATURED_OPPORTUNITIES,
+    CACHE_TTL.FEATURED_OPPORTUNITIES,
+    () =>
+      prisma.opportunity.findMany({
+        where: { status: "PUBLISHED", OR: [{ deadline: null }, { deadline: { gte: new Date() } }] },
+        orderBy: { createdAt: "desc" },
+        take: 4,
+      })
+  );
   // JSON (what the cache stores) has no Date type — a cache hit hands back
   // deadline as a string, which would crash the .getTime() calls below.
   const realOpportunities = realOpportunitiesRaw.map((o) => ({ ...o, deadline: o.deadline ? new Date(o.deadline) : null }));
@@ -108,10 +107,6 @@ export default async function LandingPage() {
     closes: closesLabel(o.deadline),
     status: boardStatus(o.deadline),
   }));
-  const stats = [
-    { value: String(homepageStats.countriesCovered), label: "COUNTRIES COVERED" },
-    { value: "<15s", label: "AI RESUME REVIEW" },
-  ];
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     <div>
@@ -179,18 +174,6 @@ export default async function LandingPage() {
           </FadeInSection>
         </div>
       </section>
-
-      {/* ---------------- STAT STRIP ---------------- */}
-      <div className="border-t border-b border-line py-7">
-        <div className="max-w-[1320px] mx-auto px-4 sm:px-8 flex flex-wrap justify-between gap-5">
-          {stats.map((s) => (
-            <div key={s.label} className="font-mono">
-              <b className="block font-display text-[26px] text-ink font-semibold">{s.value}</b>
-              <span className="text-[11.5px] font-medium text-ink/75 tracking-wide">{s.label}</span>
-            </div>
-          ))}
-        </div>
-      </div>
 
       {/* ---------------- HOW IT WORKS ---------------- */}
       <section className="py-12 sm:py-24 max-w-[1320px] mx-auto px-4 sm:px-8">
