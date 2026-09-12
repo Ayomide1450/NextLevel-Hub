@@ -49,6 +49,20 @@ const nextConfig = {
   // through Vercel's Function Storage cap — not the app's real image
   // volume. Add a new pattern here if a future route starts calling one of
   // those functions.
+  //
+  // sharp itself is now a lazy `await import("sharp")` inside those three
+  // functions (not a top-level import in supabase.ts) — a top-level import
+  // pulled sharp into EVERY file that imported anything at all from
+  // supabase.ts, including page routes that only wanted an unrelated
+  // storage helper (contact-messages, company-verifications, app/settings
+  // each imported just getContactAttachmentSignedUrl/getResumeSignedUrl-style
+  // functions, never an image one) and were never going to be added to this
+  // list. Those pages crashed with the same ERR_DLOPEN_FAILED in production
+  // despite never calling a sharp-touching function. The lazy import means
+  // only a request that actually reaches one of the three functions below
+  // needs sharp's native binary present — which is exactly what this list
+  // covers — so page routes are unaffected regardless of what they import
+  // from this module.
   outputFileTracingIncludes: {
     "/api/opportunities/[id]": SHARP_NATIVE_GLOBS,
     "/api/recruiter/opportunities": SHARP_NATIVE_GLOBS,

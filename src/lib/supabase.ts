@@ -1,6 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
 import crypto from "crypto";
-import sharp from "sharp";
 import dns from "node:dns/promises";
 import net from "node:net";
 import { matchesDeclaredType, FileValidationError } from "@/lib/file-signature";
@@ -13,6 +12,19 @@ const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
  * genuinely decodable image data, not just something that starts with the
  * right magic bytes. Always outputs PNG regardless of the source format. */
 async function reencodeImage(buffer: Buffer, maxDimension: number): Promise<Buffer> {
+  // Lazy-imported rather than a top-level `import sharp from "sharp"` — sharp
+  // ships platform-native binaries that need next.config.js's
+  // outputFileTracingIncludes to actually be present in a route's deployed
+  // bundle (see that file's comment). A top-level import used to drag sharp
+  // into every file that imported ANYTHING from this module — including
+  // page routes (contact-messages, company-verifications, app/settings) that
+  // only wanted an unrelated storage helper and never called an image
+  // function at all — and those routes aren't (and shouldn't need to be) in
+  // the includes list, so they crashed with ERR_DLOPEN_FAILED on load in
+  // production. A dynamic import only pulls sharp in for the actual request
+  // that calls one of the three functions below, which are the only ones
+  // that need it and are the only ones the includes list has to cover.
+  const { default: sharp } = await import("sharp");
   return sharp(buffer)
     .resize(maxDimension, maxDimension, { fit: "inside", withoutEnlargement: true })
     .png()
@@ -460,7 +472,9 @@ export async function generateOpportunityImage(
 
   // "attention" crops toward the most visually interesting region instead
   // of a blind center-crop — matters a lot here since Cloudflare's fixed
-  // output shape rarely matches our card's actual aspect ratio.
+  // output shape rarely matches our card's actual aspect ratio. Lazy
+  // import — see reencodeImage's comment above for why.
+  const { default: sharp } = await import("sharp");
   const croppedBuffer = await sharp(rawImageBuffer)
     .resize(1200, 675, { fit: "cover", position: "attention" })
     .png()
@@ -570,7 +584,9 @@ export async function rehostExternalOpportunityImage(sourceUrl: string): Promise
   // Re-encoding (not just copying the bytes) both normalizes the crop, same
   // as the AI-generated path above, and strips anything beyond raw pixel
   // data — a polyglot payload or malformed-metadata exploit hiding in the
-  // original file doesn't survive being decoded and redrawn.
+  // original file doesn't survive being decoded and redrawn. Lazy import —
+  // see reencodeImage's comment near the top of this file for why.
+  const { default: sharp } = await import("sharp");
   const croppedBuffer = await sharp(rawBuffer)
     .resize(1200, 675, { fit: "cover", position: "attention" })
     .png()

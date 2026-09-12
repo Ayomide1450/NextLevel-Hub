@@ -10,6 +10,18 @@ export type DeletionAction = "request" | "recommend" | "reject" | "approve";
 
 export class InvalidDeletionTransition extends Error {}
 
+// Statuses that were never actually public — an AI-extracted draft awaiting
+// review, a recruiter's still-pending submission, or something already
+// rejected. The three-tier approval chain below exists specifically to
+// protect already-*live* content (see CLAUDE.md's "Opportunity deletion
+// approval chain" section) from unilateral removal; nothing here has ever
+// been shown to a real visitor, so there's nothing for a Manager/Master to
+// protect by requiring their sign-off. Any STAFF+ admin can delete one of
+// these outright — same single-step reasoning already used for ContactMessage
+// deletion. Kept as one shared list (not duplicated in the route and the UI)
+// so the two can't drift.
+export const NEVER_LIVE_STATUSES = ["AI_DRAFT", "PENDING", "REJECTED"] as const;
+
 // Which Opportunity.status values each action is allowed to start from.
 const VALID_FROM: Record<DeletionAction, string[]> = {
   request: ["PUBLISHED"],

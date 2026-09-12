@@ -7,6 +7,7 @@ import DeleteOpportunityButton from "@/components/ui/DeleteOpportunityButton";
 import Pagination from "@/components/ui/Pagination";
 import { categoryLabels } from "@/lib/opportunity-category-labels";
 import { opportunityStatusLabel } from "@/lib/opportunity-status-labels";
+import { NEVER_LIVE_STATUSES } from "@/lib/deletion-workflow";
 
 const PAGE_SIZE = 25;
 
@@ -89,10 +90,12 @@ export default async function AdminOpportunitiesPage({
                 <td className="px-5 py-3 text-ink/65 text-xs">{o.postedByAdminName || "—"}</td>
                 <td className="px-5 py-3 text-right space-x-3">
                   <Link href={`/admin/opportunities/${o.id}/edit`} className="text-teal font-semibold text-xs">Edit</Link>
-                  {o.status === "PUBLISHED" ? (
-                    <DeleteOpportunityButton id={o.id} viewerRole={admin.role} />
-                  ) : (
+                  {o.status === "PUBLISHED" || NEVER_LIVE_STATUSES.includes(o.status as (typeof NEVER_LIVE_STATUSES)[number]) ? (
+                    <DeleteOpportunityButton id={o.id} viewerRole={admin.role} status={o.status} />
+                  ) : o.status === "PENDING_DELETION" || o.status === "RECOMMENDED_DELETION" ? (
                     <span className="text-ink/30 text-xs">Deletion in review</span>
+                  ) : (
+                    <span className="text-ink/30 text-xs">—</span>
                   )}
                 </td>
               </tr>

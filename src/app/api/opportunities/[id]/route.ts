@@ -3,7 +3,7 @@ import { OpportunityCategory } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
 import { getVerifiedAdmin } from "@/lib/admin-session";
-import { assertValidDeletionTransition, buildDeletionUpdate, InvalidDeletionTransition } from "@/lib/deletion-workflow";
+import { assertValidDeletionTransition, buildDeletionUpdate, InvalidDeletionTransition, NEVER_LIVE_STATUSES } from "@/lib/deletion-workflow";
 import { logAdminAction } from "@/lib/admin-audit";
 import { updateOpportunityEmbedding } from "@/lib/vector-search";
 import { logError } from "@/lib/error-log";
@@ -153,6 +153,26 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
       adminId: admin.id,
       adminName: admin.name,
       action: "WEB_MASTER_DIRECT_DELETE",
+      targetType: "Opportunity",
+      targetId: id,
+      details: existing.title,
+    });
+    return NextResponse.json({ deleted: true, immediate: true });
+  }
+
+  // Nothing here was ever public (an AI-extracted draft awaiting review, a
+  // recruiter's still-pending submission, or something already rejected) —
+  // the approval chain below exists to protect already-*live* content from
+  // unilateral removal, which doesn't apply. Any STAFF+ admin can remove one
+  // of these directly instead of being funneled into a chain meant for a
+  // different problem (this used to be the bug: the UI had no delete control
+  // at all for these statuses unless you were WEB_MASTER).
+  if (NEVER_LIVE_STATUSES.includes(existing.status as (typeof NEVER_LIVE_STATUSES)[number])) {
+    await prisma.opportunity.update({ where: { id }, data: { status: "DELETED", deletedAt: new Date() } });
+    logAdminAction({
+      adminId: admin.id,
+      adminName: admin.name,
+      action: "DELETE_NEVER_LIVE_OPPORTUNITY",
       targetType: "Opportunity",
       targetId: id,
       details: existing.title,

@@ -3,6 +3,7 @@ import {
   assertValidDeletionTransition,
   buildDeletionUpdate,
   InvalidDeletionTransition,
+  NEVER_LIVE_STATUSES,
 } from "@/lib/deletion-workflow";
 
 describe("assertValidDeletionTransition", () => {
@@ -37,6 +38,20 @@ describe("assertValidDeletionTransition", () => {
   it("blocks every action on statuses outside the workflow entirely (e.g. REJECTED submissions)", () => {
     expect(() => assertValidDeletionTransition("REJECTED", "request")).toThrow(InvalidDeletionTransition);
     expect(() => assertValidDeletionTransition("PENDING", "recommend")).toThrow(InvalidDeletionTransition);
+  });
+});
+
+describe("NEVER_LIVE_STATUSES", () => {
+  it("covers exactly the statuses that were never public — the ones the approval chain deliberately excludes", () => {
+    // Cross-checked against assertValidDeletionTransition's own VALID_FROM
+    // above: "request" only accepts PUBLISHED, and this list is every
+    // status that intentionally is NOT in that set (excluding the
+    // mid-workflow PENDING_DELETION/RECOMMENDED_DELETION states and DELETED
+    // itself, which aren't "never live", just already handled elsewhere).
+    expect(NEVER_LIVE_STATUSES).toEqual(["AI_DRAFT", "PENDING", "REJECTED"]);
+    for (const status of NEVER_LIVE_STATUSES) {
+      expect(() => assertValidDeletionTransition(status, "request")).toThrow(InvalidDeletionTransition);
+    }
   });
 });
 

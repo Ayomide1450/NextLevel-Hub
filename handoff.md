@@ -3,6 +3,71 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 40: fixed a real production 500 on 3 pages (sharp's top-level import), reset the WEB_MASTER admin's login email, and fixed AI-draft opportunities having no delete control
+
+User reported "admin contact is broken" and "still getting contact-form notifications on Gmail instead of
+Zoho". Investigated both rather than guessing from the report alone (per standing feedback — see
+`feedback_completeness_standard` memory):
+
+**Admin email**: `notifyAllAdmins()` (`src/lib/admin-notify.ts`) emails every `AdminUser` row's own
+registered address, not just `NOTIFY_SUPPORT`. The one real admin account ("Webcipher", WEB_MASTER) had
+`web3cipher@gmail.com` on file — updated it to `admin@nextlevelhub.xyz` directly against **prod** Postgres
+(confirmed with the user first — dev/prod are separate DBs, see `feedback_dev_prod_separate_databases`
+memory) via a one-off Prisma script, not through the app (Prisma Studio would've worked equally well).
+**Heads up for next session**: this also changes the admin's login *username*, since `AdminUser.email` is
+the credentials-login field — flagged to the user at the time.
+
+**The "internal server error" / garbled "CSP:" report turned out to be two separate, real findings**,
+both confirmed live via the Claude-in-Chrome browser extension (connected to the user's actual Chrome,
+logged in as the WEB_MASTER admin) rather than guessed from reading code alone — reading the code first
+strongly suggested nothing was wrong with `reply`/`status`/`delete` routes, which was correct; the actual
+bug was two levels away from where the user was looking:
+
+1. **`/admin/login` itself was gated shut** (`src/app/admin/login/page.tsx`'s own `notFound()` gate —
+   trusted-device-or-valid-invite) — zero `AdminTrustedDevice` rows existed for this admin, and their one
+   `AdminInvite` had expired the day before (2026-09-11, one day before this session). This explains genuine
+   lockout-flavored symptoms but turned out to be a red herring for the *specific* page the user reported —
+   they were actually still logged in via an existing session cookie in their real browser the whole time.
+   **Still needs a fresh invite link generated** (`createAdminInvite()` in `src/lib/admin-invite.ts`) before
+   next session, in case the current session cookie ever expires — nobody could get back into
+   `/admin/login` cold right now. Deferred this round since the user asked to investigate further before
+   any more DB writes; revisit early next session.
+2. **The real bug**: `/admin/contact-messages` (and, latently, `/admin/company-verifications` and
+   `/app/settings`) 500'd on every load. Root cause: `src/lib/supabase.ts` had `import sharp from "sharp"`
+   at the top of the file — a plain ES module import executes unconditionally, so any file importing
+   *anything* from `supabase.ts` (even an unrelated helper like `getContactAttachmentSignedUrl`) pulled
+   `sharp` in too. `next.config.js`'s `outputFileTracingIncludes` (added in Round 39 to force sharp's native
+   `.so` binaries into a route's bundle) only lists API routes, not these three page routes, so their
+   bundles were missing the binary → `ERR_DLOPEN_FAILED` crashed the whole module load before any
+   rendering/error-boundary could run (matches the console's bare "Connection closed" and the total absence
+   of an `ErrorLog`/Sentry entry — the crash happened too early for either to fire). **Fixed properly, not
+   just patched**: converted all three `sharp(...)` call sites to a lazy `await import("sharp")` inside the
+   functions that actually use it, so a file only pulls sharp in if it actually reaches an image-processing
+   function at runtime — `outputFileTracingIncludes`'s existing route list is still correct and unchanged
+   (those routes do call the image functions). Verified: typecheck clean, lint 0 errors/32 pre-existing
+   warnings (same baseline), 318/318 tests passing.
+
+**Also fixed, found while looking at the opportunities list for something else**: AI-draft opportunities
+had literally no delete control in the UI — `opportunities/page.tsx` only rendered a delete button when
+`status === "PUBLISHED"`, so `AI_DRAFT` (and `PENDING`/`REJECTED`) rows showed a dead "Deletion in review"
+label with no button at all, even for the WEB_MASTER admin who can delete anything immediately via the API.
+The three-tier approval chain (`assertValidDeletionTransition` in `src/lib/deletion-workflow.ts`) only ever
+allowed `request` from `PUBLISHED` — correctly, since it exists to protect already-*live* content — but
+nothing gave STAFF+ a way to remove a draft that was never public in the first place. Added a shared
+`NEVER_LIVE_STATUSES` export (`["AI_DRAFT", "PENDING", "REJECTED"]`) to `deletion-workflow.ts` as the one
+source of truth, wired into both the `DELETE /api/opportunities/[id]` route (immediate soft-delete for
+these statuses, same as the WEB_MASTER branch, no approval chain) and `DeleteOpportunityButton`/
+`opportunities/page.tsx` (shows a real "Delete now" button for never-live statuses, "Deletion in review"
+only for the genuinely mid-chain `PENDING_DELETION`/`RECOMMENDED_DELETION` states, "—" for already-`DELETED`
+rows). Added a test for the new `NEVER_LIVE_STATUSES` export/cross-check against
+`assertValidDeletionTransition`. Typecheck/lint/tests all re-verified clean after this too (318/318, not
+just the sharp fix's count — includes the 1 new test).
+
+**Still open / next session**:
+- Generate a fresh `/admin/login?invite=...` link for the WEB_MASTER admin so there's a way back in if the
+  current session cookie ever expires — genuinely zero trusted devices on file right now.
+- This round's changes are committed to `dev`, not yet pushed/merged to `main`.
+
 ## Round 39: removed the public homepage's "Applications Tracked" stat; found and fixed the real cause of Vercel's Function Storage cap (10GB) being maxed out
 
 **Removed "APPLICATIONS TRACKED" from the public homepage's stat strip** (`src/app/page.tsx`) at the
