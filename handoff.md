@@ -3,6 +3,32 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 41: eligible-countries/tags fields showed skill hints; homepage opportunity-count stats fully removed this time
+
+**Eligible countries field showed "React" as a hint** — `SkillsInput` (`src/components/ui/SkillsInput.tsx`)
+is a generic tag-input reused for both `eligibleCountries` and `tags` in `OpportunityForm`, but its
+placeholder (`"e.g. React, SQL, Figma..."`) and `aria-label` (`"Add a required skill"`) were hardcoded for
+its original skills use case and never overridden at either reuse site. Made both props configurable and
+set country-appropriate copy (`"e.g. Nigeria, Kenya, South Africa..."`) and tag-appropriate copy
+(`"e.g. remote, fully-funded, undergraduate..."`) at each call site.
+
+**Homepage opportunity counts fully removed** — the user flagged this was a *repeat* request: Round 39
+removed "Applications Tracked" from the homepage stat strip, but the user had actually also asked for
+"Opportunities Tracked" to go, which got missed that round. This round removed all three places that
+number showed up: the stat-strip entry itself, the matching "X opportunities tracked" mention in the hero
+tagline copy, and the per-category "X open" counts on the category cards section. Cleaned up the now-dead
+`roundedCount` import and the per-category raw-enum-value lists in `categories` (previously only there to
+compute those counts) rather than leaving them unused. `computeHomepageStats()`
+(`src/lib/homepage-stats.ts`) itself is untouched — `totalOpportunities` is still consumed by
+`/how-it-works` and `/md/home`, so removing it from the lib would've broken those.
+
+Verified: typecheck clean, lint 0 errors/32 pre-existing warnings (same baseline), 318/318 tests passing.
+Committed to `dev` (`267b367`), not yet pushed/merged.
+
+**Still open from Round 40, carried forward**: the WEB_MASTER admin still has zero trusted devices and no
+valid invite link — user was asked and said to skip generating one for now. Revisit if they ever get
+logged out with no way back into `/admin/login`.
+
 ## Round 40: fixed a real production 500 on 3 pages (sharp's top-level import), reset the WEB_MASTER admin's login email, and fixed AI-draft opportunities having no delete control
 
 User reported "admin contact is broken" and "still getting contact-form notifications on Gmail instead of
