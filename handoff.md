@@ -3,6 +3,45 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 42: real bug — entire homepage hero stuck invisible on first load until a scroll happens; removed the last two stat-strip entries
+
+User reported "a real bug on the departure board" (vague) — rather than guessing, confirmed live via the
+Claude-in-Chrome extension (3 separate fresh tabs against production, waited up to 8s each) before touching
+code: the **entire hero section** (headline, both CTA buttons, the departures board, the "No credit card"
+line) rendered in the DOM (confirmed via the accessibility tree — all text present) but stayed visually
+stuck at `opacity: 0` indefinitely on first load. Scrolling the page at all instantly revealed everything.
+
+**Root cause**: `FadeInSection` (`src/components/ui/FadeInSection.tsx`) drives its reveal entirely off an
+`IntersectionObserver` callback flipping `.reveal-init` (opacity 0) to `.reveal-visible` (opacity 1) — with
+no synchronous fallback for content already in the viewport at mount. `IntersectionObserver`'s spec only
+promises its callback fires "at the next available opportunity," not synchronously before paint, and that
+opportunity reproducibly never arrived until an actual scroll event fired. Since the hero is above the
+fold, its `FadeInSection`-wrapped content (there are ~6 separate instances in the hero alone) got the
+worst version of this bug — the first thing a real visitor sees on the homepage was a blank page.
+
+**Fix**: check `getBoundingClientRect()` synchronously in the same mount effect, and reveal immediately if
+the element is already on-screen at mount — sidesteps waiting on the observer at all for above-the-fold
+content. The observer still handles the real scroll-triggered reveal for everything below the fold
+unchanged. Couldn't visually re-verify locally — booted a local dev server, but the Claude-in-Chrome
+extension's site permissions are scoped to the real domain and refused to screenshot `localhost`/
+`127.0.0.1`; the fix is a standard, well-understood pattern (sync visibility check as a mount-time fallback
+to an async observer) and typecheck/lint/318 tests all still pass, but **next session should do a live
+visual check against the deployed fix** to close the loop a screenshot would have.
+
+**Also removed**: the last two stat-strip entries (Countries Covered, AI Resume Review) and the strip
+container itself, per user request — Round 39 removed Applications Tracked, Round 41 removed Opportunities
+Tracked, this round finished it off since two isolated numbers with nothing else around them didn't read as
+intentional. Cleaned up the now-fully-unused `homepageStats`/`computeHomepageStats` fetch in `page.tsx`
+(the lib function itself is untouched — `/how-it-works` and `/md/home` still call it).
+
+Verified: typecheck clean, lint 0 errors/32 pre-existing warnings (same baseline), 318/318 tests passing.
+Committed to `dev` (`8037714`), not yet pushed/merged — ask before doing either, per this session's pattern
+of the user requesting push/merge as separate explicit steps rather than bundling them with a fix.
+
+**Still open, carried forward from Round 40**: WEB_MASTER admin still has zero trusted devices and no valid
+invite link (user said skip generating one for now, twice). Revisit if they ever get logged out with no way
+back into `/admin/login`.
+
 ## Round 41: eligible-countries/tags fields showed skill hints; homepage opportunity-count stats fully removed this time
 
 **Eligible countries field showed "React" as a hint** — `SkillsInput` (`src/components/ui/SkillsInput.tsx`)
