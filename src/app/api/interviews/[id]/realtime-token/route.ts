@@ -67,9 +67,13 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
       wsUrl: minted.wsUrl,
       model: minted.model,
       expiresAt: minted.expiresAt,
-      // The setup is baked into the token server-side; the client sends no
-      // configuration of its own, so it cannot change the model, the voice,
-      // or the system prompt.
+      // The Live API requires a setup frame first on every connection even
+      // when the token locks the config, so the client has to send one —
+      // and it must match what was baked into the token. Handing it back
+      // here is what guarantees they agree; the client echoes it verbatim
+      // and composes nothing of its own. Tampering with it fails against
+      // the locked token rather than taking effect.
+      setup: minted.setup,
     });
   } catch (err) {
     console.error("Realtime token route error:", err);

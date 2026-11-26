@@ -965,6 +965,21 @@ model InterviewSession {
   startedAt   DateTime  @default(now())
   completedAt DateTime?
 
+  // --- Session-level recording (realtime interviews only) ---
+  // The turn-based path records one clip per answer onto InterviewTurn,
+  // because the Record/Stop buttons give it natural boundaries. A realtime
+  // conversation has none — the candidate and the AI talk continuously —
+  // so it produces ONE recording for the whole session instead. Both shapes
+  // coexist on purpose: an interview is read back as "per-turn clips if it
+  // has them, otherwise the session recording", and old interviews keep
+  // rendering unchanged.
+  //
+  // Same private `interview-videos` bucket and the same 180-day retention
+  // sweep as the per-turn clips — see src/lib/interview-video-retention.ts.
+  recordingPath        String?
+  recordingContentType String?
+  recordingDurationMs  Int?
+
   // Full structured report (7 sub-scores + strengths/weaknesses/example
   // answers/resources) — Json, same precedent as Resume.feedback: AI-
   // analysis output that might later be queried into. Null until the
@@ -1073,6 +1088,57 @@ model InterviewInvite {
 
   @@index([recruiterId, createdAt]) // the company's own invite list, newest first
   @@index([candidateEmail])
+}
+
+// Lets one recruiter share their company's hiring workspace — in practice
+// the AI interview invites and the candidate reports — with colleagues.
+//
+// Deliberately a flat owner→member list rather than a real Organisation
+// model. A company's identity already lives on Profile (company,
+// companyVerified) and is attached to a single User; introducing a proper
+// org entity would mean migrating every existing recruiter, every
+// Opportunity.submittedBy, and the verification flow along with it. This
+// adds team visibility without touching any of that, and can be folded into
+// a real org later if one is ever needed.
+//
+// The owner is whoever's company was verified; members ride on that
+// verification rather than each needing their own. That's the point — a
+// colleague should not have to re-upload the CAC document.
+model RecruiterTeamMember {
+  id                String   @id @default(cuid())
+  ownerRecruiterId  String   // User.id of the verified recruiter who owns the workspace
+  memberUserId      String   // User.id of the colleague they invited
+  // "MEMBER" (can invite candidates and read reports) | "VIEWER" (read
+  // reports only). Plain string, not an enum, matching this app's
+  // convention for sets that are likely to grow.
+  accessLevel       String   @default("MEMBER")
+  createdAt         DateTime @default(now())
+
+  @@unique([ownerRecruiterId, memberUserId])
+  @@index([memberUserId]) // "which teams am I on" — hit on every recruiter request
+}
+
+// A pending invitation for a colleague to join the workspace above.
+// Token-in-the-link, same shape as InterviewInvite, minus the 6-digit code:
+// the recipient still has to authenticate as a real platform user before
+// the membership is created, so possession of the link alone grants nothing.
+model RecruiterTeamInvite {
+  id               String   @id @default(cuid())
+  token            String   @unique
+  ownerRecruiterId String
+  companyName      String   // denormalized so the email reads right even if the Profile changes later
+  invitedByName    String
+  email            String
+  accessLevel      String   @default("MEMBER")
+  // "PENDING" | "ACCEPTED" | "REVOKED"
+  status           String   @default("PENDING")
+  expiresAt        DateTime
+  createdAt        DateTime @default(now())
+  acceptedAt       DateTime?
+  acceptedByUserId String?
+
+  @@index([ownerRecruiterId, createdAt])
+  @@index([email])
 }
 
 // Server-side session for an ExternalCandidate, because these candidates

@@ -27,11 +27,16 @@ export const CANDIDATE_SESSION_COOKIE = "nlh_candidate_sid";
 const CANDIDATE_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
 // How long the candidate has to actually sit the interview after the
-// company sends it. 14 days matches how a recruiter actually works a
-// LinkedIn pipeline — long enough not to strand someone on holiday,
-// short enough that a stale link doesn't stay live for a role that's been
-// filled.
-const INVITE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+// company sends it. 48 hours, stated explicitly in the invite email, so the
+// deadline the candidate is told and the one enforced here must stay in
+// sync — if this changes, change the email copy too.
+//
+// Short by design: it creates urgency and keeps a pipeline moving. The
+// trade-off is real though — someone invited on a Friday evening can
+// genuinely miss it — so the recruiter's Resend button issues a fresh code
+// AND a fresh 48 hours, which is the intended recovery path rather than a
+// workaround.
+const INVITE_TTL_MS = 48 * 60 * 60 * 1000;
 
 // A leaked/forwarded link still needs the 6-digit code, which is a 1e6
 // space — small enough to brute-force over many requests, so the invite

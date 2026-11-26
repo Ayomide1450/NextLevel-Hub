@@ -66,6 +66,9 @@ type Payload = {
     completedAt: string | null;
     overallScore: number | null;
     report: Report | null;
+    /** Realtime interviews: one continuous recording instead of per-turn clips. */
+    recordingUrl: string | null;
+    recordingDurationMs: number | null;
   } | null;
   turns: Turn[];
   integrity: { flags: IntegrityFlag[]; faceMonitoringAvailable: boolean; clean: boolean } | null;
@@ -344,10 +347,40 @@ export default function InviteReportClient({ inviteId }: { inviteId: string }) {
         </div>
       )}
 
+      {/* --- Whole-interview recording (realtime interviews) ---
+          A conversational interview has no per-answer boundaries, so it
+          produces one continuous recording. Shown above the transcript
+          because it IS the primary record. */}
+      {isComplete && session?.recordingUrl && (
+        <div className="bg-white border border-line rounded-2xl p-6 mb-6">
+          <h2 className="font-display text-lg text-ink font-semibold mb-1">Recording</h2>
+          <p className="text-xs text-ink/50 mb-4">
+            The full conversation
+            {session.recordingDurationMs
+              ? ` — ${Math.round(session.recordingDurationMs / 60000)} min`
+              : ""}
+            . This is the primary record; the transcript below is machine-generated.
+          </p>
+          <video src={session.recordingUrl} controls preload="metadata" className="w-full rounded-xl bg-ink/90 aspect-video" />
+        </div>
+      )}
+
+      {isComplete && !session?.recordingUrl && session?.recordingDurationMs && (
+        <div className="bg-white border border-line rounded-2xl p-6 mb-6">
+          <h2 className="font-display text-lg text-ink font-semibold mb-1">Recording</h2>
+          <p className="text-xs text-ink/50">
+            The {Math.round(session.recordingDurationMs / 60000)}-minute recording of this interview has passed its
+            retention period and been deleted. The transcript below is kept.
+          </p>
+        </div>
+      )}
+
       {/* --- Transcript + recordings, question by question --- */}
       {isComplete && turns.length > 0 && (
         <div className="bg-white border border-line rounded-2xl p-6 mb-6">
-          <h2 className="font-display text-lg text-ink font-semibold mb-1">Answers</h2>
+          <h2 className="font-display text-lg text-ink font-semibold mb-1">
+            {session?.recordingUrl || session?.recordingDurationMs ? "Transcript" : "Answers"}
+          </h2>
           <p className="text-xs text-ink/50 mb-5">
             The recording is the primary record — the transcript is machine-generated and can misread names and
             technical terms.
@@ -368,7 +401,12 @@ export default function InviteReportClient({ inviteId }: { inviteId: string }) {
                     preload="metadata"
                     className="w-full rounded-xl bg-ink/90 mb-3 aspect-video"
                   />
-                ) : (
+                ) : session?.recordingUrl || session?.recordingDurationMs ? null : (
+                  /* Suppressed entirely when the interview has a single
+                     whole-conversation recording: a realtime interview has
+                     no per-answer clips by design, and saying "no recording
+                     was saved" under every question would read as data loss
+                     when the full recording is sitting right above. */
                   <p className="text-xs text-ink/40 bg-muted rounded-lg px-3 py-2 mb-3">
                     {/* videoDurationMs outliving videoPath is the retention
                         sweep's signature (see interview-video-retention.ts):

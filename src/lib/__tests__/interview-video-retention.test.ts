@@ -3,6 +3,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     interviewTurn: { findMany: vi.fn(), updateMany: vi.fn() },
+    // Realtime interviews store one continuous recording on the session row
+    // instead of per-turn clips, so the sweep covers both.
+    interviewSession: { findMany: vi.fn(), updateMany: vi.fn() },
   },
 }));
 
@@ -19,6 +22,8 @@ import {
 
 const mockedFindMany = prisma.interviewTurn.findMany as unknown as ReturnType<typeof vi.fn>;
 const mockedUpdateMany = prisma.interviewTurn.updateMany as unknown as ReturnType<typeof vi.fn>;
+const mockedSessionFindMany = prisma.interviewSession.findMany as unknown as ReturnType<typeof vi.fn>;
+const mockedSessionUpdateMany = prisma.interviewSession.updateMany as unknown as ReturnType<typeof vi.fn>;
 const mockedDelete = deleteInterviewAnswerVideos as unknown as ReturnType<typeof vi.fn>;
 
 const NOW = new Date("2026-11-26T12:00:00Z");
@@ -26,6 +31,10 @@ const NOW = new Date("2026-11-26T12:00:00Z");
 beforeEach(() => {
   vi.clearAllMocks();
   mockedUpdateMany.mockResolvedValue({ count: 0 });
+  mockedSessionUpdateMany.mockResolvedValue({ count: 0 });
+  // Default: no expired realtime recordings, so the existing per-turn
+  // cases below stay about per-turn behaviour only.
+  mockedSessionFindMany.mockResolvedValue([]);
   mockedDelete.mockResolvedValue(undefined);
 });
 
@@ -34,7 +43,7 @@ describe("sweepExpiredInterviewVideos — nothing to do", () => {
     mockedFindMany.mockResolvedValue([]);
     const result = await sweepExpiredInterviewVideos(NOW);
 
-    expect(result).toEqual({ cleared: 0, deleted: 0, more: false });
+    expect(result).toEqual({ cleared: 0, clearedSessions: 0, deleted: 0, more: false });
     // Must not call Supabase with an empty list, and must not issue a
     // pointless updateMany against no rows.
     expect(mockedDelete).not.toHaveBeenCalled();
@@ -99,7 +108,7 @@ describe("sweepExpiredInterviewVideos — deletion", () => {
       where: { id: { in: ["t1", "t2"] } },
       data: { videoPath: null, videoContentType: null },
     });
-    expect(result).toEqual({ cleared: 2, deleted: 2, more: false });
+    expect(result).toEqual({ cleared: 2, clearedSessions: 0, deleted: 2, more: false });
   });
 
   it("deletes from storage BEFORE clearing the pointers", async () => {
@@ -169,5 +178,73 @@ describe("sweepExpiredInterviewVideos — backlog", () => {
   it("reports more:false on a partial batch", async () => {
     mockedFindMany.mockResolvedValue([{ id: "t1", videoPath: "p.webm" }]);
     expect((await sweepExpiredInterviewVideos(NOW)).more).toBe(false);
+  });
+});
+
+describe("sweepExpiredInterviewVideos — realtime session recordings", () => {
+  // Realtime interviews have no per-turn clips: candidate and AI talk
+  // continuously, so one recording is stored on the session row. Sweeping
+  // only InterviewTurn would leave every realtime recording in the bucket
+  // forever — the exact leak this module exists to prevent.
+
+  it("deletes an expired session recording and clears its pointer", async () => {
+    mockedFindMany.mockResolvedValue([]);
+    mockedSessionFindMany.mockResolvedValue([{ id: "s1", recordingPath: "s1/turn--1-xyz.webm" }]);
+
+    const result = await sweepExpiredInterviewVideos(NOW);
+
+    expect(mockedDelete).toHaveBeenCalledWith(["s1/turn--1-xyz.webm"]);
+    expect(mockedSessionUpdateMany).toHaveBeenCalledWith({
+      where: { id: { in: ["s1"] } },
+      data: { recordingPath: null, recordingContentType: null },
+    });
+    expect(result).toEqual({ cleared: 0, clearedSessions: 1, deleted: 1, more: false });
+  });
+
+  it("ages realtime sessions by the same completed-or-started rule", async () => {
+    mockedFindMany.mockResolvedValue([]);
+    mockedSessionFindMany.mockResolvedValue([]);
+    await sweepExpiredInterviewVideos(NOW);
+
+    const cutoff = new Date(NOW.getTime() - INTERVIEW_VIDEO_RETENTION_MS);
+    const where = mockedSessionFindMany.mock.calls[0][0].where;
+    expect(where.recordingPath).toEqual({ not: null });
+    expect(where.OR).toEqual([
+      { completedAt: { lt: cutoff } },
+      { completedAt: null, startedAt: { lt: cutoff } },
+    ]);
+  });
+
+  it("keeps recordingDurationMs so the report can say the recording expired", async () => {
+    // Same asymmetry as videoDurationMs on the turn-based path: without it
+    // an expired recording is indistinguishable from one never captured,
+    // which reads as a bug and sends a recruiter chasing nothing.
+    mockedFindMany.mockResolvedValue([]);
+    mockedSessionFindMany.mockResolvedValue([{ id: "s1", recordingPath: "p.webm" }]);
+    await sweepExpiredInterviewVideos(NOW);
+
+    const data = mockedSessionUpdateMany.mock.calls[0][0].data;
+    expect(Object.keys(data).sort()).toEqual(["recordingContentType", "recordingPath"]);
+    expect(data).not.toHaveProperty("recordingDurationMs");
+    expect(data).not.toHaveProperty("report");
+    expect(data).not.toHaveProperty("overallScore");
+  });
+
+  it("deletes both kinds in one storage call when both have expired", async () => {
+    mockedFindMany.mockResolvedValue([{ id: "t1", videoPath: "turn.webm" }]);
+    mockedSessionFindMany.mockResolvedValue([{ id: "s1", recordingPath: "session.webm" }]);
+
+    const result = await sweepExpiredInterviewVideos(NOW);
+
+    expect(mockedDelete).toHaveBeenCalledTimes(1);
+    expect(mockedDelete).toHaveBeenCalledWith(["turn.webm", "session.webm"]);
+    expect(result).toEqual({ cleared: 1, clearedSessions: 1, deleted: 2, more: false });
+  });
+
+  it("does not touch session rows when only turn clips expired", async () => {
+    mockedFindMany.mockResolvedValue([{ id: "t1", videoPath: "turn.webm" }]);
+    mockedSessionFindMany.mockResolvedValue([]);
+    await sweepExpiredInterviewVideos(NOW);
+    expect(mockedSessionUpdateMany).not.toHaveBeenCalled();
   });
 });

@@ -6,6 +6,7 @@ import { getInterviewAnswerVideoSignedUrl } from "@/lib/supabase";
 import { summarizeIntegrity } from "@/lib/interview-integrity";
 import { sendCompanyInterviewInviteEmail } from "@/lib/email";
 import { logError } from "@/lib/error-log";
+import { getTeamContext } from "@/lib/recruiter-team";
 import {
   generateInviteCode,
   hashInviteCode,
@@ -23,7 +24,12 @@ export const maxDuration = 30;
  */
 async function loadOwnInvite(inviteId: string, recruiterId: string) {
   const invite = await prisma.interviewInvite.findUnique({ where: { id: inviteId } });
-  if (!invite || invite.recruiterId !== recruiterId) return null;
+  if (!invite) return null;
+  // Team-aware: a colleague in the same workspace may open the report.
+  // Anyone outside it still gets a 404, so this widens access to exactly
+  // the people the owner invited and nobody else.
+  const { visibleRecruiterIds } = await getTeamContext(recruiterId);
+  if (!visibleRecruiterIds.includes(invite.recruiterId)) return null;
   return invite;
 }
 
@@ -107,6 +113,13 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
           completedAt: session.completedAt,
           overallScore: session.overallScore,
           report: session.report,
+          // Realtime interviews produce ONE continuous recording instead of
+          // per-turn clips — a conversation has no answer boundaries to
+          // slice on. Signed fresh on read like every other interview video.
+          recordingUrl: session.recordingPath
+            ? await getInterviewAnswerVideoSignedUrl(session.recordingPath)
+            : null,
+          recordingDurationMs: session.recordingDurationMs,
         }
       : null,
     turns,
@@ -179,7 +192,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       invite.roleTitle,
       interviewUrl,
       code,
-      expiresAt.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })
+      expiresAt.toLocaleString("en-GB", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })
     );
   } catch (err) {
     logError("api/recruiter/interview-invites resend", err);

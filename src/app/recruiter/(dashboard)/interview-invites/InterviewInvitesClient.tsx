@@ -315,45 +315,75 @@ function NewInviteForm({ onCancel, onCreated }: { onCancel: () => void; onCreate
           &ldquo;name, email, phone&rdquo;.
         </p>
 
-        <div className="space-y-2">
+        {/* One labelled card per candidate rather than a row of three
+            squeezed inputs. The previous layout put name, email and phone
+            side by side, which cut full names off mid-word and left the
+            fields unlabelled — unreadable the moment a name was longer than
+            "Ada Obi", and not something to put in front of a hiring
+            company. Full name gets its own full-width line. */}
+        <div className="space-y-3">
           {rows.map((row, i) => (
-            <div key={i} className="flex items-start gap-2">
-              <input
-                value={row.name}
-                onChange={(e) => updateRow(i, { name: e.target.value })}
-                onPaste={(e) => handlePaste(i, e)}
-                maxLength={120}
-                placeholder="Full name"
-                aria-label={`Candidate ${i + 1} name`}
-                className="flex-1 min-w-0 border border-line-2 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-gold"
-              />
-              <input
-                type="email"
-                value={row.email}
-                onChange={(e) => updateRow(i, { email: e.target.value })}
-                onPaste={(e) => handlePaste(i, e)}
-                placeholder="Email"
-                aria-label={`Candidate ${i + 1} email`}
-                className="flex-1 min-w-0 border border-line-2 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-gold"
-              />
-              <input
-                type="tel"
-                value={row.phone}
-                onChange={(e) => updateRow(i, { phone: e.target.value })}
-                maxLength={40}
-                placeholder="Phone (optional)"
-                aria-label={`Candidate ${i + 1} phone`}
-                className="w-36 shrink-0 border border-line-2 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-gold"
-              />
-              <button
-                type="button"
-                onClick={() => removeRow(i)}
-                disabled={rows.length === 1}
-                aria-label={`Remove candidate ${i + 1}`}
-                className="shrink-0 text-ink/30 hover:text-coral disabled:opacity-25 disabled:hover:text-ink/30 p-2.5"
-              >
-                <X size={15} />
-              </button>
+            <div key={i} className="border border-line-2 rounded-xl p-4 bg-muted/30">
+              <div className="flex items-center justify-between gap-3 mb-3">
+                <span className="font-mono text-xs uppercase tracking-wide text-ink/40">
+                  Candidate {i + 1}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => removeRow(i)}
+                  disabled={rows.length === 1}
+                  aria-label={`Remove candidate ${i + 1}`}
+                  className="flex items-center gap-1 text-xs font-semibold text-ink/35 hover:text-coral disabled:opacity-25 disabled:hover:text-ink/35"
+                >
+                  <X size={13} /> Remove
+                </button>
+              </div>
+
+              <div className="mb-3">
+                <label htmlFor={`cand-name-${i}`} className="block text-xs font-semibold text-ink/70 mb-1">
+                  Full name<span className="text-coral ml-0.5">*</span>
+                </label>
+                <input
+                  id={`cand-name-${i}`}
+                  value={row.name}
+                  onChange={(e) => updateRow(i, { name: e.target.value })}
+                  onPaste={(e) => handlePaste(i, e)}
+                  maxLength={120}
+                  placeholder="e.g. Adaeze Chukwuemeka-Obi"
+                  className="w-full bg-white border border-line-2 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:border-gold"
+                />
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor={`cand-email-${i}`} className="block text-xs font-semibold text-ink/70 mb-1">
+                    Email<span className="text-coral ml-0.5">*</span>
+                  </label>
+                  <input
+                    id={`cand-email-${i}`}
+                    type="email"
+                    value={row.email}
+                    onChange={(e) => updateRow(i, { email: e.target.value })}
+                    onPaste={(e) => handlePaste(i, e)}
+                    placeholder="name@company.com"
+                    className="w-full bg-white border border-line-2 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:border-gold"
+                  />
+                </div>
+                <div>
+                  <label htmlFor={`cand-phone-${i}`} className="block text-xs font-semibold text-ink/70 mb-1">
+                    Phone <span className="font-normal text-ink/40">(optional)</span>
+                  </label>
+                  <input
+                    id={`cand-phone-${i}`}
+                    type="tel"
+                    value={row.phone}
+                    onChange={(e) => updateRow(i, { phone: e.target.value })}
+                    maxLength={40}
+                    placeholder="+234 ..."
+                    className="w-full bg-white border border-line-2 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:border-gold"
+                  />
+                </div>
+              </div>
             </div>
           ))}
         </div>

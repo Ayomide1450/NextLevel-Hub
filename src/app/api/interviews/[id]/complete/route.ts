@@ -6,6 +6,7 @@ import { generateReport } from "@/lib/voice-interview-ai";
 import { logError } from "@/lib/error-log";
 import { notifyScreeningCompleted } from "@/lib/application-notify";
 import { notifyInviteInterviewCompleted } from "@/lib/interview-invite-notify";
+import { sendInterviewCompletedEmail } from "@/lib/email";
 
 export const maxDuration = 60;
 
@@ -34,7 +35,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     include: {
       application: { select: { opportunity: { select: { title: true } } } },
       user: { select: { name: true, email: true } },
-      invite: { select: { id: true, recruiterId: true, roleTitle: true, candidateName: true } },
+      invite: { select: { id: true, recruiterId: true, roleTitle: true, candidateName: true, candidateEmail: true, companyName: true } },
       externalCandidate: { select: { name: true, email: true } },
     },
   });
@@ -92,6 +93,16 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
         roleTitle: session.invite.roleTitle,
         overallScore: report.overallScore,
       }).catch(() => {});
+
+      // And the candidate's side of the loop. Fire-and-forget: a failed
+      // confirmation email must never undo a completed interview or lose
+      // the report that was just generated.
+      sendInterviewCompletedEmail(
+        session.externalCandidate?.email ?? session.invite.candidateEmail,
+        session.externalCandidate?.name ?? session.invite.candidateName,
+        session.invite.companyName,
+        session.invite.roleTitle
+      ).catch(() => {});
     }
 
     return NextResponse.json(updated);

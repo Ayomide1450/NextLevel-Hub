@@ -269,6 +269,31 @@ behind it. Four things to know before touching it:
   "someone else is interviewing right now" is an ordinary outcome. The prompt is shared via
   `buildInterviewSystemPrompt`, never forked, so both paths ask the same interview.
 
+**Realtime client** (`RealtimeInterviewRoom.tsx`): no Record/Stop buttons — the mic streams continuously,
+the model speaks back, and either side can interrupt. Four things are load-bearing: the setup frame must be
+first and must exactly echo what the token locked (the server returns it for this reason); the client sends
+one kickoff message so the interviewer opens rather than both sides waiting in silence, guarded so a
+reconnect doesn't restart the interview; the connection dies at ~10 min regardless of session length so
+reconnect-via-resumption-handle is normal, not an error; and audio is raw PCM (16 kHz in, 24 kHz out), not
+MediaRecorder output. Realtime produces ONE continuous recording on `InterviewSession.recordingPath`
+instead of per-turn clips — a conversation has no answer boundaries — and the report renders per-turn clips
+when present, the session recording otherwise. The retention sweep covers both.
+
+**Candidate invites expire in 48 hours**, stated verbatim in the invite email — if `INVITE_TTL_MS` in
+`interview-invite.ts` changes, that copy must change with it. Resend issues a fresh code *and* a fresh 48
+hours, which is the intended recovery path for someone invited on a Friday evening. A candidate also gets
+a completion email on finishing, which deliberately says nothing about their score.
+
+**Recruiter teams** (`src/lib/recruiter-team.ts`): a verified recruiter can invite colleagues into their
+workspace to read candidate reports. A flat owner→member list, NOT an Organisation model — a real org
+entity would mean migrating every recruiter, every `Opportunity.submittedBy`, and the verification flow.
+Members **inherit the owner's company verification** (checking their own profile would block every
+teammate by definition), only the owner can add people, and the invited email must match the accepting
+account so a forwarded link grants nothing. Interview routes filter on
+`recruiterId: { in: visibleRecruiterIds }` from `getTeamContext()` rather than each route knowing teams
+exist — that's what stops one of them being forgotten and leaking another company's reports. Candidate
+de-duplication is team-wide for the same reason.
+
 `src/lib/interview-integrity.ts` turns per-answer counters into report flags, and the governing rule is
 that **every signal has an innocent explanation** — thresholds are forgiving, wording is purely
 observational, and there is intentionally no `cheated` boolean. `clean` is only true when monitoring
