@@ -76,14 +76,28 @@ a test asserting no label contains "cheat"/"suspicious"/"reject".
    you're hearing from us, not them" sentence: a shortlist claim from an unknown sender reads *more*
    like a scam without it, not less.
 
+**Round 43b (same session, after the merge): video retention job built and shipped.**
+`src/lib/interview-video-retention.ts`'s `sweepExpiredInterviewVideos()` deletes recorded answers after
+**180 days**, piggybacked on the daily `synthetic-checks` cron right after the existing `SessionReplay`
+sweep it mirrors (no free Vercel cron slot for its own entry). Three decisions worth not undoing:
+- **Only the blobs expire.** Transcript, scores, and report are kept — an old interview degrades to
+  "transcript and scores, recordings expired", not to nothing, so a company can still justify a past
+  hiring decision.
+- **`videoDurationMs` is kept when `videoPath` is nulled.** That asymmetry is the signal the report uses
+  to say "the 47s recording has passed its retention period" instead of "no recording was saved", which
+  would look like a capture bug and send a recruiter chasing nothing.
+- **Storage delete happens BEFORE the DB update.** A failure then means "deleted late" and the next run
+  retries; clearing pointers first would orphan blobs in the bucket with nothing pointing at them, which
+  is the exact leak the job exists to prevent. There's a test asserting the call order.
+Abandoned interviews are aged from `startedAt` (`completedAt` is null on those forever, so they'd
+otherwise be the one category that never expires). Bounded at 200 turns/run with a `more` flag, since the
+cron route shares a hard time budget. 12 tests.
+
 **Still open:**
-1. **No retention/deletion job for the videos.** `deleteInterviewAnswerVideos()` exists and is unwired.
-   These are recordings of people's faces — they must not accumulate forever. **Highest-priority
-   follow-up.**
-2. **End-to-end test on a real device not yet done** — send an invite, sit the interview with a real
+1. **End-to-end test on a real device not yet done** — send an invite, sit the interview with a real
    camera, confirm the videos play back on the recruiter report. Everything else is covered by tests,
    but video capture/upload only truly proves itself on a real camera and a real network.
-3. **Local `npm run build` fails at `/sitemap.xml`** — `prisma.opportunity.findMany()` gets an empty
+2. **Local `npm run build` fails at `/sitemap.xml`** — `prisma.opportunity.findMany()` gets an empty
    `DATABASE_URL` in the Turbopack prerender worker (there's no `.env.local`; `.env` is fine, and the
    Prisma CLI reads it without issue, which is how the migration applied). `sitemap.ts` is untouched by
    this round and is the only failing route, so it's pre-existing and local-only — Vercel injects env

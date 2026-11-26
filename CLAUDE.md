@@ -217,6 +217,17 @@ freshly-signed URL. `VoiceInterviewPanel` takes a `recordVideo` prop (default fa
 MediaRecorders when it's on: an audio-only one for Whisper (the critical path) and a full video one for
 evidence (fire-and-forget, must never block the next question).
 
+**Interview videos expire after 180 days** — `src/lib/interview-video-retention.ts`'s
+`sweepExpiredInterviewVideos()`, piggybacked on the same daily `synthetic-checks` cron that already sweeps
+expired `SessionReplay` blobs (no free cron slot for its own entry). Only the video blobs and their
+pointers go; the transcript, scores, and report are kept, so an old interview degrades to "transcript and
+scores, recordings expired" rather than to nothing. `videoDurationMs` is deliberately NOT cleared — that's
+what lets the report say a recording existed and expired instead of implying one was never captured, which
+would read as a capture bug. Storage deletion happens *before* the DB update on purpose: a failure then
+means "deleted late" and the next run retries, whereas clearing pointers first would orphan blobs in the
+bucket with nothing left pointing at them. Interviews abandoned mid-way are aged from `startedAt`, since
+`completedAt` is null on those forever and they'd otherwise never expire.
+
 `src/lib/interview-integrity.ts` turns per-answer counters into report flags, and the governing rule is
 that **every signal has an innocent explanation** — thresholds are forgiving, wording is purely
 observational, and there is intentionally no `cheated` boolean. `clean` is only true when monitoring
