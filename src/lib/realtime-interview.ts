@@ -200,16 +200,20 @@ export async function mintRealtimeToken(
     const res = await fetch(`${GEMINI_API_BASE}/auth_tokens?key=${apiKey}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      // The AuthToken fields go at the TOP LEVEL of the body. There is no
+      // `authToken` wrapper — wrapping them returns
+      //   400 Unknown name "authToken" at 'auth_token': Cannot find field
+      // which, because this function swallows failures and returns null by
+      // design, surfaced only as every interview silently falling back to
+      // the turn-based flow. Verified against the live API.
       body: JSON.stringify({
-        authToken: {
-          expireTime,
-          newSessionExpireTime,
-          // One session per token. A candidate who reconnects after a
-          // dropped connection resumes via sessionResumption, which the
-          // docs are explicit does NOT count as another use.
-          uses: 1,
-          bidiGenerateContentSetup: setup,
-        },
+        expireTime,
+        newSessionExpireTime,
+        // One session per token. A candidate who reconnects after a
+        // dropped connection resumes via sessionResumption, which the
+        // docs are explicit does NOT count as another use.
+        uses: 1,
+        bidiGenerateContentSetup: setup,
       }),
       signal: AbortSignal.timeout(10_000),
     });
