@@ -624,8 +624,8 @@ export async function sendCompanyInterviewInviteEmail(
   // Everything else is a labelled detail row or a footnote.
   return sendBranded(
     to,
-    `You have been shortlisted for ${roleTitle} at ${companyName}`,
-    `${companyName} has shortlisted you for ${roleTitle}. Your interview takes about 15 minutes.`,
+    `Interview Invitation – ${roleTitle} at ${companyName}`,
+    `${companyName} has shortlisted you for ${roleTitle}. Your interview link expires in 48 hours.`,
     `<h1 style="font-size:20px;color:#12203B;margin:0 0 14px;">You have been shortlisted</h1>
      <p style="font-size:15px;color:#4a4a48;line-height:1.6;margin:0 0 20px;">
        ${firstName}, <strong style="color:#12203B;">${safeCompany}</strong> has shortlisted you for the
@@ -658,12 +658,13 @@ export async function sendCompanyInterviewInviteEmail(
      ${ctaButton(interviewUrl, "Begin interview")}
 
      <p style="font-size:13px;color:#8a8a85;line-height:1.6;margin:18px 0 0;">
-       No account needed &mdash; the button above takes you straight in. Expires ${escapeHtml(expiresLabel)}.
+       No account needed &mdash; the button above takes you straight in.
      </p>
      <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:10px 0 0;">
-       ${safeCompany} runs their first-round interviews through NextLevel Hub, which is why this comes from us.
-       Your answers are scored with AI assistance to help them review candidates &mdash; ${safeCompany} makes the
-       hiring decision.
+       ${safeCompany} runs its first-level interviews through NextLevel Hub. Your answers are scored with AI
+       assistance and reviewed by us in order to make appropriate hiring decisions.
+       <strong style="color:#4a4a48;">This interview link will expire in the next 48 hours</strong>
+       (${escapeHtml(expiresLabel)}).
      </p>
      <p style="font-size:12px;color:#b0b0a8;line-height:1.6;margin:10px 0 0;">
        Button not working? Enter code <strong style="color:#8a8a85;font-family:monospace;letter-spacing:1px;">${escapeHtml(code)}</strong> at the link above.
@@ -671,6 +672,102 @@ export async function sendCompanyInterviewInviteEmail(
     FROM_NOREPLY,
     undefined,
     "COMPANY_INTERVIEW_INVITE"
+  );
+}
+
+/**
+ * Sent to a company-referred candidate the moment they finish. Closes the
+ * loop for someone who just spoke to a machine for fifteen minutes and
+ * otherwise has no idea whether it registered — silence after that is the
+ * single most common complaint about automated screening.
+ *
+ * Deliberately says nothing about how they did. The score and the integrity
+ * flags belong to the hiring company; telling a candidate "you scored 61"
+ * for a live application they haven't heard back on would be both unkind
+ * and misleading about who decides.
+ */
+export async function sendInterviewCompletedEmail(
+  to: string,
+  candidateName: string,
+  companyName: string,
+  roleTitle: string
+): Promise<{ success: boolean }> {
+  const safeName = escapeHtml(candidateName?.trim() || "there");
+  const safeCompany = escapeHtml(companyName);
+  const safeRole = escapeHtml(roleTitle);
+
+  return sendBranded(
+    to,
+    `Interview Completed – Thank You | ${roleTitle}, ${companyName}`,
+    `Your interview for ${roleTitle} at ${companyName} is complete and under review.`,
+    `<h1 style="font-size:20px;color:#12203B;margin:0 0 16px;">Interview completed</h1>
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">Dear ${safeName},</p>
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">
+       Thank you for taking the time to interview for the <strong style="color:#12203B;">${safeRole}</strong>
+       position at <strong style="color:#12203B;">${safeCompany}</strong>.
+     </p>
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">
+       We appreciate your interest in joining our team and the effort you put into the interview process. Your
+       interview has been successfully completed and is now under review.
+     </p>
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">
+       Our hiring team will evaluate all candidates regarding the next steps within 5 business days. Only
+       shortlisted candidates will be contacted directly.
+     </p>
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 20px;">
+       We appreciate your patience and thank you again for considering ${safeCompany} as your next opportunity.
+     </p>
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0;">
+       Warm regards,<br />
+       Hiring Team<br />
+       <strong style="color:#12203B;">${safeCompany}</strong>
+     </p>`,
+    FROM_NOREPLY,
+    undefined,
+    "INTERVIEW_COMPLETED"
+  );
+}
+
+/**
+ * Invites a colleague into a recruiter's hiring workspace, so they can see
+ * candidate AI interview reports.
+ *
+ * Unlike the candidate invite, the link alone grants nothing: the recipient
+ * still has to sign in (or sign up) as a real recruiter account before the
+ * membership is created. That's why there's no second-factor code here.
+ */
+export async function sendRecruiterTeamInviteEmail(
+  to: string,
+  inviterName: string,
+  companyName: string,
+  acceptUrl: string,
+  accessLevel: string
+): Promise<{ success: boolean }> {
+  const safeInviter = escapeHtml(inviterName);
+  const safeCompany = escapeHtml(companyName);
+  const canInvite = accessLevel !== "VIEWER";
+
+  return sendBranded(
+    to,
+    `${inviterName} invited you to ${companyName} on NextLevel Hub`,
+    `Join your team's hiring workspace to review candidate interview results.`,
+    `<h1 style="font-size:20px;color:#12203B;margin:0 0 14px;">You've been added to ${safeCompany}</h1>
+     <p style="font-size:15px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">
+       <strong style="color:#12203B;">${safeInviter}</strong> has invited you to join the
+       <strong style="color:#12203B;">${safeCompany}</strong> hiring workspace on NextLevel Hub.
+     </p>
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">
+       You'll be able to review candidates' AI interview results — scores, transcripts, recordings, and
+       integrity notes${canInvite ? ", and invite candidates to interview yourself" : ""}.
+     </p>
+     ${ctaButton(acceptUrl, "Join the team")}
+     <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:18px 0 0;">
+       You'll be asked to sign in, or create a recruiter account, before joining. You don't need to verify the
+       company again &mdash; you inherit ${safeCompany}'s verification. This invitation expires in 14 days.
+     </p>`,
+    FROM_NOREPLY,
+    undefined,
+    "RECRUITER_TEAM_INVITE"
   );
 }
 

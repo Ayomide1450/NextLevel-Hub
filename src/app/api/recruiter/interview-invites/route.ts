@@ -6,6 +6,7 @@ import { isSpeechToTextConfigured } from "@/lib/speech-to-text";
 import { isValidVoice, DEFAULT_VOICE } from "@/lib/tts-voices";
 import { sendCompanyInterviewInviteEmail } from "@/lib/email";
 import { logError } from "@/lib/error-log";
+import { getTeamContext, resolveVerifiedCompany } from "@/lib/recruiter-team";
 import {
   generateInviteToken,
   generateInviteCode,
@@ -58,24 +59,23 @@ function looksLikeEmail(value: string): boolean {
 async function requireVerifiedRecruiter(
   userId: string
 ): Promise<{ ok: true; companyName: string } | { ok: false; status: 403; error: string }> {
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { role: true, name: true, profile: { select: { company: true, companyVerified: true } } },
-  });
-
-  if (!user || user.role !== "RECRUITER") {
-    return { ok: false, status: 403, error: "Only recruiter accounts can send interview invites." };
-  }
-  if (!user.profile?.companyVerified) {
+  // Resolved through the team, not just this user's own profile: a
+  // colleague invited into a verified company's workspace inherits that
+  // verification. Checking only their own profile would block every team
+  // member who never went through company verification themselves — which
+  // is every team member, by definition.
+  const company = await resolveVerifiedCompany(userId);
+  if (!company.ok) {
     return {
       ok: false,
       status: 403,
       error:
-        "Your company needs to be verified before you can invite candidates to interview. We review this manually — you'll get an email once it's approved.",
+        company.reason === "NOT_RECRUITER"
+          ? "Only recruiter accounts can send interview invites."
+          : "Your company needs to be verified before you can invite candidates to interview. We review this manually — you'll get an email once it's approved.",
     };
   }
-
-  return { ok: true, companyName: user.profile.company?.trim() || user.name?.trim() || "A hiring company" };
+  return { ok: true, companyName: company.companyName };
 }
 
 // GET /api/recruiter/interview-invites — the recruiter's own invites,
@@ -88,8 +88,13 @@ export async function GET() {
   const gate = await requireVerifiedRecruiter(recruiterId);
   if (!gate.ok) return NextResponse.json({ error: gate.error }, { status: gate.status });
 
+  // The team's invites, not just this user's — that visibility IS the
+  // point of a shared workspace. A recruiter with no team gets exactly
+  // their own id back, so behaviour is unchanged for them.
+  const team = await getTeamContext(recruiterId);
+
   const invites = await prisma.interviewInvite.findMany({
-    where: { recruiterId },
+    where: { recruiterId: { in: team.visibleRecruiterIds } },
     orderBy: { createdAt: "desc" },
     take: 200,
     select: {
@@ -217,7 +222,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "None of those candidates were valid.", results }, { status: 400 });
   }
 
-  const expiresLabel = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  // Dedup is checked across the whole team: two colleagues working the
+  // same shortlist must not each send the same candidate an invite for the
+  // same role, which would let them sit it twice and produce two
+  // contradictory reports.
+  const { visibleRecruiterIds: teamIds } = await getTeamContext(recruiterId);
+
+  const expiresLabel = (d: Date) => d.toLocaleString("en-GB", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://www.nextlevelhub.xyz";
 
   // Sequential, not Promise.all: these are N external email sends sharing
@@ -258,7 +269,7 @@ export async function POST(request: Request) {
       // One live invite per (candidate, role, company) — chasing a
       // candidate should resend the SAME link, not mint a second one.
       const existing = await prisma.interviewInvite.findFirst({
-        where: { recruiterId, candidateEmail: candidate.email, roleTitle, status: { in: ["PENDING", "STARTED"] } },
+        where: { recruiterId: { in: teamIds }, candidateEmail: candidate.email, roleTitle, status: { in: ["PENDING", "STARTED"] } },
       });
       if (existing && isInviteUsable(existing)) {
         results.push({

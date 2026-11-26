@@ -35,6 +35,8 @@ const MAX_TURNS_PER_RUN = 200;
 export type VideoRetentionResult = {
   /** Turn rows whose video pointers were cleared. */
   cleared: number;
+  /** Whole-session recordings (realtime interviews) cleared. */
+  clearedSessions: number;
   /** Storage objects actually handed to Supabase for deletion. */
   deleted: number;
   /** True when the cap was hit, so a backlog remains for the next run. */
@@ -76,24 +78,56 @@ export async function sweepExpiredInterviewVideos(now: Date = new Date()): Promi
     take: MAX_TURNS_PER_RUN,
   });
 
-  if (expiredTurns.length === 0) return { cleared: 0, deleted: 0, more: false };
+  // Realtime interviews have no per-turn clips — they produce one
+  // continuous recording on the session row instead. Sweeping only
+  // InterviewTurn would leave every realtime recording in the bucket
+  // forever, which is exactly the leak this module exists to prevent.
+  const expiredSessions = await prisma.interviewSession.findMany({
+    where: {
+      recordingPath: { not: null },
+      OR: [{ completedAt: { lt: cutoff } }, { completedAt: null, startedAt: { lt: cutoff } }],
+    },
+    select: { id: true, recordingPath: true },
+    orderBy: { startedAt: "asc" },
+    take: MAX_TURNS_PER_RUN,
+  });
 
-  const paths = expiredTurns.map((t) => t.videoPath).filter((p): p is string => Boolean(p));
+  if (expiredTurns.length === 0 && expiredSessions.length === 0) {
+    return { cleared: 0, clearedSessions: 0, deleted: 0, more: false };
+  }
 
+  const paths = [
+    ...expiredTurns.map((t) => t.videoPath),
+    ...expiredSessions.map((s) => s.recordingPath),
+  ].filter((p): p is string => Boolean(p));
+
+  // Storage first, pointers second — see the doc comment above. One call
+  // for both kinds, since they share a bucket.
   await deleteInterviewAnswerVideos(paths);
 
-  await prisma.interviewTurn.updateMany({
-    where: { id: { in: expiredTurns.map((t) => t.id) } },
-    // videoDurationMs is kept on purpose — it's a harmless number, and it
-    // lets the report still say "there was a 47-second recording here,
-    // now expired" rather than being silent about whether one ever
-    // existed.
-    data: { videoPath: null, videoContentType: null },
-  });
+  if (expiredTurns.length > 0) {
+    await prisma.interviewTurn.updateMany({
+      where: { id: { in: expiredTurns.map((t) => t.id) } },
+      // videoDurationMs is kept on purpose — it's a harmless number, and it
+      // lets the report still say "there was a 47-second recording here,
+      // now expired" rather than being silent about whether one ever
+      // existed.
+      data: { videoPath: null, videoContentType: null },
+    });
+  }
+
+  if (expiredSessions.length > 0) {
+    // recordingDurationMs likewise kept, for the same reason.
+    await prisma.interviewSession.updateMany({
+      where: { id: { in: expiredSessions.map((s) => s.id) } },
+      data: { recordingPath: null, recordingContentType: null },
+    });
+  }
 
   return {
     cleared: expiredTurns.length,
+    clearedSessions: expiredSessions.length,
     deleted: paths.length,
-    more: expiredTurns.length === MAX_TURNS_PER_RUN,
+    more: expiredTurns.length === MAX_TURNS_PER_RUN || expiredSessions.length === MAX_TURNS_PER_RUN,
   };
 }

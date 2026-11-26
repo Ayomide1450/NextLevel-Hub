@@ -128,6 +128,48 @@ shipped.
    regardless of how many emails it sent. Deliberately did NOT add a `cost` param to that shared
    primitive.
 
+## Round 45: realtime interview client shipped + 5 user-requested adjustments
+
+**Realtime client** (`RealtimeInterviewRoom.tsx`) completes v2 Phase 1 — no Record/Stop buttons, mic
+streams continuously, barge-in works. Four non-obvious things:
+- The setup frame must be FIRST and must exactly echo what the ephemeral token locked, so the server
+  returns it (`MintedRealtimeToken.setup`). Anything else risks a mismatch rejection.
+- The model only speaks in response to input, so without a kickoff message both sides sit in silence.
+  Sending one — guarded by `openedRef` so a reconnect doesn't restart the interview with a fresh opening
+  question.
+- Connections die at ~10 min regardless of session length. Reconnect-with-resumption-handle is normal.
+- Audio is raw PCM (16 kHz in / 24 kHz out) via a runtime-built AudioWorklet. NOT MediaRecorder output.
+
+**Video model had to change for realtime**: a conversation has no answer boundaries, so it records ONE
+continuous video on the new `InterviewSession.recordingPath` rather than per-turn clips. Both shapes
+coexist (report shows per-turn clips if present, session recording otherwise) so old interviews render
+unchanged. **Retention sweep extended to cover it** — otherwise every realtime recording would live
+forever, reopening the hole Round 43b closed.
+
+**Five adjustments the user asked for:**
+1. Invite subject → `Interview Invitation – <role> at <company>`; body uses their exact copy.
+2. **Expiry actually changed to 48 hours.** `INVITE_TTL_MS` was 14 days — the email would have promised
+   48h while the link stayed live a fortnight. Expiry label now includes a time (a date alone is
+   ambiguous on a 48h window). Resend gives a fresh code AND fresh 48h — the recovery path for someone
+   invited Friday evening.
+3. Completion email to the candidate (their copy). Says nothing about their score — that belongs to the
+   company.
+4. **Recruiter teams** (`src/lib/recruiter-team.ts`): invite colleagues to read candidate reports. Flat
+   owner→member list, NOT an Organisation model (that would mean migrating every recruiter, every
+   `Opportunity.submittedBy`, and the verification flow). Members inherit the owner's company
+   verification — checking their own profile would block every teammate by definition. Only the owner
+   adds people; the invited email must match the accepting account. Routes filter on
+   `recruiterId: { in: visibleRecruiterIds }` rather than each knowing teams exist, so none can be
+   forgotten and leak another company's reports. Candidate dedup is team-wide.
+5. Candidate form rebuilt as labelled cards with full name on its own full-width line — the old 3-across
+   row truncated names and had no labels.
+
+Two additive migrations applied to dev. Verified: typecheck clean, lint 0 errors/32 warnings (baseline),
+458/458 tests.
+
+**Still not done: the real-device test.** The realtime path has never touched an actual microphone —
+PCM capture, barge-in feel, and the ~10-min reconnect are all unverified outside tests.
+
 ## Round 44: user said v1 isn't micro1/Mercor standard — planned v2, built the realtime server half
 
 User's verdict on the shipped v1: **"Not Mercor and micro1 standard."** Correct. v1 is a *form you

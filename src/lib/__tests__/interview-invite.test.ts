@@ -127,9 +127,11 @@ describe("isInviteUsable", () => {
 });
 
 describe("inviteExpiryFromNow", () => {
-  it("is two weeks out", () => {
+  it("is 48 hours out, matching what the invite email promises", () => {
+    // The email states "will expire in the next 48 hours" in so many words.
+    // If this window changes, that copy has to change with it.
     const now = new Date("2026-06-01T00:00:00Z");
-    expect(inviteExpiryFromNow(now).toISOString()).toBe("2026-06-15T00:00:00.000Z");
+    expect(inviteExpiryFromNow(now).toISOString()).toBe("2026-06-03T00:00:00.000Z");
   });
 });
 

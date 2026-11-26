@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import Image from "next/image";
 import { Building2, CheckCircle2, ShieldAlert } from "lucide-react";
 import VoiceInterviewPanel from "@/components/interview/VoiceInterviewPanel";
+import RealtimeInterviewRoom from "@/components/interview/RealtimeInterviewRoom";
 
 type Turn = { turnIndex: number; questionText: string; answerText: string | null };
 type Session = {
@@ -22,6 +23,12 @@ export default function LiveInterviewClient({ sessionId }: { sessionId: string }
   // application they haven't heard back on yet would be both unkind and
   // misleading about who decides.
   const [finished, setFinished] = useState(false);
+  // Starts optimistic. RealtimeInterviewRoom calls onUnavailable when a Live
+  // session can't be had — not configured, rate limited, free-tier
+  // concurrency ceiling, Gemini down — and we silently drop to the
+  // turn-based interview. The candidate is never told to come back later
+  // because someone else happens to be interviewing right now.
+  const [realtimeAvailable, setRealtimeAvailable] = useState(true);
 
   useEffect(() => {
     fetch(`/api/interviews/${sessionId}`)
@@ -98,26 +105,41 @@ export default function LiveInterviewClient({ sessionId }: { sessionId: string }
               question before responding.
             </p>
 
-            {/* Resume from the first turn that hasn't been answered yet —
-                this null-ness is the authoritative "where did I leave off"
-                signal (see InterviewTurn.answerText in schema.prisma). */}
-            {(() => {
-              const currentTurn =
-                session.turns.find((t) => t.answerText === null) ?? session.turns[session.turns.length - 1];
-              if (!currentTurn) {
-                return <p className="text-sm text-ink/50">This interview has no questions yet — please re-open your invite link.</p>;
-              }
-              return (
-                <VoiceInterviewPanel
-                  key={currentTurn.turnIndex}
-                  sessionId={session.id}
-                  initialTurnIndex={currentTurn.turnIndex}
-                  initialQuestion={currentTurn.questionText}
-                  recordVideo
-                  onCompleted={() => setFinished(true)}
-                />
-              );
-            })()}
+            {realtimeAvailable ? (
+              <RealtimeInterviewRoom
+                sessionId={session.id}
+                roleTitle={session.invite?.roleTitle}
+                companyName={session.invite?.companyName}
+                onCompleted={() => setFinished(true)}
+                onUnavailable={() => setRealtimeAvailable(false)}
+              />
+            ) : (
+              /* Turn-based fallback. Resume from the first turn that hasn't
+                 been answered yet — this null-ness is the authoritative
+                 "where did I leave off" signal (see InterviewTurn.answerText
+                 in schema.prisma). */
+              (() => {
+                const currentTurn =
+                  session.turns.find((t) => t.answerText === null) ?? session.turns[session.turns.length - 1];
+                if (!currentTurn) {
+                  return (
+                    <p className="text-sm text-ink/50">
+                      This interview has no questions yet — please re-open your invite link.
+                    </p>
+                  );
+                }
+                return (
+                  <VoiceInterviewPanel
+                    key={currentTurn.turnIndex}
+                    sessionId={session.id}
+                    initialTurnIndex={currentTurn.turnIndex}
+                    initialQuestion={currentTurn.questionText}
+                    recordVideo
+                    onCompleted={() => setFinished(true)}
+                  />
+                );
+              })()
+            )}
           </>
         )}
       </div>

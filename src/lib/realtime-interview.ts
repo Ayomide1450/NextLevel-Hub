@@ -148,6 +148,23 @@ export type MintedRealtimeToken = {
   expiresAt: string;
   model: string;
   wsUrl: string;
+  /**
+   * The setup message the client must send first, verbatim.
+   *
+   * The Live API requires a setup message as the first frame on every
+   * connection, *even when the ephemeral token already locks the config* —
+   * so the client has to send one, and anything other than an exact echo of
+   * what was baked into the token risks being rejected as a mismatch.
+   * Returning it from here is what guarantees they agree.
+   *
+   * Note this means the system prompt (including the pasted JD) is visible
+   * in the candidate's devtools. Accepted: a job description is not a
+   * secret — the company would hand it to any applicant — and the token
+   * still prevents *changing* it, which is the part that would actually
+   * matter. Scoring happens server-side in generateReport and is not
+   * exposed here.
+   */
+  setup: RealtimeSessionSetup;
 };
 
 // A token must outlive the whole interview, since it authorises sending on
@@ -177,6 +194,7 @@ export async function mintRealtimeToken(
   const now = Date.now();
   const expireTime = new Date(now + TOKEN_TTL_MS).toISOString();
   const newSessionExpireTime = new Date(now + NEW_SESSION_TTL_MS).toISOString();
+  const setup = buildRealtimeSetup(config, storedVoice);
 
   try {
     const res = await fetch(`${GEMINI_API_BASE}/auth_tokens?key=${apiKey}`, {
@@ -190,7 +208,7 @@ export async function mintRealtimeToken(
           // dropped connection resumes via sessionResumption, which the
           // docs are explicit does NOT count as another use.
           uses: 1,
-          bidiGenerateContentSetup: buildRealtimeSetup(config, storedVoice),
+          bidiGenerateContentSetup: setup,
         },
       }),
       signal: AbortSignal.timeout(10_000),
@@ -211,7 +229,7 @@ export async function mintRealtimeToken(
       return null;
     }
 
-    return { token, expiresAt: expireTime, model: REALTIME_MODEL, wsUrl: REALTIME_WS_URL };
+    return { token, expiresAt: expireTime, model: REALTIME_MODEL, wsUrl: REALTIME_WS_URL, setup };
   } catch (err) {
     console.error("Realtime token mint error:", err);
     return null;
