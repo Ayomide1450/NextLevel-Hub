@@ -112,11 +112,24 @@ export function isInterviewTypeSupported(type: InterviewType): boolean {
   return type in PROMPT_BUILDERS;
 }
 
-function buildSystemPrompt(config: InterviewConfig): string {
+/**
+ * The system prompt for one interview configuration.
+ *
+ * Exported because the realtime path (src/lib/realtime-interview.ts) needs
+ * the exact same prompt: a candidate must get the same interview whether
+ * they land on the streaming conversation or fall back to the turn-based
+ * one. Forking it would mean the CUSTOM_FROM_JD rules — derive every
+ * question from the JD, never assume the candidate has read it — silently
+ * diverge between the two, and only on the path nobody is looking at.
+ */
+export function buildInterviewSystemPrompt(config: InterviewConfig): string {
   const builder = PROMPT_BUILDERS[config.type];
   if (!builder) throw new Error(`Interview type "${config.type}" is not yet supported.`);
   return builder(config);
 }
+
+// Internal alias kept so the call sites below read unchanged.
+const buildSystemPrompt = buildInterviewSystemPrompt;
 
 // Bounded to the last 12 turns (~last several question/answer pairs) so
 // token cost/latency doesn't grow unbounded on a long interview — same

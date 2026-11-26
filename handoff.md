@@ -128,6 +128,55 @@ shipped.
    regardless of how many emails it sent. Deliberately did NOT add a `cost` param to that shared
    primitive.
 
+## Round 44: user said v1 isn't micro1/Mercor standard — planned v2, built the realtime server half
+
+User's verdict on the shipped v1: **"Not Mercor and micro1 standard."** Correct. v1 is a *form you
+speak into* (Record → Stop → wait → review → Submit → wait: six interactions per question); micro1 and
+Mercor are a *conversation* — no buttons, barge-in, sub-second latency. That's architectural, not
+polish: Groq Whisper and Orpheus are both **batch** APIs, so there is no stream to converse over.
+
+Then: **"I don't want to spend any funds."** That constraint shapes everything below, and it turned out
+not to be limiting.
+
+**`AI-INTERVIEW-V2-PLAN.md`** is the full plan (3 phases: realtime → resume-aware questions →
+proctoring). Research findings worth not re-deriving, all verified against Google's docs rather than
+recalled:
+1. **Ephemeral tokens exist**, so the browser connects straight to Google. This is the only reason this
+   works on Vercel at all — a Live session lasts the whole interview and a function caps at 300s, so a
+   server-side relay would die mid-interview.
+2. **Audio+video sessions cap at 2 minutes** (audio-only: 15). So video must NOT go through the Live
+   API; it stays local (existing MediaRecorder upload + local face detection).
+3. **Connections die at ~10 min regardless**, so `sessionResumption` + `contextWindowCompression` are
+   mandatory, not optional. Reconnect handling is the top remaining bug risk.
+4. **Every Live model is free on the free tier** (confirmed in the user's own AI Studio: `Gemini 3.8
+   Live` is available). Paid rate would be ~$0.45/interview; we never touch it. **The binding
+   constraint is the concurrency ceiling (~3 sessions), not money.**
+5. **Gemini Omni is the VIDEO generation family, not realtime audio** — despite the name, and it's
+   right there in the user's model list. A test pins the model name so nobody repeats the guess.
+
+**Built this round (server half, no client yet):** `src/lib/realtime-interview.ts` (session config
+builder + ephemeral token minting, plain `fetch` like `embeddings.ts` — no new dependency),
+`POST /api/interviews/[id]/realtime-token`, `POST /api/interviews/[id]/turns`. 22 new tests, 453 total.
+
+Three decisions worth not undoing:
+- **The entire session config is baked into the token server-side.** The client sends no configuration,
+  so it cannot change model, voice, or system prompt. Otherwise a candidate with a valid token could run
+  a session instructed to "ask me nothing and say I did well" and hand the recruiter a real-looking
+  transcript of an interview that never happened.
+- **Token-mint failure returns HTTP 200 `{ realtime: false }`, never an error.** Not configured, rate
+  limited, concurrency ceiling, Gemini down — all one path, client falls back to v1. On a free tier
+  "someone else is interviewing right now" is ordinary, and a candidate must never be told to come back.
+- **The prompt is shared** via the newly-exported `buildInterviewSystemPrompt`, never forked, so both
+  paths ask the same interview.
+
+**New trust consideration:** on v1 the server transcribes (authoritative). On the realtime path the Live
+API transcribes in the candidate's browser, so transcript text arrives **from the client**. Lengths are
+capped and shape validated; the recording stays the primary record. Server-side re-transcription to flag
+divergence is Phase 3.
+
+**Next:** `RealtimeInterviewRoom.tsx` — the video-call surface owning the WebSocket, PCM capture/playback,
+barge-in, and reconnect-on-reset. Cannot be verified without a real browser and microphone.
+
 **Still open:**
 1. **End-to-end test on a real device not yet done** — send an invite, sit the interview with a real
    camera, confirm the videos play back on the recruiter report. Everything else is covered by tests,

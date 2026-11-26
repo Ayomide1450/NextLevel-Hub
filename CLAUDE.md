@@ -251,6 +251,24 @@ means "deleted late" and the next run retries, whereas clearing pointers first w
 bucket with nothing left pointing at them. Interviews abandoned mid-way are aged from `startedAt`, since
 `completedAt` is null on those forever and they'd otherwise never expire.
 
+**Realtime path (in progress — server half only).** `src/lib/realtime-interview.ts` + the
+`realtime-token` and `turns` routes are the start of replacing the button-driven turn loop with a
+streaming Gemini Live conversation; see `AI-INTERVIEW-V2-PLAN.md` for the full plan and the research
+behind it. Four things to know before touching it:
+- **This is the one sanctioned exception to "all AI goes through `src/lib/ai.ts`."** That module is
+  text-in/text-out with a Groq→Gemini→OpenRouter→Mistral chain; a bidirectional audio session cannot fit
+  that interface. Don't "fix" it by routing audio through `generateChatReply`.
+- **The browser connects to Google directly.** A Live session lasts as long as the interview and a Vercel
+  function caps at 300s, so a server-side relay would die mid-interview. The server only mints a
+  short-lived ephemeral token; audio never touches our infrastructure.
+- **The whole session config is baked into that token server-side** (model, voice, system prompt). The
+  client sends no configuration. Otherwise a candidate holding a valid token could open a session with
+  their own instructions and produce a real-looking transcript of an interview that never happened.
+- **Token-mint failure is not an error.** Every failure path returns HTTP 200 `{ realtime: false }` and
+  the client falls back to the turn-based interview. On the free tier the concurrency ceiling means
+  "someone else is interviewing right now" is an ordinary outcome. The prompt is shared via
+  `buildInterviewSystemPrompt`, never forked, so both paths ask the same interview.
+
 `src/lib/interview-integrity.ts` turns per-answer counters into report flags, and the governing rule is
 that **every signal has an innocent explanation** — thresholds are forgiving, wording is purely
 observational, and there is intentionally no `cheated` boolean. `clean` is only true when monitoring
