@@ -370,7 +370,15 @@ export default function InviteReportClient({ inviteId }: { inviteId: string }) {
                   />
                 ) : (
                   <p className="text-xs text-ink/40 bg-muted rounded-lg px-3 py-2 mb-3">
-                    No recording was saved for this answer.
+                    {/* videoDurationMs outliving videoPath is the retention
+                        sweep's signature (see interview-video-retention.ts):
+                        it keeps the duration precisely so this can say the
+                        recording expired, rather than implying none was ever
+                        made — which would look like a capture failure and
+                        send the recruiter chasing a bug. */}
+                    {turn.videoDurationMs
+                      ? `The ${Math.round(turn.videoDurationMs / 1000)}s recording for this answer has passed its retention period and been deleted. The transcript below is kept.`
+                      : "No recording was saved for this answer."}
                   </p>
                 )}
 
