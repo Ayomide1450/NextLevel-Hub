@@ -20,6 +20,22 @@ export const maxDuration = 30;
 const VALID_QUESTION_COUNTS = [4, 6, 8];
 const MAX_JD_CHARS = 6000; // mirrors MAX_JD_CHARS in voice-interview-ai.ts — no point storing more than the prompt will ever use
 
+// One request = one role, up to this many candidates. Each candidate costs a
+// DB write plus an external email send inside a single serverless
+// invocation, so the cap is really a runtime budget: 25 sequential sends sit
+// comfortably inside maxDuration, 200 would not. A recruiter working a
+// larger pipeline sends a second batch.
+const MAX_CANDIDATES_PER_REQUEST = 25;
+
+/** Per-candidate outcome, so one bad row never sinks the rest of the batch. */
+type InviteResult = {
+  email: string;
+  name: string;
+  status: "SENT" | "ALREADY_INVITED" | "DUPLICATE" | "INVALID" | "EMAIL_FAILED" | "RATE_LIMITED" | "FAILED";
+  message?: string;
+  inviteId?: string;
+};
+
 // Email is the identity for an ExternalCandidate (unique column), so a
 // malformed one doesn't just bounce — it permanently claims a bad row. Same
 // deliberately-simple shape check used elsewhere in the app rather than a
@@ -127,23 +143,28 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "AI Interview isn't configured yet (missing GROQ_API_KEY)." }, { status: 501 });
   }
 
-  const { allowed } = await checkRateLimit(`interview-invite-create:${recruiterId}`, 40, 60 * 60 * 1000);
-  if (!allowed) {
-    return NextResponse.json({ error: "You've sent a lot of invites in the last hour — please slow down." }, { status: 429 });
-  }
-
   const body = await request.json().catch(() => ({}));
 
-  const candidateName = typeof body.candidateName === "string" ? body.candidateName.trim().slice(0, 120) : "";
-  const candidateEmailRaw = typeof body.candidateEmail === "string" ? normalizeEmail(body.candidateEmail) : "";
-  const candidatePhone = typeof body.candidatePhone === "string" && body.candidatePhone.trim()
-    ? body.candidatePhone.trim().slice(0, 40)
-    : null;
+  // Accepts a batch: one shared role/JD/settings, many candidates. Still
+  // accepts the old single-candidate shape so nothing that posts
+  // candidateName/candidateEmail breaks.
+  const rawCandidates: unknown[] = Array.isArray(body.candidates)
+    ? body.candidates
+    : [{ name: body.candidateName, email: body.candidateEmail, phone: body.candidatePhone }];
+
+  if (rawCandidates.length === 0) {
+    return NextResponse.json({ error: "Add at least one candidate." }, { status: 400 });
+  }
+  if (rawCandidates.length > MAX_CANDIDATES_PER_REQUEST) {
+    return NextResponse.json(
+      { error: `You can invite up to ${MAX_CANDIDATES_PER_REQUEST} candidates at a time.` },
+      { status: 400 }
+    );
+  }
+
   const roleTitle = typeof body.roleTitle === "string" ? body.roleTitle.trim().slice(0, 200) : "";
   const jobDescription = typeof body.jobDescription === "string" ? body.jobDescription.trim().slice(0, MAX_JD_CHARS) : "";
 
-  if (!candidateName) return NextResponse.json({ error: "Candidate name is required." }, { status: 400 });
-  if (!looksLikeEmail(candidateEmailRaw)) return NextResponse.json({ error: "A valid candidate email is required." }, { status: 400 });
   if (!roleTitle) return NextResponse.json({ error: "Role title is required." }, { status: 400 });
   // A one-line JD produces generic questions, which defeats the entire
   // point of a role-specific interview — better to reject than to quietly
@@ -161,77 +182,168 @@ export async function POST(request: Request) {
   const targetQuestions = VALID_QUESTION_COUNTS.includes(body.targetQuestions) ? body.targetQuestions : 6;
   const voice = typeof body.voice === "string" && isValidVoice(body.voice) ? body.voice : DEFAULT_VOICE;
 
-  // One live invite per (candidate, role, company) — re-sending to chase a
-  // candidate is normal and should resend the SAME link, not mint a second
-  // one. Two live invites for the same role would let the candidate sit the
-  // interview twice and leave the recruiter with two contradictory reports.
-  const existing = await prisma.interviewInvite.findFirst({
-    where: { recruiterId, candidateEmail: candidateEmailRaw, roleTitle, status: { in: ["PENDING", "STARTED"] } },
-  });
-  if (existing && isInviteUsable(existing)) {
-    return NextResponse.json(
-      {
-        error: "You've already invited this candidate to interview for this role — resend that invite instead of creating a new one.",
-        existingInviteId: existing.id,
-      },
-      { status: 409 }
-    );
+  // Normalize and de-duplicate the batch before touching the DB. Pasting a
+  // list from a spreadsheet very often contains the same person twice; two
+  // invites for one candidate and one role would let them sit the interview
+  // twice and leave the recruiter with two contradictory reports.
+  const seen = new Set<string>();
+  const parsed: { name: string; email: string; phone: string | null }[] = [];
+  const results: InviteResult[] = [];
+
+  for (const raw of rawCandidates) {
+    const row = (raw ?? {}) as Record<string, unknown>;
+    const name = typeof row.name === "string" ? row.name.trim().slice(0, 120) : "";
+    const email = typeof row.email === "string" ? normalizeEmail(row.email) : "";
+    const phone = typeof row.phone === "string" && row.phone.trim() ? row.phone.trim().slice(0, 40) : null;
+
+    if (!name) {
+      results.push({ email: email || "(blank)", name, status: "INVALID", message: "A name is required." });
+      continue;
+    }
+    if (!looksLikeEmail(email)) {
+      results.push({ email: email || "(blank)", name, status: "INVALID", message: "That email doesn't look valid." });
+      continue;
+    }
+    if (seen.has(email)) {
+      results.push({ email, name, status: "DUPLICATE", message: "Listed more than once — invited only once." });
+      continue;
+    }
+
+    seen.add(email);
+    parsed.push({ name, email, phone });
   }
 
-  const token = generateInviteToken();
-  const code = generateInviteCode();
-  const expiresAt = inviteExpiryFromNow();
-
-  const invite = await prisma.interviewInvite.create({
-    data: {
-      token,
-      codeHash: hashInviteCode(code),
-      recruiterId,
-      companyName: gate.companyName,
-      candidateName,
-      candidateEmail: candidateEmailRaw,
-      candidatePhone,
-      roleTitle,
-      jobDescription,
-      type: "CUSTOM_FROM_JD",
-      experienceLevel,
-      difficulty,
-      targetQuestions,
-      voice,
-      expiresAt,
-    },
-  });
-
-  // The plaintext code exists only in this function and in the email —
-  // only its hash is stored, so a failed send genuinely strands the invite
-  // and has to be surfaced rather than swallowed. Awaited (not
-  // fire-and-forget) for exactly that reason.
-  const interviewUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? "https://www.nextlevelhub.xyz"}/interview/invite/${token}`;
-  try {
-    await sendCompanyInterviewInviteEmail(
-      candidateEmailRaw,
-      candidateName,
-      gate.companyName,
-      roleTitle,
-      interviewUrl,
-      code,
-      expiresAt.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })
-    );
-    await prisma.interviewInvite.update({ where: { id: invite.id }, data: { emailSentAt: new Date() } });
-  } catch (err) {
-    logError("api/recruiter/interview-invites send", err);
-    // The invite row stays, deliberately — the recruiter can hit Resend,
-    // which regenerates a fresh code against this same row, rather than
-    // losing the typed-out JD to a transient Resend outage.
-    return NextResponse.json(
-      {
-        id: invite.id,
-        emailSent: false,
-        error: "The invite was created but we couldn't email it — try resending in a moment.",
-      },
-      { status: 502 }
-    );
+  if (parsed.length === 0) {
+    return NextResponse.json({ error: "None of those candidates were valid.", results }, { status: 400 });
   }
 
-  return NextResponse.json({ id: invite.id, emailSent: true }, { status: 201 });
+  const expiresLabel = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://www.nextlevelhub.xyz";
+
+  // Sequential, not Promise.all: these are N external email sends sharing
+  // one serverless invocation, and firing them concurrently is the fastest
+  // way to trip the provider's own rate limit and have half the batch fail
+  // for a reason that has nothing to do with the recruiter's input.
+  let rateLimited = false;
+
+  for (const candidate of parsed) {
+    // Charged per invite rather than per request: checkRateLimit writes one
+    // row per call, so a single batched request would otherwise cost one
+    // unit no matter how many emails it sent, making the limit meaningless.
+    // Checking inside the loop keeps the existing primitive untouched and
+    // lets the response say exactly which candidates were cut off.
+    if (rateLimited) {
+      results.push({
+        email: candidate.email,
+        name: candidate.name,
+        status: "RATE_LIMITED",
+        message: "Hourly invite limit reached — send this one again later.",
+      });
+      continue;
+    }
+
+    const { allowed } = await checkRateLimit(`interview-invite-create:${recruiterId}`, 80, 60 * 60 * 1000);
+    if (!allowed) {
+      rateLimited = true;
+      results.push({
+        email: candidate.email,
+        name: candidate.name,
+        status: "RATE_LIMITED",
+        message: "Hourly invite limit reached — send this one again later.",
+      });
+      continue;
+    }
+
+    try {
+      // One live invite per (candidate, role, company) — chasing a
+      // candidate should resend the SAME link, not mint a second one.
+      const existing = await prisma.interviewInvite.findFirst({
+        where: { recruiterId, candidateEmail: candidate.email, roleTitle, status: { in: ["PENDING", "STARTED"] } },
+      });
+      if (existing && isInviteUsable(existing)) {
+        results.push({
+          email: candidate.email,
+          name: candidate.name,
+          status: "ALREADY_INVITED",
+          message: "Already invited for this role — use Resend on that invite instead.",
+          inviteId: existing.id,
+        });
+        continue;
+      }
+
+      const token = generateInviteToken();
+      const code = generateInviteCode();
+      const expiresAt = inviteExpiryFromNow();
+
+      const invite = await prisma.interviewInvite.create({
+        data: {
+          token,
+          codeHash: hashInviteCode(code),
+          recruiterId,
+          companyName: gate.companyName,
+          candidateName: candidate.name,
+          candidateEmail: candidate.email,
+          candidatePhone: candidate.phone,
+          roleTitle,
+          jobDescription,
+          type: "CUSTOM_FROM_JD",
+          experienceLevel,
+          difficulty,
+          targetQuestions,
+          voice,
+          expiresAt,
+        },
+      });
+
+      // The code travels in the URL so the emailed button alone gets the
+      // candidate in — clicking a link from that inbox is already proof
+      // they control it, which is all a separately-typed code established.
+      // The plaintext code exists only here and in the email (only its hash
+      // is stored), so a failed send genuinely strands the invite and is
+      // reported per-candidate rather than swallowed.
+      const interviewUrl = `${baseUrl}/interview/invite/${token}?c=${code}`;
+
+      try {
+        await sendCompanyInterviewInviteEmail(
+          candidate.email,
+          candidate.name,
+          gate.companyName,
+          roleTitle,
+          interviewUrl,
+          code,
+          expiresLabel(expiresAt)
+        );
+        await prisma.interviewInvite.update({ where: { id: invite.id }, data: { emailSentAt: new Date() } });
+        results.push({ email: candidate.email, name: candidate.name, status: "SENT", inviteId: invite.id });
+      } catch (err) {
+        logError("api/recruiter/interview-invites send", err);
+        // The invite row stays on purpose — Resend regenerates a fresh code
+        // against it, rather than losing the typed-out JD to a transient
+        // provider outage.
+        results.push({
+          email: candidate.email,
+          name: candidate.name,
+          status: "EMAIL_FAILED",
+          message: "Invite created but the email didn't send — use Resend.",
+          inviteId: invite.id,
+        });
+      }
+    } catch (err) {
+      logError("api/recruiter/interview-invites create", err);
+      results.push({
+        email: candidate.email,
+        name: candidate.name,
+        status: "FAILED",
+        message: "Something went wrong creating this invite.",
+      });
+    }
+  }
+
+  const sent = results.filter((r) => r.status === "SENT").length;
+
+  // 201 whenever at least one invite went out, even with failures in the
+  // batch — the recruiter needs the per-candidate breakdown either way, and
+  // a blanket error would hide the ones that succeeded and tempt a re-send
+  // of the whole list.
+  return NextResponse.json({ sent, total: parsed.length, results }, { status: sent > 0 ? 201 : 502 });
 }

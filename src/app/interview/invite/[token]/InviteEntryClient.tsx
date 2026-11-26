@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import { Building2, Video, Mic, Clock, ShieldAlert, CheckCircle2, Loader2 } from "lucide-react";
 
@@ -28,11 +28,20 @@ type InviteInfo = {
 //    mid-interview, with the camera already live, is not consent.
 export default function InviteEntryClient({ token }: { token: string }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [info, setInfo] = useState<InviteInfo | null>(null);
   const [loadError, setLoadError] = useState("");
   const [code, setCode] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+
+  // The access code normally arrives in the emailed link, so the candidate
+  // just presses one button and is in. Typing a code is the fallback for
+  // when an email client mangles the URL or someone retypes it by hand —
+  // not the happy path. (Clicking a link from that inbox is already proof
+  // they control it, which is all a separately-typed code established.)
+  const codeFromLink = (searchParams.get("c") ?? "").replace(/\D/g, "").slice(0, 6);
+  const hasLinkCode = codeFromLink.length === 6;
 
   useEffect(() => {
     fetch(`/api/interview-invite/${token}`)
@@ -45,9 +54,13 @@ export default function InviteEntryClient({ token }: { token: string }) {
       .catch((err) => setLoadError(err instanceof Error ? err.message : "Something went wrong."));
   }, [token]);
 
-  async function submitCode(e: React.FormEvent) {
-    e.preventDefault();
-    if (code.length !== 6 || submitting) return;
+  // Deliberately requires a click rather than verifying on page load:
+  // browsers only reliably grant camera/microphone access off a real user
+  // gesture, so this button is what makes the very next screen able to
+  // start the camera. Auto-starting someone's webcam the instant they open
+  // an email link would also be hostile even where it technically worked.
+  async function begin(submittedCode: string) {
+    if (submittedCode.length !== 6 || submitting) return;
 
     setSubmitting(true);
     setError("");
@@ -55,16 +68,21 @@ export default function InviteEntryClient({ token }: { token: string }) {
       const res = await fetch(`/api/interview-invite/${token}/verify`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code }),
+        body: JSON.stringify({ code: submittedCode }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Couldn't verify that code.");
+      if (!res.ok) throw new Error(data.error || "Couldn't start your interview.");
       router.push(`/interview/live/${data.sessionId}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
       setCode("");
       setSubmitting(false);
     }
+  }
+
+  function submitCode(e: React.FormEvent) {
+    e.preventDefault();
+    begin(code);
   }
 
   return (
@@ -166,38 +184,57 @@ export default function InviteEntryClient({ token }: { token: string }) {
               </div>
             </div>
 
-            <form onSubmit={submitCode}>
-              <label htmlFor="code" className="block text-sm font-semibold text-ink mb-1.5">
-                Enter the 6-digit access code from your invitation email
-              </label>
-              <p className="text-xs text-ink/45 mb-2.5">Sent to {info.candidateEmailHint}</p>
-              <input
-                id="code"
-                value={code}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                placeholder="••••••"
-                aria-describedby={error ? "code-error" : undefined}
-                className="w-full text-center font-mono text-2xl tracking-[0.4em] border border-line-2 rounded-xl px-4 py-3.5 mb-4 focus:outline-none focus:border-gold"
-              />
+            {error && (
+              <div role="alert" className="flex items-start gap-2 text-coral bg-coral/10 border border-coral/30 rounded-lg px-3.5 py-2.5 text-sm mb-4">
+                <ShieldAlert size={15} className="shrink-0 mt-0.5" />
+                {error}
+              </div>
+            )}
 
-              {error && (
-                <div id="code-error" role="alert" className="flex items-start gap-2 text-coral bg-coral/10 border border-coral/30 rounded-lg px-3.5 py-2.5 text-sm mb-4">
-                  <ShieldAlert size={15} className="shrink-0 mt-0.5" />
-                  {error}
-                </div>
-              )}
+            {hasLinkCode ? (
+              <>
+                <button
+                  onClick={() => begin(codeFromLink)}
+                  disabled={submitting}
+                  className="w-full flex items-center justify-center gap-2 bg-gold text-ink font-semibold text-sm px-6 py-3.5 rounded-xl disabled:opacity-50"
+                >
+                  {submitting && <Loader2 size={15} className="animate-spin" />}
+                  {submitting
+                    ? "Preparing your interview..."
+                    : info.resumable
+                      ? "Resume interview"
+                      : "Begin interview"}
+                </button>
+                <p className="text-xs text-ink/45 text-center mt-2.5">
+                  We&apos;ll ask for camera and microphone access on the next screen.
+                </p>
+              </>
+            ) : (
+              <form onSubmit={submitCode}>
+                <label htmlFor="code" className="block text-sm font-semibold text-ink mb-1.5">
+                  Enter the 6-digit access code from your invitation email
+                </label>
+                <p className="text-xs text-ink/45 mb-2.5">Sent to {info.candidateEmailHint}</p>
+                <input
+                  id="code"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  placeholder="••••••"
+                  className="w-full text-center font-mono text-2xl tracking-[0.4em] border border-line-2 rounded-xl px-4 py-3.5 mb-4 focus:outline-none focus:border-gold"
+                />
 
-              <button
-                type="submit"
-                disabled={code.length !== 6 || submitting}
-                className="w-full flex items-center justify-center gap-2 bg-gold text-ink font-semibold text-sm px-6 py-3.5 rounded-xl disabled:opacity-50"
-              >
-                {submitting && <Loader2 size={15} className="animate-spin" />}
-                {submitting ? "Preparing your interview..." : info.resumable ? "Resume interview" : "Begin interview"}
-              </button>
-            </form>
+                <button
+                  type="submit"
+                  disabled={code.length !== 6 || submitting}
+                  className="w-full flex items-center justify-center gap-2 bg-gold text-ink font-semibold text-sm px-6 py-3.5 rounded-xl disabled:opacity-50"
+                >
+                  {submitting && <Loader2 size={15} className="animate-spin" />}
+                  {submitting ? "Preparing your interview..." : info.resumable ? "Resume interview" : "Begin interview"}
+                </button>
+              </form>
+            )}
 
             <p className="text-xs text-ink/45 leading-relaxed mt-4">
               No NextLevel Hub account is required. Your responses are assessed with AI assistance to help{" "}

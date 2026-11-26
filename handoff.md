@@ -93,6 +93,41 @@ Abandoned interviews are aged from `startedAt` (`completedAt` is null on those f
 otherwise be the one category that never expires). Bounded at 200 turns/run with a `more` flag, since the
 cron route shares a hard time budget. 12 tests.
 
+**Round 43c (same session): real bug found by the user on first live test, plus three UX changes they asked for.**
+
+**The bug — "Not found" after entering a valid code.** The user sent themselves an invite, entered the
+emailed code, and got "Not found". The code was fine; the failure was one step later.
+`authorizeInterviewSession` resolved the *caller* before looking at the session and preferred a signed-in
+platform `User` over the candidate cookie. The user was testing in the browser they were already logged
+into as the recruiter, so they were identified as a User, checked against a session whose `userId` is
+null, and 404'd. The code comment even claimed that precedence existed to help "a recruiter testing the
+flow in the same browser" — it was the exact case it broke.
+**Fix:** branch on what the *session* is (`externalCandidateId` → candidate cookie only; `userId` → that
+user only). No precedence left to get wrong, and tighter in both directions than before. Added
+`src/lib/__tests__/interview-actor.test.ts` (15 tests), including one that reproduces the exact scenario —
+signed in as a recruiter *and* holding a candidate cookie — plus the mirror case (a candidate cookie must
+not open a platform user's session). This file had no tests before, which is why a load-bearing auth bug
+shipped.
+
+**UX changes:**
+1. **Invite email roughly halved.** Six paragraphs of prose became a short intro plus a labelled
+   Format/Length/You need/Recorded detail table, button, and footnotes. The old one buried the CTA two
+   screens down on a phone and read like a marketing blast.
+2. **No more click-link-then-type-a-code.** The code now travels in the URL (`?c=`), so the candidate
+   lands on a welcome screen and presses one **Begin interview** button. The typed-code form is the
+   fallback for mangled URLs. Worth knowing: clicking the emailed link already proves inbox control,
+   which is all the separate code was establishing — and the button is needed anyway, because browsers
+   only grant camera access off a real user gesture, so the interview can't start itself on page load.
+   `useSearchParams` forced a `<Suspense>` boundary in the page or the build fails.
+3. **Bulk invites.** One shared role title + JD, up to 25 candidates, repeatable name/email/phone rows,
+   and pasting a spreadsheet column fills several rows at once. Returns a per-candidate result list
+   (`SENT`/`ALREADY_INVITED`/`DUPLICATE`/`INVALID`/`EMAIL_FAILED`/`RATE_LIMITED`/`FAILED`) rather than one
+   blanket message, since a batch legitimately comes back mixed. Sends are sequential (concurrency trips
+   the email provider's limit) and the rate limit is charged **per invite inside the loop** — note
+   `checkRateLimit` writes exactly one row per call, so a batched request would otherwise cost one unit
+   regardless of how many emails it sent. Deliberately did NOT add a `cost` param to that shared
+   primitive.
+
 **Still open:**
 1. **End-to-end test on a real device not yet done** — send an invite, sit the interview with a real
    camera, confirm the videos play back on the recruiter report. Everything else is covered by tests,
