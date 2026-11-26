@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
-import { Video, Plus, Loader2, ShieldAlert, ChevronRight, Mail, X } from "lucide-react";
+import { Video, Plus, Loader2, ShieldAlert, ChevronRight, Mail, X, CheckCircle2, AlertCircle } from "lucide-react";
 
 type Invite = {
   id: string;
@@ -150,10 +150,31 @@ const DIFFICULTIES = [
   { value: "hard", label: "Hard" },
 ];
 
+const MAX_CANDIDATES = 25;
+
+type CandidateRow = { name: string; email: string; phone: string };
+
+type InviteResult = {
+  email: string;
+  name: string;
+  status: "SENT" | "ALREADY_INVITED" | "DUPLICATE" | "INVALID" | "EMAIL_FAILED" | "RATE_LIMITED" | "FAILED";
+  message?: string;
+};
+
+const RESULT_LABELS: Record<InviteResult["status"], string> = {
+  SENT: "Invite sent",
+  ALREADY_INVITED: "Already invited",
+  DUPLICATE: "Listed twice",
+  INVALID: "Not valid",
+  EMAIL_FAILED: "Email failed",
+  RATE_LIMITED: "Limit reached",
+  FAILED: "Failed",
+};
+
+const emptyRow = (): CandidateRow => ({ name: "", email: "", phone: "" });
+
 function NewInviteForm({ onCancel, onCreated }: { onCancel: () => void; onCreated: () => void }) {
-  const [candidateName, setCandidateName] = useState("");
-  const [candidateEmail, setCandidateEmail] = useState("");
-  const [candidatePhone, setCandidatePhone] = useState("");
+  const [rows, setRows] = useState<CandidateRow[]>([emptyRow()]);
   const [roleTitle, setRoleTitle] = useState("");
   const [jobDescription, setJobDescription] = useState("");
   const [experienceLevel, setExperienceLevel] = useState("mid");
@@ -161,21 +182,71 @@ function NewInviteForm({ onCancel, onCreated }: { onCancel: () => void; onCreate
   const [targetQuestions, setTargetQuestions] = useState(6);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  // Per-candidate outcomes. Shown instead of a blanket success/failure
+  // because a batch legitimately comes back mixed — some sent, one already
+  // invited, one typo'd — and collapsing that into one message would either
+  // hide real failures or tempt a re-send of the whole list.
+  const [results, setResults] = useState<InviteResult[] | null>(null);
+
+  function updateRow(index: number, patch: Partial<CandidateRow>) {
+    setRows((prev) => prev.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+  }
+
+  function addRow() {
+    setRows((prev) => (prev.length >= MAX_CANDIDATES ? prev : [...prev, emptyRow()]));
+  }
+
+  function removeRow(index: number) {
+    setRows((prev) => (prev.length === 1 ? prev : prev.filter((_, i) => i !== index)));
+  }
+
+  /**
+   * Lets a recruiter paste a column straight out of a spreadsheet instead
+   * of filling 20 rows by hand — the realistic flow when the shortlist came
+   * from a LinkedIn search. Accepts "Name, email, phone" or tab-separated
+   * per line, and expands into rows.
+   */
+  function handlePaste(index: number, e: React.ClipboardEvent<HTMLInputElement>) {
+    const text = e.clipboardData.getData("text");
+    if (!text.includes("\n") && !text.includes("\t") && !text.includes(",")) return; // a plain single value — let the normal paste happen
+
+    e.preventDefault();
+    const parsed = text
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => {
+        const [name = "", email = "", phone = ""] = line.split(/\t|,/).map((p) => p.trim());
+        return { name, email, phone };
+      });
+    if (parsed.length === 0) return;
+
+    setRows((prev) => {
+      const next = [...prev];
+      next.splice(index, 1, ...parsed);
+      return next.slice(0, MAX_CANDIDATES);
+    });
+  }
+
+  const filledRows = rows.filter((r) => r.name.trim() || r.email.trim());
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (submitting) return;
     setSubmitting(true);
     setError("");
+    setResults(null);
 
     try {
       const res = await fetch("/api/recruiter/interview-invites", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          candidateName,
-          candidateEmail,
-          candidatePhone: candidatePhone || undefined,
+          candidates: filledRows.map((r) => ({
+            name: r.name.trim(),
+            email: r.email.trim(),
+            phone: r.phone.trim() || undefined,
+          })),
           roleTitle,
           jobDescription,
           experienceLevel,
@@ -184,8 +255,19 @@ function NewInviteForm({ onCancel, onCreated }: { onCancel: () => void; onCreate
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Couldn't send that invite.");
-      onCreated();
+
+      if (!res.ok && !Array.isArray(data.results)) {
+        throw new Error(data.error || "Couldn't send those invites.");
+      }
+
+      setResults(data.results as InviteResult[]);
+      setSubmitting(false);
+
+      // Only close the form outright when the whole batch went cleanly —
+      // otherwise the recruiter needs to stay here and read which rows
+      // didn't, with the JD they typed still on screen.
+      const allSent = (data.results as InviteResult[]).every((r) => r.status === "SENT");
+      if (allSent) onCreated();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
       setSubmitting(false);
@@ -198,56 +280,96 @@ function NewInviteForm({ onCancel, onCreated }: { onCancel: () => void; onCreate
     <form onSubmit={submit} className="bg-white border border-line rounded-2xl p-6 mt-6">
       <div className="flex items-start justify-between gap-3 mb-5">
         <div>
-          <h2 className="font-display text-lg text-ink font-semibold">Invite a candidate</h2>
-          <p className="text-xs text-ink/50 mt-0.5">We&apos;ll email them a link and a 6-digit code.</p>
+          <h2 className="font-display text-lg text-ink font-semibold">Invite candidates</h2>
+          <p className="text-xs text-ink/50 mt-0.5">
+            One role, as many candidates as you like. Each gets their own emailed link.
+          </p>
         </div>
         <button type="button" onClick={onCancel} aria-label="Cancel" className="text-ink/40 hover:text-ink/70 shrink-0">
           <X size={18} />
         </button>
       </div>
 
-      <div className="grid sm:grid-cols-2 gap-4 mb-4">
-        <Field label="Candidate name" required>
-          <input
-            value={candidateName}
-            onChange={(e) => setCandidateName(e.target.value)}
-            required
-            maxLength={120}
-            className="w-full border border-line-2 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-gold"
-          />
-        </Field>
-        <Field label="Candidate email" required>
-          <input
-            type="email"
-            value={candidateEmail}
-            onChange={(e) => setCandidateEmail(e.target.value)}
-            required
-            className="w-full border border-line-2 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-gold"
-          />
-        </Field>
+      <Field label="Role title" required hint="Shared by everyone below">
+        <input
+          value={roleTitle}
+          onChange={(e) => setRoleTitle(e.target.value)}
+          required
+          maxLength={200}
+          placeholder="e.g. Senior Backend Engineer"
+          className="w-full border border-line-2 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-gold"
+        />
+      </Field>
+
+      <div className="mt-5">
+        <div className="flex items-baseline justify-between gap-3 mb-1.5">
+          <label className="block text-sm font-semibold text-ink">
+            Candidates<span className="text-coral ml-0.5">*</span>
+            <span className="font-normal text-ink/45 ml-1.5 text-xs">
+              {filledRows.length}/{MAX_CANDIDATES}
+            </span>
+          </label>
+        </div>
+        <p className="text-xs text-ink/45 mb-2.5">
+          Paste a list from a spreadsheet to fill several rows at once — one per line, as
+          &ldquo;name, email, phone&rdquo;.
+        </p>
+
+        <div className="space-y-2">
+          {rows.map((row, i) => (
+            <div key={i} className="flex items-start gap-2">
+              <input
+                value={row.name}
+                onChange={(e) => updateRow(i, { name: e.target.value })}
+                onPaste={(e) => handlePaste(i, e)}
+                maxLength={120}
+                placeholder="Full name"
+                aria-label={`Candidate ${i + 1} name`}
+                className="flex-1 min-w-0 border border-line-2 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-gold"
+              />
+              <input
+                type="email"
+                value={row.email}
+                onChange={(e) => updateRow(i, { email: e.target.value })}
+                onPaste={(e) => handlePaste(i, e)}
+                placeholder="Email"
+                aria-label={`Candidate ${i + 1} email`}
+                className="flex-1 min-w-0 border border-line-2 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-gold"
+              />
+              <input
+                type="tel"
+                value={row.phone}
+                onChange={(e) => updateRow(i, { phone: e.target.value })}
+                maxLength={40}
+                placeholder="Phone (optional)"
+                aria-label={`Candidate ${i + 1} phone`}
+                className="w-36 shrink-0 border border-line-2 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-gold"
+              />
+              <button
+                type="button"
+                onClick={() => removeRow(i)}
+                disabled={rows.length === 1}
+                aria-label={`Remove candidate ${i + 1}`}
+                className="shrink-0 text-ink/30 hover:text-coral disabled:opacity-25 disabled:hover:text-ink/30 p-2.5"
+              >
+                <X size={15} />
+              </button>
+            </div>
+          ))}
+        </div>
+
+        {rows.length < MAX_CANDIDATES && (
+          <button
+            type="button"
+            onClick={addRow}
+            className="flex items-center gap-1.5 text-sm font-semibold text-ink/55 hover:text-ink mt-2.5"
+          >
+            <Plus size={14} /> Add another candidate
+          </button>
+        )}
       </div>
 
-      <div className="grid sm:grid-cols-2 gap-4 mb-4">
-        <Field label="Candidate phone" hint="Optional">
-          <input
-            type="tel"
-            value={candidatePhone}
-            onChange={(e) => setCandidatePhone(e.target.value)}
-            maxLength={40}
-            className="w-full border border-line-2 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-gold"
-          />
-        </Field>
-        <Field label="Role title" required>
-          <input
-            value={roleTitle}
-            onChange={(e) => setRoleTitle(e.target.value)}
-            required
-            maxLength={200}
-            placeholder="e.g. Senior Backend Engineer"
-            className="w-full border border-line-2 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-gold"
-          />
-        </Field>
-      </div>
+      <div className="mt-5" />
 
       <Field
         label="Job description"
@@ -316,23 +438,54 @@ function NewInviteForm({ onCancel, onCreated }: { onCancel: () => void; onCreate
         </div>
       )}
 
+      {results && (
+        <div className="border border-line rounded-xl divide-y divide-line mb-4 overflow-hidden">
+          {results.map((r, i) => (
+            <div key={`${r.email}-${i}`} className="flex items-start gap-3 px-3.5 py-2.5 text-sm">
+              {r.status === "SENT" ? (
+                <CheckCircle2 size={15} className="text-sage shrink-0 mt-0.5" />
+              ) : (
+                <AlertCircle size={15} className="text-gold-deep shrink-0 mt-0.5" />
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="text-ink truncate">
+                  {r.name || r.email}
+                  {r.name && <span className="text-ink/45"> · {r.email}</span>}
+                </p>
+                {r.message && <p className="text-xs text-ink/50 mt-0.5">{r.message}</p>}
+              </div>
+              <span
+                className={`text-xs font-semibold shrink-0 ${r.status === "SENT" ? "text-sage" : "text-gold-deep"}`}
+              >
+                {RESULT_LABELS[r.status]}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
       <div className="flex items-center gap-3 flex-wrap">
         <button
           type="submit"
-          disabled={submitting}
+          disabled={submitting || filledRows.length === 0}
           className="flex items-center gap-2 bg-gold text-ink font-semibold text-sm px-6 py-3 rounded-xl disabled:opacity-50"
         >
           {submitting ? <Loader2 size={15} className="animate-spin" /> : <Mail size={15} />}
-          {submitting ? "Sending..." : "Send invite"}
+          {submitting
+            ? `Sending ${filledRows.length} invite${filledRows.length === 1 ? "" : "s"}...`
+            : results
+              ? "Send again"
+              : `Send ${filledRows.length || ""} invite${filledRows.length === 1 ? "" : "s"}`.replace("  ", " ")}
         </button>
-        <button type="button" onClick={onCancel} className="text-sm font-semibold text-ink/50 hover:text-ink/80">
-          Cancel
+        <button type="button" onClick={results ? onCreated : onCancel} className="text-sm font-semibold text-ink/50 hover:text-ink/80">
+          {results ? "Done" : "Cancel"}
         </button>
       </div>
 
       <p className="text-xs text-ink/45 leading-relaxed mt-4">
-        The candidate is told up front that their camera stays on, that each answer is recorded, and that the recordings
-        and transcript are shared with you.
+        Each candidate is told up front that their camera stays on, that every answer is recorded, and that the
+        recordings and transcript are shared with you. They go straight in from the emailed link — no account and no
+        code to type.
       </p>
     </form>
   );

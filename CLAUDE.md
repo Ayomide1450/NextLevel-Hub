@@ -196,13 +196,36 @@ Three flavours, distinguished entirely by which columns on `InterviewSession` ar
 **`InterviewSession.userId` is nullable**, and exactly one of `userId`/`externalCandidateId` is set —
 enforced in `src/lib/interview-actor.ts`, not by a DB constraint (Prisma can't express a CHECK). Every
 interview route calls `authorizeInterviewSession(id)` from that module rather than doing its own
-ownership check; there are seven of them, and the explicit null guard inside matters — a naive
-`session.userId !== userId` equality check would hand every external candidate's session to any
-signed-in user via null-vs-null.
+ownership check; there are seven of them.
+
+That function decides **which identity to check from what the session is**, never from whichever login
+happens to be in the browser. Getting this backwards was a real, user-reported bug: an earlier version
+resolved the caller first and preferred a signed-in platform `User` over the candidate cookie, so a
+recruiter testing their own invite link in the browser they were already logged into hit a flat "Not
+found" immediately after entering a valid code — identified as a User, then checked against a session
+whose `userId` is null. Branching on the session removes the precedence question entirely and is tighter
+in both directions (a candidate cookie can't open a user's session either). See
+`src/lib/__tests__/interview-actor.test.ts`, which pins both directions.
 
 **Company-referred candidates have no `User` row and never touch NextAuth.** `InterviewInvite` carries a
-32-byte token (the emailed URL) plus a sha256'd 6-digit code typed on arrival, so a forwarded link alone
-isn't enough; `CandidateSession` is an opaque `nlh_candidate_sid` cookie pointing at a DB row. A third
+32-byte token plus a sha256'd 6-digit code; `CandidateSession` is an opaque `nlh_candidate_sid` cookie
+pointing at a DB row. The emailed link carries the code as `?c=`, so the candidate presses one button and
+is in — clicking a link from that inbox is already proof they control it, which is all a separately-typed
+code established. Typing the code is the fallback for when an email client mangles the URL. That landing
+button is also load-bearing technically: browsers only reliably grant camera access off a real user
+gesture, so the interview cannot start itself on page load. Both the create and resend routes must build
+the URL with `?c=` — a resent link without it silently drops the candidate back to typing a code.
+`useSearchParams` on that page forces a `<Suspense>` boundary or the build fails.
+
+Invites are **batched**: one shared role title + JD + settings, up to 25 candidates per request, each
+getting their own invite row, token, code, and email. Sends are sequential (concurrent sends trip the
+email provider's own rate limit), the rate limit is charged **per invite inside the loop** rather than per
+request (`checkRateLimit` writes one row per call, so a batched request would otherwise cost one unit no
+matter how many emails it sent — a `cost` param was deliberately NOT added to that shared primitive), and
+the response is a per-candidate result array —
+`SENT`/`ALREADY_INVITED`/`DUPLICATE`/`INVALID`/`EMAIL_FAILED`/`RATE_LIMITED`/`FAILED` — so one bad row
+never sinks the batch. The route still accepts the old single-candidate `candidateName`/`candidateEmail`
+shape. A third
 Credentials provider was deliberately *not* added — that would drag the whole customer session/middleware
 surface along for an identity that must never reach `/app/*`. Candidate pages live at
 `/interview/invite/[token]` and `/interview/live/[id]`, outside every gated subtree. Invite creation

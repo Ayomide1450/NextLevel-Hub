@@ -589,8 +589,13 @@ export async function sendScreeningInterviewInviteEmail(to: string, candidateNam
  * which goes to someone who already has an account here and applied to a
  * posting: this recipient has never heard of NextLevel Hub, was approached
  * on LinkedIn by the company, and has no account — so the email has to
- * explain what this platform is and why they're being sent here, and it
- * carries the 6-digit code that the link alone isn't enough without.
+ * explain, briefly, what this platform is and why they're being sent here.
+ *
+ * `interviewUrl` is expected to already carry the access code as a query
+ * param, so the button alone gets them in: clicking a link from this email
+ * is itself proof they control the inbox, which is the only thing a
+ * separately-typed code was really establishing. The code is still printed
+ * at the bottom as a fallback for email clients that mangle long URLs.
  */
 export async function sendCompanyInterviewInviteEmail(
   to: string,
@@ -611,48 +616,57 @@ export async function sendCompanyInterviewInviteEmail(
   // know?" — the answer being that the company they spoke to has moved them
   // forward. Without that framing it reads like an unsolicited assessment
   // request, which is the fastest way to get ignored or marked as spam.
+  // Kept deliberately short and scannable. The previous version ran to six
+  // paragraphs of prose and buried the button two screens down on a phone;
+  // nobody reads that, and length made it feel more like a marketing blast
+  // than a genuine invitation from a hiring company. The facts a candidate
+  // actually needs are: who, what role, how long, camera on, and one button.
+  // Everything else is a labelled detail row or a footnote.
   return sendBranded(
     to,
     `You have been shortlisted for ${roleTitle} at ${companyName}`,
-    `${companyName} has shortlisted you for ${roleTitle} and invites you to complete a first-round interview.`,
-    `<h1 style="font-size:20px;color:#12203B;margin:0 0 16px;">You have been shortlisted for ${safeRole}</h1>
-     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">Dear ${firstName},</p>
-     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">
-       <strong style="color:#12203B;">${safeCompany}</strong> has shortlisted you for the
-       <strong style="color:#12203B;">${safeRole}</strong> role and would like to invite you to the next stage of their
-       hiring process: a short first-round interview.
+    `${companyName} has shortlisted you for ${roleTitle}. Your interview takes about 15 minutes.`,
+    `<h1 style="font-size:20px;color:#12203B;margin:0 0 14px;">You have been shortlisted</h1>
+     <p style="font-size:15px;color:#4a4a48;line-height:1.6;margin:0 0 20px;">
+       ${firstName}, <strong style="color:#12203B;">${safeCompany}</strong> has shortlisted you for the
+       <strong style="color:#12203B;">${safeRole}</strong> role and invites you to a short first-round interview.
      </p>
-     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">
-       ${safeCompany} conducts their first-round interviews through NextLevel Hub, which is why you are receiving this
-       invitation from us rather than from ${safeCompany} directly.
-     </p>
-     <p style="font-size:14px;color:#12203B;line-height:1.6;margin:0 0 8px;font-weight:600;">What the interview involves</p>
-     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">
-       An AI interviewer will ask you a series of questions specific to this role, one at a time, and you will respond
-       in your own words. It takes approximately 10&ndash;15 minutes and requires no preparation. You may complete it at
-       any time that suits you &mdash; there is no appointment to schedule. Please note that your camera and microphone
-       must be enabled, and each response is recorded for ${safeCompany} to review.
-     </p>
-     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">
-       No account registration is required. Open the link below and enter your access code to begin.
-     </p>
-     ${ctaButton(interviewUrl, "Begin interview")}
-     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#faf7ee;border-radius:10px;margin:20px 0;">
-       <tr><td style="padding:14px 16px;text-align:center;">
-         <span style="font-size:12px;color:#8a8a85;display:block;margin-bottom:6px;">Your access code</span>
-         <span style="font-size:26px;letter-spacing:5px;font-weight:700;color:#12203B;font-family:monospace;">${escapeHtml(code)}</span>
+
+     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#faf7ee;border-radius:10px;margin:0 0 22px;">
+       <tr><td style="padding:16px 18px;">
+         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:13.5px;color:#4a4a48;line-height:1.5;">
+           <tr>
+             <td style="padding:0 0 7px;width:84px;color:#8a8a85;">Format</td>
+             <td style="padding:0 0 7px;">Spoken questions from an AI interviewer, one at a time</td>
+           </tr>
+           <tr>
+             <td style="padding:0 0 7px;color:#8a8a85;">Length</td>
+             <td style="padding:0 0 7px;">About 15 minutes, whenever suits you</td>
+           </tr>
+           <tr>
+             <td style="padding:0 0 7px;color:#8a8a85;">You need</td>
+             <td style="padding:0 0 7px;">A working camera and microphone</td>
+           </tr>
+           <tr>
+             <td style="padding:0;color:#8a8a85;">Recorded</td>
+             <td style="padding:0;">Yes &mdash; your answers are shared with ${safeCompany}</td>
+           </tr>
+         </table>
        </td></tr>
      </table>
-     <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:0 0 8px;">
-       This invitation expires on ${escapeHtml(expiresLabel)}. Please keep your access code confidential &mdash; it
-       confirms that the interview was completed by you.
+
+     ${ctaButton(interviewUrl, "Begin interview")}
+
+     <p style="font-size:13px;color:#8a8a85;line-height:1.6;margin:18px 0 0;">
+       No account needed &mdash; the button above takes you straight in. Expires ${escapeHtml(expiresLabel)}.
      </p>
-     <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:0 0 8px;">
-       Your responses are assessed with AI assistance to help ${safeCompany} review candidates efficiently. This forms
-       one part of their assessment only; the hiring decision is made by ${safeCompany}.
+     <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:10px 0 0;">
+       ${safeCompany} runs their first-round interviews through NextLevel Hub, which is why this comes from us.
+       Your answers are scored with AI assistance to help them review candidates &mdash; ${safeCompany} makes the
+       hiring decision.
      </p>
-     <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:0;">
-       We wish you the best with your application.
+     <p style="font-size:12px;color:#b0b0a8;line-height:1.6;margin:10px 0 0;">
+       Button not working? Enter code <strong style="color:#8a8a85;font-family:monospace;letter-spacing:1px;">${escapeHtml(code)}</strong> at the link above.
      </p>`,
     FROM_NOREPLY,
     undefined,

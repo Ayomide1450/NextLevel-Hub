@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import InviteEntryClient from "./InviteEntryClient";
 
 // The landing page for a company-referred candidate arriving from a cold
@@ -14,5 +15,13 @@ export const metadata: Metadata = {
 
 export default async function InviteEntryPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  return <InviteEntryClient token={token} />;
+  // Suspense boundary is required, not optional: the client component reads
+  // the access code out of the query string via useSearchParams, and Next
+  // fails the build on an unwrapped useSearchParams in a statically
+  // renderable page.
+  return (
+    <Suspense fallback={null}>
+      <InviteEntryClient token={token} />
+    </Suspense>
+  );
 }

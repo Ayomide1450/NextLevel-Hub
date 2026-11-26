@@ -34,30 +34,39 @@ export type InterviewAccess =
   | { ok: false; status: 401 | 403 | 404; error: string };
 
 /**
- * Identifies the caller without reference to any particular session.
- * The platform User is checked first: an admin or recruiter testing the
- * flow in the same browser they hold a candidate cookie in should act as
- * themselves, not as the candidate.
+ * Reads the no-account candidate's cookie, if there is one. Says nothing
+ * about which session they may touch — that's authorizeInterviewSession's
+ * job.
  */
-export async function resolveInterviewActor(): Promise<InterviewActor | null> {
-  const userId = await getVerifiedUserId();
-  if (userId) return { kind: "user", userId };
-
+async function resolveCandidateActor(): Promise<InterviewActor | null> {
   const jar = await cookies();
   const candidate = await resolveCandidateSession(jar.get(CANDIDATE_SESSION_COOKIE)?.value);
-  if (candidate) {
-    return {
-      kind: "candidate",
-      externalCandidateId: candidate.externalCandidateId,
-      inviteId: candidate.inviteId,
-    };
-  }
-
-  return null;
+  if (!candidate) return null;
+  return {
+    kind: "candidate",
+    externalCandidateId: candidate.externalCandidateId,
+    inviteId: candidate.inviteId,
+  };
 }
 
 /**
  * Resolves the caller AND confirms they own the given interview session.
+ *
+ * Which identity is checked is decided by **what the session is**, not by
+ * which identity happens to be present in the browser. That ordering is
+ * load-bearing, and getting it backwards was a real bug: an earlier version
+ * resolved the caller first, preferring a signed-in platform User over the
+ * candidate cookie. So anyone holding a live session cookie for this app —
+ * most obviously the recruiter testing their own invite link in the browser
+ * they're already logged into — was identified as a User, failed the
+ * ownership check against a session whose userId is null, and got a flat
+ * "Not found" immediately after entering a perfectly valid access code.
+ *
+ * Branching on the session instead means there is no precedence to get
+ * wrong, and it is strictly tighter than the old code in both directions: a
+ * candidate's session can only ever be opened with the matching candidate
+ * cookie, and a User's session only with the matching user id. Holding one
+ * kind of credential never helps you reach the other kind's interview.
  *
  * Returns a 404 (not a 403) when the session exists but belongs to someone
  * else, matching what the existing routes already did: an interview id is
@@ -65,40 +74,47 @@ export async function resolveInterviewActor(): Promise<InterviewActor | null> {
  * yours" is a free existence oracle for no benefit.
  */
 export async function authorizeInterviewSession(sessionId: string): Promise<InterviewAccess> {
-  const actor = await resolveInterviewActor();
-  if (!actor) return { ok: false, status: 401, error: "Unauthorized" };
-
   const session = await prisma.interviewSession.findUnique({ where: { id: sessionId } });
   if (!session) return { ok: false, status: 404, error: "Not found" };
 
-  if (actor.kind === "user") {
-    // `session.userId` is nullable now, so a null-vs-null comparison would
-    // hand every external candidate's session to any signed-in user. The
-    // explicit null guard is the whole reason this is written out rather
-    // than a one-line equality check.
-    if (!session.userId || session.userId !== actor.userId) {
+  // A company-referred interview: the candidate cookie is the only thing
+  // that can open it, regardless of who else might be signed in here.
+  if (session.externalCandidateId) {
+    const actor = await resolveCandidateActor();
+    if (!actor || actor.kind !== "candidate") return { ok: false, status: 401, error: "Unauthorized" };
+    if (actor.externalCandidateId !== session.externalCandidateId) {
       return { ok: false, status: 404, error: "Not found" };
     }
+
+    // A candidate's cookie is scoped to the one invite it was issued for.
+    // Without this, a candidate invited twice by two different companies
+    // could use the second (live) cookie to re-open and alter the first
+    // company's already-submitted interview.
+    const invite = await prisma.interviewInvite.findUnique({ where: { id: actor.inviteId } });
+    if (!invite || invite.sessionId !== session.id) {
+      return { ok: false, status: 404, error: "Not found" };
+    }
+    if (!isInviteUsable(invite)) {
+      return { ok: false, status: 403, error: "This interview link has expired." };
+    }
+
     return { ok: true, session, actor };
   }
 
-  if (!session.externalCandidateId || session.externalCandidateId !== actor.externalCandidateId) {
-    return { ok: false, status: 404, error: "Not found" };
+  // Self-practice or a recruiter-requested screening — belongs to a real
+  // platform User.
+  if (session.userId) {
+    const userId = await getVerifiedUserId();
+    if (!userId) return { ok: false, status: 401, error: "Unauthorized" };
+    if (userId !== session.userId) return { ok: false, status: 404, error: "Not found" };
+    return { ok: true, session, actor: { kind: "user", userId } };
   }
 
-  // A candidate's cookie is scoped to the one invite it was issued for.
-  // Without this, a candidate invited twice by two different companies
-  // could use the second (live) cookie to re-open and alter the first
-  // company's already-submitted interview.
-  const invite = await prisma.interviewInvite.findUnique({ where: { id: actor.inviteId } });
-  if (!invite || invite.sessionId !== session.id) {
-    return { ok: false, status: 404, error: "Not found" };
-  }
-  if (!isInviteUsable(invite)) {
-    return { ok: false, status: 403, error: "This interview link has expired." };
-  }
-
-  return { ok: true, session, actor };
+  // Neither owner column set. Exactly one is always populated at creation
+  // (see InterviewSession in schema.prisma), so this is an unreachable
+  // data-integrity case rather than a real access decision — refuse rather
+  // than fall through to anything permissive.
+  return { ok: false, status: 404, error: "Not found" };
 }
 
 /**

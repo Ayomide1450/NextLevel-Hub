@@ -165,7 +165,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const code = generateInviteCode();
   const expiresAt = inviteExpiryFromNow();
 
-  const interviewUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? "https://www.nextlevelhub.xyz"}/interview/invite/${invite.token}`;
+  // Code travels in the URL so the emailed button alone gets the candidate
+  // in — same reasoning as the create route. Must stay in sync with it: a
+  // resent link without `?c=` would silently drop the candidate back to
+  // typing a code by hand.
+  const interviewUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? "https://www.nextlevelhub.xyz"}/interview/invite/${invite.token}?c=${code}`;
 
   try {
     await sendCompanyInterviewInviteEmail(
