@@ -177,10 +177,17 @@ describe("mintRealtimeToken", () => {
     expect(result?.token).toBe("tok-123");
 
     const body = JSON.parse((fetchSpy.mock.calls[0][1] as RequestInit).body as string);
-    expect(body.authToken.uses).toBe(1);
-    expect(body.authToken.bidiGenerateContentSetup.model).toBe(`models/${REALTIME_MODEL}`);
-    expect(body.authToken.bidiGenerateContentSetup.systemInstruction.parts[0].text).toContain("active RN licence");
-    expect(new Date(body.authToken.expireTime).getTime()).toBeGreaterThan(Date.now());
+
+    // Fields go at the TOP LEVEL — there is no `authToken` wrapper. Wrapping
+    // them returns 400 "Unknown name authToken", and because minting
+    // swallows failures by design that surfaced only as every interview
+    // silently falling back to the turn-based flow. Verified against the
+    // live API; this assertion is what stops it regressing.
+    expect(body).not.toHaveProperty("authToken");
+    expect(body.uses).toBe(1);
+    expect(body.bidiGenerateContentSetup.model).toBe(`models/${REALTIME_MODEL}`);
+    expect(body.bidiGenerateContentSetup.systemInstruction.parts[0].text).toContain("active RN licence");
+    expect(new Date(body.expireTime).getTime()).toBeGreaterThan(Date.now());
   });
 
   it("returns null — never throws — when the API rejects the request", async () => {
