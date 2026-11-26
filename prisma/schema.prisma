@@ -570,7 +570,8 @@ model Opportunity {
   changes OpportunityChange[]
 
   // sha256 of the most recent crawled markdown checked against this
-  // opportunity — lets process-crawl-queue tell "unchanged" from "changed"
+  // opportunity — lets the crawl extraction step (src/lib/crawl-queue.ts)
+  // tell "unchanged" from "changed"
   // on a re-crawl without an AI call. freshnessFlag is set to "UNCLEAR"
   // when the AI extraction couldn't confidently tell whether the source
   // listing is still open — surfaced in the review UI instead of guessing.
@@ -898,7 +899,18 @@ enum InterviewType {
 // table — same reasoning as Opportunity's one-time-set plain columns.
 model InterviewSession {
   id              String        @id @default(cuid())
-  userId          String
+  // Nullable as of the company-referred interview feature: a session now
+  // belongs EITHER to a platform User (self-practice, or a recruiter-
+  // requested screening on an existing Application) OR to an
+  // ExternalCandidate who was referred by a company and never created an
+  // account here (sourced on LinkedIn etc. — see InterviewInvite). Exactly
+  // one of userId/externalCandidateId is set; neither being set is a bug,
+  // both being set is also a bug, but this is enforced in
+  // src/lib/interview-actor.ts rather than by a DB constraint, since
+  // Prisma can't express a CHECK constraint and every read path already
+  // goes through that one resolver.
+  userId          String?
+  externalCandidateId String?
   type            InterviewType @default(HR)
   role            String?
   industry        String?
@@ -918,6 +930,21 @@ model InterviewSession {
   application     Application? @relation(fields: [applicationId], references: [id], onDelete: SetNull)
   experienceLevel String?  // "entry" | "mid" | "senior" — plain string like Opportunity.applicationMethod, not an enum: the set may grow
   difficulty      String?  // "easy" | "medium" | "hard"
+  // Raw job-description text, copied from InterviewInvite at session
+  // creation and never changed afterwards — same one-time-set-config
+  // reasoning as `role`/`industry` above. Only populated for
+  // CUSTOM_FROM_JD sessions, where it IS the interview's subject matter:
+  // the company recruits off-platform, so there's no Opportunity row to
+  // derive questions from. Copied rather than read through the invite
+  // relation so a deleted/expired invite can never change what an
+  // already-running interview is about.
+  jobDescription  String?
+  // Denormalized from the inviting recruiter at creation time (plain
+  // string, no relation) so a completed report still says who the
+  // candidate interviewed for after that recruiter account is deleted —
+  // the same attribution-survives-deletion reasoning as
+  // Opportunity.postedByAdminName.
+  companyName     String?
   targetQuestions Int      @default(6) // planned number of top-level questions; follow-ups don't count against this
   // Groq Orpheus TTS voice ID (see VOICES in src/lib/tts-voices.ts) used to
   // read every question in this session aloud — chosen once at creation so
@@ -950,12 +977,122 @@ model InterviewSession {
   // chart) can sort/average without deserializing every row's JSON.
   overallScore Int?
 
-  user  User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user  User?           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  externalCandidate ExternalCandidate? @relation(fields: [externalCandidateId], references: [id], onDelete: Cascade)
+  invite InterviewInvite?
   turns InterviewTurn[]
 
   @@index([applicationId]) // "does this application already have a screening session"
   @@index([userId, startedAt]) // history list: "my sessions, most recent first"
   @@index([userId, status])    // resuming: "do I have an IN_PROGRESS session right now"
+  @@index([externalCandidateId, startedAt]) // same two lookups, for the no-account candidate side
+}
+
+// A person a hiring company referred here purely to be interviewed — they
+// have no User row, no password, and no access to anything else in the app.
+// This exists because the primary customer for AI Interview recruits
+// elsewhere (LinkedIn) and only wants the interview step: forcing a full
+// signup on their candidates would gut completion rates, and giving them a
+// real User row would put a half-provisioned account into the customer
+// identity system (middleware, premium gating, digest emails) for someone
+// who never asked for one.
+//
+// Keyed by email so a candidate referred twice (two roles, or two different
+// companies) reuses one row and accumulates interview history, rather than
+// silently becoming two people.
+model ExternalCandidate {
+  id        String   @id @default(cuid())
+  name      String
+  email     String   @unique
+  phone     String?
+  createdAt DateTime @default(now())
+
+  sessions InterviewSession[]
+  invites  InterviewInvite[]
+  candidateSessions CandidateSession[]
+}
+
+// One row per candidate the company invites to interview. The token is the
+// unguessable part of the emailed link; the 6-digit code is a second factor
+// typed on arrival, so a forwarded/leaked link alone isn't enough to sit
+// the interview as someone else — deliberately the same
+// link-plus-short-code shape as device-trust.ts's LoginVerificationCode,
+// for the same reason.
+model InterviewInvite {
+  id            String   @id @default(cuid())
+  token         String   @unique // 32 random bytes, hex — the URL path segment at /interview/invite/<token>
+  codeHash      String   // sha256 of the 6-digit code; never stored in plaintext, same as PasswordResetToken
+  // Plain string (User.id of the inviting RECRUITER), not a relation —
+  // attribution has to survive that recruiter's account being deleted,
+  // matching the InterviewSession.requestedByRecruiterId precedent
+  // directly above it.
+  recruiterId   String
+  companyName   String
+
+  candidateName  String
+  candidateEmail String
+  candidatePhone String?
+
+  // The role being interviewed for, as free text rather than a link to an
+  // Opportunity: the company sourced this candidate off-platform and may
+  // never have posted the role here at all. opportunityId stays nullable
+  // and unused for now so that linking one of the recruiter's own postings
+  // later is a purely additive change.
+  roleTitle      String
+  jobDescription String
+  opportunityId  String?
+
+  type            InterviewType @default(CUSTOM_FROM_JD)
+  experienceLevel String?
+  difficulty      String?
+  targetQuestions Int      @default(6)
+  voice           String   @default("diana")
+
+  // "PENDING" | "STARTED" | "COMPLETED" | "EXPIRED" | "REVOKED" — plain
+  // string, not an enum, same reasoning as InterviewSession.status.
+  status    String   @default("PENDING")
+  expiresAt DateTime
+  // Set when the code is first accepted. The invite is single-use in the
+  // sense that it maps to exactly one InterviewSession — re-opening the
+  // link after starting resumes that same session rather than creating a
+  // second one.
+  sessionId String?  @unique
+  session   InterviewSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+
+  externalCandidateId String?
+  externalCandidate   ExternalCandidate? @relation(fields: [externalCandidateId], references: [id], onDelete: SetNull)
+
+  // Counts failed code attempts so a leaked link can't be brute-forced
+  // through the 6-digit code (1e6 space); the verify route locks the
+  // invite at a small ceiling rather than relying on rate limiting alone.
+  failedAttempts Int @default(0)
+
+  createdAt DateTime  @default(now())
+  startedAt DateTime?
+  emailSentAt DateTime?
+
+  @@index([recruiterId, createdAt]) // the company's own invite list, newest first
+  @@index([candidateEmail])
+}
+
+// Server-side session for an ExternalCandidate, because these candidates
+// never go through NextAuth at all — there is no JWT for someone with no
+// User row, and bolting a third Credentials provider onto src/auth.ts would
+// drag the whole customer session/middleware surface along with it for an
+// identity that must NOT reach /app/*. A plain opaque cookie
+// (nlh_candidate_sid) pointing at this row keeps that blast radius at zero
+// and makes revocation a row delete instead of a sessionVersion bump.
+model CandidateSession {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique // sha256 of the cookie value — the raw token is only ever in the cookie, same treatment as InterviewInvite.codeHash
+  externalCandidateId String
+  inviteId  String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  externalCandidate ExternalCandidate @relation(fields: [externalCandidateId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt]) // cleanup of expired rows
 }
 
 // One row per Q&A turn — same append-only, one-row-per-message shape as
@@ -969,6 +1106,34 @@ model InterviewTurn {
   questionText String
   answerText   String? // null = question asked but not yet answered — this null-ness IS the "resume where I left off" signal
   audioDurationMs Int? // optional client-captured metadata; not used in scoring yet, cheap to keep for later analysis
+
+  // --- Per-answer video (company-referred interviews only) ---
+  // Supabase storage path in the private `interview-videos` bucket, read
+  // back through a freshly-generated signed URL exactly like resumes and
+  // application-documents — never a permanent public URL, since this is a
+  // recording of someone's face answering questions about their career.
+  // Null for self-practice sessions, which stay audio-only: the candidate
+  // is the only audience for their own practice report, so there is nobody
+  // to show a video to and no reason to pay to store one.
+  videoPath        String?
+  videoContentType String?
+  videoDurationMs  Int?
+
+  // --- Integrity signals, captured per answer ---
+  // These are FLAGS FOR A HUMAN REVIEWER, never an automatic rejection —
+  // every one of them has innocent explanations (a notification stealing
+  // focus, a dropped webcam frame, bad lighting, a second person walking
+  // through the room), so the report UI must present them as "worth a
+  // look" rather than as proof of cheating.
+  tabSwitchCount Int @default(0) // window blur / visibilitychange while this answer was being recorded
+  pasteCount     Int @default(0) // paste events into the page during this answer
+  noFaceMs       Int @default(0) // time no face was detected in frame
+  multiFaceMs    Int @default(0) // time more than one face was in frame
+  // False when the browser has no FaceDetector support (most browsers
+  // today — it's a Chromium-only Shape Detection API). The two *FaceMs
+  // columns above are meaningless when this is false, and the report must
+  // say presence wasn't monitored rather than imply a clean result.
+  faceMonitoringSupported Boolean @default(false)
 
   // Nullable pointer to the turnIndex this turn follows up on, null if it's
   // a fresh top-level question — a plain reference rather than a formal
@@ -1525,7 +1690,8 @@ model RawCrawlResult {
   // unchanged content.
   contentHash String?
 
-  // What the extraction step (process-crawl-queue) did with this result —
+  // What the extraction step (src/lib/crawl-queue.ts's
+  // processOneRawCrawlResult) did with this result —
   // null until processed. Surfaced on /admin/crawler-monitoring as the
   // crawl history the user asked for (new/updated/duplicate/expired/failed/
   // needs-review), not just a boolean "processed" flag.
@@ -1551,12 +1717,15 @@ model RawCrawlResult {
   @@index([outcome])
 }
 
-// One row per ad-hoc single-URL crawl (src/lib/adhoc-crawl.ts) — phase is
-// always "EXTRACT" today. The old nightly Crawl4AI/GitHub-Actions pipeline
-// (scripts/crawl.py, "FETCH" phase) that used to also log here was removed
-// (see handoff.md) after its scheduled job silently stopped running for
-// over a week when Actions minutes ran out. Powers the admin Crawler
-// Monitoring screen's crawl history.
+// One row per crawl attempt, in two flavors: "FETCH" rows come from the
+// scheduled source loop (src/lib/scheduled-crawl.ts) and "EXTRACT" rows from
+// the AI extraction step (src/lib/adhoc-crawl.ts for the ad-hoc button,
+// scheduled-crawl's storeAndExtract for the scheduled run) — both trigger
+// "CRON" when automated. The old Crawl4AI/GitHub-Actions pipeline
+// (scripts/crawl.py) that used to log here too was removed (see handoff.md)
+// after its scheduled job silently stopped running for over a week when
+// Actions minutes ran out. Powers the admin Crawler Monitoring screen's
+// crawl history.
 model CrawlRun {
   id        String    @id @default(cuid())
   phase     String    // "FETCH" | "EXTRACT"
@@ -1600,21 +1769,23 @@ model OpportunityChange {
   @@index([opportunityId, appliedAt])
 }
 
-// Configured crawl sources — kept for reference/reuse in "Crawl a URL now"
-// (src/lib/adhoc-crawl.ts), but nothing auto-crawls these rows anymore. The
-// nightly Python pipeline that used to read them on a schedule
-// (scripts/crawl.py + .github/workflows/crawl.yml) was removed after
-// GitHub Actions minutes ran out and the scheduled job silently stopped
-// running for over a week without anyone noticing — see handoff.md.
-// Admins still manage sources from /admin/opportunity-sources.
+// Configured crawl sources. Admins manage them from /admin/opportunity-sources;
+// due rows are crawled on a schedule by runDueSourceCrawl() in
+// src/lib/scheduled-crawl.ts, piggybacked on the daily synthetic-checks
+// Vercel cron (deliberately NOT GitHub Actions — the original nightly
+// crawl.yml lived there, silently lost its free-minute quota, and stopped
+// running for over a week without anyone noticing; see handoff.md). The
+// ad-hoc "Crawl a URL now" button (src/lib/adhoc-crawl.ts) is the manual
+// escape hatch on top.
 model OpportunitySource {
   id     String @id @default(cuid())
   name   String
   url    String
-  // Only "HTML" is actually implemented today (Crawl4AI page fetch, same as
-  // the original script). The other values exist so a later phase adding
-  // RSS/sitemap/API/structured-data acquisition doesn't need a migration —
-  // the admin UI only allows selecting "HTML" for now.
+  // "HTML" and "RSS" are implemented (the ad-hoc button is HTML-only; the
+  // scheduled crawler dispatches on method and falls back to HTML fetch for
+  // anything else). SITEMAP/API/STRUCTURED_DATA remain future values — the
+  // admin UI offers HTML and RSS today, so no migration is needed when the
+  // rest arrive.
   method              String   @default("HTML") // "HTML" | "RSS" | "SITEMAP" | "API" | "STRUCTURED_DATA"
   extractionHints     String?  // free-text notes fed into the AI extraction prompt, e.g. "eligibility is usually under a 'Who can apply' heading"
   isActive            Boolean  @default(true)

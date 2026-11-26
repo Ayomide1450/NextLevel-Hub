@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getVerifiedUserId } from "@/lib/auth-helpers";
+import { authorizeInterviewSession } from "@/lib/interview-actor";
 
 // GET /api/interviews/[id] — full session config + ordered turns. Powers
 // resuming the live interview page and rendering the report page (the
@@ -8,26 +8,38 @@ import { getVerifiedUserId } from "@/lib/auth-helpers";
 // not a separate endpoint).
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const userId = await getVerifiedUserId();
-  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const session = await prisma.interviewSession.findUnique({
+  // Ownership (and 404-not-403 on a mismatch, so a guessed id can't confirm
+  // a session exists) is decided in one place for every interview route —
+  // see interview-actor.ts. Handles both a signed-in User and a
+  // company-referred candidate with no account.
+  const access = await authorizeInterviewSession(id);
+  if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status });
+
+  const session = await prisma.interviewSession.findUniqueOrThrow({
     where: { id },
     include: {
-      turns: { orderBy: { turnIndex: "asc" } },
+      turns: {
+        orderBy: { turnIndex: "asc" },
+        // The integrity counters and the video storage path are
+        // deliberately NOT selected here. This endpoint is read by the
+        // interviewee's own browser, and telling a candidate mid-interview
+        // exactly how many tab-switches have been logged against them is
+        // handing them the spec for evading it. The company reads those
+        // columns through its own recruiter-side route instead.
+        select: { turnIndex: true, questionText: true, answerText: true, createdAt: true },
+      },
       // Only ever set for a recruiter-requested screening (see
       // request-screening/route.ts) — lets the frontend show a banner
       // distinguishing a real screening from ordinary self-practice, since
       // otherwise the two look identical to the candidate.
       application: { select: { opportunity: { select: { title: true, organization: true } } } },
+      // The company-referred equivalent of that banner: this candidate
+      // never applied to anything here, so the role/company has to come
+      // off the invite.
+      invite: { select: { roleTitle: true, companyName: true } },
     },
   });
-
-  // 404, never 403, on an ownership mismatch — so a guessed id can't be
-  // used to confirm a session exists.
-  if (!session || session.userId !== userId) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
-  }
 
   return NextResponse.json(session);
 }

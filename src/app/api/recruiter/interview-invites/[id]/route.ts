@@ -1,0 +1,195 @@
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { getVerifiedUserId } from "@/lib/auth-helpers";
+import { checkRateLimit } from "@/lib/rate-limit";
+import { getInterviewAnswerVideoSignedUrl } from "@/lib/supabase";
+import { summarizeIntegrity } from "@/lib/interview-integrity";
+import { sendCompanyInterviewInviteEmail } from "@/lib/email";
+import { logError } from "@/lib/error-log";
+import {
+  generateInviteCode,
+  hashInviteCode,
+  inviteExpiryFromNow,
+  isInviteUsable,
+} from "@/lib/interview-invite";
+
+export const maxDuration = 30;
+
+/**
+ * Loads an invite and confirms it belongs to the calling recruiter.
+ * 404 rather than 403 on someone else's invite — a cuid is guessable-
+ * adjacent enough that confirming existence is a free oracle, matching what
+ * the interview routes do.
+ */
+async function loadOwnInvite(inviteId: string, recruiterId: string) {
+  const invite = await prisma.interviewInvite.findUnique({ where: { id: inviteId } });
+  if (!invite || invite.recruiterId !== recruiterId) return null;
+  return invite;
+}
+
+// GET /api/recruiter/interview-invites/[id] — the full report the company
+// actually came for: scores, transcript, a signed URL per answer video, and
+// the integrity flags.
+export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const recruiterId = await getVerifiedUserId();
+  if (!recruiterId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const invite = await loadOwnInvite(id, recruiterId);
+  if (!invite) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+  const session = invite.sessionId
+    ? await prisma.interviewSession.findUnique({
+        where: { id: invite.sessionId },
+        include: { turns: { orderBy: { turnIndex: "asc" } } },
+      })
+    : null;
+
+  // Signed fresh on every read with a 1-hour TTL, never stored — same
+  // treatment as resumes and application documents. These are recordings of
+  // someone's face, so a long-lived or guessable URL that outlives the
+  // hiring process isn't acceptable.
+  const turns = session
+    ? await Promise.all(
+        session.turns.map(async (turn) => ({
+          turnIndex: turn.turnIndex,
+          questionText: turn.questionText,
+          answerText: turn.answerText,
+          videoDurationMs: turn.videoDurationMs,
+          videoUrl: turn.videoPath ? await getInterviewAnswerVideoSignedUrl(turn.videoPath) : null,
+        }))
+      )
+    : [];
+
+  // Only computed for a finished interview. Mid-interview counters are a
+  // partial picture, and a recruiter watching flags accumulate live would
+  // be judging someone on an incomplete signal.
+  const integrity =
+    session?.status === "COMPLETED"
+      ? summarizeIntegrity(
+          session.turns.map((t) => ({
+            turnIndex: t.turnIndex,
+            tabSwitchCount: t.tabSwitchCount,
+            pasteCount: t.pasteCount,
+            noFaceMs: t.noFaceMs,
+            multiFaceMs: t.multiFaceMs,
+            faceMonitoringSupported: t.faceMonitoringSupported,
+          }))
+        )
+      : null;
+
+  return NextResponse.json({
+    invite: {
+      id: invite.id,
+      candidateName: invite.candidateName,
+      candidateEmail: invite.candidateEmail,
+      candidatePhone: invite.candidatePhone,
+      roleTitle: invite.roleTitle,
+      jobDescription: invite.jobDescription,
+      companyName: invite.companyName,
+      targetQuestions: invite.targetQuestions,
+      difficulty: invite.difficulty,
+      experienceLevel: invite.experienceLevel,
+      createdAt: invite.createdAt,
+      emailSentAt: invite.emailSentAt,
+      startedAt: invite.startedAt,
+      expiresAt: invite.expiresAt,
+      status: isInviteUsable(invite) ? invite.status : invite.status === "COMPLETED" ? "COMPLETED" : "EXPIRED",
+      // Never the token or codeHash: possession of those is what lets
+      // someone SIT this interview, and the recruiter must not be able to
+      // sit their own candidate's.
+    },
+    session: session
+      ? {
+          id: session.id,
+          status: session.status,
+          startedAt: session.startedAt,
+          completedAt: session.completedAt,
+          overallScore: session.overallScore,
+          report: session.report,
+        }
+      : null,
+    turns,
+    integrity,
+  });
+}
+
+// POST /api/recruiter/interview-invites/[id] — { action: "resend" | "revoke" }
+export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const recruiterId = await getVerifiedUserId();
+  if (!recruiterId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const invite = await loadOwnInvite(id, recruiterId);
+  if (!invite) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+  const body = await request.json().catch(() => ({}));
+  const action = body.action;
+
+  if (action === "revoke") {
+    if (invite.status === "COMPLETED") {
+      return NextResponse.json({ error: "This interview is already complete — there's nothing to revoke." }, { status: 400 });
+    }
+    await prisma.interviewInvite.update({ where: { id }, data: { status: "REVOKED" } });
+    // The candidate's existing cookie keeps resolving, but
+    // authorizeInterviewSession re-checks isInviteUsable on every single
+    // request, so a revoke takes effect on their very next action rather
+    // than whenever their session happens to expire.
+    return NextResponse.json({ status: "REVOKED" });
+  }
+
+  if (action !== "resend") {
+    return NextResponse.json({ error: "Unknown action." }, { status: 400 });
+  }
+
+  if (invite.status === "COMPLETED") {
+    return NextResponse.json({ error: "This candidate has already completed their interview." }, { status: 400 });
+  }
+  if (invite.status === "REVOKED") {
+    return NextResponse.json({ error: "This invite was revoked — create a new one instead." }, { status: 400 });
+  }
+
+  const { allowed } = await checkRateLimit(`interview-invite-resend:${recruiterId}`, 20, 60 * 60 * 1000);
+  if (!allowed) {
+    return NextResponse.json({ error: "You've resent a lot of invites in the last hour — please slow down." }, { status: 429 });
+  }
+
+  // A resend issues a FRESH code and extends the expiry, rather than
+  // re-sending the old one. The old code's plaintext doesn't exist anywhere
+  // (only its hash is stored), so re-sending it is impossible by
+  // construction — and rotating it is the better behaviour anyway: the
+  // usual reason to resend is that the first email was lost, forwarded, or
+  // sat unopened past the point where a leaked code should still work.
+  // failedAttempts resets so a lock from code-guessing doesn't survive a
+  // deliberate resend by the invite's owner.
+  const code = generateInviteCode();
+  const expiresAt = inviteExpiryFromNow();
+
+  const interviewUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? "https://www.nextlevelhub.xyz"}/interview/invite/${invite.token}`;
+
+  try {
+    await sendCompanyInterviewInviteEmail(
+      invite.candidateEmail,
+      invite.candidateName,
+      invite.companyName,
+      invite.roleTitle,
+      interviewUrl,
+      code,
+      expiresAt.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })
+    );
+  } catch (err) {
+    logError("api/recruiter/interview-invites resend", err);
+    // The stored code is only rotated AFTER the email goes out. Rotating
+    // first would invalidate the code from the original email on a failed
+    // resend, leaving the candidate holding a code that no longer works
+    // and no new email explaining why.
+    return NextResponse.json({ error: "Couldn't send that email — try again in a moment." }, { status: 502 });
+  }
+
+  await prisma.interviewInvite.update({
+    where: { id },
+    data: { codeHash: hashInviteCode(code), expiresAt, failedAttempts: 0, emailSentAt: new Date() },
+  });
+
+  return NextResponse.json({ resent: true, expiresAt });
+}

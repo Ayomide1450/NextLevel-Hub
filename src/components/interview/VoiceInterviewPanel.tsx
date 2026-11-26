@@ -1,6 +1,6 @@
 "use client";
 import { useState, useRef, useEffect, useCallback } from "react";
-import { Mic, Square, ShieldAlert, Volume2 } from "lucide-react";
+import { Mic, Square, ShieldAlert, Volume2, VideoOff } from "lucide-react";
 
 type PanelState = "idle" | "recording" | "transcribing" | "reviewing" | "thinking" | "speaking" | "ending";
 
@@ -9,9 +9,21 @@ type Props = {
   initialTurnIndex: number;
   initialQuestion: string;
   onCompleted: () => void;
+  /**
+   * Turns on camera self-view, per-answer video recording, and integrity
+   * signals — i.e. the company-referred/screening interview experience.
+   *
+   * Defaults to false so plain self-practice (/app/interviews/[id]) stays
+   * exactly as it was: audio-only, nothing recorded beyond the transcript,
+   * no monitoring. There is nobody to show a practice video to, and
+   * monitoring someone's private practice would be surveillance with no
+   * reader.
+   */
+  recordVideo?: boolean;
 };
 
 const MAX_RECORDING_MS = 3 * 60 * 1000; // safety net so a forgotten open mic doesn't run forever
+const FACE_CHECK_INTERVAL_MS = 1000;
 
 // Picks the first MediaRecorder MIME type this browser actually supports —
 // Safari's webm support is inconsistent, so this can't be hardcoded.
@@ -19,6 +31,35 @@ function pickSupportedMimeType(): string | undefined {
   if (typeof MediaRecorder === "undefined") return undefined;
   const candidates = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"];
   return candidates.find((t) => MediaRecorder.isTypeSupported(t));
+}
+
+// Same idea for the video track. Ordered webm-first (Chrome/Firefox) with
+// mp4 as the Safari/iOS fallback — these are exactly the two base types
+// uploadInterviewAnswerVideo() allowlists and magic-byte checks server-side.
+function pickSupportedVideoMimeType(): string | undefined {
+  if (typeof MediaRecorder === "undefined") return undefined;
+  const candidates = ["video/webm;codecs=vp8,opus", "video/webm", "video/mp4"];
+  return candidates.find((t) => MediaRecorder.isTypeSupported(t));
+}
+
+// The Shape Detection API isn't in TypeScript's DOM lib and isn't
+// standardised — Chromium-only today. Declared minimally here rather than
+// pulled in as a dependency, and every use is behind a capability check:
+// `faceMonitoringSupported` is reported to the server as false when this is
+// absent, so the report says presence wasn't monitored instead of implying
+// a clean result (see interview-integrity.ts).
+type FaceDetectorLike = { detect(source: CanvasImageSource): Promise<unknown[]> };
+type FaceDetectorCtor = new (options?: { fastMode?: boolean; maxDetectedFaces?: number }) => FaceDetectorLike;
+
+function getFaceDetector(): FaceDetectorLike | null {
+  if (typeof window === "undefined") return null;
+  const ctor = (window as unknown as { FaceDetector?: FaceDetectorCtor }).FaceDetector;
+  if (!ctor) return null;
+  try {
+    return new ctor({ fastMode: true, maxDetectedFaces: 5 });
+  } catch {
+    return null;
+  }
 }
 
 // fetch() throws a plain TypeError specifically when the request itself
@@ -56,7 +97,13 @@ async function fetchWithRetry(input: string, init?: RequestInit): Promise<Respon
   }
 }
 
-export default function VoiceInterviewPanel({ sessionId, initialTurnIndex, initialQuestion, onCompleted }: Props) {
+export default function VoiceInterviewPanel({
+  sessionId,
+  initialTurnIndex,
+  initialQuestion,
+  onCompleted,
+  recordVideo = false,
+}: Props) {
   const [state, setState] = useState<PanelState>("speaking");
   const [turnIndex, setTurnIndex] = useState(initialTurnIndex);
   const [question, setQuestion] = useState(initialQuestion);
@@ -64,12 +111,25 @@ export default function VoiceInterviewPanel({ sessionId, initialTurnIndex, initi
   const [error, setError] = useState("");
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [endConfirming, setEndConfirming] = useState(false);
+  const [cameraReady, setCameraReady] = useState(false);
+  const [cameraError, setCameraError] = useState("");
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const streamRef = useRef<MediaStream | null>(null);
   const maxDurationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tickTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Second recorder, fed the full video+audio stream, running alongside the
+  // audio-only one above. Two recorders rather than one, because the two
+  // artifacts have different jobs: the audio clip goes to Groq Whisper and
+  // is on the interview's critical path, while the video is evidence for
+  // the company to watch later. Sending one video blob to both would mean
+  // paying to ship tens of megabytes to a transcription API, and would hit
+  // the transcribe route's audio-only format allowlist.
+  const videoRecorderRef = useRef<MediaRecorder | null>(null);
+  const videoChunksRef = useRef<Blob[]>([]);
+  const selfViewRef = useRef<HTMLVideoElement | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -78,9 +138,22 @@ export default function VoiceInterviewPanel({ sessionId, initialTurnIndex, initi
   const speakFallbackRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const audioElRef = useRef<HTMLAudioElement | null>(null);
 
+  // --- Integrity accumulators, reset after each answer is reported ---
+  // Refs, not state: these are incremented from event listeners and timers
+  // that must not re-render the interview UI, and a re-render mid-recording
+  // would be visible jitter for no reason.
+  const tabSwitchRef = useRef(0);
+  const pasteRef = useRef(0);
+  const noFaceMsRef = useRef(0);
+  const multiFaceMsRef = useRef(0);
+  const faceDetectorRef = useRef<FaceDetectorLike | null>(null);
+  const faceTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const faceDetectCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const isRecordingRef = useRef(false);
+
   // Plays a browser-synthesized fallback voice — used only when the real
   // AI voice (Groq Orpheus TTS, below) is unconfigured or its request
-  // fails. Kept as a distinct function so speakAi() below can call it
+  // fails. Kept as a distinct function so speak() below can call it
   // directly instead of duplicating the browser-TTS setup.
   const speakBrowser = useCallback((text: string) => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) {
@@ -166,6 +239,81 @@ export default function VoiceInterviewPanel({ sessionId, initialTurnIndex, initi
     [sessionId, speakBrowser]
   );
 
+  // --- Camera: acquired ONCE for the whole interview, not per answer ---
+  // The candidate is on camera continuously, including while the AI is
+  // asking its question, which is the entire point of a video interview
+  // (and what the per-answer getUserMedia the audio-only flow used can't
+  // do — it would re-prompt and flash the camera light on every turn).
+  useEffect(() => {
+    if (!recordVideo) return;
+
+    let cancelled = false;
+    let acquired: MediaStream | null = null;
+
+    navigator.mediaDevices
+      .getUserMedia({
+        audio: true,
+        // Modest resolution on purpose: this is a talking-head clip a
+        // recruiter skims, and a 1080p 3-minute answer is a large upload
+        // over the mobile connections a lot of candidates are on.
+        video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" },
+      })
+      .then((stream) => {
+        if (cancelled) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        acquired = stream;
+        streamRef.current = stream;
+        if (selfViewRef.current) {
+          selfViewRef.current.srcObject = stream;
+          selfViewRef.current.play().catch(() => {});
+        }
+        faceDetectorRef.current = getFaceDetector();
+        setCameraReady(true);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setCameraError(
+          "We couldn't access your camera and microphone. This interview is recorded, so both need to be on — allow access for this site in your browser, then reload this page."
+        );
+      });
+
+    return () => {
+      cancelled = true;
+      acquired?.getTracks().forEach((t) => t.stop());
+    };
+  }, [recordVideo]);
+
+  // --- Integrity listeners, live for the whole interview ---
+  // Attached once rather than per recording: a paste or a tab-switch in the
+  // gap between questions (while the AI is speaking, say) is exactly as
+  // relevant as one mid-answer, and only counted against whichever answer
+  // is current. Both are attributed to the turn that's open when they fire.
+  useEffect(() => {
+    if (!recordVideo) return;
+
+    const onPaste = () => {
+      pasteRef.current += 1;
+    };
+    const onBlur = () => {
+      tabSwitchRef.current += 1;
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") tabSwitchRef.current += 1;
+    };
+
+    document.addEventListener("paste", onPaste);
+    window.addEventListener("blur", onBlur);
+    document.addEventListener("visibilitychange", onVisibility);
+
+    return () => {
+      document.removeEventListener("paste", onPaste);
+      window.removeEventListener("blur", onBlur);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [recordVideo]);
+
   // Best-effort: speak the opening question on mount. Browsers commonly
   // block the *fallback* browser speechSynthesis here because there's no
   // user gesture behind a mount effect (especially Safari/iOS) — the real
@@ -213,11 +361,120 @@ export default function VoiceInterviewPanel({ sessionId, initialTurnIndex, initi
     analyserRef.current = null;
   }
 
+  // Samples the self-view a frame at a time and accumulates how long zero
+  // or multiple faces were visible. Every failure mode here is silent and
+  // non-blocking: no detector, a decode error, a dropped frame — none of it
+  // may interrupt an interview, and all of it simply means this answer
+  // contributes no face data.
+  function startFaceMonitoring() {
+    const detector = faceDetectorRef.current;
+    const video = selfViewRef.current;
+    if (!detector || !video) return;
+
+    let busy = false;
+    faceTimerRef.current = setInterval(async () => {
+      if (busy || !isRecordingRef.current) return;
+      busy = true;
+      try {
+        const canvas = faceDetectCanvasRef.current;
+        if (!canvas || video.videoWidth === 0) return;
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+        const faces = await detector.detect(canvas);
+        if (faces.length === 0) noFaceMsRef.current += FACE_CHECK_INTERVAL_MS;
+        else if (faces.length > 1) multiFaceMsRef.current += FACE_CHECK_INTERVAL_MS;
+      } catch {
+        // Detection failed for this frame only — contributes nothing.
+      } finally {
+        busy = false;
+      }
+    }, FACE_CHECK_INTERVAL_MS);
+  }
+
+  function stopFaceMonitoring() {
+    if (faceTimerRef.current) clearInterval(faceTimerRef.current);
+    faceTimerRef.current = null;
+  }
+
+  /**
+   * Ships this answer's integrity counters and resets them for the next
+   * one. Fire-and-forget and fully swallowed: a failure here must never
+   * cost the candidate their answer or block the next question. The
+   * consequence of a dropped report is a slightly less complete set of
+   * flags on the company's report, which is the right thing to trade away.
+   */
+  function reportIntegrity(forTurnIndex: number) {
+    const payload = {
+      turnIndex: forTurnIndex,
+      tabSwitchCount: tabSwitchRef.current,
+      pasteCount: pasteRef.current,
+      noFaceMs: noFaceMsRef.current,
+      multiFaceMs: multiFaceMsRef.current,
+      faceMonitoringSupported: faceDetectorRef.current !== null,
+    };
+
+    tabSwitchRef.current = 0;
+    pasteRef.current = 0;
+    noFaceMsRef.current = 0;
+    multiFaceMsRef.current = 0;
+
+    fetch(`/api/interviews/${sessionId}/integrity`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      // Lets the browser complete this even if the page is being torn down
+      // (the candidate closing the tab right after an answer).
+      keepalive: true,
+    }).catch(() => {});
+  }
+
+  /**
+   * Uploads the recorded video for one answer. Deliberately NOT awaited by
+   * the interview flow — the candidate moves to the next question while
+   * this is still in flight, because the video is evidence for later, not
+   * part of the conversation. A failure is logged to the console and
+   * swallowed rather than shown: there is nothing the candidate can do
+   * about it, and an alarming error mid-interview would do more harm than
+   * a missing clip.
+   */
+  function uploadAnswerVideo(forTurnIndex: number, durationMs: number) {
+    const chunks = videoChunksRef.current;
+    videoChunksRef.current = [];
+    if (chunks.length === 0) return;
+
+    const mimeType = videoRecorderRef.current?.mimeType || "video/webm";
+    const blob = new Blob(chunks, { type: mimeType });
+    const extension = mimeType.includes("mp4") ? "mp4" : "webm";
+
+    const formData = new FormData();
+    formData.append("video", blob, `answer-${forTurnIndex}.${extension}`);
+    formData.append("turnIndex", String(forTurnIndex));
+    formData.append("durationMs", String(durationMs));
+
+    fetchWithRetry(`/api/interviews/${sessionId}/answer-video`, { method: "POST", body: formData }).catch((err) => {
+      console.error("Answer video upload failed:", err);
+    });
+  }
+
   async function startRecording() {
     setError("");
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      streamRef.current = stream;
+      // With video on, the stream was already acquired once for the whole
+      // interview (see the camera effect) — reuse it rather than
+      // re-prompting. Audio-only practice keeps its original per-answer
+      // acquisition, which is what makes the mic indicator honest there:
+      // the mic is live only while actually recording.
+      let stream = streamRef.current;
+      if (!recordVideo || !stream) {
+        stream = await navigator.mediaDevices.getUserMedia(
+          recordVideo ? { audio: true, video: { width: { ideal: 640 }, height: { ideal: 480 } } } : { audio: true }
+        );
+        streamRef.current = stream;
+      }
 
       const audioCtx = new AudioContext();
       const source = audioCtx.createMediaStreamSource(stream);
@@ -228,8 +485,15 @@ export default function VoiceInterviewPanel({ sessionId, initialTurnIndex, initi
       analyserRef.current = analyser;
       rafRef.current = requestAnimationFrame(drawWaveform);
 
+      // The transcription recorder is fed an audio-ONLY stream built from
+      // the shared stream's audio track, so its output stays a plain
+      // audio/webm the transcribe route accepts — handing it the full
+      // video stream would produce a video container and get rejected.
+      const audioTracks = stream.getAudioTracks();
+      const audioOnlyStream = recordVideo && audioTracks.length > 0 ? new MediaStream(audioTracks) : stream;
+
       const mimeType = pickSupportedMimeType();
-      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      const recorder = new MediaRecorder(audioOnlyStream, mimeType ? { mimeType } : undefined);
       chunksRef.current = [];
       recorder.ondataavailable = (e) => {
         if (e.data.size > 0) chunksRef.current.push(e.data);
@@ -237,6 +501,26 @@ export default function VoiceInterviewPanel({ sessionId, initialTurnIndex, initi
       recorder.onstop = handleRecordingStopped;
       mediaRecorderRef.current = recorder;
       recorder.start();
+
+      if (recordVideo) {
+        const videoMime = pickSupportedVideoMimeType();
+        const videoRecorder = new MediaRecorder(stream, {
+          ...(videoMime ? { mimeType: videoMime } : {}),
+          // Low on purpose. A talking head doesn't need more, and a
+          // candidate on mobile data has to actually finish the upload.
+          videoBitsPerSecond: 500_000,
+          audioBitsPerSecond: 64_000,
+        });
+        videoChunksRef.current = [];
+        videoRecorder.ondataavailable = (e) => {
+          if (e.data.size > 0) videoChunksRef.current.push(e.data);
+        };
+        videoRecorderRef.current = videoRecorder;
+        videoRecorder.start();
+
+        isRecordingRef.current = true;
+        startFaceMonitoring();
+      }
 
       setState("recording");
       setRecordingSeconds(0);
@@ -250,8 +534,19 @@ export default function VoiceInterviewPanel({ sessionId, initialTurnIndex, initi
 
   function stopRecording() {
     mediaRecorderRef.current?.stop();
-    streamRef.current?.getTracks().forEach((t) => t.stop());
-    streamRef.current = null;
+
+    if (recordVideo) {
+      isRecordingRef.current = false;
+      stopFaceMonitoring();
+      videoRecorderRef.current?.stop();
+      // The camera stays live between questions — the candidate remains on
+      // camera for the whole interview, so the tracks are stopped only on
+      // unmount, not here.
+    } else {
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+
     if (maxDurationTimerRef.current) clearTimeout(maxDurationTimerRef.current);
     if (tickTimerRef.current) clearInterval(tickTimerRef.current);
     teardownAudioViz();
@@ -265,6 +560,10 @@ export default function VoiceInterviewPanel({ sessionId, initialTurnIndex, initi
     // hardcoded to .webm — Safari records audio/mp4, and some multipart/
     // format-sniffing paths trust the filename over the Blob's own type.
     const extension = mimeType.includes("mp4") ? "mp4" : mimeType.includes("ogg") ? "ogg" : "webm";
+
+    // Started before transcription so the (much larger) video upload
+    // overlaps the Whisper round-trip instead of queuing behind it.
+    if (recordVideo) uploadAnswerVideo(turnIndex, recordingSeconds * 1000);
 
     try {
       const formData = new FormData();
@@ -294,6 +593,13 @@ export default function VoiceInterviewPanel({ sessionId, initialTurnIndex, initi
   }
 
   async function askNext() {
+    // Reported here rather than when recording stops, so a re-recorded
+    // answer doesn't submit two reports for the same turn. (The route
+    // increments rather than overwrites, specifically so a candidate can't
+    // erase a flag by re-recording — but there's no reason to double-count
+    // the clean case.)
+    if (recordVideo) reportIntegrity(turnIndex);
+
     setState("thinking");
     try {
       const res = await fetchWithRetry(`/api/interviews/${sessionId}/next`, {
@@ -333,11 +639,12 @@ export default function VoiceInterviewPanel({ sessionId, initialTurnIndex, initi
   }
 
   useEffect(() => {
-    // Tear down any live mic stream / audio context / speech synthesis if
-    // the user navigates away mid-interview.
+    // Tear down any live mic/camera stream, audio context, face monitoring,
+    // and speech synthesis if the user navigates away mid-interview.
     return () => {
       streamRef.current?.getTracks().forEach((t) => t.stop());
       teardownAudioViz();
+      stopFaceMonitoring();
       if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
       audioElRef.current?.pause();
     };
@@ -345,6 +652,30 @@ export default function VoiceInterviewPanel({ sessionId, initialTurnIndex, initi
 
   const minutes = Math.floor(recordingSeconds / 60);
   const seconds = recordingSeconds % 60;
+
+  // Camera is mandatory for a recorded interview — without it there is no
+  // video to review and no presence signal, so the company would be handed
+  // a report that silently isn't what they asked for. Blocks rather than
+  // degrading.
+  if (recordVideo && cameraError) {
+    return (
+      <div className="bg-white border border-coral/30 rounded-2xl p-7">
+        <div className="flex items-start gap-3">
+          <VideoOff size={20} className="text-coral shrink-0 mt-0.5" />
+          <div>
+            <h3 className="font-display text-lg text-ink font-semibold mb-1.5">Camera and microphone required</h3>
+            <p className="text-sm text-ink/70 leading-relaxed mb-4">{cameraError}</p>
+            <button
+              onClick={() => window.location.reload()}
+              className="bg-gold text-ink font-semibold text-sm px-5 py-2.5 rounded-xl"
+            >
+              Reload and try again
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="bg-white border border-line rounded-2xl p-7">
@@ -356,6 +687,33 @@ export default function VoiceInterviewPanel({ sessionId, initialTurnIndex, initi
           </span>
         )}
       </div>
+
+      {recordVideo && (
+        <div className="relative mb-6 rounded-xl overflow-hidden bg-ink/90 aspect-video">
+          <video
+            ref={selfViewRef}
+            autoPlay
+            playsInline
+            muted /* muted is mandatory, not cosmetic: an unmuted self-view feeds the mic back into the speakers */
+            className="w-full h-full object-cover scale-x-[-1]" /* mirrored, like every video-call self-view */
+          />
+          {/* Offscreen scratch canvas the face detector samples into — never shown. */}
+          <canvas ref={faceDetectCanvasRef} className="hidden" />
+
+          {!cameraReady && (
+            <div className="absolute inset-0 flex items-center justify-center text-white/70 text-sm">
+              Starting your camera...
+            </div>
+          )}
+
+          {state === "recording" && (
+            <div className="absolute top-3 left-3 flex items-center gap-1.5 bg-coral text-white text-xs font-semibold px-2.5 py-1.5 rounded-lg">
+              <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse2" />
+              Recording
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="flex items-start justify-between gap-3 mb-6">
         <p className="font-display text-xl text-ink font-semibold leading-snug">{question}</p>
@@ -400,7 +758,8 @@ export default function VoiceInterviewPanel({ sessionId, initialTurnIndex, initi
           {state === "idle" && (
             <button
               onClick={startRecording}
-              className="flex items-center gap-2 bg-gold text-ink font-semibold text-sm px-6 py-3 rounded-xl"
+              disabled={recordVideo && !cameraReady}
+              className="flex items-center gap-2 bg-gold text-ink font-semibold text-sm px-6 py-3 rounded-xl disabled:opacity-50"
             >
               <Mic size={16} /> Record Answer
             </button>

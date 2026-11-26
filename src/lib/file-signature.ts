@@ -17,6 +17,15 @@ const SIGNATURES: Record<string, (buf: Buffer) => boolean> = {
     buf.length >= 4 && [0x504b0304, 0x504b0506, 0x504b0708].includes(buf.readUInt32BE(0)),
   // Legacy .doc — OLE compound file signature.
   "application/msword": (buf) => buf.length >= 8 && buf.subarray(0, 8).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])),
+  // EBML header — shared by webm and matroska generally, so this proves
+  // "an EBML container", not specifically "a playable webm video". Same
+  // caveat as docx/zip above, and the same realistic attack closed.
+  "video/webm": (buf) => buf.length >= 4 && buf.readUInt32BE(0) === 0x1a45dfa3,
+  // ISO base media format: a 4-byte box size, then the literal "ftyp" box
+  // type. The size field varies by encoder, so only the box type at offset
+  // 4 is checked — this covers mp4/m4v/mov, which is exactly the set
+  // Safari's MediaRecorder emits.
+  "video/mp4": (buf) => buf.length >= 12 && buf.subarray(4, 8).toString("ascii") === "ftyp",
 };
 
 /**

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getVerifiedUserId } from "@/lib/auth-helpers";
+import { authorizeInterviewSession, actorRateLimitKey } from "@/lib/interview-actor";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { generateSpeech, isTextToSpeechConfigured } from "@/lib/text-to-speech";
 import { logError } from "@/lib/error-log";
@@ -14,21 +14,19 @@ export const maxDuration = 30;
 // used as an open text-to-speech relay for arbitrary (billable) input.
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const userId = await getVerifiedUserId();
-  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-
   if (!isTextToSpeechConfigured()) {
     return NextResponse.json({ error: "Voice synthesis isn't configured." }, { status: 501 });
   }
 
-  const session = await prisma.interviewSession.findUnique({ where: { id } });
-  if (!session || session.userId !== userId) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  const access = await authorizeInterviewSession(id);
+  if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status });
+  const { session, actor } = access;
 
   // Reuses the same bucket as transcribe/next — one question asked, spoken,
   // answered, and advanced is a handful of calls per turn, so sharing the
   // budget (30 per 10 min) is generous enough without a second counter to
   // maintain.
-  const { allowed } = await checkRateLimit(`interview-turn:${userId}`, 30, 10 * 60 * 1000);
+  const { allowed } = await checkRateLimit(`interview-turn:${actorRateLimitKey(actor)}`, 30, 10 * 60 * 1000);
   if (!allowed) return NextResponse.json({ error: "Too many requests too quickly — please slow down." }, { status: 429 });
 
   const body = await request.json().catch(() => ({}));

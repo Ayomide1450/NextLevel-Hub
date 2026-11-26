@@ -1,0 +1,67 @@
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { isInviteUsable } from "@/lib/interview-invite";
+
+// GET /api/interview-invite/[token] — what the candidate sees BEFORE
+// entering their code: who invited them, for what role, and whether the
+// link is still live. Needed because this person has never been to this
+// site and arrived from a cold email — landing on a bare code box with no
+// context looks exactly like a phishing page.
+//
+// Unauthenticated by design: possession of the 32-byte token is the only
+// thing gating this, and it returns nothing the emailed invite didn't
+// already tell the recipient. The 6-digit code is what gates actually
+// sitting the interview, and no part of it (not even its hash) is returned
+// here.
+export async function GET(_request: Request, { params }: { params: Promise<{ token: string }> }) {
+  const { token } = await params;
+
+  const invite = await prisma.interviewInvite.findUnique({
+    where: { token },
+    select: {
+      companyName: true,
+      candidateName: true,
+      candidateEmail: true,
+      roleTitle: true,
+      targetQuestions: true,
+      status: true,
+      expiresAt: true,
+      sessionId: true,
+      session: { select: { status: true } },
+    },
+  });
+
+  if (!invite) return NextResponse.json({ error: "This interview link isn't valid." }, { status: 404 });
+
+  const usable = isInviteUsable(invite);
+
+  return NextResponse.json({
+    companyName: invite.companyName,
+    // First name only. The full name and the email are what the company
+    // typed in, and echoing a full identity back to anyone holding a
+    // forwarded link is more than this screen needs to establish trust.
+    candidateFirstName: invite.candidateName.split(" ")[0],
+    // Masked, purely so the candidate can confirm the invite is for them
+    // and not a colleague the link was forwarded by.
+    candidateEmailHint: maskEmail(invite.candidateEmail),
+    roleTitle: invite.roleTitle,
+    targetQuestions: invite.targetQuestions,
+    usable,
+    // Distinguishes "already done" from "ran out of time" — the candidate
+    // needs different next steps for each, and lumping both into "invalid"
+    // generates a support ticket every time.
+    state: invite.status === "COMPLETED" ? "COMPLETED" : usable ? invite.status : "EXPIRED",
+    expiresAt: invite.expiresAt,
+    // True when they started and stopped partway — the entry screen says
+    // "resume" rather than "start" so a half-finished interview doesn't
+    // look like it was lost.
+    resumable: usable && invite.session?.status === "IN_PROGRESS",
+  });
+}
+
+function maskEmail(email: string): string {
+  const [local, domain] = email.split("@");
+  if (!domain) return "•••";
+  const head = local.slice(0, 2);
+  return `${head}${"•".repeat(Math.max(2, local.length - 2))}@${domain}`;
+}

@@ -583,6 +583,83 @@ export async function sendScreeningInterviewInviteEmail(to: string, candidateNam
   );
 }
 
+/**
+ * The company-referred interview invite (see InterviewInvite in
+ * schema.prisma). Distinct from sendScreeningInterviewInviteEmail above,
+ * which goes to someone who already has an account here and applied to a
+ * posting: this recipient has never heard of NextLevel Hub, was approached
+ * on LinkedIn by the company, and has no account — so the email has to
+ * explain what this platform is and why they're being sent here, and it
+ * carries the 6-digit code that the link alone isn't enough without.
+ */
+export async function sendCompanyInterviewInviteEmail(
+  to: string,
+  candidateName: string,
+  companyName: string,
+  roleTitle: string,
+  interviewUrl: string,
+  code: string,
+  expiresLabel: string
+): Promise<{ success: boolean }> {
+  const firstName = escapeHtml(candidateName?.split(" ")[0] || "there");
+  const safeCompany = escapeHtml(companyName);
+  const safeRole = escapeHtml(roleTitle);
+
+  // Leads with "shortlisted" rather than "here's a link": this lands in the
+  // inbox of someone who has never heard of NextLevel Hub, so the first
+  // thing it has to answer is "why am I being emailed by a platform I don't
+  // know?" — the answer being that the company they spoke to has moved them
+  // forward. Without that framing it reads like an unsolicited assessment
+  // request, which is the fastest way to get ignored or marked as spam.
+  return sendBranded(
+    to,
+    `You have been shortlisted for ${roleTitle} at ${companyName}`,
+    `${companyName} has shortlisted you for ${roleTitle} and invites you to complete a first-round interview.`,
+    `<h1 style="font-size:20px;color:#12203B;margin:0 0 16px;">You have been shortlisted for ${safeRole}</h1>
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">Dear ${firstName},</p>
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">
+       <strong style="color:#12203B;">${safeCompany}</strong> has shortlisted you for the
+       <strong style="color:#12203B;">${safeRole}</strong> role and would like to invite you to the next stage of their
+       hiring process: a short first-round interview.
+     </p>
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">
+       ${safeCompany} conducts their first-round interviews through NextLevel Hub, which is why you are receiving this
+       invitation from us rather than from ${safeCompany} directly.
+     </p>
+     <p style="font-size:14px;color:#12203B;line-height:1.6;margin:0 0 8px;font-weight:600;">What the interview involves</p>
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">
+       An AI interviewer will ask you a series of questions specific to this role, one at a time, and you will respond
+       in your own words. It takes approximately 10&ndash;15 minutes and requires no preparation. You may complete it at
+       any time that suits you &mdash; there is no appointment to schedule. Please note that your camera and microphone
+       must be enabled, and each response is recorded for ${safeCompany} to review.
+     </p>
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">
+       No account registration is required. Open the link below and enter your access code to begin.
+     </p>
+     ${ctaButton(interviewUrl, "Begin interview")}
+     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#faf7ee;border-radius:10px;margin:20px 0;">
+       <tr><td style="padding:14px 16px;text-align:center;">
+         <span style="font-size:12px;color:#8a8a85;display:block;margin-bottom:6px;">Your access code</span>
+         <span style="font-size:26px;letter-spacing:5px;font-weight:700;color:#12203B;font-family:monospace;">${escapeHtml(code)}</span>
+       </td></tr>
+     </table>
+     <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:0 0 8px;">
+       This invitation expires on ${escapeHtml(expiresLabel)}. Please keep your access code confidential &mdash; it
+       confirms that the interview was completed by you.
+     </p>
+     <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:0 0 8px;">
+       Your responses are assessed with AI assistance to help ${safeCompany} review candidates efficiently. This forms
+       one part of their assessment only; the hiring decision is made by ${safeCompany}.
+     </p>
+     <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:0;">
+       We wish you the best with your application.
+     </p>`,
+    FROM_NOREPLY,
+    undefined,
+    "COMPANY_INTERVIEW_INVITE"
+  );
+}
+
 export async function sendCompanyVerificationEmail(to: string, recruiterName: string, approved: boolean): Promise<{ success: boolean }> {
   const firstName = escapeHtml(recruiterName?.split(" ")[0] || "there");
   if (approved) {
