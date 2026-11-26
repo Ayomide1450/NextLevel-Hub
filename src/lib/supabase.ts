@@ -352,6 +352,92 @@ export async function deleteTeamChatFile(storagePath: string): Promise<void> {
   await supabase.storage.from(TEAM_CHAT_FILE_BUCKET).remove([storagePath]);
 }
 
+const INTERVIEW_VIDEO_BUCKET = "interview-videos";
+// 40MB per answer. An answer is capped at 3 minutes client-side
+// (MAX_RECORDING_MS in VoiceInterviewPanel) and recorded at a deliberately
+// low bitrate, which lands well under this — the ceiling exists to reject
+// a tampered client, not to constrain a normal answer. Comfortably inside
+// the 100MB Vercel request-body limit, with headroom for the multipart
+// envelope.
+const MAX_INTERVIEW_VIDEO_SIZE = 40 * 1024 * 1024;
+// MediaRecorder output varies by browser: Chrome/Firefox produce webm,
+// Safari/iOS produce mp4. Compared against the base type only (everything
+// before ";"), because browsers append a codecs parameter inconsistently —
+// the same bug already fixed once in the transcribe route's audio
+// allowlist, where an exact-string match rejected every iPhone recording.
+const INTERVIEW_VIDEO_BASE_TYPES = ["video/webm", "video/mp4"];
+
+/**
+ * One recorded answer from a company-referred interview (see
+ * InterviewTurn.videoPath). Private bucket, read back only through a
+ * freshly-generated signed URL — this is video of someone's face answering
+ * questions about their career, so a guessable public URL is out of the
+ * question, and a permanently-signed one that outlives the hiring process
+ * nearly as bad.
+ *
+ * Pathed by sessionId so one interview's clips live together and a whole
+ * session can be swept in one prefix delete when retention lands.
+ * Deliberately NOT re-encoded: sharp doesn't do video, and shelling out to
+ * ffmpeg inside a serverless function to transcode a 3-minute clip is both
+ * slow and far outside what this feature needs — the clip is played back
+ * by a browser <video> element in the same formats a browser recorded.
+ */
+export async function uploadInterviewAnswerVideo(
+  sessionId: string,
+  turnIndex: number,
+  file: File
+): Promise<{ path: string; contentType: string }> {
+  if (file.size > MAX_INTERVIEW_VIDEO_SIZE) {
+    throw new FileValidationError("That recording is too large — 40MB max per answer.");
+  }
+
+  const baseType = file.type.split(";")[0].trim().toLowerCase();
+  if (!INTERVIEW_VIDEO_BASE_TYPES.includes(baseType)) {
+    throw new FileValidationError("Unsupported video format.");
+  }
+
+  const buffer = Buffer.from(await file.arrayBuffer());
+  // Magic-byte check, same chain the team-chat and application-document
+  // uploads use — a declared video/webm that's actually something else
+  // shouldn't reach storage just because the Content-Type said so.
+  if (!matchesDeclaredType(buffer, baseType)) {
+    throw new FileValidationError("That recording's contents don't match its declared type.");
+  }
+
+  const supabase = getAdminClient();
+  const ext = baseType === "video/mp4" ? "mp4" : "webm";
+  const path = `${sessionId}/turn-${turnIndex}-${crypto.randomUUID()}.${ext}`;
+
+  const { error } = await supabase.storage
+    .from(INTERVIEW_VIDEO_BUCKET)
+    .upload(path, buffer, { contentType: baseType, upsert: false });
+
+  if (error) throw new Error(`Interview video upload failed: ${error.message}`);
+  return { path, contentType: baseType };
+}
+
+export async function getInterviewAnswerVideoSignedUrl(storagePath: string): Promise<string | null> {
+  if (!isStorageConfigured()) return null;
+  const supabase = getAdminClient();
+  const { data, error } = await supabase.storage
+    .from(INTERVIEW_VIDEO_BUCKET)
+    .createSignedUrl(storagePath, 60 * 60);
+
+  if (error) return null;
+  return data.signedUrl;
+}
+
+/**
+ * Removes every clip for one interview session. Takes the paths rather than
+ * listing the prefix itself, so the caller (which already has the turn rows)
+ * doesn't need a second round-trip to Storage.
+ */
+export async function deleteInterviewAnswerVideos(storagePaths: string[]): Promise<void> {
+  if (!isStorageConfigured() || storagePaths.length === 0) return;
+  const supabase = getAdminClient();
+  await supabase.storage.from(INTERVIEW_VIDEO_BUCKET).remove(storagePaths);
+}
+
 const SESSION_REPLAY_BUCKET = "session-replays";
 
 // The rrweb event-stream JSON for one captured session (see

@@ -2,13 +2,18 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { LayoutGrid, FilePlus, ListChecks, Users, Search, Bookmark, Settings, BarChart3, Bell, LogOut } from "lucide-react";
+import { LayoutGrid, FilePlus, ListChecks, Users, Search, Bookmark, Settings, BarChart3, Bell, LogOut, Video } from "lucide-react";
 
 const items = [
   { href: "/recruiter/dashboard", label: "Dashboard", icon: LayoutGrid, exact: true },
   { href: "/recruiter/post-job", label: "Post a Job", icon: FilePlus },
   { href: "/recruiter/listings", label: "My Listings", icon: ListChecks },
   { href: "/recruiter/candidates", label: "Candidates", icon: Users },
+  // Sits next to Candidates rather than under Listings on purpose: an AI
+  // interview invite is not attached to a posting at all (the company may
+  // have sourced the candidate on LinkedIn), so grouping it with listings
+  // would imply a relationship that doesn't exist.
+  { href: "/recruiter/interview-invites", label: "AI Interviews", icon: Video },
   { href: "/recruiter/search", label: "Search Candidates", icon: Search },
   { href: "/recruiter/talent-pool", label: "Talent Pool", icon: Bookmark },
   { href: "/recruiter/analytics", label: "Analytics", icon: BarChart3 },

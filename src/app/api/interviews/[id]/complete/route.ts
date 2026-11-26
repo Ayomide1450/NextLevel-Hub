@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getVerifiedUserId } from "@/lib/auth-helpers";
+import { authorizeInterviewSession, actorRateLimitKey, interviewConfigFromSession } from "@/lib/interview-actor";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { generateReport } from "@/lib/voice-interview-ai";
 import { logError } from "@/lib/error-log";
 import { notifyScreeningCompleted } from "@/lib/application-notify";
+import { notifyInviteInterviewCompleted } from "@/lib/interview-invite-notify";
 
 export const maxDuration = 60;
 
@@ -15,26 +16,33 @@ export const maxDuration = 60;
 // /api/interviews), not again on completion.
 export async function POST(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const userId = await getVerifiedUserId();
-  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const access = await authorizeInterviewSession(id);
+  if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status });
+  const { actor } = access;
 
-  const session = await prisma.interviewSession.findUnique({
+  // Re-read with the relations the two notification paths below need. The
+  // authorization decision above is already made on the bare row, so this
+  // is a plain fetch, not a second access check.
+  //
+  // `application`/`user` are only meaningful for a recruiter-requested
+  // screening (see request-screening/route.ts); `invite`/`externalCandidate`
+  // only for a company-referred interview (see interview-invite.ts). A
+  // plain self-practice session has none of them set, so they all just go
+  // unused for those — no extra branching needed.
+  const session = await prisma.interviewSession.findUniqueOrThrow({
     where: { id },
-    // Only meaningful for a recruiter-requested screening (see
-    // request-screening/route.ts) — a plain self-practice session has
-    // neither applicationId nor requestedByRecruiterId set, so `application`
-    // and `user` below just go unused for those, no extra branching needed.
     include: {
       application: { select: { opportunity: { select: { title: true } } } },
       user: { select: { name: true, email: true } },
+      invite: { select: { id: true, recruiterId: true, roleTitle: true, candidateName: true } },
+      externalCandidate: { select: { name: true, email: true } },
     },
   });
-  if (!session || session.userId !== userId) return NextResponse.json({ error: "Not found" }, { status: 404 });
   if (session.status !== "IN_PROGRESS") {
     return NextResponse.json({ error: "This interview has already ended." }, { status: 400 });
   }
 
-  const { allowed } = await checkRateLimit(`interview-complete:${userId}`, 5, 10 * 60 * 1000);
+  const { allowed } = await checkRateLimit(`interview-complete:${actorRateLimitKey(actor)}`, 5, 10 * 60 * 1000);
   if (!allowed) return NextResponse.json({ error: "Too many requests too quickly — please slow down." }, { status: 429 });
 
   const turns = await prisma.interviewTurn.findMany({ where: { sessionId: id }, orderBy: { turnIndex: "asc" } });
@@ -45,14 +53,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
 
   try {
     const report = await generateReport(
-      {
-        type: session.type,
-        role: session.role,
-        industry: session.industry,
-        experienceLevel: session.experienceLevel,
-        difficulty: session.difficulty,
-        targetQuestions: session.targetQuestions,
-      },
+      interviewConfigFromSession(session),
       answeredTurns.map((t) => ({ turnIndex: t.turnIndex, questionText: t.questionText, answerText: t.answerText }))
     );
 
@@ -65,13 +66,32 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     // recruiter who requested it has no signal it's done short of manually
     // reopening the applicant's card later (see notifyScreeningRequested's
     // own comment for the request-side half of this).
-    if (session.requestedByRecruiterId && session.application) {
+    if (session.requestedByRecruiterId && session.application && session.user) {
       notifyScreeningCompleted(
         session.requestedByRecruiterId,
         session.user.name || session.user.email,
         session.application.opportunity.title,
         session.applicationId!
       ).catch(() => {});
+    }
+
+    // The company-referred equivalent: flipping the invite to COMPLETED is
+    // what stops the link working a second time, and is also the only
+    // signal the inviting company gets that a report is ready — they're
+    // not watching this app, they sent an email and walked away.
+    if (session.invite) {
+      await prisma.interviewInvite.update({
+        where: { id: session.invite.id },
+        data: { status: "COMPLETED" },
+      });
+
+      notifyInviteInterviewCompleted({
+        recruiterId: session.invite.recruiterId,
+        inviteId: session.invite.id,
+        candidateName: session.externalCandidate?.name ?? session.invite.candidateName,
+        roleTitle: session.invite.roleTitle,
+        overallScore: report.overallScore,
+      }).catch(() => {});
     }
 
     return NextResponse.json(updated);

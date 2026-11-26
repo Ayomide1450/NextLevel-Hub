@@ -176,6 +176,56 @@ public. A listing the AI can't confidently place in time gets `freshness: "UNCLE
 crawl-history/source-status dashboard for all of this. RSS/sitemap/API acquisition methods beyond HTML are
 still not built — `OpportunitySource.method` has the field, nothing crawls those yet.
 
+### AI Interview: self-practice, recruiter screening, and company-referred candidates
+
+`src/lib/voice-interview-ai.ts` is the engine for all three, and is deliberately **stateless** — Vercel
+functions share no memory, so every call is handed the full turn history reloaded from Postgres;
+`InterviewSession`/`InterviewTurn` rows are the only state. One prompt builder per `InterviewType` in
+`PROMPT_BUILDERS`; only `HR` and `CUSTOM_FROM_JD` have one, every other enum member is declared but
+unsupported (the exported functions throw a clear error). Adding interview type #3 means one entry in
+that map and nothing else. Questions are spoken via Groq Orpheus TTS (`/speak`, falls back to browser
+`speechSynthesis` on any failure), answers transcribed via Groq Whisper (`/transcribe`).
+
+Three flavours, distinguished entirely by which columns on `InterviewSession` are set:
+- **Self-practice** — `userId` only. Audio-only, charges the candidate's weekly `VOICE_INTERVIEW` quota.
+- **Recruiter screening** — `userId` + `applicationId` + `requestedByRecruiterId`. The candidate applied
+  to a posting here. Does *not* charge their practice quota.
+- **Company-referred** — `externalCandidateId` + an `InterviewInvite`, no `userId` at all. For companies
+  that recruit off-platform (LinkedIn) and want only the interview step.
+
+**`InterviewSession.userId` is nullable**, and exactly one of `userId`/`externalCandidateId` is set —
+enforced in `src/lib/interview-actor.ts`, not by a DB constraint (Prisma can't express a CHECK). Every
+interview route calls `authorizeInterviewSession(id)` from that module rather than doing its own
+ownership check; there are seven of them, and the explicit null guard inside matters — a naive
+`session.userId !== userId` equality check would hand every external candidate's session to any
+signed-in user via null-vs-null.
+
+**Company-referred candidates have no `User` row and never touch NextAuth.** `InterviewInvite` carries a
+32-byte token (the emailed URL) plus a sha256'd 6-digit code typed on arrival, so a forwarded link alone
+isn't enough; `CandidateSession` is an opaque `nlh_candidate_sid` cookie pointing at a DB row. A third
+Credentials provider was deliberately *not* added — that would drag the whole customer session/middleware
+surface along for an identity that must never reach `/app/*`. Candidate pages live at
+`/interview/invite/[token]` and `/interview/live/[id]`, outside every gated subtree. Invite creation
+requires `profile.companyVerified` — stricter than posting a job, because this endpoint emails a stranger
+and asks them to sit in front of their webcam. The role comes from a free-text title + pasted JD
+(`CUSTOM_FROM_JD`), never an `Opportunity` row: the company may never have posted the role here.
+
+**Video and integrity signals are only captured for interviews a company reviews** (`externalCandidateId`
+or `requestedByRecruiterId` set) — self-practice stays audio-only, since there's nobody to show a video to.
+One video clip per answer goes to the private `interview-videos` Supabase bucket, read back only through a
+freshly-signed URL. `VoiceInterviewPanel` takes a `recordVideo` prop (default false) and runs **two**
+MediaRecorders when it's on: an audio-only one for Whisper (the critical path) and a full video one for
+evidence (fire-and-forget, must never block the next question).
+
+`src/lib/interview-integrity.ts` turns per-answer counters into report flags, and the governing rule is
+that **every signal has an innocent explanation** — thresholds are forgiving, wording is purely
+observational, and there is intentionally no `cheated` boolean. `clean` is only true when monitoring
+actually worked: an unmonitored interview and a clean one must never render identically. Two limitations
+are deliberate and must stay visible in the UI: face detection uses the Chromium-only `FaceDetector`
+Shape Detection API (capability-gated via `faceMonitoringSupported`; tab-switch/paste work everywhere),
+and the signals are client-reported and therefore defeatable by a modified client — accepted, because
+none of it is observable server-side without a native proctoring agent.
+
 ### Notifications
 
 Two distinct systems: `Campaign` (targeted/scheduled outreach to matching users, sent as in-app

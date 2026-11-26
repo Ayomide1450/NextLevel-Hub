@@ -32,11 +32,19 @@ const baseConfig: InterviewConfig = {
 };
 
 describe("isInterviewTypeSupported", () => {
-  it("is true for HR (the only Phase 1 prompt builder)", () => {
+  it("is true for HR (the original Phase 1 prompt builder)", () => {
     expect(isInterviewTypeSupported("HR")).toBe(true);
   });
 
-  it("is false for every other interview type — schema/enum exist, prompts don't yet", () => {
+  it("is true for CUSTOM_FROM_JD, added for company-referred interviews", () => {
+    // Gained a prompt builder when AI Interview grew an invite flow for
+    // candidates a company sourced off-platform: the pasted job description
+    // is the only thing those interviews can be built from, since there's
+    // no Opportunity row or application on file.
+    expect(isInterviewTypeSupported("CUSTOM_FROM_JD")).toBe(true);
+  });
+
+  it("is false for the interview types that still have no prompt builder", () => {
     const others = [
       "BEHAVIOURAL",
       "TECHNICAL",
@@ -44,7 +52,6 @@ describe("isInterviewTypeSupported", () => {
       "SCHOLARSHIP",
       "UNIVERSITY_ADMISSION",
       "VISA",
-      "CUSTOM_FROM_JD",
       "CUSTOM_FROM_CV",
     ] as const;
     for (const type of others) {
@@ -160,5 +167,93 @@ describe("generateReport", () => {
     const values = Object.values({ ...rawReport.subScores, professionalism: 96 });
     const expectedAverage = Math.round(values.reduce((a, b) => a + b, 0) / values.length);
     expect(report.overallScore).toBe(expectedAverage);
+  });
+});
+
+describe("CUSTOM_FROM_JD prompt building", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const jdConfig: InterviewConfig = {
+    type: "CUSTOM_FROM_JD",
+    role: "Senior ICU Nurse",
+    industry: null,
+    experienceLevel: "senior",
+    difficulty: "hard",
+    targetQuestions: 6,
+    jobDescription: "Must hold an active RN licence and have 5+ years of critical-care experience with ventilated patients.",
+  };
+
+  function systemPromptFromLastCall(): string {
+    const messages = mockedChatReply.mock.calls[0][0];
+    return messages[0].content as string;
+  }
+
+  it("puts the job description into the system prompt", async () => {
+    mockedChatReply.mockResolvedValue("Tell me about your critical-care experience.");
+    await startInterview(jdConfig);
+
+    const prompt = systemPromptFromLastCall();
+    expect(prompt).toContain("active RN licence");
+    expect(prompt).toContain("Senior ICU Nurse");
+  });
+
+  it("tells the model the candidate can't see the JD", async () => {
+    // The whole premise of a company-referred interview: the candidate was
+    // approached directly and never read a job posting, so questions that
+    // assume they know the requirements are unanswerable.
+    mockedChatReply.mockResolvedValue("Q");
+    await startInterview(jdConfig);
+    expect(systemPromptFromLastCall()).toContain("cannot see the job description");
+  });
+
+  it("caps how much pasted JD text reaches the model", async () => {
+    // The system prompt is rebuilt on EVERY turn, so an unbounded paste
+    // would multiply token cost by the number of questions.
+    mockedChatReply.mockResolvedValue("Q");
+    const huge = "x".repeat(20_000);
+    await startInterview({ ...jdConfig, jobDescription: huge });
+
+    const prompt = systemPromptFromLastCall();
+    expect(prompt).toContain("x".repeat(6000));
+    expect(prompt).not.toContain("x".repeat(6001));
+  });
+
+  it("still builds a prompt when no job description was supplied", async () => {
+    // Shouldn't throw — an older session row predating the column, or a
+    // config built by hand, must degrade rather than crash the interview.
+    mockedChatReply.mockResolvedValue("Q");
+    await expect(startInterview({ ...jdConfig, jobDescription: null })).resolves.toBe("Q");
+  });
+
+  it("scores roleFit against the job description", async () => {
+    mockedJson.mockResolvedValue({
+      subScores: {
+        contentRelevance: 70, structureAndClarity: 70, specificityAndExamples: 70,
+        communicationSkills: 70, confidence: 70, roleFit: 70, professionalism: 70,
+      },
+      strengths: [], weaknesses: [], exampleBetterAnswers: [], resources: [],
+    });
+
+    const turns: TranscriptTurn[] = [{ turnIndex: 0, questionText: "Q", answerText: "A" }];
+    await generateReport(jdConfig, turns);
+
+    const prompt = mockedJson.mock.calls[0][0][0].content as string;
+    expect(prompt).toContain("active RN licence");
+    expect(prompt).toContain("roleFit");
+  });
+
+  it("does not leak a job description into a non-JD interview's scoring prompt", async () => {
+    mockedJson.mockResolvedValue({
+      subScores: {
+        contentRelevance: 70, structureAndClarity: 70, specificityAndExamples: 70,
+        communicationSkills: 70, confidence: 70, roleFit: 70, professionalism: 70,
+      },
+      strengths: [], weaknesses: [], exampleBetterAnswers: [], resources: [],
+    });
+
+    const turns: TranscriptTurn[] = [{ turnIndex: 0, questionText: "Q", answerText: "A" }];
+    await generateReport({ ...baseConfig, jobDescription: "SHOULD NOT APPEAR" }, turns);
+
+    expect(mockedJson.mock.calls[0][0][0].content as string).not.toContain("SHOULD NOT APPEAR");
   });
 });

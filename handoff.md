@@ -3,6 +3,117 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 43: AI Interview made independent — companies that recruit off-platform can invite candidates with no account, on camera, scored against a pasted JD
+
+User's ask: a hiring company already recruits on LinkedIn and wants to use this platform for the
+**interview step only** — refer a candidate by name/email/phone, have them log in with a reference code
+(no signup), and be interviewed on the specific role, camera on while the AI asks questions, "just like
+micro1 and mercor."
+
+**What already existed** (worth knowing before touching this): the whole AI interview engine was already
+built and working — `src/lib/voice-interview-ai.ts` (stateless turn engine), `InterviewSession`/
+`InterviewTurn`, Groq Orpheus TTS to speak questions, Groq Whisper to transcribe answers, 7-sub-score
+report generation, plus a recruiter-triggered screening path (`request-screening`). Three things were
+missing, and that's all this round built:
+1. **Audio-only** — `VoiceInterviewPanel` called `getUserMedia({ audio: true })`, no camera anywhere.
+2. **Locked to platform accounts** — every interview route called `getVerifiedUserId()`, and recruiter
+   screening required an existing `Application` row, so the candidate had to have signed up AND applied.
+3. **Charged the candidate's own free weekly quota** (`UsageType.VOICE_INTERVIEW`), which is wrong when
+   a company sent them.
+
+**Decisions the user made explicitly** (asked before building, all five): full video recording per answer
+(not snapshots); invite code with no account created; free-text role title + pasted JD (no `Opportunity`
+row — the whole point is the company never posted the role here); one invite at a time (no bulk/CSV); and
+video **plus** integrity signals including face presence.
+
+**New data model** (`prisma/migrations/20261126120000_add_company_referred_ai_interviews/`):
+`ExternalCandidate` (keyed by email so one person invited twice is one row), `InterviewInvite` (token in
+the emailed URL + sha256'd 6-digit code, `failedAttempts` ceiling, 14-day expiry), `CandidateSession`
+(opaque `nlh_candidate_sid` cookie → DB row; deliberately NOT a third NextAuth provider, which would drag
+the whole customer session/middleware surface along for an identity that must never reach `/app/*`).
+`InterviewSession.userId` became **nullable** with `externalCandidateId` alongside it — exactly one is
+set, enforced in `interview-actor.ts` rather than a DB CHECK (Prisma can't express one).
+
+**`src/lib/interview-actor.ts` is the important new file.** Seven routes needed a two-identity ownership
+check; duplicating it seven times is how one eventually ends up missing the ownership half. Every
+interview route now calls `authorizeInterviewSession(id)` once. Note the explicit null guard — with
+`userId` now nullable, a naive `session.userId !== userId` equality check would hand every external
+candidate's session to any signed-in user via null-vs-null.
+
+**Integrity signals are flags for a human, never a verdict.** `src/lib/interview-integrity.ts` is its own
+tested module specifically to hold that line: forgiving thresholds (3 tab-switches total, 10s no-face, 5s
+multi-face), purely observational wording, no `cheated` boolean, and `clean` is only true when monitoring
+actually *worked*. An unmonitored interview and a clean interview must never render identically. There's
+a test asserting no label contains "cheat"/"suspicious"/"reject".
+
+**Two known, deliberate limitations — tell the user, don't let them be discovered in production:**
+- **Face detection is Chromium-only.** It uses the `FaceDetector` Shape Detection API, which isn't
+  standardised and doesn't exist in Safari/Firefox. Everything is capability-gated:
+  `faceMonitoringSupported` is reported false, the two `*FaceMs` columns are then ignored, and the report
+  explicitly says presence wasn't monitored. Tab-switch and paste detection work everywhere. A real
+  cross-browser version needs a bundled vision model (MediaPipe/TF.js) — that's a deliberate follow-up,
+  not an oversight.
+- **Integrity signals are client-reported and therefore defeatable** by a modified client that just never
+  POSTs. Accepted: every signal here is only observable inside the candidate's browser, so there is no
+  server-side alternative short of a native proctoring agent. Values are clamped server-side and
+  `increment`-ed (not assigned) so re-recording can't erase a flag.
+
+**Done during this round:**
+1. ✅ **`interview-videos` Supabase bucket created** by the user (private).
+2. ✅ **Migration applied to dev** via `npx prisma migrate deploy` (deliberately `deploy`, not
+   `migrate dev` — no shadow DB, no reset risk). `migrate status` reports "Database schema is up to
+   date", 10/10 applied, no drift. Written by hand rather than generated because dev and prod are
+   separate DBs; it's non-destructive (every added column nullable or defaulted, and the one
+   existing-column change is `DROP NOT NULL`, which widens), so it also won't trip
+   `prod-schema-push.yml`'s destructive grep (that only catches `SET NOT NULL`).
+   **Not yet applied to prod** — happens automatically on merge to `main`.
+3. ✅ **Copy rewritten to a professional register** at the user's request, twice: first to lead with
+   "you have been shortlisted" rather than a bare link, then to a formal tone throughout ("Dear
+   {firstName}", "What the interview involves", "Begin interview", "We wish you the best with your
+   application"). The invite email and the `/interview/invite/[token]` landing page are worded
+   **consistently on purpose** — a candidate who clicks through from a "shortlisted" email onto a
+   differently-worded page has no way to tell it's the same legitimate process. Also added the "why
+   you're hearing from us, not them" sentence: a shortlist claim from an unknown sender reads *more*
+   like a scam without it, not less.
+
+**Still open:**
+1. **No retention/deletion job for the videos.** `deleteInterviewAnswerVideos()` exists and is unwired.
+   These are recordings of people's faces — they must not accumulate forever. **Highest-priority
+   follow-up.**
+2. **End-to-end test on a real device not yet done** — send an invite, sit the interview with a real
+   camera, confirm the videos play back on the recruiter report. Everything else is covered by tests,
+   but video capture/upload only truly proves itself on a real camera and a real network.
+3. **Local `npm run build` fails at `/sitemap.xml`** — `prisma.opportunity.findMany()` gets an empty
+   `DATABASE_URL` in the Turbopack prerender worker (there's no `.env.local`; `.env` is fine, and the
+   Prisma CLI reads it without issue, which is how the migration applied). `sitemap.ts` is untouched by
+   this round and is the only failing route, so it's pre-existing and local-only — Vercel injects env
+   vars into the build differently. Worth a separate look; it means local builds can't be used as a
+   pre-push check right now. Compile + typecheck pass clean.
+
+Invite creation is gated on `profile.companyVerified`, deliberately stricter than posting a job: this
+endpoint causes a stranger to be emailed and asked to sit in front of their webcam. An unverified account
+that can do that is a face-harvesting tool with our branding on the email.
+
+The candidate is told the camera is on and the recordings are shared **before** entering their code —
+discovering that mid-interview with the camera already live is not consent. The candidate is also never
+shown their own score (the report has role-fit judgements and integrity flags and belongs to the company).
+
+Verified: typecheck clean, lint 0 errors / 32 pre-existing warnings (same baseline), **404/404 tests
+passing** (added 50: `interview-integrity.test.ts`, `interview-invite.test.ts`, plus 6 new
+`CUSTOM_FROM_JD` cases). Fixed one pre-existing test that asserted `CUSTOM_FROM_JD` was unsupported —
+that assertion became false when this round gave it a prompt builder. Not committed yet.
+
+**On "will it actually interview on the specific role?"** — the user asked directly, so for the record:
+the pasted JD goes into the system prompt on every turn, and the prompt explicitly says "Derive every
+question from THAT job description... Do not ask generic questions that would suit any role." The
+`roleFit` sub-score is graded against the JD too (`jdSection` in `generateReport`), rather than against
+the model's guess at what a job title means. One prompt line exists specifically for this flow: the
+candidate is told they *cannot see* the JD and was approached directly, so questions must state the
+requirement they're probing — otherwise the AI asks "how do you meet our ventilator requirement?" to
+someone who never read a posting. Caveats: question quality tracks JD quality (hence the 120-char
+minimum on the form), and nothing cross-checks that the company pasted the *right* JD, because these
+candidates have no application on file to check it against.
+
 ## Round 42: real bug — entire homepage hero stuck invisible on first load until a scroll happens; removed the last two stat-strip entries
 
 User reported "a real bug on the departure board" (vague) — rather than guessing, confirmed live via the

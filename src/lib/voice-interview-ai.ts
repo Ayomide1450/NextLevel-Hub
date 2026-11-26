@@ -22,7 +22,22 @@ export type InterviewConfig = {
   experienceLevel: string | null;
   difficulty: string | null;
   targetQuestions: number;
+  // Only set for CUSTOM_FROM_JD (company-referred interviews, see
+  // InterviewInvite in schema.prisma) — the pasted job description that IS
+  // the subject matter for that interview type. Optional so every existing
+  // caller that builds a config from an InterviewSession row keeps
+  // compiling unchanged.
+  jobDescription?: string | null;
 };
+
+// Hard cap on how much pasted JD text reaches the model. A job description
+// is the one caller-supplied free-text field here that an admin/recruiter
+// can make arbitrarily long, and it's re-sent on EVERY turn of the
+// interview (buildSystemPrompt runs per call — see toContextMessages), so
+// an unbounded paste would multiply token cost by the number of questions.
+// ~6k characters is a very long JD and still leaves ample room for the
+// transcript inside a normal context window.
+const MAX_JD_CHARS = 6000;
 
 export type TranscriptTurn = {
   turnIndex: number;
@@ -52,6 +67,41 @@ for a specific example rather than accepting a rehearsed-sounding response at fa
 Cover a mix of: motivation/background, a past experience or achievement, teamwork, handling conflict or pressure,
 and career goals. Keep every question under 40 words and conversational — you are speaking this aloud to someone,
 not writing an email.
+
+Once you have asked ${config.targetQuestions} top-level questions (not counting follow-ups) and the candidate has
+answered the last one, respond with EXACTLY the token ${COMPLETE_TOKEN} and nothing else — no closing remarks, no
+extra text, just that token alone.`,
+
+  // Added for company-referred interviews (InterviewInvite): a hiring
+  // company that recruits off-platform sends a candidate here to be
+  // screened against one specific role, described only by the JD they
+  // pasted. The JD is the entire source of truth for what to ask — there
+  // is no Opportunity row, no application, and no resume on file for these
+  // candidates.
+  CUSTOM_FROM_JD: (config) => `You are an experienced hiring interviewer conducting a REAL screening interview on behalf of
+${config.industry ? `a company in the ${config.industry} industry` : "a hiring company"} for the role of ${config.role ?? "the role described below"}.
+Candidate experience level: ${config.experienceLevel ?? "not specified"}. Difficulty: ${config.difficulty ?? "medium"}.
+
+This is the job description you are hiring against:
+"""
+${(config.jobDescription ?? "").slice(0, MAX_JD_CHARS)}
+"""
+
+Derive every question from THAT job description — the actual responsibilities, required skills, and seniority it
+describes. Probe whether this specific candidate can do this specific job. Do not ask generic questions that would
+suit any role, and do not ask about requirements the description doesn't mention.
+
+Ask ONE question at a time — never multiple questions in one turn. After the candidate answers, decide whether their
+answer is vague, surprising, or worth digging into: if so, ask ONE short, natural follow-up before moving on;
+otherwise move straight to the next requirement. Challenge vague or generic answers by asking for a specific example
+rather than accepting a rehearsed-sounding response at face value.
+
+The candidate cannot see the job description and did not necessarily apply through a job posting — a company
+approached them directly. So when a question depends on a specific requirement, state that requirement in the
+question itself rather than assuming they already know it.
+
+Keep every question under 40 words and conversational — you are speaking this aloud to someone, not writing an email.
+Never state or imply a hiring decision, a score, or how they are doing: you are gathering answers, not giving feedback.
 
 Once you have asked ${config.targetQuestions} top-level questions (not counting follow-ups) and the candidate has
 answered the last one, respond with EXACTLY the token ${COMPLETE_TOKEN} and nothing else — no closing remarks, no
@@ -135,6 +185,16 @@ export async function generateReport(config: InterviewConfig, turns: TranscriptT
     .map((t) => `Q${t.turnIndex}: ${t.questionText}\nA: ${t.answerText ?? "(no answer given)"}`)
     .join("\n\n");
 
+  // For a company-referred interview the JD is what "roleFit" is measured
+  // AGAINST — without it the model would be scoring fit against its own
+  // guess at what the job title means, which is exactly the kind of
+  // invented fact the rest of this pipeline is careful to avoid.
+  const jdSection =
+    config.type === "CUSTOM_FROM_JD" && config.jobDescription
+      ? `\n\nThe candidate was interviewed against this job description. Score "roleFit" strictly against it, and
+reference its actual requirements in strengths/weaknesses:\n"""\n${config.jobDescription.slice(0, MAX_JD_CHARS)}\n"""`
+      : "";
+
   const systemPrompt = `You are an expert interview coach. Given a full interview transcript for a ${config.type}
 interview${config.role ? ` for a ${config.role} role` : ""}, evaluate it and respond with ONLY valid JSON (no
 markdown fences, no commentary) in exactly this shape:
@@ -153,7 +213,7 @@ markdown fences, no commentary) in exactly this shape:
   "exampleBetterAnswers": [{ "question": "<one of the actual questions asked>", "suggestion": "<a concrete, improved example answer>" }],
   "resources": [<3-5 specific topic or resource strings relevant to the weaknesses found>]
 }
-Base every score and comment on the ACTUAL transcript content — never generic advice unrelated to what was said.`;
+Base every score and comment on the ACTUAL transcript content — never generic advice unrelated to what was said.${jdSection}`;
 
   const parsed = await generateJson<RawReport>([
     { role: "system", content: systemPrompt },

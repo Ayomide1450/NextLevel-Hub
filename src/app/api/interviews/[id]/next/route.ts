@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getVerifiedUserId } from "@/lib/auth-helpers";
+import { authorizeInterviewSession, actorRateLimitKey, interviewConfigFromSession } from "@/lib/interview-actor";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { getNextQuestion } from "@/lib/voice-interview-ai";
 import { logError } from "@/lib/error-log";
@@ -15,16 +15,15 @@ export const maxDuration = 60;
 // client can trigger that as an explicit next step.
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const userId = await getVerifiedUserId();
-  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const access = await authorizeInterviewSession(id);
+  if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status });
+  const { session, actor } = access;
 
-  const session = await prisma.interviewSession.findUnique({ where: { id } });
-  if (!session || session.userId !== userId) return NextResponse.json({ error: "Not found" }, { status: 404 });
   if (session.status !== "IN_PROGRESS") {
     return NextResponse.json({ error: "This interview has already ended." }, { status: 400 });
   }
 
-  const { allowed } = await checkRateLimit(`interview-turn:${userId}`, 30, 10 * 60 * 1000);
+  const { allowed } = await checkRateLimit(`interview-turn:${actorRateLimitKey(actor)}`, 30, 10 * 60 * 1000);
   if (!allowed) return NextResponse.json({ error: "Too many requests too quickly — please slow down." }, { status: 429 });
 
   const body = await request.json().catch(() => ({}));
@@ -40,14 +39,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   try {
     const result = await getNextQuestion(
-      {
-        type: session.type,
-        role: session.role,
-        industry: session.industry,
-        experienceLevel: session.experienceLevel,
-        difficulty: session.difficulty,
-        targetQuestions: session.targetQuestions,
-      },
+      interviewConfigFromSession(session),
       allTurns.map((t) => ({ turnIndex: t.turnIndex, questionText: t.questionText, answerText: t.answerText }))
     );
 
