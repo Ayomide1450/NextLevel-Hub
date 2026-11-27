@@ -46,7 +46,10 @@ describe("recruiter team access levels", () => {
   });
 
   it("gives a FULL member candidate invites but not team management", async () => {
-    mockFindMany.mockResolvedValueOnce([]).mockResolvedValueOnce([{ ownerRecruiterId: "owner-1", accessLevel: TEAM_ACCESS_FULL }]);
+    mockFindMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ ownerRecruiterId: "owner-1", accessLevel: TEAM_ACCESS_FULL }])
+      .mockResolvedValueOnce([]);
 
     const team = await getTeamContext("member-1");
 
@@ -59,7 +62,10 @@ describe("recruiter team access levels", () => {
   });
 
   it("keeps a legacy MEMBER invite-capable", async () => {
-    mockFindMany.mockResolvedValueOnce([]).mockResolvedValueOnce([{ ownerRecruiterId: "owner-1", accessLevel: "MEMBER" }]);
+    mockFindMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ ownerRecruiterId: "owner-1", accessLevel: "MEMBER" }])
+      .mockResolvedValueOnce([]);
 
     const team = await getTeamContext("member-1");
 
@@ -67,7 +73,10 @@ describe("recruiter team access levels", () => {
   });
 
   it("makes a VIEWER read-only", async () => {
-    mockFindMany.mockResolvedValueOnce([]).mockResolvedValueOnce([{ ownerRecruiterId: "owner-1", accessLevel: TEAM_ACCESS_VIEWER }]);
+    mockFindMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ ownerRecruiterId: "owner-1", accessLevel: TEAM_ACCESS_VIEWER }])
+      .mockResolvedValueOnce([]);
 
     const team = await getTeamContext("member-1");
 
@@ -75,5 +84,36 @@ describe("recruiter team access levels", () => {
       canInviteCandidates: false,
       canManageTeam: false,
     });
+  });
+
+  it("includes sibling members' candidate results for a FULL member", async () => {
+    mockFindMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ ownerRecruiterId: "owner-1", accessLevel: TEAM_ACCESS_FULL }])
+      .mockResolvedValueOnce([
+        { memberUserId: "member-1" },
+        { memberUserId: "member-2" },
+        { memberUserId: "member-3" },
+      ]);
+
+    const team = await getTeamContext("member-1");
+
+    expect(team.visibleRecruiterIds).toEqual(expect.arrayContaining(["owner-1", "member-1", "member-2", "member-3"]));
+    expect(team.canInviteCandidates).toBe(true);
+  });
+
+  it("honours FULL access from any workspace even when another is VIEWER", async () => {
+    mockFindMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        { ownerRecruiterId: "owner-1", accessLevel: TEAM_ACCESS_VIEWER },
+        { ownerRecruiterId: "owner-2", accessLevel: TEAM_ACCESS_FULL },
+      ])
+      .mockResolvedValueOnce([{ memberUserId: "member-9" }]);
+
+    const team = await getTeamContext("member-1");
+
+    expect(team.canInviteCandidates).toBe(true);
+    expect(team.visibleRecruiterIds).toEqual(expect.arrayContaining(["member-1", "owner-1", "owner-2", "member-9"]));
   });
 });
