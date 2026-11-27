@@ -2,6 +2,7 @@ import { auth } from "@/auth.config";
 import { NextResponse } from "next/server";
 import { getMaintenanceStateForMiddleware } from "@/lib/maintenance-cache";
 import { parseDsnOrigin } from "@/lib/sentry-dsn";
+import { CSP_CONNECT_ORIGINS, parseOriginOrNull } from "@/lib/csp-connect-origins";
 import { prefersMarkdown } from "@/lib/accept-negotiation";
 import { isMarkdownEligible, markdownResponseFor } from "@/lib/markdown-negotiation";
 
@@ -63,6 +64,13 @@ function buildCspHeader(nonce: string) {
   // tunnel, and means a DSN/project rotation never requires touching this
   // file again.
   const errorTrackingOrigin = parseDsnOrigin(process.env.NEXT_PUBLIC_SENTRY_DSN);
+  // Our own Supabase storage origin, where every private-bucket signed URL
+  // lives. Derived from the configured project URL rather than hardcoded, for
+  // the same reason as the Sentry origin above: a project rotation shouldn't
+  // require editing this file. Only used by media-src below — images already
+  // pass under img-src's broad `https:`, and attachments are opened in a new
+  // tab rather than embedded, which CSP doesn't govern at all.
+  const storageOrigin = parseOriginOrNull(process.env.NEXT_PUBLIC_SUPABASE_URL);
   return [
     "default-src 'self'",
     // https://vercel.live is Vercel's own preview-deployment toolbar
@@ -98,15 +106,25 @@ function buildCspHeader(nonce: string) {
     `style-src 'self' 'unsafe-inline' 'report-sample' https://vercel.live`,
     "img-src 'self' https: data:",
     "font-src 'self' data: https://vercel.live",
-    // https://challenges.cloudflare.com is Turnstile's own challenge-platform
-    // endpoint — the widget's script was already allowed via script-src, but
-    // it also makes its own XHR/fetch calls (not just <script> loads) to
-    // finish a challenge, which connect-src (not script-src) gates. Without
-    // this, Turnstile fails to complete and falls back to a broken
-    // "troubleshoot" error state in its iframe on any page that renders it
-    // (signup, login, etc). https://www.google-analytics.com/https://region1.google-analytics.com
-    // are GA4's actual event-collection endpoints gtag.js calls under the hood.
-    `connect-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com https://cloudflareinsights.com https://us.i.posthog.com https://us-assets.i.posthog.com${errorTrackingOrigin ? ` ${errorTrackingOrigin}` : ""} https://vercel.live wss://ws-us3.pusher.com https://www.google-analytics.com https://region1.google-analytics.com https://www.googletagmanager.com`,
+    // media-src was previously unset, which silently meant default-src 'self'
+    // and broke audio/video playback in two places that both degrade quietly
+    // rather than erroring, so neither was obvious:
+    //   - blob: — the turn-based interview plays Groq TTS as
+    //     `new Audio(URL.createObjectURL(blob))` (VoiceInterviewPanel). Blocked,
+    //     its onerror handler fell back to the browser's own robotic
+    //     speechSynthesis voice, so the feature "worked" and nobody saw that the
+    //     real AI voice never played once.
+    //   - the Supabase storage origin — recruiters review interview recordings
+    //     via `<video src={signedUrl}>` (InviteReportClient), which is a
+    //     cross-origin media load. Blocked, that player just never plays.
+    // A camera self-view uses srcObject, not a URL, and is not CSP-gated — which
+    // is why the live self-view always worked and masked both of these.
+    `media-src 'self' blob:${storageOrigin ? ` ${storageOrigin}` : ""}`,
+    // The static origin list (and why each one is there) lives in
+    // @/lib/csp-connect-origins so it can be pinned by a plain Node test —
+    // this is the directive that has silently broken a shipped feature three
+    // times now. Add new origins there, not here.
+    `connect-src 'self'${errorTrackingOrigin ? ` ${errorTrackingOrigin}` : ""} ${CSP_CONNECT_ORIGINS.join(" ")}`,
     "frame-src https://*.daily.co https://meet.jit.si https://challenges.cloudflare.com https://vercel.live",
     "object-src 'none'",
     "base-uri 'self'",

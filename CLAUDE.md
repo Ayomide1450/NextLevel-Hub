@@ -279,6 +279,19 @@ MediaRecorder output. Realtime produces ONE continuous recording on `InterviewSe
 instead of per-turn clips — a conversation has no answer boundaries — and the report renders per-turn clips
 when present, the session recording otherwise. The retention sweep covers both.
 
+**Both halves of the realtime path are gated by this app's own CSP** (`buildCspHeader` in
+`src/proxy.ts`) and both were blocked on first real use. The Live socket origin
+(`wss://generativelanguage.googleapis.com`) must be in `connect-src` — that list lives in
+`src/lib/csp-connect-origins.ts` so a plain Node test can pin it against `REALTIME_WS_URL`; add new
+origins there, not in `proxy.ts`. And the PCM capture worklet is a static asset
+(`public/pcm-capture-worklet.js`) rather than a runtime-built Blob URL because
+`AudioWorklet.addModule()` is gated by `script-src`, which doesn't allow `blob:` — don't inline it back
+without weakening `script-src`, which isn't worth it for one feature. Audio/video *playback* is gated by
+`media-src` (`'self' blob:` + the Supabase storage origin): `blob:` is what lets the turn-based
+interview's Groq TTS actually play, and the storage origin is what lets a recruiter play a recording.
+A camera self-view uses `srcObject` rather than a URL and is not CSP-gated, which is why it kept working
+while all of the above was broken.
+
 **Candidate invites expire in 48 hours**, stated verbatim in the invite email — if `INVITE_TTL_MS` in
 `interview-invite.ts` changes, that copy must change with it. Resend issues a fresh code *and* a fresh 48
 hours, which is the intended recovery path for someone invited on a Friday evening. A candidate also gets

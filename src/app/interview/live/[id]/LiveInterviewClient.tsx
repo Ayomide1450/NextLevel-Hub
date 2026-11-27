@@ -4,6 +4,7 @@ import Image from "next/image";
 import { Building2, CheckCircle2, ShieldAlert } from "lucide-react";
 import VoiceInterviewPanel from "@/components/interview/VoiceInterviewPanel";
 import RealtimeInterviewRoom from "@/components/interview/RealtimeInterviewRoom";
+import InterviewDeviceCheck from "@/components/interview/InterviewDeviceCheck";
 
 type Turn = { turnIndex: number; questionText: string; answerText: string | null };
 type Session = {
@@ -29,6 +30,11 @@ export default function LiveInterviewClient({ sessionId }: { sessionId: string }
   // turn-based interview. The candidate is never told to come back later
   // because someone else happens to be interviewing right now.
   const [realtimeAvailable, setRealtimeAvailable] = useState(true);
+  // Nobody starts a recorded interview straight off a page load. The device
+  // check runs first so a muted mic or a dark room is found BEFORE the one
+  // recorded attempt, not during it — and it supplies the user gesture
+  // browsers want before granting camera access.
+  const [setupConfirmed, setSetupConfirmed] = useState(false);
 
   useEffect(() => {
     fetch(`/api/interviews/${sessionId}`)
@@ -105,7 +111,13 @@ export default function LiveInterviewClient({ sessionId }: { sessionId: string }
               question before responding.
             </p>
 
-            {realtimeAvailable ? (
+            {!setupConfirmed ? (
+              <InterviewDeviceCheck
+                roleTitle={session.invite?.roleTitle}
+                companyName={session.invite?.companyName}
+                onReady={() => setSetupConfirmed(true)}
+              />
+            ) : realtimeAvailable ? (
               <RealtimeInterviewRoom
                 sessionId={session.id}
                 roleTitle={session.invite?.roleTitle}

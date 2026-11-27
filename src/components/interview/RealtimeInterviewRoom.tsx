@@ -76,19 +76,12 @@ function base64ToPcm(b64: string): Float32Array {
   return out;
 }
 
-// Minimal capture worklet, built at runtime rather than shipped as a file in
-// public/ — it keeps this component self-contained and avoids a static asset
-// that only one feature uses.
-const CAPTURE_WORKLET = `
-class PcmCapture extends AudioWorkletProcessor {
-  process(inputs) {
-    const ch = inputs[0] && inputs[0][0];
-    if (ch) this.port.postMessage(ch.slice(0));
-    return true;
-  }
-}
-registerProcessor('pcm-capture', PcmCapture);
-`;
+// The capture worklet lives in public/ rather than being built at runtime from
+// a Blob URL. AudioWorklet.addModule() is gated by CSP script-src, and this
+// app's script-src (src/proxy.ts) does not allow blob: — building it at runtime
+// meant the mic never started. Keep it a static same-origin asset; don't move
+// it back inline without adding blob: to script-src, which isn't worth it.
+const CAPTURE_WORKLET_URL = "/pcm-capture-worklet.js";
 
 export default function RealtimeInterviewRoom({
   sessionId,
@@ -114,7 +107,6 @@ export default function RealtimeInterviewRoom({
   const openedRef = useRef(false);
 
   const captureCtxRef = useRef<AudioContext | null>(null);
-  const workletUrlRef = useRef<string | null>(null);
   const playbackCtxRef = useRef<AudioContext | null>(null);
   // Absolute time (in playback-context seconds) that the last queued chunk
   // finishes. Chunks are scheduled back-to-back against this rather than
@@ -356,9 +348,7 @@ export default function RealtimeInterviewRoom({
     const ctx = new AudioContext({ sampleRate: INPUT_SAMPLE_RATE });
     captureCtxRef.current = ctx;
 
-    const blobUrl = URL.createObjectURL(new Blob([CAPTURE_WORKLET], { type: "application/javascript" }));
-    workletUrlRef.current = blobUrl;
-    await ctx.audioWorklet.addModule(blobUrl);
+    await ctx.audioWorklet.addModule(CAPTURE_WORKLET_URL);
 
     const source = ctx.createMediaStreamSource(stream);
     const node = new AudioWorkletNode(ctx, "pcm-capture");
@@ -559,7 +549,6 @@ export default function RealtimeInterviewRoom({
       streamRef.current?.getTracks().forEach((t) => t.stop());
       captureCtxRef.current?.close().catch(() => {});
       playbackCtxRef.current?.close().catch(() => {});
-      if (workletUrlRef.current) URL.revokeObjectURL(workletUrlRef.current);
     };
   }, []);
 

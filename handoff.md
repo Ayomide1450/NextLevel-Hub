@@ -3,130 +3,153 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
-## Round 43: AI Interview made independent — companies that recruit off-platform can invite candidates with no account, on camera, scored against a pasted JD
+## Round 47: realtime died at "connecting" — three CSP violations, all ours
 
-User's ask: a hiring company already recruits on LinkedIn and wants to use this platform for the
-**interview step only** — refer a candidate by name/email/phone, have them log in with a reference code
-(no signup), and be interviewed on the specific role, camera on while the AI asks questions, "just like
-micro1 and mercor."
+**START HERE NEXT SESSION.** User hit "connecting to interview" + a CSP violation in the console. An
+audit of every CSP-gated resource load found **three** independent blocks, all in this app's own CSP
+(`buildCspHeader` in `src/proxy.ts`), none related to the Round 46 token bug:
 
-**What already existed** (worth knowing before touching this): the whole AI interview engine was already
-built and working — `src/lib/voice-interview-ai.ts` (stateless turn engine), `InterviewSession`/
-`InterviewTurn`, Groq Orpheus TTS to speak questions, Groq Whisper to transcribe answers, 7-sub-score
-report generation, plus a recruiter-triggered screening path (`request-screening`). Three things were
-missing, and that's all this round built:
-1. **Audio-only** — `VoiceInterviewPanel` called `getUserMedia({ audio: true })`, no camera anywhere.
-2. **Locked to platform accounts** — every interview route called `getVerifiedUserId()`, and recruiter
-   screening required an existing `Application` row, so the candidate had to have signed up AND applied.
-3. **Charged the candidate's own free weekly quota** (`UsageType.VOICE_INTERVIEW`), which is wrong when
-   a company sent them.
+1. **`connect-src` never allowed the Gemini Live socket.** The browser opens
+   `wss://generativelanguage.googleapis.com/...BidiGenerateContent` *directly* — by design, since a Live
+   session outlives a 300s Vercel function and there is no relay to proxy it through. That origin was
+   simply never added, so the WebSocket was blocked before it ever opened. This is the same failure mode
+   as the Turnstile and Sentry incidents: the third party's *script* allowed, the network call it then
+   makes not.
+2. **The AudioWorklet was loaded from a `blob:` URL.** `AudioWorklet.addModule()` is gated by
+   **`script-src`**, which does not allow `blob:` — so even with the socket open, the mic would never
+   have streamed. Fixed by shipping the worklet as a static same-origin asset
+   (`public/pcm-capture-worklet.js`) rather than adding `blob:` to `script-src`, which would have been a
+   real weakening for one feature. **Don't move it back inline.**
+3. **`media-src` was never set at all**, so it silently fell back to `default-src 'self'` and blocked two
+   things *outside* the realtime path, both of which degrade quietly instead of erroring — which is
+   exactly why neither was ever reported:
+   - **The turn-based interview's AI voice has never played.** `VoiceInterviewPanel` plays Groq TTS as
+     `new Audio(URL.createObjectURL(blob))`; `blob:` was blocked, and its `onerror` handler falls back to
+     the browser's own robotic `speechSynthesis`. The feature "worked", so nobody noticed the real voice
+     never came out once.
+   - **Recruiters could never play interview recordings.** `InviteReportClient` renders
+     `<video src={signedUrl}>` against the Supabase storage origin — a cross-origin media load. Blocked,
+     the player just sits there.
+   Now `media-src 'self' blob: <supabase origin>`, with the origin derived from
+   `NEXT_PUBLIC_SUPABASE_URL` rather than hardcoded. A camera self-view uses `srcObject`, not a URL, and
+   isn't CSP-gated — which is why the live self-view always worked and masked both of these.
 
-**Decisions the user made explicitly** (asked before building, all five): full video recording per answer
-(not snapshots); invite code with no account created; free-text role title + pasted JD (no `Opportunity`
-row — the whole point is the company never posted the role here); one invite at a time (no bulk/CSV); and
-video **plus** integrity signals including face presence.
+Also audited and confirmed **fine**: QR-code images (`img-src` already allows `https:`), the Daily/Jitsi
+iframe (`frame-src`), and team-chat attachments (opened via `window.open`, which CSP doesn't govern).
 
-**New data model** (`prisma/migrations/20261126120000_add_company_referred_ai_interviews/`):
-`ExternalCandidate` (keyed by email so one person invited twice is one row), `InterviewInvite` (token in
-the emailed URL + sha256'd 6-digit code, `failedAttempts` ceiling, 14-day expiry), `CandidateSession`
-(opaque `nlh_candidate_sid` cookie → DB row; deliberately NOT a third NextAuth provider, which would drag
-the whole customer session/middleware surface along for an identity that must never reach `/app/*`).
-`InterviewSession.userId` became **nullable** with `externalCandidateId` alongside it — exactly one is
-set, enforced in `interview-actor.ts` rather than a DB CHECK (Prisma can't express one).
+### What stops this recurring
 
-**`src/lib/interview-actor.ts` is the important new file.** Seven routes needed a two-identity ownership
-check; duplicating it seven times is how one eventually ends up missing the ownership half. Every
-interview route now calls `authorizeInterviewSession(id)` once. Note the explicit null guard — with
-`userId` now nullable, a naive `session.userId !== userId` equality check would hand every external
-candidate's session to any signed-in user via null-vs-null.
+`connect-src`'s static origin list moved out of `proxy.ts` into `src/lib/csp-connect-origins.ts` — a
+pure module with no Next/Prisma imports, so it's testable under plain Node, with each origin's reason
+documented beside it. `src/lib/__tests__/csp-connect-origins.test.ts` derives the expected WS origin
+from `REALTIME_WS_URL` itself, so the allowlist and the code that dials it can't drift apart again; it
+also pins Turnstile and rejects malformed/pathed/duplicate entries. The assembled header string is
+byte-identical to before apart from the new origin (`'self'` and the dynamic Sentry origin are still
+added in `proxy.ts`). **Add new connect-src origins to that lib module, not to `proxy.ts`.**
 
-**Integrity signals are flags for a human, never a verdict.** `src/lib/interview-integrity.ts` is its own
-tested module specifically to hold that line: forgiving thresholds (3 tab-switches total, 10s no-face, 5s
-multi-face), purely observational wording, no `cheated` boolean, and `clean` is only true when monitoring
-actually *worked*. An unmonitored interview and a clean interview must never render identically. There's
-a test asserting no label contains "cheat"/"suspicious"/"reject".
+`parseOriginOrNull` (same module) derives the storage origin and returns null rather than throwing on a
+missing/malformed env var — `buildCspHeader` runs on every request in the Edge runtime, so a bad env var
+must cost one blocked media player, never every page on the site. Pinned by test.
 
-**Two known, deliberate limitations — tell the user, don't let them be discovered in production:**
-- **Face detection is Chromium-only.** It uses the `FaceDetector` Shape Detection API, which isn't
-  standardised and doesn't exist in Safari/Firefox. Everything is capability-gated:
-  `faceMonitoringSupported` is reported false, the two `*FaceMs` columns are then ignored, and the report
-  explicitly says presence wasn't monitored. Tab-switch and paste detection work everywhere. A real
-  cross-browser version needs a bundled vision model (MediaPipe/TF.js) — that's a deliberate follow-up,
-  not an oversight.
-- **Integrity signals are client-reported and therefore defeatable** by a modified client that just never
-  POSTs. Accepted: every signal here is only observable inside the candidate's browser, so there is no
-  server-side alternative short of a native proctoring agent. Values are clamped server-side and
-  `increment`-ed (not assigned) so re-recording can't erase a flag.
+Verified: typecheck clean, lint clean on changed files, 464/464 tests pass (51 files), and the assembled
+`media-src`/`connect-src` strings printed and eyeballed under both a set and an unset
+`NEXT_PUBLIC_SUPABASE_URL`. `npm run build` fails locally on `/sitemap.xml` for want of a real
+`DATABASE_URL` — pre-existing env limitation, unrelated; it compiles well past the Edge/middleware stage,
+which is what mattered for the new import.
 
-**Done during this round:**
-1. ✅ **`interview-videos` Supabase bucket created** by the user (private).
-2. ✅ **Migration applied to dev** via `npx prisma migrate deploy` (deliberately `deploy`, not
-   `migrate dev` — no shadow DB, no reset risk). `migrate status` reports "Database schema is up to
-   date", 10/10 applied, no drift. Written by hand rather than generated because dev and prod are
-   separate DBs; it's non-destructive (every added column nullable or defaulted, and the one
-   existing-column change is `DROP NOT NULL`, which widens), so it also won't trip
-   `prod-schema-push.yml`'s destructive grep (that only catches `SET NOT NULL`).
-   **Not yet applied to prod** — happens automatically on merge to `main`.
-3. ✅ **Copy rewritten to a professional register** at the user's request, twice: first to lead with
-   "you have been shortlisted" rather than a bare link, then to a formal tone throughout ("Dear
-   {firstName}", "What the interview involves", "Begin interview", "We wish you the best with your
-   application"). The invite email and the `/interview/invite/[token]` landing page are worded
-   **consistently on purpose** — a candidate who clicks through from a "shortlisted" email onto a
-   differently-worded page has no way to tell it's the same legitimate process. Also added the "why
-   you're hearing from us, not them" sentence: a shortlist claim from an unknown sender reads *more*
-   like a scam without it, not less.
+**Not yet verified in a browser** — the fix is a response-header change, so it needs a real deploy and
+one live interview to confirm the socket actually opens. If it still fails after deploying, the next
+step is the one Round 46 already identified: surface the token route's `reason` instead of guessing.
 
-**Round 43b (same session, after the merge): video retention job built and shipped.**
-`src/lib/interview-video-retention.ts`'s `sweepExpiredInterviewVideos()` deletes recorded answers after
-**180 days**, piggybacked on the daily `synthetic-checks` cron right after the existing `SessionReplay`
-sweep it mirrors (no free Vercel cron slot for its own entry). Three decisions worth not undoing:
-- **Only the blobs expire.** Transcript, scores, and report are kept — an old interview degrades to
-  "transcript and scores, recordings expired", not to nothing, so a company can still justify a past
-  hiring decision.
-- **`videoDurationMs` is kept when `videoPath` is nulled.** That asymmetry is the signal the report uses
-  to say "the 47s recording has passed its retention period" instead of "no recording was saved", which
-  would look like a capture bug and send a recruiter chasing nothing.
-- **Storage delete happens BEFORE the DB update.** A failure then means "deleted late" and the next run
-  retries; clearing pointers first would orphan blobs in the bucket with nothing pointing at them, which
-  is the exact leak the job exists to prevent. There's a test asserting the call order.
-Abandoned interviews are aged from `startedAt` (`completedAt` is null on those forever, so they'd
-otherwise be the one category that never expires). Bounded at 200 turns/run with a `more` flag, since the
-cron route shares a hard time budget. 12 tests.
+**Committed and pushed to `dev`** — only the CSP files plus this handoff and the CLAUDE.md paragraph.
+The ~35 pre-existing crawler/RSS/apply-confirmation files from Round 46 are still uncommitted and still
+aren't mine; note that CLAUDE.md's crawler-pipeline doc rewrite belongs with *that* work, so only the
+realtime-CSP paragraph was committed out of it and the rest left in the working tree.
 
-**Round 43c (same session): real bug found by the user on first live test, plus three UX changes they asked for.**
+The Round 46 action item below (open `dev` → `main`) is **still open and still blocking prod** — `dev` is
+now 4 commits ahead. Nothing in this round has been seen working in a browser yet; that needs the merge,
+a deploy, and one live interview.
 
-**The bug — "Not found" after entering a valid code.** The user sent themselves an invite, entered the
-emailed code, and got "Not found". The code was fine; the failure was one step later.
-`authorizeInterviewSession` resolved the *caller* before looking at the session and preferred a signed-in
-platform `User` over the candidate cookie. The user was testing in the browser they were already logged
-into as the recruiter, so they were identified as a User, checked against a session whose `userId` is
-null, and 404'd. The code comment even claimed that precedence existed to help "a recruiter testing the
-flow in the same browser" — it was the exact case it broke.
-**Fix:** branch on what the *session* is (`externalCandidateId` → candidate cookie only; `userId` → that
-user only). No precedence left to get wrong, and tighter in both directions than before. Added
-`src/lib/__tests__/interview-actor.test.ts` (15 tests), including one that reproduces the exact scenario —
-signed in as a recruiter *and* holding a candidate cookie — plus the mirror case (a candidate cookie must
-not open a platform user's session). This file had no tests before, which is why a load-bearing auth bug
-shipped.
+## Round 46: realtime was silently never running — found and fixed; added the pre-flight device check
 
-**UX changes:**
-1. **Invite email roughly halved.** Six paragraphs of prose became a short intro plus a labelled
-   Format/Length/You need/Recorded detail table, button, and footnotes. The old one buried the CTA two
-   screens down on a phone and read like a marketing blast.
-2. **No more click-link-then-type-a-code.** The code now travels in the URL (`?c=`), so the candidate
-   lands on a welcome screen and presses one **Begin interview** button. The typed-code form is the
-   fallback for mangled URLs. Worth knowing: clicking the emailed link already proves inbox control,
-   which is all the separate code was establishing — and the button is needed anyway, because browsers
-   only grant camera access off a real user gesture, so the interview can't start itself on page load.
-   `useSearchParams` forced a `<Suspense>` boundary in the page or the build fails.
-3. **Bulk invites.** One shared role title + JD, up to 25 candidates, repeatable name/email/phone rows,
-   and pasting a spreadsheet column fills several rows at once. Returns a per-candidate result list
-   (`SENT`/`ALREADY_INVITED`/`DUPLICATE`/`INVALID`/`EMAIL_FAILED`/`RATE_LIMITED`/`FAILED`) rather than one
-   blanket message, since a batch legitimately comes back mixed. Sends are sequential (concurrency trips
-   the email provider's limit) and the rate limit is charged **per invite inside the loop** — note
-   `checkRateLimit` writes exactly one row per call, so a batched request would otherwise cost one unit
-   regardless of how many emails it sent. Deliberately did NOT add a `cost` param to that shared
-   primitive.
+**START HERE NEXT SESSION.** State at the end of this round:
+
+| | |
+|---|---|
+| `main` | has everything through PR #111 (realtime server+client, 48h invites, completion email, recruiter teams) |
+| `dev` | **2 commits ahead of `main`, pushed, NOT yet PR'd**: `98a9c38` (token fix) and `7e6bb23` (device check) |
+| Uncommitted | 38 files — the pre-existing crawler/RSS/apply-confirmation work, still not mine, still not committed |
+| Prod DB | migrated through the recruiter-team migration |
+
+**First action next session: open a PR for `dev` → `main` and merge it.** The realtime fix is sitting
+on `dev` undeployed, which means production is still serving the turn-based interview.
+
+### The bug that mattered
+
+User tested the live interview and got the OLD flow — "Record Answer", "Play Question", "QUESTION 1".
+Realtime had never once run.
+
+Cause: `mintRealtimeToken` wrapped the request body in `authToken`. The API wants those fields at the
+TOP level and returns `400 Unknown name "authToken" at 'auth_token'`.
+
+**The reason it went unnoticed is the more useful lesson.** `mintRealtimeToken` swallows failures and
+returns null *by design* — the caller falls back to the turn-based interview, because on a free tier
+"someone else is interviewing right now" is an ordinary outcome, not a fault. That contract is correct,
+but it made a hard request-shape bug indistinguishable from a busy quota. Nothing surfaced anywhere.
+And the unit test passed, because it asserted the wrapped shape — a mocked `fetch` can only ever check
+the request you already believe in.
+
+Fixed and verified against the LIVE API, not inferred:
+- corrected top-level body → 200
+- the full setup this code builds (voice, input+output transcription, `contextWindowCompression`,
+  `sessionResumption`) → 200
+- confirms `gemini-3.8-live` is available on this project's free tier
+
+The test now asserts the body has **no** `authToken` key.
+
+**If realtime still falls back after deploying**, the next debugging step is to stop swallowing the
+reason: the token route already returns `{ realtime: false, reason }`, so log/surface that reason
+rather than guessing again. Candidate-facing silence is right; developer-facing silence is not.
+
+### Pre-flight device check (`InterviewDeviceCheck.tsx`)
+
+User asked why there's no mic/camera/framing test before starting, the way Mercor does. There wasn't.
+Now shown before every recorded interview: live self-view, moving mic level meter, face-in-frame
+detection, lighting hint, explicit "I'm ready" button.
+
+- Camera + mic are HARD requirements (the interview is recorded; no sensible degraded mode). The button
+  unlocks only when the camera is live AND the mic has actually registered sound — that's what catches
+  a muted or wrong-device mic.
+- Face framing and lighting are **advisory only, never blocking**. Webcams and skin tones vary, the
+  lighting check is a crude luminance average, and blocking someone from a job interview on a
+  brightness threshold would be indefensible. The face row hides entirely without `FaceDetector`.
+- Devices are released before handing off — holding two streams on one camera makes some browsers give
+  the second a black frame.
+
+### Also answered this round
+
+The candidate **completion email already exists** and is correctly wired (`sendInterviewCompletedEmail`,
+called from the complete route). The user hadn't seen it because it only fires when an interview
+actually reaches `/complete`, and it only shipped the night before.
+
+### Open
+
+1. **Deploy the two `dev` commits** (see table above) — realtime is fixed but not live.
+2. **Real-device test still never done.** Nothing has touched a real microphone. PCM capture,
+   barge-in feel, and the ~10-min reconnect are unverified. iOS Safari is the likeliest failure point
+   (AudioWorklet is far less forgiving there than MediaRecorder).
+3. **v1 TTS is broken** — the user's screenshot showed "Couldn't play the question aloud", meaning both
+   Groq Orpheus AND the browser `speechSynthesis` fallback failed. Only affects the fallback path, so
+   it matters less once realtime works, but it is a real bug and nobody has looked at it.
+4. **Commit the crawler work.** Four rounds now of shuffling it around shared files
+   (`schema.prisma`, `CLAUDE.md`) to keep it out of interview commits; it caused one real failure this
+   round (a stash pop silently dropped `crawl-queue.ts`'s auto-publish changes and broke two tests,
+   restored from `7237fd9`). It has its own tests and migrations and passes cleanly. A branch of its
+   own would end the friction.
+5. Phases 2 (resume-aware questions) and 3 (proctoring credibility) of `AI-INTERVIEW-V2-PLAN.md` are
+   untouched.
+6. Local `npm run build` still fails at `/sitemap.xml` on an empty `DATABASE_URL` in the Turbopack
+   prerender worker — pre-existing, local-only, CI is the honest build check.
 
 ## Round 45: realtime interview client shipped + 5 user-requested adjustments
 
@@ -253,6 +276,131 @@ requirement they're probing — otherwise the AI asks "how do you meet our venti
 someone who never read a posting. Caveats: question quality tracks JD quality (hence the 120-char
 minimum on the form), and nothing cross-checks that the company pasted the *right* JD, because these
 candidates have no application on file to check it against.
+
+## Round 43: AI Interview made independent — companies that recruit off-platform can invite candidates with no account, on camera, scored against a pasted JD
+
+User's ask: a hiring company already recruits on LinkedIn and wants to use this platform for the
+**interview step only** — refer a candidate by name/email/phone, have them log in with a reference code
+(no signup), and be interviewed on the specific role, camera on while the AI asks questions, "just like
+micro1 and mercor."
+
+**What already existed** (worth knowing before touching this): the whole AI interview engine was already
+built and working — `src/lib/voice-interview-ai.ts` (stateless turn engine), `InterviewSession`/
+`InterviewTurn`, Groq Orpheus TTS to speak questions, Groq Whisper to transcribe answers, 7-sub-score
+report generation, plus a recruiter-triggered screening path (`request-screening`). Three things were
+missing, and that's all this round built:
+1. **Audio-only** — `VoiceInterviewPanel` called `getUserMedia({ audio: true })`, no camera anywhere.
+2. **Locked to platform accounts** — every interview route called `getVerifiedUserId()`, and recruiter
+   screening required an existing `Application` row, so the candidate had to have signed up AND applied.
+3. **Charged the candidate's own free weekly quota** (`UsageType.VOICE_INTERVIEW`), which is wrong when
+   a company sent them.
+
+**Decisions the user made explicitly** (asked before building, all five): full video recording per answer
+(not snapshots); invite code with no account created; free-text role title + pasted JD (no `Opportunity`
+row — the whole point is the company never posted the role here); one invite at a time (no bulk/CSV); and
+video **plus** integrity signals including face presence.
+
+**New data model** (`prisma/migrations/20261126120000_add_company_referred_ai_interviews/`):
+`ExternalCandidate` (keyed by email so one person invited twice is one row), `InterviewInvite` (token in
+the emailed URL + sha256'd 6-digit code, `failedAttempts` ceiling, 14-day expiry), `CandidateSession`
+(opaque `nlh_candidate_sid` cookie → DB row; deliberately NOT a third NextAuth provider, which would drag
+the whole customer session/middleware surface along for an identity that must never reach `/app/*`).
+`InterviewSession.userId` became **nullable** with `externalCandidateId` alongside it — exactly one is
+set, enforced in `interview-actor.ts` rather than a DB CHECK (Prisma can't express one).
+
+**`src/lib/interview-actor.ts` is the important new file.** Seven routes needed a two-identity ownership
+check; duplicating it seven times is how one eventually ends up missing the ownership half. Every
+interview route now calls `authorizeInterviewSession(id)` once. Note the explicit null guard — with
+`userId` now nullable, a naive `session.userId !== userId` equality check would hand every external
+candidate's session to any signed-in user via null-vs-null.
+
+**Integrity signals are flags for a human, never a verdict.** `src/lib/interview-integrity.ts` is its own
+tested module specifically to hold that line: forgiving thresholds (3 tab-switches total, 10s no-face, 5s
+multi-face), purely observational wording, no `cheated` boolean, and `clean` is only true when monitoring
+actually *worked*. An unmonitored interview and a clean interview must never render identically. There's
+a test asserting no label contains "cheat"/"suspicious"/"reject".
+
+**Two known, deliberate limitations — tell the user, don't let them be discovered in production:**
+- **Face detection is Chromium-only.** It uses the `FaceDetector` Shape Detection API, which isn't
+  standardised and doesn't exist in Safari/Firefox. Everything is capability-gated:
+  `faceMonitoringSupported` is reported false, the two `*FaceMs` columns are then ignored, and the report
+  explicitly says presence wasn't monitored. Tab-switch and paste detection work everywhere. A real
+  cross-browser version needs a bundled vision model (MediaPipe/TF.js) — that's a deliberate follow-up,
+  not an oversight.
+- **Integrity signals are client-reported and therefore defeatable** by a modified client that just never
+  POSTs. Accepted: every signal here is only observable inside the candidate's browser, so there is no
+  server-side alternative short of a native proctoring agent. Values are clamped server-side and
+  `increment`-ed (not assigned) so re-recording can't erase a flag.
+
+**Done during this round:**
+1. ✅ **`interview-videos` Supabase bucket created** by the user (private).
+2. ✅ **Migration applied to dev** via `npx prisma migrate deploy` (deliberately `deploy`, not
+   `migrate dev` — no shadow DB, no reset risk). `migrate status` reports "Database schema is up to
+   date", 10/10 applied, no drift. Written by hand rather than generated because dev and prod are
+   separate DBs; it's non-destructive (every added column nullable or defaulted, and the one
+   existing-column change is `DROP NOT NULL`, which widens), so it also won't trip
+   `prod-schema-push.yml`'s destructive grep (that only catches `SET NOT NULL`).
+   **Not yet applied to prod** — happens automatically on merge to `main`.
+3. ✅ **Copy rewritten to a professional register** at the user's request, twice: first to lead with
+   "you have been shortlisted" rather than a bare link, then to a formal tone throughout ("Dear
+   {firstName}", "What the interview involves", "Begin interview", "We wish you the best with your
+   application"). The invite email and the `/interview/invite/[token]` landing page are worded
+   **consistently on purpose** — a candidate who clicks through from a "shortlisted" email onto a
+   differently-worded page has no way to tell it's the same legitimate process. Also added the "why
+   you're hearing from us, not them" sentence: a shortlist claim from an unknown sender reads *more*
+   like a scam without it, not less.
+
+**Round 43b (same session, after the merge): video retention job built and shipped.**
+`src/lib/interview-video-retention.ts`'s `sweepExpiredInterviewVideos()` deletes recorded answers after
+**180 days**, piggybacked on the daily `synthetic-checks` cron right after the existing `SessionReplay`
+sweep it mirrors (no free Vercel cron slot for its own entry). Three decisions worth not undoing:
+- **Only the blobs expire.** Transcript, scores, and report are kept — an old interview degrades to
+  "transcript and scores, recordings expired", not to nothing, so a company can still justify a past
+  hiring decision.
+- **`videoDurationMs` is kept when `videoPath` is nulled.** That asymmetry is the signal the report uses
+  to say "the 47s recording has passed its retention period" instead of "no recording was saved", which
+  would look like a capture bug and send a recruiter chasing nothing.
+- **Storage delete happens BEFORE the DB update.** A failure then means "deleted late" and the next run
+  retries; clearing pointers first would orphan blobs in the bucket with nothing pointing at them, which
+  is the exact leak the job exists to prevent. There's a test asserting the call order.
+Abandoned interviews are aged from `startedAt` (`completedAt` is null on those forever, so they'd
+otherwise be the one category that never expires). Bounded at 200 turns/run with a `more` flag, since the
+cron route shares a hard time budget. 12 tests.
+
+**Round 43c (same session): real bug found by the user on first live test, plus three UX changes they asked for.**
+
+**The bug — "Not found" after entering a valid code.** The user sent themselves an invite, entered the
+emailed code, and got "Not found". The code was fine; the failure was one step later.
+`authorizeInterviewSession` resolved the *caller* before looking at the session and preferred a signed-in
+platform `User` over the candidate cookie. The user was testing in the browser they were already logged
+into as the recruiter, so they were identified as a User, checked against a session whose `userId` is
+null, and 404'd. The code comment even claimed that precedence existed to help "a recruiter testing the
+flow in the same browser" — it was the exact case it broke.
+**Fix:** branch on what the *session* is (`externalCandidateId` → candidate cookie only; `userId` → that
+user only). No precedence left to get wrong, and tighter in both directions than before. Added
+`src/lib/__tests__/interview-actor.test.ts` (15 tests), including one that reproduces the exact scenario —
+signed in as a recruiter *and* holding a candidate cookie — plus the mirror case (a candidate cookie must
+not open a platform user's session). This file had no tests before, which is why a load-bearing auth bug
+shipped.
+
+**UX changes:**
+1. **Invite email roughly halved.** Six paragraphs of prose became a short intro plus a labelled
+   Format/Length/You need/Recorded detail table, button, and footnotes. The old one buried the CTA two
+   screens down on a phone and read like a marketing blast.
+2. **No more click-link-then-type-a-code.** The code now travels in the URL (`?c=`), so the candidate
+   lands on a welcome screen and presses one **Begin interview** button. The typed-code form is the
+   fallback for mangled URLs. Worth knowing: clicking the emailed link already proves inbox control,
+   which is all the separate code was establishing — and the button is needed anyway, because browsers
+   only grant camera access off a real user gesture, so the interview can't start itself on page load.
+   `useSearchParams` forced a `<Suspense>` boundary in the page or the build fails.
+3. **Bulk invites.** One shared role title + JD, up to 25 candidates, repeatable name/email/phone rows,
+   and pasting a spreadsheet column fills several rows at once. Returns a per-candidate result list
+   (`SENT`/`ALREADY_INVITED`/`DUPLICATE`/`INVALID`/`EMAIL_FAILED`/`RATE_LIMITED`/`FAILED`) rather than one
+   blanket message, since a batch legitimately comes back mixed. Sends are sequential (concurrency trips
+   the email provider's limit) and the rate limit is charged **per invite inside the loop** — note
+   `checkRateLimit` writes exactly one row per call, so a batched request would otherwise cost one unit
+   regardless of how many emails it sent. Deliberately did NOT add a `cost` param to that shared
+   primitive.
 
 ## Round 42: real bug — entire homepage hero stuck invisible on first load until a scroll happens; removed the last two stat-strip entries
 
