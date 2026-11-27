@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import { useState, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import AuthShell from "@/components/layout/AuthShell";
 import EmailField from "@/components/ui/EmailField";
@@ -7,9 +8,13 @@ import PasswordInput from "@/components/ui/PasswordInput";
 import PasswordStrengthChecklist from "@/components/ui/PasswordStrengthChecklist";
 import TurnstileWidget from "@/components/ui/TurnstileWidget";
 import { isPasswordStrongEnough } from "@/lib/password-strength";
+import { safeTeamInviteCallbackUrl } from "@/lib/safe-callback-url";
 
-export default function RecruiterSignupPage() {
-  const [form, setForm] = useState({ name: "", company: "", email: "", password: "", confirmPassword: "" });
+function RecruiterSignupForm() {
+  const searchParams = useSearchParams();
+  const inviteCallbackUrl = safeTeamInviteCallbackUrl(searchParams.get("callbackUrl"));
+  const invitedEmail = searchParams.get("email") ?? "";
+  const [form, setForm] = useState({ name: "", company: "", email: invitedEmail, password: "", confirmPassword: "" });
   const [turnstileToken, setTurnstileToken] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -40,6 +45,7 @@ export default function RecruiterSignupPage() {
           password: form.password,
           role: "RECRUITER",
           turnstileToken,
+          callbackUrl: inviteCallbackUrl,
         }),
       });
       const data = await res.json();
@@ -57,12 +63,17 @@ export default function RecruiterSignupPage() {
   }
 
   if (sentTo) {
+    const loginParams = new URLSearchParams({ email: sentTo });
+    if (inviteCallbackUrl) loginParams.set("callbackUrl", inviteCallbackUrl);
+    const loginHref = `/login?${loginParams.toString()}`;
     return (
       <AuthShell title="Check your email" subtitle={`We sent a verification link to ${sentTo}.`}>
         <p className="text-sm text-ink/65 mb-5">
-          Verify your email, then log in at the regular login page — your recruiter dashboard will be there waiting.
+          {inviteCallbackUrl
+            ? "Verify your email, then log in — we'll bring you straight back to the team invitation."
+            : "Verify your email, then log in at the regular login page — your recruiter dashboard will be there waiting."}
         </p>
-        <Link href="/login" className="text-ink font-semibold text-sm">← Back to log in</Link>
+        <Link href={loginHref} className="text-ink font-semibold text-sm">← Back to log in</Link>
       </AuthShell>
     );
   }
@@ -124,5 +135,13 @@ export default function RecruiterSignupPage() {
         Looking for opportunities instead? <Link href="/signup" className="text-ink font-semibold">Sign up as a candidate</Link>
       </p>
     </AuthShell>
+  );
+}
+
+export default function RecruiterSignupPage() {
+  return (
+    <Suspense fallback={null}>
+      <RecruiterSignupForm />
+    </Suspense>
   );
 }

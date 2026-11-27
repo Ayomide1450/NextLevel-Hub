@@ -10,3 +10,10 @@ export function safeCallbackUrl(raw: string | null, fallback: string): string {
   if (!raw.startsWith("/") || raw.startsWith("//")) return fallback;
   return raw;
 }
+
+const TEAM_INVITE_PATH = /^\/recruiter\/team\/accept\/[a-f0-9]{64}$/;
+
+export function safeTeamInviteCallbackUrl(raw: string | null | undefined): string | null {
+  if (!raw || !TEAM_INVITE_PATH.test(raw)) return null;
+  return raw;
+}

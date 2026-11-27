@@ -4,6 +4,7 @@ import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { logError } from "@/lib/error-log";
 import { isTeamInviteUsable } from "@/lib/recruiter-team";
+import { normalizeEmailForDuplicateCheck } from "@/lib/validate-email";
 
 export const maxDuration = 30;
 
@@ -43,7 +44,7 @@ export async function POST(request: Request) {
   // The invite names an email. Requiring the signed-in account to match it
   // stops a forwarded link being used by someone the owner never invited —
   // the whole point of the invitation is that it's for one named person.
-  if (user.email.toLowerCase() !== invite.email.toLowerCase()) {
+  if (normalizeEmailForDuplicateCheck(user.email) !== normalizeEmailForDuplicateCheck(invite.email)) {
     return NextResponse.json(
       {
         error: `This invitation was sent to ${invite.email}. Sign in with that account to accept it.`,

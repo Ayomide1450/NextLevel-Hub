@@ -8,7 +8,7 @@ import AuthShell from "@/components/layout/AuthShell";
 import PasswordInput from "@/components/ui/PasswordInput";
 import CodeInput from "@/components/ui/CodeInput";
 import { GoogleIcon, LinkedInIcon } from "@/components/ui/OAuthIcons";
-import { safeCallbackUrl } from "@/lib/safe-callback-url";
+import { safeCallbackUrl, safeTeamInviteCallbackUrl } from "@/lib/safe-callback-url";
 
 function reasonMessage(reason: string | undefined, retryAfterMs?: number): string {
   if (reason === "EMAIL_NOT_VERIFIED") return "Please verify your email before logging in.";
@@ -42,9 +42,18 @@ function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const callbackUrl = safeCallbackUrl(searchParams.get("callbackUrl"), "/app/dashboard");
+  const emailParam = searchParams.get("email");
+  const emailVerified = searchParams.get("verified") === "1";
   const urlError = searchParams.get("error");
+  const inviteCallbackUrl = safeTeamInviteCallbackUrl(callbackUrl);
+  const signupParams = new URLSearchParams();
+  if (inviteCallbackUrl) signupParams.set("callbackUrl", inviteCallbackUrl);
+  if (emailParam) signupParams.set("email", emailParam);
+  const signupHref = inviteCallbackUrl
+    ? `/recruiter/signup${signupParams.toString() ? `?${signupParams.toString()}` : ""}`
+    : "/signup";
 
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(emailParam ?? "");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [awaitingCode, setAwaitingCode] = useState(false);
@@ -63,12 +72,13 @@ function LoginForm() {
   // changes how long a session lasts (that's controlled solely by
   // auth.config.ts's session settings).
   useEffect(() => {
+    if (emailParam) return;
     const remembered = localStorage.getItem("nlh_remembered_email");
     if (remembered) {
       setEmail(remembered);
       setRememberMe(true);
     }
-  }, []);
+  }, [emailParam]);
 
   // Strip ?error= from the URL right after reading it — same reasoning as
   // before: a stale OAuth error shouldn't resurface on an unrelated later attempt.
@@ -262,6 +272,11 @@ function LoginForm() {
           </div>
         )}
 
+        {emailVerified && (
+          <div className="bg-teal/10 border border-teal/30 text-teal text-[13px] rounded-lg px-3.5 py-2.5">
+            Email verified — log in to continue.
+          </div>
+        )}
         {awaitingTwoFactor ? (
           <div>
             <label htmlFor="login-2fa-code" className="text-xs font-semibold text-ink/70 mb-1.5 block">Authenticator app code</label>
@@ -351,7 +366,7 @@ function LoginForm() {
       </form>
       {!awaitingCode && !awaitingTwoFactor && (
         <p className="text-xs text-ink/50 mt-5">
-          New here? <Link href="/signup" className="text-ink font-semibold">Create an account</Link>
+          New here? <Link href={signupHref} className="text-ink font-semibold">Create an account</Link>
         </p>
       )}
     </AuthShell>

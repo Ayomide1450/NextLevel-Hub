@@ -3,11 +3,18 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
+import { signOut } from "next-auth/react";
 import { Loader2, ShieldAlert, CheckCircle2, Users } from "lucide-react";
 
 type State = "working" | "joined" | "needsAuth" | "needsRecruiterAccount" | "wrongAccount" | "failed";
 
-export default function AcceptTeamInviteClient({ token }: { token: string }) {
+export default function AcceptTeamInviteClient({
+  token,
+  invitedEmail,
+}: {
+  token: string;
+  invitedEmail?: string | null;
+}) {
   const router = useRouter();
   const [state, setState] = useState<State>("working");
   const [message, setMessage] = useState("");
@@ -44,6 +51,10 @@ export default function AcceptTeamInviteClient({ token }: { token: string }) {
   }, [token, router]);
 
   const acceptPath = `/recruiter/team/accept/${token}`;
+  const returnParams = new URLSearchParams({ callbackUrl: acceptPath });
+  if (invitedEmail) returnParams.set("email", invitedEmail);
+  const signInHref = `/login?${returnParams.toString()}`;
+  const signUpHref = `/recruiter/signup?${returnParams.toString()}`;
 
   return (
     <main className="min-h-screen bg-paper flex items-center justify-center px-4 py-12">
@@ -79,18 +90,19 @@ export default function AcceptTeamInviteClient({ token }: { token: string }) {
                 Sign in with the email this invitation was sent to, and you&apos;ll be added automatically.
               </p>
               <Link
-                href={`/recruiter/login?callbackUrl=${encodeURIComponent(acceptPath)}`}
+                href={signInHref}
                 className="inline-block bg-gold text-ink font-semibold text-sm px-6 py-3 rounded-xl"
               >
                 Sign in
               </Link>
               <p className="text-xs text-ink/45 mt-4">
                 No account yet?{" "}
-                <Link href="/recruiter/signup" className="font-semibold text-ink/70 hover:underline">
+                <Link href={signUpHref} className="font-semibold text-ink/70 hover:underline">
                   Create a recruiter account
                 </Link>{" "}
-                with that email, then open this link again.
+                with that email — we will bring you right back here.
               </p>
+
             </>
           )}
 
@@ -103,15 +115,24 @@ export default function AcceptTeamInviteClient({ token }: { token: string }) {
               <p className="text-sm text-ink/65 leading-relaxed">{message}</p>
               {state === "needsRecruiterAccount" && (
                 <Link
-                  href="/recruiter/signup"
+                  href={signUpHref}
                   className="inline-block bg-gold text-ink font-semibold text-sm px-6 py-3 rounded-xl mt-5"
                 >
                   Create a recruiter account
                 </Link>
               )}
+              {(state === "wrongAccount" || state === "needsRecruiterAccount") && (
+                <button
+                  onClick={() => signOut({ callbackUrl: signInHref })}
+                  className="block mx-auto mt-4 text-sm font-semibold text-ink/60 hover:text-ink underline"
+                >
+                  Use a different account
+                </button>
+              )}
             </>
           )}
         </div>
+
       </div>
     </main>
   );

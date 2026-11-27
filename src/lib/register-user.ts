@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { sendVerificationEmail } from "@/lib/email";
 import { isValidEmail, normalizeEmailForDuplicateCheck } from "@/lib/validate-email";
+import { safeTeamInviteCallbackUrl } from "@/lib/safe-callback-url";
 import { isPasswordStrongEnough } from "@/lib/password-strength";
 
 export class InvalidEmail extends Error {}
@@ -26,6 +27,7 @@ export async function registerUser({
   country,
   careerInterests,
   company,
+  verificationCallbackUrl,
 }: {
   name: string;
   email: string;
@@ -34,6 +36,7 @@ export async function registerUser({
   country?: string;
   careerInterests?: string[];
   company?: string;
+  verificationCallbackUrl?: string | null;
 }) {
   if (!isPasswordStrongEnough(password)) throw new PasswordTooWeak();
   if (!isValidEmail(email)) throw new InvalidEmail();
@@ -63,7 +66,9 @@ export async function registerUser({
   await prisma.verificationToken.create({
     data: { identifier: user.email, token, code, expires: new Date(Date.now() + VERIFICATION_WINDOW_MS) },
   });
-  await sendVerificationEmail(user.email, `${APP_URL}/verify-email/${token}`, code);
+  const callbackUrl = safeTeamInviteCallbackUrl(verificationCallbackUrl);
+  const verifyUrl = `${APP_URL}/verify-email/${token}${callbackUrl ? `?callbackUrl=${encodeURIComponent(callbackUrl)}` : ""}`;
+  await sendVerificationEmail(user.email, verifyUrl, code);
 
   return { id: user.id, email: user.email };
 }
