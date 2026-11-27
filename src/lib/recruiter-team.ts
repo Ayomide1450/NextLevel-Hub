@@ -56,9 +56,9 @@ export function isTeamInviteUsable(invite: { status: string; expiresAt: Date }, 
 export type TeamContext = {
   /**
    * Every recruiter id whose interview invites this user may see — their
-   * own, plus any workspace they own or belong to. Always contains at least
-   * the caller's own id, so a recruiter with no team behaves exactly as
-   * before this feature existed.
+   * own, plus every member of every workspace they own or belong to.
+   * Always contains at least the caller's own id, so a recruiter with no
+   * team behaves exactly as before this feature existed.
    */
   visibleRecruiterIds: string[];
   /** The workspace owner: the caller if they own one, else whoever invited them. */
@@ -91,6 +91,18 @@ export async function getTeamContext(userId: string): Promise<TeamContext> {
     }),
   ]);
 
+  // A member sees every invite created in any workspace they belong to,
+  // including ones created by sibling members. Without this extra lookup a
+  // full-access member could only see their own invites and the owner's,
+  // which made a shared workspace look like it had silently lost results.
+  const ownerRecruiterIds = memberships.map((m) => m.ownerRecruiterId);
+  const teammates = ownerRecruiterIds.length
+    ? await prisma.recruiterTeamMember.findMany({
+        where: { ownerRecruiterId: { in: ownerRecruiterIds } },
+        select: { memberUserId: true },
+      })
+    : [];
+
   // Someone can own a workspace AND sit on someone else's. Taking the first
   // membership as "the" owner is a deliberate simplification of a case that
   // shouldn't arise in practice; being an owner always wins.
@@ -100,11 +112,12 @@ export async function getTeamContext(userId: string): Promise<TeamContext> {
   const ids = new Set<string>([userId]);
   for (const m of owned) ids.add(m.memberUserId);
   for (const m of memberships) ids.add(m.ownerRecruiterId);
+  for (const m of teammates) ids.add(m.memberUserId);
 
   return {
     visibleRecruiterIds: [...ids],
     ownerRecruiterId: isOwner ? userId : membership.ownerRecruiterId,
-    canInviteCandidates: isOwner || hasFullTeamAccess(membership?.accessLevel),
+    canInviteCandidates: isOwner || memberships.some((m) => hasFullTeamAccess(m.accessLevel)),
     canManageTeam: isOwner,
   };
 }
