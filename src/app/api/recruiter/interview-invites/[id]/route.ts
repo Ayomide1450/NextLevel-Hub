@@ -28,9 +28,9 @@ async function loadOwnInvite(inviteId: string, recruiterId: string) {
   // Team-aware: a colleague in the same workspace may open the report.
   // Anyone outside it still gets a 404, so this widens access to exactly
   // the people the owner invited and nobody else.
-  const { visibleRecruiterIds } = await getTeamContext(recruiterId);
-  if (!visibleRecruiterIds.includes(invite.recruiterId)) return null;
-  return invite;
+  const team = await getTeamContext(recruiterId);
+  if (!team.visibleRecruiterIds.includes(invite.recruiterId)) return null;
+  return { invite, canInviteCandidates: team.canInviteCandidates };
 }
 
 // GET /api/recruiter/interview-invites/[id] — the full report the company
@@ -41,8 +41,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const recruiterId = await getVerifiedUserId();
   if (!recruiterId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const invite = await loadOwnInvite(id, recruiterId);
-  if (!invite) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  const loaded = await loadOwnInvite(id, recruiterId);
+  if (!loaded) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  const { invite, canInviteCandidates } = loaded;
 
   const session = invite.sessionId
     ? await prisma.interviewSession.findUnique({
@@ -85,6 +86,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       : null;
 
   return NextResponse.json({
+    canInviteCandidates,
     invite: {
       id: invite.id,
       candidateName: invite.candidateName,
@@ -133,11 +135,18 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const recruiterId = await getVerifiedUserId();
   if (!recruiterId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const invite = await loadOwnInvite(id, recruiterId);
-  if (!invite) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  const loaded = await loadOwnInvite(id, recruiterId);
+  if (!loaded) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  const { invite, canInviteCandidates } = loaded;
 
   const body = await request.json().catch(() => ({}));
   const action = body.action;
+  if (!canInviteCandidates) {
+    return NextResponse.json(
+      { error: "Your team access is view-only — ask the workspace owner for full access to manage invites." },
+      { status: 403 }
+    );
+  }
 
   if (action === "revoke") {
     if (invite.status === "COMPLETED") {

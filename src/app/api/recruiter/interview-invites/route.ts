@@ -119,6 +119,7 @@ export async function GET() {
   // derive it the same way isInviteUsable does.
   const now = new Date();
   return NextResponse.json({
+    canInviteCandidates: team.canInviteCandidates,
     invites: invites.map((invite) => ({
       ...invite,
       status: isInviteUsable(invite, now) ? invite.status : invite.status === "COMPLETED" ? "COMPLETED" : "EXPIRED",
@@ -140,6 +141,14 @@ export async function POST(request: Request) {
 
   const gate = await requireVerifiedRecruiter(recruiterId);
   if (!gate.ok) return NextResponse.json({ error: gate.error }, { status: gate.status });
+
+  const team = await getTeamContext(recruiterId);
+  if (!team.canInviteCandidates) {
+    return NextResponse.json(
+      { error: "Your team access is view-only — ask the workspace owner for full access to invite candidates." },
+      { status: 403 }
+    );
+  }
 
   // The interview is unusable without transcription, and the candidate
   // finding that out is a wasted invite and a bad first impression of the
@@ -226,7 +235,7 @@ export async function POST(request: Request) {
   // same shortlist must not each send the same candidate an invite for the
   // same role, which would let them sit it twice and produce two
   // contradictory reports.
-  const { visibleRecruiterIds: teamIds } = await getTeamContext(recruiterId);
+  const teamIds = team.visibleRecruiterIds;
 
   const expiresLabel = (d: Date) => d.toLocaleString("en-GB", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://www.nextlevelhub.xyz";

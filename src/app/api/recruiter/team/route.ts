@@ -9,14 +9,15 @@ import {
   generateTeamInviteToken,
   getTeamContext,
   isTeamInviteUsable,
+  normalizeTeamAccessLevel,
   resolveVerifiedCompany,
+  TEAM_ACCESS_FULL,
   teamInviteExpiryFromNow,
 } from "@/lib/recruiter-team";
 
 export const maxDuration = 30;
 
 const MAX_TEAM_SIZE = 25;
-const VALID_ACCESS_LEVELS = ["MEMBER", "VIEWER"];
 
 function looksLikeEmail(value: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value);
@@ -65,14 +66,17 @@ export async function GET() {
   return NextResponse.json({
     companyName: company.companyName,
     canManageTeam: team.canManageTeam,
+    canInviteCandidates: team.canInviteCandidates,
     members: members.map((m) => ({
       id: m.id,
-      accessLevel: m.accessLevel,
+      accessLevel: normalizeTeamAccessLevel(m.accessLevel) ?? m.accessLevel,
       createdAt: m.createdAt,
       name: byId.get(m.memberUserId)?.name ?? null,
       email: byId.get(m.memberUserId)?.email ?? "(removed account)",
     })),
-    invites: invites.filter((i) => isTeamInviteUsable(i)),
+    invites: invites
+      .filter((i) => isTeamInviteUsable(i))
+      .map((i) => ({ ...i, accessLevel: normalizeTeamAccessLevel(i.accessLevel) ?? i.accessLevel })),
   });
 }
 
@@ -111,9 +115,12 @@ export async function POST(request: Request) {
 
   const body = await request.json().catch(() => ({}));
   const email = normalizeEmailForDuplicateCheck(typeof body.email === "string" ? body.email : "");
-  const accessLevel = VALID_ACCESS_LEVELS.includes(body.accessLevel) ? body.accessLevel : "MEMBER";
+  const accessLevel = normalizeTeamAccessLevel(body.accessLevel ?? TEAM_ACCESS_FULL);
 
   if (!looksLikeEmail(email)) return NextResponse.json({ error: "A valid email is required." }, { status: 400 });
+  if (!accessLevel) {
+    return NextResponse.json({ error: "Choose full access or view-only access." }, { status: 400 });
+  }
 
   const memberCount = await prisma.recruiterTeamMember.count({
     where: { ownerRecruiterId: company.ownerRecruiterId },

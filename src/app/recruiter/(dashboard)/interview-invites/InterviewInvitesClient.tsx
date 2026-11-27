@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
-import { Video, Plus, Loader2, ShieldAlert, ChevronRight, Mail, X, CheckCircle2, AlertCircle } from "lucide-react";
+import { Video, Plus, Loader2, ShieldAlert, ChevronRight, Mail, X, CheckCircle2, AlertCircle, Info } from "lucide-react";
 
 type Invite = {
   id: string;
@@ -34,6 +34,7 @@ const STATUS_LABELS: Record<string, string> = {
 
 export default function InterviewInvitesClient() {
   const [invites, setInvites] = useState<Invite[] | null>(null);
+  const [canInviteCandidates, setCanInviteCandidates] = useState<boolean | null>(null);
   const [loadError, setLoadError] = useState("");
   const [showForm, setShowForm] = useState(false);
 
@@ -42,9 +43,12 @@ export default function InterviewInvitesClient() {
       .then(async (res) => {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Couldn't load your invites.");
-        return data.invites as Invite[];
+        return { invites: data.invites as Invite[], canInviteCandidates: Boolean(data.canInviteCandidates) };
       })
-      .then(setInvites)
+      .then((data) => {
+        setInvites(data.invites);
+        setCanInviteCandidates(data.canInviteCandidates);
+      })
       .catch((err) => setLoadError(err instanceof Error ? err.message : "Something went wrong."));
   }, []);
 
@@ -60,7 +64,7 @@ export default function InterviewInvitesClient() {
             found the candidate somewhere else and just want them screened.
           </p>
         </div>
-        {!showForm && (
+        {!showForm && canInviteCandidates && (
           <button
             onClick={() => setShowForm(true)}
             className="flex items-center gap-2 bg-gold text-ink font-semibold text-sm px-5 py-2.5 rounded-xl shrink-0"
@@ -70,7 +74,7 @@ export default function InterviewInvitesClient() {
         )}
       </div>
 
-      {showForm && (
+      {showForm && canInviteCandidates && (
         <NewInviteForm
           onCancel={() => setShowForm(false)}
           onCreated={() => {
@@ -79,6 +83,13 @@ export default function InterviewInvitesClient() {
             load();
           }}
         />
+      )}
+
+      {canInviteCandidates === false && (
+        <div className="flex items-start gap-2 text-ink/60 bg-muted border border-line rounded-xl px-4 py-3 text-sm mt-6">
+          <Info size={15} className="shrink-0 mt-0.5" />
+          You have view-only access. Ask the workspace owner for full access to invite candidates.
+        </div>
       )}
 
       {loadError && (
@@ -95,8 +106,9 @@ export default function InterviewInvitesClient() {
           <Video size={22} className="text-ink/25 mx-auto mb-3" />
           <p className="font-display text-lg text-ink font-semibold mb-1.5">No interviews yet</p>
           <p className="text-sm text-ink/60 max-w-md mx-auto">
-            Invite a candidate and we&apos;ll email them a link. They answer questions built from your job description,
-            on camera, and you get a transcript, scores, and the recordings.
+            {canInviteCandidates === false
+              ? "Your workspace has no interviews yet. Full-access teammates can invite candidates and their reports will appear here."
+              : "Invite a candidate and we'll email them a link. They answer questions built from your job description, on camera, and you get a transcript, scores, and the recordings."}
           </p>
         </div>
       )}
