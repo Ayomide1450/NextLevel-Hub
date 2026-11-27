@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Camera, Mic, Sun, UserCheck, ShieldAlert, Loader2, CheckCircle2 } from "lucide-react";
+import { unlockAudioPlayback } from "@/lib/audio-unlock";
 
 // Pre-flight device check, shown BEFORE the interview starts — the step
 // micro1/Mercor run and we didn't have.
@@ -172,6 +173,7 @@ export default function InterviewDeviceCheck({ roleTitle, companyName, onReady }
 
   function begin() {
     setStarting(true);
+    unlockAudioPlayback();
     // Release the devices before the interview re-acquires them. Holding
     // two streams on the same camera makes some browsers hand the second
     // one a black frame.

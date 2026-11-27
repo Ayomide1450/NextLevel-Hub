@@ -298,6 +298,8 @@ export default function ApplicantRow({
                 </button>
                 {screeningError && <p className="text-[11px] text-coral mt-1">{screeningError}</p>}
               </>
+            ) : screening.status === "DELETED" ? (
+              <span className="text-[11px] text-ink/40">AI screening interview was withdrawn by the candidate.</span>
             ) : screening.status === "IN_PROGRESS" ? (
               <span className="flex items-center gap-1.5 text-[11px] font-semibold text-gold-deep">
                 <Sparkles size={12} /> AI screening interview sent — awaiting completion
@@ -307,7 +309,9 @@ export default function ApplicantRow({
             ) : (
               <span className="text-[11px] text-ink/40">AI screening interview ended without enough answers to score.</span>
             )}
-            {screening && screening.status !== "IN_PROGRESS" && <ScreeningInterviewVideo sessionId={screening.id} />}
+            {screening && screening.status !== "IN_PROGRESS" && screening.status !== "DELETED" && (
+              <ScreeningInterviewVideo sessionId={screening.id} />
+            )}
           </div>
 
           {skillMatch && skillMatch.totalSkills > 0 && (

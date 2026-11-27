@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { authorizeInterviewSession, actorRateLimitKey, interviewConfigFromSession } from "@/lib/interview-actor";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { getNextQuestion } from "@/lib/voice-interview-ai";
+import { findPendingTurn, getNextQuestion, hasReachedQuestionCap, nextTurnIndexAfter } from "@/lib/voice-interview-ai";
 import { logError } from "@/lib/error-log";
 
 export const maxDuration = 60;
@@ -36,16 +36,32 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   }
 
   const allTurns = await prisma.interviewTurn.findMany({ where: { sessionId: id }, orderBy: { turnIndex: "asc" } });
+  const transcript = allTurns.map((t) => ({ turnIndex: t.turnIndex, questionText: t.questionText, answerText: t.answerText }));
+
+  if (hasReachedQuestionCap(transcript, session.targetQuestions)) {
+    return NextResponse.json({ done: true });
+  }
+
+  const pendingTurn = findPendingTurn(transcript, answeredTurn.turnIndex);
+  if (pendingTurn) {
+    return NextResponse.json({ done: false, question: pendingTurn.questionText, turnIndex: pendingTurn.turnIndex });
+  }
+
+  if (allTurns.length > 0 && turnIndex !== allTurns[allTurns.length - 1].turnIndex) {
+    return NextResponse.json({ error: "Answer the current question first." }, { status: 400 });
+  }
 
   try {
-    const result = await getNextQuestion(
-      interviewConfigFromSession(session),
-      allTurns.map((t) => ({ turnIndex: t.turnIndex, questionText: t.questionText, answerText: t.answerText }))
-    );
+    const result = await getNextQuestion(interviewConfigFromSession(session), transcript);
 
     if (result.done) return NextResponse.json({ done: true });
 
-    const nextTurnIndex = allTurns[allTurns.length - 1].turnIndex + 1;
+    const nextTurnIndex = nextTurnIndexAfter(transcript);
+    const existing = await prisma.interviewTurn.findFirst({ where: { sessionId: id, turnIndex: nextTurnIndex } });
+    if (existing) {
+      return NextResponse.json({ done: false, question: existing.questionText, turnIndex: existing.turnIndex });
+    }
+
     await prisma.interviewTurn.create({
       data: { sessionId: id, turnIndex: nextTurnIndex, questionText: result.question },
     });

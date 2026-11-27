@@ -107,6 +107,50 @@ describe("POST /api/recruiter/interview-invites/[id] team access", () => {
 
     expect(res.status).toBe(200);
     expect(mockSendEmail).toHaveBeenCalledTimes(1);
+    expect(String(mockSendEmail.mock.calls[0][4])).toContain("?c=123456");
+    expect(mockUpdate).toHaveBeenCalledWith({
+      where: { id: "invite-1" },
+      data: {
+        codeHash: "hashed-code",
+        expiresAt: new Date("2026-12-01T00:00:00.000Z"),
+        failedAttempts: 0,
+        emailSentAt: expect.any(Date),
+      },
+    });
+  });
+
+  it("resends an expired invite that was never completed or revoked", async () => {
+    mockGetTeamContext.mockResolvedValue({
+      visibleRecruiterIds: ["owner-1", "member-2"],
+      ownerRecruiterId: "owner-1",
+      canInviteCandidates: true,
+      canManageTeam: false,
+    });
+    mockFindUnique.mockResolvedValue({
+      ...invite(),
+      status: "STARTED",
+      expiresAt: new Date("2020-01-01T00:00:00.000Z"),
+    });
+
+    const res = await POST(actionRequest("resend"), makeContext("invite-1"));
+
+    expect(res.status).toBe(200);
+    expect(mockSendEmail).toHaveBeenCalledTimes(1);
     expect(mockUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not rotate the code when the email provider reports failure", async () => {
+    mockGetTeamContext.mockResolvedValue({
+      visibleRecruiterIds: ["owner-1", "member-2"],
+      ownerRecruiterId: "owner-1",
+      canInviteCandidates: true,
+      canManageTeam: false,
+    });
+    mockSendEmail.mockResolvedValue({ success: false });
+
+    const res = await POST(actionRequest("resend"), makeContext("invite-1"));
+
+    expect(res.status).toBe(502);
+    expect(mockUpdate).not.toHaveBeenCalled();
   });
 });

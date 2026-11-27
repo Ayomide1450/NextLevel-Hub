@@ -1,8 +1,11 @@
 "use client";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { Mic, Square, ShieldAlert, Volume2, VideoOff } from "lucide-react";
+import { unlockAudioPlayback } from "@/lib/audio-unlock";
 
 type PanelState = "idle" | "recording" | "transcribing" | "reviewing" | "thinking" | "speaking" | "ending";
+type VideoUploadState = "idle" | "uploading" | "saved" | "failed";
+type PendingVideoUpload = { blob: Blob; forTurnIndex: number; durationMs: number; extension: string };
 
 type Props = {
   sessionId: string;
@@ -113,6 +116,7 @@ export default function VoiceInterviewPanel({
   const [endConfirming, setEndConfirming] = useState(false);
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraError, setCameraError] = useState("");
+  const [videoUploadState, setVideoUploadState] = useState<VideoUploadState>("idle");
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -136,7 +140,13 @@ export default function VoiceInterviewPanel({
   const analyserRef = useRef<AnalyserNode | null>(null);
   const rafRef = useRef<number | null>(null);
   const speakFallbackRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const aiSpeakTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const audioElRef = useRef<HTMLAudioElement | null>(null);
+  const videoUploadPromiseRef = useRef<Promise<boolean> | null>(null);
+  const videoStopPromiseRef = useRef<Promise<void> | null>(null);
+  const resolveVideoStopRef = useRef<(() => void) | null>(null);
+  const recordingStartedAtRef = useRef(0);
+  const pendingVideoRef = useRef<PendingVideoUpload | null>(null);
 
   // --- Integrity accumulators, reset after each answer is reported ---
   // Refs, not state: these are incremented from event listeners and timers
@@ -172,6 +182,8 @@ export default function VoiceInterviewPanel({
       settled = true;
       if (speakFallbackRef.current) clearTimeout(speakFallbackRef.current);
       speakFallbackRef.current = null;
+      if (aiSpeakTimeoutRef.current) clearTimeout(aiSpeakTimeoutRef.current);
+      aiSpeakTimeoutRef.current = null;
       setState("idle");
       if (failed) {
         setError('Couldn’t play the question aloud — read it above, or tap "Play Question" to try again.');
@@ -189,7 +201,7 @@ export default function VoiceInterviewPanel({
     // without this, the user is stuck on "Speaking..." forever with no
     // Record button and no explanation. This guarantees they land back in a
     // usable state within a few seconds either way.
-    speakFallbackRef.current = setTimeout(() => finish(true), 6000);
+    speakFallbackRef.current = setTimeout(() => finish(true), Math.max(6000, text.length * 90));
   }, []);
 
   // Plays the question with a real AI voice (Groq Orpheus TTS, chosen at
@@ -200,6 +212,7 @@ export default function VoiceInterviewPanel({
   // degraded voice, never a stuck or broken interview.
   const speak = useCallback(
     (text: string, forTurnIndex: number) => {
+      unlockAudioPlayback();
       setState("speaking");
       setError("");
 
@@ -207,33 +220,62 @@ export default function VoiceInterviewPanel({
         audioElRef.current.pause();
         audioElRef.current = null;
       }
+      if (speakFallbackRef.current) clearTimeout(speakFallbackRef.current);
+      speakFallbackRef.current = null;
+      if (aiSpeakTimeoutRef.current) clearTimeout(aiSpeakTimeoutRef.current);
+      aiSpeakTimeoutRef.current = null;
 
-      fetch(`/api/interviews/${sessionId}/speak`, {
+      let finished = false;
+      const finish = (failed: boolean, blocked = false) => {
+        if (finished) return;
+        finished = true;
+        if (aiSpeakTimeoutRef.current) clearTimeout(aiSpeakTimeoutRef.current);
+        aiSpeakTimeoutRef.current = null;
+        if (blocked) {
+          setState("idle");
+          setError("Your browser blocked autoplay — tap \"Play Question\" to hear it.");
+          return;
+        }
+        if (failed) speakBrowser(text);
+      };
+
+      fetchWithRetry(`/api/interviews/${sessionId}/speak`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ turnIndex: forTurnIndex }),
+        signal: AbortSignal.timeout(20_000),
       })
         .then(async (res) => {
+          if (finished) return;
           if (!res.ok) throw new Error(`speak ${res.status}`);
           const blob = await res.blob();
+          if (finished) return;
+
           const url = URL.createObjectURL(blob);
           const audio = new Audio(url);
           audioElRef.current = audio;
           audio.onended = () => {
             URL.revokeObjectURL(url);
-            setState("idle");
+            if (audioElRef.current === audio) audioElRef.current = null;
+            finish(false);
           };
           audio.onerror = () => {
             URL.revokeObjectURL(url);
-            speakBrowser(text); // real voice failed to play — fall back rather than strand the user
+            if (audioElRef.current === audio) audioElRef.current = null;
+            finish(true);
           };
+          aiSpeakTimeoutRef.current = setTimeout(() => {
+            audio.pause();
+            finish(true);
+          }, Math.max(8000, text.length * 90));
           await audio.play();
         })
-        .catch(() => {
-          // Covers: TTS not configured (501), rate-limited (429), Groq
-          // error (502), or the fetch itself never completing — all
-          // degrade to the same free browser-voice fallback.
-          speakBrowser(text);
+        .catch((err: unknown) => {
+          if (err instanceof DOMException && err.name === "NotAllowedError") {
+            finish(false, true);
+            return;
+          }
+          finish(true);
         });
     },
     [sessionId, speakBrowser]
@@ -407,7 +449,7 @@ export default function VoiceInterviewPanel({
    * consequence of a dropped report is a slightly less complete set of
    * flags on the company's report, which is the right thing to trade away.
    */
-  function reportIntegrity(forTurnIndex: number) {
+  async function reportIntegrity(forTurnIndex: number): Promise<void> {
     const payload = {
       turnIndex: forTurnIndex,
       tabSwitchCount: tabSwitchRef.current,
@@ -422,46 +464,80 @@ export default function VoiceInterviewPanel({
     noFaceMsRef.current = 0;
     multiFaceMsRef.current = 0;
 
-    fetch(`/api/interviews/${sessionId}/integrity`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-      // Lets the browser complete this even if the page is being torn down
-      // (the candidate closing the tab right after an answer).
-      keepalive: true,
-    }).catch(() => {});
+    try {
+      await fetchWithRetry(`/api/interviews/${sessionId}/integrity`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        keepalive: true,
+        signal: AbortSignal.timeout(10_000),
+      });
+    } catch {
+      console.error("Integrity report failed for turn", forTurnIndex);
+    }
   }
 
-  /**
-   * Uploads the recorded video for one answer. Deliberately NOT awaited by
-   * the interview flow — the candidate moves to the next question while
-   * this is still in flight, because the video is evidence for later, not
-   * part of the conversation. A failure is logged to the console and
-   * swallowed rather than shown: there is nothing the candidate can do
-   * about it, and an alarming error mid-interview would do more harm than
-   * a missing clip.
-   */
-  function uploadAnswerVideo(forTurnIndex: number, durationMs: number) {
+  async function uploadPendingVideo(): Promise<boolean> {
+    const pending = pendingVideoRef.current;
+    if (!pending) return false;
+
+    setVideoUploadState("uploading");
+    try {
+      const formData = new FormData();
+      formData.append("video", pending.blob, `answer-${pending.forTurnIndex}.${pending.extension}`);
+      formData.append("turnIndex", String(pending.forTurnIndex));
+      formData.append("durationMs", String(pending.durationMs));
+
+      const res = await fetchWithRetry(`/api/interviews/${sessionId}/answer-video`, {
+        method: "POST",
+        body: formData,
+        signal: AbortSignal.timeout(60_000),
+      });
+      if (!res.ok) {
+        let message = "Couldn't save that recording.";
+        try {
+          const data = await res.json();
+          if (typeof data?.error === "string") message = data.error;
+        } catch {
+          console.error("Couldn't save that recording.");
+        }
+        throw new Error(message);
+      }
+
+      setVideoUploadState("saved");
+      pendingVideoRef.current = null;
+      return true;
+    } catch (err) {
+      console.error("Answer video upload failed:", err);
+      setVideoUploadState("failed");
+      return false;
+    }
+  }
+
+  async function uploadAnswerVideo(forTurnIndex: number, durationMs: number): Promise<boolean> {
     const chunks = videoChunksRef.current;
     videoChunksRef.current = [];
-    if (chunks.length === 0) return;
+    if (chunks.length === 0) {
+      setVideoUploadState("failed");
+      return false;
+    }
 
     const mimeType = videoRecorderRef.current?.mimeType || "video/webm";
     const blob = new Blob(chunks, { type: mimeType });
     const extension = mimeType.includes("mp4") ? "mp4" : "webm";
 
-    const formData = new FormData();
-    formData.append("video", blob, `answer-${forTurnIndex}.${extension}`);
-    formData.append("turnIndex", String(forTurnIndex));
-    formData.append("durationMs", String(durationMs));
-
-    fetchWithRetry(`/api/interviews/${sessionId}/answer-video`, { method: "POST", body: formData }).catch((err) => {
-      console.error("Answer video upload failed:", err);
-    });
+    pendingVideoRef.current = { blob, forTurnIndex, durationMs, extension };
+    return uploadPendingVideo();
   }
 
   async function startRecording() {
     setError("");
+    setVideoUploadState("idle");
+    videoUploadPromiseRef.current = null;
+    videoStopPromiseRef.current = null;
+    resolveVideoStopRef.current = null;
+    pendingVideoRef.current = null;
+    recordingStartedAtRef.current = Date.now();
     try {
       // With video on, the stream was already acquired once for the whole
       // interview (see the camera effect) — reuse it rather than
@@ -515,6 +591,11 @@ export default function VoiceInterviewPanel({
         videoRecorder.ondataavailable = (e) => {
           if (e.data.size > 0) videoChunksRef.current.push(e.data);
         };
+        videoRecorder.onstop = () => {
+          resolveVideoStopRef.current?.();
+          resolveVideoStopRef.current = null;
+          videoStopPromiseRef.current = null;
+        };
         videoRecorderRef.current = videoRecorder;
         videoRecorder.start();
 
@@ -538,7 +619,12 @@ export default function VoiceInterviewPanel({
     if (recordVideo) {
       isRecordingRef.current = false;
       stopFaceMonitoring();
-      videoRecorderRef.current?.stop();
+      if (videoRecorderRef.current && videoRecorderRef.current.state !== "inactive") {
+        videoStopPromiseRef.current = new Promise<void>((resolve) => {
+          resolveVideoStopRef.current = resolve;
+        });
+        videoRecorderRef.current.stop();
+      }
       // The camera stays live between questions — the candidate remains on
       // camera for the whole interview, so the tracks are stopped only on
       // unmount, not here.
@@ -561,9 +647,15 @@ export default function VoiceInterviewPanel({
     // format-sniffing paths trust the filename over the Blob's own type.
     const extension = mimeType.includes("mp4") ? "mp4" : mimeType.includes("ogg") ? "ogg" : "webm";
 
+    const durationMs = recordingStartedAtRef.current ? Date.now() - recordingStartedAtRef.current : recordingSeconds * 1000;
+
     // Started before transcription so the (much larger) video upload
     // overlaps the Whisper round-trip instead of queuing behind it.
-    if (recordVideo) uploadAnswerVideo(turnIndex, recordingSeconds * 1000);
+    if (recordVideo) {
+      const stopped = videoStopPromiseRef.current;
+      if (stopped) await stopped;
+      videoUploadPromiseRef.current = uploadAnswerVideo(turnIndex, durationMs);
+    }
 
     try {
       const formData = new FormData();
@@ -589,6 +681,9 @@ export default function VoiceInterviewPanel({
   function redoAnswer() {
     setError("");
     setLastTranscript("");
+    setVideoUploadState("idle");
+    videoUploadPromiseRef.current = null;
+    pendingVideoRef.current = null;
     setState("idle");
   }
 
@@ -598,7 +693,19 @@ export default function VoiceInterviewPanel({
     // increments rather than overwrites, specifically so a candidate can't
     // erase a flag by re-recording — but there's no reason to double-count
     // the clean case.)
-    if (recordVideo) reportIntegrity(turnIndex);
+    if (recordVideo) {
+      await reportIntegrity(turnIndex);
+
+      const upload = videoUploadPromiseRef.current;
+      if (upload) {
+        const saved = await upload;
+        if (!saved) {
+          setError("Your video didn't upload — retry below before submitting this answer.");
+          setState("reviewing");
+          return;
+        }
+      }
+    }
 
     setState("thinking");
     try {
@@ -626,6 +733,15 @@ export default function VoiceInterviewPanel({
   }
 
   async function completeInterview() {
+    if (recordVideo) {
+      const upload = videoUploadPromiseRef.current;
+      if (upload && !(await upload)) {
+        setError("Your video didn't upload — retry below before ending the interview.");
+        setState("reviewing");
+        return;
+      }
+    }
+
     setState("ending");
     try {
       const res = await fetchWithRetry(`/api/interviews/${sessionId}/complete`, { method: "POST" });
@@ -647,6 +763,8 @@ export default function VoiceInterviewPanel({
       stopFaceMonitoring();
       if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
       audioElRef.current?.pause();
+      if (speakFallbackRef.current) clearTimeout(speakFallbackRef.current);
+      if (aiSpeakTimeoutRef.current) clearTimeout(aiSpeakTimeoutRef.current);
     };
   }, []);
 
@@ -723,7 +841,10 @@ export default function VoiceInterviewPanel({
             we're not already mid-speech/mid-recording. */}
         {(state === "idle" || state === "reviewing") && (
           <button
-            onClick={() => speak(question, turnIndex)}
+            onClick={() => {
+              unlockAudioPlayback();
+              speak(question, turnIndex);
+            }}
             title="Play question aloud"
             className="flex items-center gap-1.5 text-xs font-semibold text-ink/50 hover:text-ink/80 shrink-0 border border-line-2 rounded-lg px-2.5 py-1.5"
           >
@@ -736,6 +857,21 @@ export default function VoiceInterviewPanel({
         <div className="bg-muted rounded-xl px-4 py-3 mb-5 text-sm text-ink/70">
           <span className="font-semibold text-ink/50 text-xs uppercase tracking-wide block mb-1">You said</span>
           {lastTranscript}
+        </div>
+      )}
+
+      {recordVideo && videoUploadState !== "idle" && (
+        <div className="flex items-center justify-between gap-3 text-xs mb-4">
+          <span className={videoUploadState === "failed" ? "text-coral" : "text-ink/50"}>
+            {videoUploadState === "uploading" && "Saving video..."}
+            {videoUploadState === "saved" && "Video saved."}
+            {videoUploadState === "failed" && "Video didn't save."}
+          </span>
+          {videoUploadState === "failed" && (
+            <button onClick={() => void uploadPendingVideo()} className="font-semibold text-ink/70 hover:text-ink">
+              Retry video upload
+            </button>
+          )}
         </div>
       )}
 

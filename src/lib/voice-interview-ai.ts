@@ -59,18 +59,18 @@ const PROMPT_BUILDERS: Partial<Record<InterviewType, (config: InterviewConfig) =
 interview${config.role ? ` for a ${config.role} role` : ""}${config.industry ? ` in the ${config.industry} industry` : ""}.
 Candidate experience level: ${config.experienceLevel ?? "not specified"}. Difficulty: ${config.difficulty ?? "medium"}.
 
-Ask ONE question at a time — never multiple questions in one turn. After the candidate answers, decide whether
-their answer is vague, surprising, or worth digging into: if so, ask ONE short, natural follow-up question before
-moving on to a fresh topic; otherwise move straight to a fresh topic. Challenge vague or generic answers by asking
-for a specific example rather than accepting a rehearsed-sounding response at face value.
+Ask EXACTLY ${config.targetQuestions} questions in total for this interview, including any follow-ups. Ask ONE
+question at a time — never multiple questions in one turn. After an answer, you may ask ONE short follow-up only when
+it is genuinely needed to get a specific example, and that follow-up counts toward the ${config.targetQuestions}-question
+limit. Never exceed that limit. Challenge vague or generic answers by asking for a specific example rather than
+accepting a rehearsed-sounding response at face value.
 
 Cover a mix of: motivation/background, a past experience or achievement, teamwork, handling conflict or pressure,
 and career goals. Keep every question under 40 words and conversational — you are speaking this aloud to someone,
 not writing an email.
 
-Once you have asked ${config.targetQuestions} top-level questions (not counting follow-ups) and the candidate has
-answered the last one, respond with EXACTLY the token ${COMPLETE_TOKEN} and nothing else — no closing remarks, no
-extra text, just that token alone.`,
+Once question ${config.targetQuestions} has been answered, respond with EXACTLY the token ${COMPLETE_TOKEN} and
+nothing else — no closing remarks, no extra text, just that token alone.`,
 
   // Added for company-referred interviews (InterviewInvite): a hiring
   // company that recruits off-platform sends a candidate here to be
@@ -91,10 +91,11 @@ Derive every question from THAT job description — the actual responsibilities,
 describes. Probe whether this specific candidate can do this specific job. Do not ask generic questions that would
 suit any role, and do not ask about requirements the description doesn't mention.
 
-Ask ONE question at a time — never multiple questions in one turn. After the candidate answers, decide whether their
-answer is vague, surprising, or worth digging into: if so, ask ONE short, natural follow-up before moving on;
-otherwise move straight to the next requirement. Challenge vague or generic answers by asking for a specific example
-rather than accepting a rehearsed-sounding response at face value.
+Ask EXACTLY ${config.targetQuestions} questions in total for this interview, including any follow-ups. Ask ONE
+question at a time — never multiple questions in one turn. After an answer, you may ask ONE short follow-up only when
+it is genuinely needed to get a specific example, and that follow-up counts toward the ${config.targetQuestions}-question
+limit. Never exceed that limit. Challenge vague or generic answers by asking for a specific example rather than
+accepting a rehearsed-sounding response at face value.
 
 The candidate cannot see the job description and did not necessarily apply through a job posting — a company
 approached them directly. So when a question depends on a specific requirement, state that requirement in the
@@ -103,9 +104,8 @@ question itself rather than assuming they already know it.
 Keep every question under 40 words and conversational — you are speaking this aloud to someone, not writing an email.
 Never state or imply a hiring decision, a score, or how they are doing: you are gathering answers, not giving feedback.
 
-Once you have asked ${config.targetQuestions} top-level questions (not counting follow-ups) and the candidate has
-answered the last one, respond with EXACTLY the token ${COMPLETE_TOKEN} and nothing else — no closing remarks, no
-extra text, just that token alone.`,
+Once question ${config.targetQuestions} has been answered, respond with EXACTLY the token ${COMPLETE_TOKEN} and
+nothing else — no closing remarks, no extra text, just that token alone.`,
 };
 
 export function isInterviewTypeSupported(type: InterviewType): boolean {
@@ -168,6 +168,23 @@ export async function getNextQuestion(
   return { done: false, question: reply };
 }
 
+export function countAnsweredTurns(turns: TranscriptTurn[]): number {
+  return turns.filter((t) => Boolean(t.answerText)).length;
+}
+
+export function hasReachedQuestionCap(turns: TranscriptTurn[], targetQuestions: number): boolean {
+  const cap = Number.isFinite(targetQuestions) ? Math.max(0, Math.floor(targetQuestions)) : 6;
+  return countAnsweredTurns(turns) >= cap;
+}
+
+export function findPendingTurn(turns: TranscriptTurn[], afterTurnIndex: number): TranscriptTurn | undefined {
+  return turns.find((t) => t.turnIndex > afterTurnIndex && !t.answerText);
+}
+
+export function nextTurnIndexAfter(turns: TranscriptTurn[]): number {
+  return turns.reduce((max, t) => Math.max(max, t.turnIndex), -1) + 1;
+}
+
 export type InterviewReport = {
   overallScore: number; // 0-100, computed in code as the average of the 7 sub-scores below — never requested from the model directly
   subScores: {
@@ -195,7 +212,7 @@ type RawReport = Omit<InterviewReport, "overallScore">;
 /** Called once, when the user ends the interview. Scores the full transcript. */
 export async function generateReport(config: InterviewConfig, turns: TranscriptTurn[]): Promise<InterviewReport> {
   const transcriptText = turns
-    .map((t) => `Q${t.turnIndex}: ${t.questionText}\nA: ${t.answerText ?? "(no answer given)"}`)
+    .map((t) => `Q${t.turnIndex + 1}: ${t.questionText}\nA: ${t.answerText ?? "(no answer given)"}`)
     .join("\n\n");
 
   // For a company-referred interview the JD is what "roleFit" is measured

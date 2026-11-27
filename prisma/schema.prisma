@@ -945,7 +945,7 @@ model InterviewSession {
   // the same attribution-survives-deletion reasoning as
   // Opportunity.postedByAdminName.
   companyName     String?
-  targetQuestions Int      @default(6) // planned number of top-level questions; follow-ups don't count against this
+  targetQuestions Int      @default(6) // exact number of questions in the interview; follow-ups count toward this
   // Groq Orpheus TTS voice ID (see VOICES in src/lib/tts-voices.ts) used to
   // read every question in this session aloud — chosen once at creation so
   // a single interview doesn't switch voices mid-conversation. Plain
@@ -957,13 +957,14 @@ model InterviewSession {
   // Groq's side never breaks the interview.
   voice String @default("diana")
 
-  // "IN_PROGRESS" | "COMPLETED" | "ABANDONED" — plain string, not an enum,
+  // "IN_PROGRESS" | "COMPLETED" | "ABANDONED" | "DELETED" — plain string, not an enum,
   // deliberately mirroring Opportunity.status: this set is likely to grow
   // (e.g. a future "FAILED" for an unrecoverable transcription error).
   status String @default("IN_PROGRESS")
 
   startedAt   DateTime  @default(now())
   completedAt DateTime?
+  deletedAt   DateTime?
 
   // --- Session-level recording (realtime interviews only) ---
   // The turn-based path records one clip per answer onto InterviewTurn,

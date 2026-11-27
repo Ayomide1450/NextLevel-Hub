@@ -28,7 +28,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const application = await prisma.application.findUnique({
     where: { id },
     include: {
-      opportunity: { select: { title: true, organization: true, submittedBy: true } },
+      opportunity: { select: { title: true, organization: true, submittedBy: true, description: true } },
       user: { select: { name: true, email: true } },
       screeningSessions: { where: { status: "IN_PROGRESS" }, select: { id: true } },
     },
@@ -51,12 +51,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   }
 
   const config = {
-    type: "HR" as const,
+    type: "CUSTOM_FROM_JD" as const,
     role: application.opportunity.title.slice(0, 200),
     industry: null,
     experienceLevel: null,
     difficulty: null,
     targetQuestions: 6,
+    jobDescription: application.opportunity.description,
   };
 
   try {
@@ -69,6 +70,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         requestedByRecruiterId: recruiterId,
         type: config.type,
         role: config.role,
+        jobDescription: config.jobDescription,
         targetQuestions: config.targetQuestions,
         turns: { create: { turnIndex: 0, questionText: openingQuestion } },
       },

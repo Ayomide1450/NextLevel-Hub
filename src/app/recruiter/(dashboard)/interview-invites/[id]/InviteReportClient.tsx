@@ -44,6 +44,7 @@ type IntegrityFlag = { kind: string; label: string; questions: number[] };
 
 type Payload = {
   canInviteCandidates: boolean;
+  canResend: boolean;
   invite: {
     id: string;
     candidateName: string;
@@ -165,9 +166,24 @@ export default function InviteReportClient({ inviteId }: { inviteId: string }) {
     );
   }
 
-  const { canInviteCandidates, invite, session, turns, integrity } = data;
+  const { canInviteCandidates, canResend, invite, session, turns, integrity } = data;
   const report = session?.report ?? null;
   const isComplete = session?.status === "COMPLETED";
+
+  if (session?.status === "DELETED") {
+    return (
+      <div className="max-w-3xl">
+        <BackLink />
+        <div className="bg-white border border-line rounded-2xl p-7 text-center">
+          <ShieldAlert size={22} className="text-ink/35 mx-auto mb-3" />
+          <h1 className="font-display text-xl text-ink font-semibold mb-2">Interview withdrawn</h1>
+          <p className="text-sm text-ink/60 leading-relaxed">
+            {invite.candidateName} withdrew this interview. The report, transcript, and recordings were removed.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-3xl">
@@ -223,17 +239,17 @@ export default function InviteReportClient({ inviteId }: { inviteId: string }) {
                   `Invited ${new Date(invite.createdAt).toLocaleDateString()}. The link expires ${new Date(invite.expiresAt).toLocaleDateString()}.`}
                 {invite.status === "STARTED" &&
                   `Started ${invite.startedAt ? new Date(invite.startedAt).toLocaleString() : "recently"}. The report appears here once they finish — answers aren't shown while an interview is still in progress.`}
-                {invite.status === "EXPIRED" && "Create a new invite if you'd still like to interview this candidate."}
+                {invite.status === "EXPIRED" && "Resend this invite to issue a fresh 48-hour link."}
                 {invite.status === "REVOKED" && "Create a new invite if this was a mistake."}
               </p>
             </div>
           </div>
 
-          {!canInviteCandidates && (invite.status === "PENDING" || invite.status === "STARTED") && (
+          {!canInviteCandidates && canResend && (
             <p className="text-xs text-ink/50">View-only access — the workspace owner can resend or revoke this invite.</p>
           )}
 
-          {canInviteCandidates && (invite.status === "PENDING" || invite.status === "STARTED") && (
+          {canInviteCandidates && canResend && (
             <div className="flex items-center gap-3 flex-wrap">
               <button
                 onClick={() => act("resend")}

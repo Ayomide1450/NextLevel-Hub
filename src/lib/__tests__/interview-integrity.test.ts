@@ -139,6 +139,24 @@ describe("summarizeIntegrity — face presence", () => {
   });
 });
 
+describe("summarizeIntegrity — missing video", () => {
+  it("reports a missing recording without implying why it is missing", () => {
+    const result = summarizeIntegrity([
+      turn({ turnIndex: 0, hasVideo: true }),
+      turn({ turnIndex: 1, hasVideo: false }),
+      turn({ turnIndex: 2, hasVideo: false }),
+    ]);
+    const flag = result.flags.find((f) => f.kind === "VIDEO_MISSING")!;
+    expect(flag.label).toBe("No video recording was saved for questions 2 and 3.");
+    expect(flag.questions).toEqual([2, 3]);
+    expect(result.clean).toBe(false);
+  });
+
+  it("does not report missing video when the caller does not supply that signal", () => {
+    expect(summarizeIntegrity([turn()]).flags).toEqual([]);
+  });
+});
+
 describe("summarizeIntegrity — wording", () => {
   it("reads naturally for one, two, and three affected questions", () => {
     const one = summarizeIntegrity([turn({ turnIndex: 0, pasteCount: 1 })]).flags[0].label;

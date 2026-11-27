@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { authorizeInterviewSession } from "@/lib/interview-actor";
+import { deleteInterviewSession } from "@/lib/interview-deletion";
 
 // GET /api/interviews/[id] — full session config + ordered turns. Powers
 // resuming the live interview page and rendering the report page (the
@@ -42,4 +43,15 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   });
 
   return NextResponse.json(session);
+}
+
+export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const access = await authorizeInterviewSession(id, { forDeletion: true });
+  if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status });
+
+  const deleted = await deleteInterviewSession(id);
+  if (!deleted) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+  return NextResponse.json({ deleted: true });
 }

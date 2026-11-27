@@ -15,6 +15,10 @@ import {
   startInterview,
   getNextQuestion,
   generateReport,
+  countAnsweredTurns,
+  findPendingTurn,
+  hasReachedQuestionCap,
+  nextTurnIndexAfter,
   type InterviewConfig,
   type TranscriptTurn,
 } from "@/lib/voice-interview-ai";
@@ -122,6 +126,44 @@ describe("startInterview / getNextQuestion", () => {
     const messages = mockedChatReply.mock.calls[0][0] as { role: string; content: string }[];
     expect(messages).toHaveLength(2); // system + the unanswered question, no trailing user turn
   });
+
+  it("tells the model follow-ups count toward the exact question cap", async () => {
+    mockedChatReply.mockResolvedValue("Q");
+    await startInterview({ ...baseConfig, targetQuestions: 4 });
+
+    const prompt = mockedChatReply.mock.calls[0][0][0].content as string;
+    expect(prompt).toContain("EXACTLY 4 questions in total");
+    expect(prompt).toContain("that follow-up counts toward the 4-question");
+    expect(prompt).not.toContain("not counting follow-ups");
+  });
+});
+
+describe("interview flow helpers", () => {
+  const turns: TranscriptTurn[] = [
+    { turnIndex: 0, questionText: "Q1", answerText: "A1" },
+    { turnIndex: 1, questionText: "Q2", answerText: "  " },
+    { turnIndex: 2, questionText: "Q3", answerText: null },
+  ];
+
+  it("counts only answered turns", () => {
+    expect(countAnsweredTurns(turns)).toBe(2);
+  });
+
+  it("stops at the configured question cap", () => {
+    expect(hasReachedQuestionCap(turns, 4)).toBe(false);
+    expect(hasReachedQuestionCap(turns, 1)).toBe(true);
+    expect(hasReachedQuestionCap(turns, 0)).toBe(true);
+  });
+
+  it("finds an already-created pending turn before generating another", () => {
+    expect(findPendingTurn(turns, 0)).toMatchObject({ turnIndex: 2, questionText: "Q3" });
+    expect(findPendingTurn(turns, 2)).toBeUndefined();
+  });
+
+  it("creates the next turn after the highest existing index", () => {
+    expect(nextTurnIndexAfter(turns)).toBe(3);
+    expect(nextTurnIndexAfter([])).toBe(0);
+  });
 });
 
 describe("generateReport", () => {
@@ -154,6 +196,16 @@ describe("generateReport", () => {
     const expectedAverage = Math.round(values.reduce((a, b) => a + b, 0) / values.length);
     expect(report.overallScore).toBe(expectedAverage);
     expect(report.subScores).toEqual(rawReport.subScores);
+  });
+
+  it("numbers transcript questions from 1", async () => {
+    mockedJson.mockResolvedValue(rawReport);
+
+    await generateReport(baseConfig, [{ turnIndex: 0, questionText: "First question", answerText: "A1" }]);
+
+    const transcript = mockedJson.mock.calls[0][0][1].content as string;
+    expect(transcript).toContain("Q1: First question");
+    expect(transcript).not.toContain("Q0:");
   });
 
   it("handles a rounding edge case (average lands on x.5)", async () => {

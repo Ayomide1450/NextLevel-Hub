@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect } from "react";
 import Image from "next/image";
-import { Building2, CheckCircle2, ShieldAlert } from "lucide-react";
+import { Building2, CheckCircle2, ShieldAlert, Trash2 } from "lucide-react";
 import VoiceInterviewPanel from "@/components/interview/VoiceInterviewPanel";
 import InterviewDeviceCheck from "@/components/interview/InterviewDeviceCheck";
 
@@ -23,6 +23,9 @@ export default function LiveInterviewClient({ sessionId }: { sessionId: string }
   // application they haven't heard back on yet would be both unkind and
   // misleading about who decides.
   const [finished, setFinished] = useState(false);
+  const [withdrawn, setWithdrawn] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   // NOTE: both conversational paths are deliberately NOT wired in right now.
   //
   //  - Gemini Live: ephemeral tokens mint fine on this project (HTTP 200) but
@@ -67,6 +70,24 @@ export default function LiveInterviewClient({ sessionId }: { sessionId: string }
       .catch((err) => setError(err instanceof Error ? err.message : "Something went wrong."));
   }, [sessionId]);
 
+  async function deleteInterview() {
+    if (deleting) return;
+    if (!window.confirm("Withdraw your responses? Your answers and recordings will be permanently removed from this interview.")) return;
+
+    setDeleting(true);
+    setDeleteError("");
+    try {
+      const res = await fetch(`/api/interviews/${sessionId}`, { method: "DELETE" });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error || "Couldn't withdraw your responses.");
+      setWithdrawn(true);
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : "Something went wrong.");
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   const companyName = session?.invite?.companyName ?? "the company";
 
   return (
@@ -86,9 +107,23 @@ export default function LiveInterviewClient({ sessionId }: { sessionId: string }
           </div>
         )}
 
+        {deleteError && (
+          <div className="bg-white border border-coral/30 rounded-2xl p-6 mb-6 text-sm text-coral">{deleteError}</div>
+        )}
+
         {!session && !error && <p className="text-sm text-ink/40">Loading your interview...</p>}
 
-        {finished && (
+        {finished && withdrawn && (
+          <div className="bg-white border border-line rounded-2xl p-7 text-center">
+            <CheckCircle2 size={24} className="text-sage mx-auto mb-3" />
+            <h1 className="font-display text-2xl text-ink font-semibold mb-2">Responses withdrawn</h1>
+            <p className="text-sm text-ink/70 leading-relaxed">
+              Your answers and recordings were removed. {companyName} will see that you withdrew this interview.
+            </p>
+          </div>
+        )}
+
+        {finished && !withdrawn && (
           <div className="bg-white border border-line rounded-2xl p-7 text-center">
             <CheckCircle2 size={24} className="text-sage mx-auto mb-3" />
             <h1 className="font-display text-2xl text-ink font-semibold mb-2">Interview complete — thank you</h1>
@@ -96,6 +131,14 @@ export default function LiveInterviewClient({ sessionId }: { sessionId: string }
               Your responses have been submitted to {companyName} for review. They will contact you directly regarding
               next steps. You may now close this page.
             </p>
+            <button
+              type="button"
+              onClick={deleteInterview}
+              disabled={deleting}
+              className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-ink/50 hover:text-coral disabled:opacity-50"
+            >
+              <Trash2 size={14} /> {deleting ? "Withdrawing..." : "Withdraw my responses"}
+            </button>
           </div>
         )}
 

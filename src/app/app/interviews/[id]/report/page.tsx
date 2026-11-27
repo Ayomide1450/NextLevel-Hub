@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect, useId } from "react";
-import { useParams } from "next/navigation";
-import { ChevronDown, Trophy, TrendingDown, Lightbulb, BookOpen, Briefcase } from "lucide-react";
+import { useParams, useRouter } from "next/navigation";
+import { ChevronDown, Trophy, TrendingDown, Lightbulb, BookOpen, Briefcase, Trash2 } from "lucide-react";
 import { useNonce } from "@/components/NonceProvider";
 
 type SubScores = {
@@ -57,9 +57,12 @@ function barTone(score: number) {
 
 export default function InterviewReportPage() {
   const params = useParams<{ id: string }>();
+  const router = useRouter();
   const [session, setSession] = useState<Session | null>(null);
   const [error, setError] = useState("");
   const [showTranscript, setShowTranscript] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const nonce = useNonce();
   // Same nonce'd-<style> pattern as ApplicantRow's ScreeningReportCard —
   // see that file's comment.
@@ -75,6 +78,23 @@ export default function InterviewReportPage() {
       .then(setSession)
       .catch((err) => setError(err instanceof Error ? err.message : "Something went wrong."));
   }, [params.id]);
+
+  async function deleteInterview() {
+    if (deleting) return;
+    if (!window.confirm("Delete this interview? Its report, transcript, and recordings will be permanently removed.")) return;
+
+    setDeleting(true);
+    setDeleteError("");
+    try {
+      const res = await fetch(`/api/interviews/${params.id}`, { method: "DELETE" });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error || "Couldn't delete this interview.");
+      router.push("/app/interviews");
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : "Something went wrong.");
+      setDeleting(false);
+    }
+  }
 
   if (error) {
     return <div className="text-coral text-sm bg-coral/10 border border-coral/30 rounded-xl px-4 py-3 max-w-2xl">{error}</div>;
@@ -95,7 +115,21 @@ export default function InterviewReportPage() {
         {session.role ? `${session.role} — ` : ""}
         {session.type.replace(/_/g, " ")}
       </p>
-      <h2 className="font-display text-2xl text-ink font-semibold mb-6">Interview report</h2>
+      <div className="flex items-start justify-between gap-4 mb-6">
+        <h2 className="font-display text-2xl text-ink font-semibold">Interview report</h2>
+        <button
+          type="button"
+          onClick={deleteInterview}
+          disabled={deleting}
+          className="flex items-center gap-1.5 text-sm font-semibold text-ink/50 hover:text-coral disabled:opacity-50"
+        >
+          <Trash2 size={15} /> {deleting ? "Deleting..." : "Delete interview"}
+        </button>
+      </div>
+
+      {deleteError && (
+        <div className="text-coral text-sm bg-coral/10 border border-coral/30 rounded-xl px-4 py-3 mb-5">{deleteError}</div>
+      )}
 
       {session.application && (
         <div className="flex items-start gap-3 bg-gold/10 border border-gold/25 rounded-xl px-4 py-3.5 mb-5">

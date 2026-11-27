@@ -81,12 +81,22 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
             noFaceMs: t.noFaceMs,
             multiFaceMs: t.multiFaceMs,
             faceMonitoringSupported: t.faceMonitoringSupported,
+            hasVideo: Boolean(t.videoPath),
           }))
         )
       : null;
 
+  const displayStatus =
+    invite.status === "COMPLETED" || invite.status === "REVOKED"
+      ? invite.status
+      : isInviteUsable(invite)
+        ? invite.status
+        : "EXPIRED";
+  const canResend = invite.status !== "COMPLETED" && invite.status !== "REVOKED";
+
   return NextResponse.json({
     canInviteCandidates,
+    canResend,
     invite: {
       id: invite.id,
       candidateName: invite.candidateName,
@@ -102,7 +112,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       emailSentAt: invite.emailSentAt,
       startedAt: invite.startedAt,
       expiresAt: invite.expiresAt,
-      status: isInviteUsable(invite) ? invite.status : invite.status === "COMPLETED" ? "COMPLETED" : "EXPIRED",
+      status: displayStatus,
       // Never the token or codeHash: possession of those is what lets
       // someone SIT this interview, and the recruiter must not be able to
       // sit their own candidate's.
@@ -194,7 +204,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const interviewUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? "https://www.nextlevelhub.xyz"}/interview/invite/${invite.token}?c=${code}`;
 
   try {
-    await sendCompanyInterviewInviteEmail(
+    const emailed = await sendCompanyInterviewInviteEmail(
       invite.candidateEmail,
       invite.candidateName,
       invite.companyName,
@@ -203,12 +213,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       code,
       expiresAt.toLocaleString("en-GB", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })
     );
+    if (!emailed.success) throw new Error("Email provider reported a failed send");
   } catch (err) {
     logError("api/recruiter/interview-invites resend", err);
-    // The stored code is only rotated AFTER the email goes out. Rotating
-    // first would invalidate the code from the original email on a failed
-    // resend, leaving the candidate holding a code that no longer works
-    // and no new email explaining why.
     return NextResponse.json({ error: "Couldn't send that email — try again in a moment." }, { status: 502 });
   }
 

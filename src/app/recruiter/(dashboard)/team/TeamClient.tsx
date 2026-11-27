@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { Users, Mail, Loader2, ShieldAlert, CheckCircle2, Clock } from "lucide-react";
+import { Users, Mail, Loader2, ShieldAlert, CheckCircle2, Clock, Trash2 } from "lucide-react";
 
 type Member = {
   id: string;
@@ -43,6 +43,7 @@ export default function TeamClient() {
   const [accessLevel, setAccessLevel] = useState("FULL");
   const [submitting, setSubmitting] = useState(false);
   const [updatingMemberId, setUpdatingMemberId] = useState("");
+  const [removingMemberId, setRemovingMemberId] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -85,7 +86,7 @@ export default function TeamClient() {
   }
 
   async function updateAccess(memberId: string, nextAccessLevel: string) {
-    if (updatingMemberId) return;
+    if (updatingMemberId || removingMemberId) return;
     setUpdatingMemberId(memberId);
     setError("");
     setNotice("");
@@ -104,6 +105,27 @@ export default function TeamClient() {
       setError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
       setUpdatingMemberId("");
+    }
+  }
+
+  async function removeMember(memberId: string, label: string) {
+    if (updatingMemberId || removingMemberId) return;
+    if (!window.confirm(`Remove ${label} from this workspace? They will lose access immediately.`)) return;
+
+    setRemovingMemberId(memberId);
+    setError("");
+    setNotice("");
+
+    try {
+      const res = await fetch(`/api/recruiter/team/${memberId}`, { method: "DELETE" });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error || "Couldn't remove them.");
+      setNotice(`${label} removed from the team.`);
+      load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong.");
+    } finally {
+      setRemovingMemberId("");
     }
   }
 
@@ -213,16 +235,28 @@ export default function TeamClient() {
                 <p className="text-xs text-ink/50 truncate">{m.name ? m.email : "Invited colleague"}</p>
               </div>
               {data.canManageTeam ? (
-                <select
-                  aria-label={`Access for ${m.name || m.email}`}
-                  value={accessValue(m.accessLevel)}
-                  onChange={(e) => updateAccess(m.id, e.target.value)}
-                  disabled={updatingMemberId === m.id}
-                  className="border border-line-2 rounded-lg px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:border-gold disabled:opacity-50"
-                >
-                  <option value="FULL">Full access</option>
-                  <option value="VIEWER">View only</option>
-                </select>
+                <div className="flex items-center gap-2 shrink-0">
+                  <select
+                    aria-label={`Access for ${m.name || m.email}`}
+                    value={accessValue(m.accessLevel)}
+                    onChange={(e) => updateAccess(m.id, e.target.value)}
+                    disabled={updatingMemberId === m.id || removingMemberId === m.id}
+                    className="border border-line-2 rounded-lg px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:border-gold disabled:opacity-50"
+                  >
+                    <option value="FULL">Full access</option>
+                    <option value="VIEWER">View only</option>
+                  </select>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${m.name || m.email}`}
+                    title="Remove from team"
+                    onClick={() => removeMember(m.id, m.name || m.email)}
+                    disabled={updatingMemberId === m.id || removingMemberId === m.id}
+                    className="text-ink/45 hover:text-coral disabled:opacity-50"
+                  >
+                    {removingMemberId === m.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+                  </button>
+                </div>
               ) : (
                 <span className="text-xs text-ink/50 shrink-0">{ACCESS_LABELS[m.accessLevel] ?? m.accessLevel}</span>
               )}

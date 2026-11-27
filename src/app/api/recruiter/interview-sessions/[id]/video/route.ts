@@ -33,7 +33,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     },
   });
 
-  if (!session?.application || !session.requestedByRecruiterId) {
+  if (!session?.application || !session.requestedByRecruiterId || session.status === "DELETED") {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
