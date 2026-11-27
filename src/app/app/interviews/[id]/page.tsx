@@ -60,7 +60,7 @@ export default function LiveInterviewPage() {
           <p className="text-sm text-ink/80">
             This is a real screening interview <strong className="text-ink">{session.application.opportunity.organization}</strong> requested
             for your <strong className="text-ink">&quot;{session.application.opportunity.title}&quot;</strong> application — not practice.
-            Your answers and this report will be shared with them.
+            Your camera and microphone are recorded so they can review the interview, and your answers and report will be shared with them.
           </p>
         </div>
       )}
@@ -70,6 +70,7 @@ export default function LiveInterviewPage() {
         sessionId={session.id}
         initialTurnIndex={currentTurn.turnIndex}
         initialQuestion={currentTurn.questionText}
+        recordVideo={Boolean(session.application)}
         onCompleted={() => router.push(`/app/interviews/${session.id}/report`)}
       />
     </div>

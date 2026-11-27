@@ -1108,9 +1108,10 @@ model RecruiterTeamMember {
   id                String   @id @default(cuid())
   ownerRecruiterId  String   // User.id of the verified recruiter who owns the workspace
   memberUserId      String   // User.id of the colleague they invited
-  // "MEMBER" (can invite candidates and read reports) | "VIEWER" (read
-  // reports only). Plain string, not an enum, matching this app's
-  // convention for sets that are likely to grow.
+  // "FULL" (invite candidates and read reports) | "VIEWER" (read reports
+  // only). "MEMBER" is the legacy spelling of FULL and is normalized on read.
+  // Plain string, not an enum, matching this app's convention for sets that
+  // are likely to grow.
   accessLevel       String   @default("MEMBER")
   createdAt         DateTime @default(now())
 

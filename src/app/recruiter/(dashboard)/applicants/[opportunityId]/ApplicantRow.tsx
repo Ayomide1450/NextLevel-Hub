@@ -13,6 +13,7 @@ import { pipelineStatusLabel } from "./pipeline";
 import { titleCase } from "@/lib/format-enum";
 import type { InterviewReport } from "@/lib/voice-interview-ai";
 import { useNonce } from "@/components/NonceProvider";
+import ScreeningInterviewVideo from "./ScreeningInterviewVideo";
 
 const STATUSES = ["APPLIED", "UNDER_REVIEW", "SHORTLISTED", "SCREENING", "ASSESSMENT", "INTERVIEW", "FINAL_INTERVIEW", "REFERENCE_CHECK", "OFFER", "ACCEPTED", "REJECTED"];
 const NOTIFIABLE = ["INTERVIEW", "FINAL_INTERVIEW", "OFFER", "REJECTED"];
@@ -306,6 +307,7 @@ export default function ApplicantRow({
             ) : (
               <span className="text-[11px] text-ink/40">AI screening interview ended without enough answers to score.</span>
             )}
+            {screening && screening.status !== "IN_PROGRESS" && <ScreeningInterviewVideo sessionId={screening.id} />}
           </div>
 
           {skillMatch && skillMatch.totalSkills > 0 && (

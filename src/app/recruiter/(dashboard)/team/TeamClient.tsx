@@ -21,21 +21,28 @@ type PendingInvite = {
 type Payload = {
   companyName: string;
   canManageTeam: boolean;
+  canInviteCandidates: boolean;
   members: Member[];
   invites: PendingInvite[];
 };
 
 const ACCESS_LABELS: Record<string, string> = {
-  MEMBER: "Can invite candidates",
+  FULL: "Full access — invite candidates and view results",
+  MEMBER: "Full access (legacy)",
   VIEWER: "Can view results only",
 };
+
+function accessValue(level: string): "FULL" | "VIEWER" {
+  return level === "VIEWER" ? "VIEWER" : "FULL";
+}
 
 export default function TeamClient() {
   const [data, setData] = useState<Payload | null>(null);
   const [loadError, setLoadError] = useState("");
   const [email, setEmail] = useState("");
-  const [accessLevel, setAccessLevel] = useState("MEMBER");
+  const [accessLevel, setAccessLevel] = useState("FULL");
   const [submitting, setSubmitting] = useState(false);
+  const [updatingMemberId, setUpdatingMemberId] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -77,6 +84,29 @@ export default function TeamClient() {
     }
   }
 
+  async function updateAccess(memberId: string, nextAccessLevel: string) {
+    if (updatingMemberId) return;
+    setUpdatingMemberId(memberId);
+    setError("");
+    setNotice("");
+
+    try {
+      const res = await fetch(`/api/recruiter/team/${memberId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accessLevel: nextAccessLevel }),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error || "Couldn't change their access.");
+      setNotice(nextAccessLevel === "FULL" ? "Full access enabled." : "Access changed to view-only.");
+      load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong.");
+    } finally {
+      setUpdatingMemberId("");
+    }
+  }
+
   if (loadError) {
     return (
       <div className="max-w-3xl">
@@ -94,7 +124,8 @@ export default function TeamClient() {
       <h1 className="font-display text-2xl text-ink font-semibold mb-1">Team</h1>
       <p className="text-ink/65 text-sm mb-6 max-w-xl">
         Give colleagues access to {data?.companyName ?? "your"} candidate interview results — scores, transcripts,
-        recordings and integrity notes. They won&apos;t need to verify the company again.
+        recordings and integrity notes. Full access also lets them invite candidates. They won&apos;t need to verify
+        the company again.
       </p>
 
       {notice && (
@@ -133,7 +164,7 @@ export default function TeamClient() {
                 onChange={(e) => setAccessLevel(e.target.value)}
                 className="w-full border border-line-2 rounded-lg px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:border-gold"
               >
-                <option value="MEMBER">Can invite candidates</option>
+                <option value="FULL">Full access — invite candidates and view results</option>
                 <option value="VIEWER">Can view results only</option>
               </select>
             </div>
@@ -179,11 +210,22 @@ export default function TeamClient() {
             <div key={m.id} className="px-5 py-4 flex items-center gap-3">
               <div className="min-w-0 flex-1">
                 <p className="text-sm text-ink truncate">{m.name || m.email}</p>
-                <p className="text-xs text-ink/50 truncate">
-                  {m.name ? `${m.email} · ` : ""}
-                  {ACCESS_LABELS[m.accessLevel] ?? m.accessLevel}
-                </p>
+                <p className="text-xs text-ink/50 truncate">{m.name ? m.email : "Invited colleague"}</p>
               </div>
+              {data.canManageTeam ? (
+                <select
+                  aria-label={`Access for ${m.name || m.email}`}
+                  value={accessValue(m.accessLevel)}
+                  onChange={(e) => updateAccess(m.id, e.target.value)}
+                  disabled={updatingMemberId === m.id}
+                  className="border border-line-2 rounded-lg px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:border-gold disabled:opacity-50"
+                >
+                  <option value="FULL">Full access</option>
+                  <option value="VIEWER">View only</option>
+                </select>
+              ) : (
+                <span className="text-xs text-ink/50 shrink-0">{ACCESS_LABELS[m.accessLevel] ?? m.accessLevel}</span>
+              )}
             </div>
           ))}
 
@@ -193,7 +235,7 @@ export default function TeamClient() {
               <div className="min-w-0 flex-1">
                 <p className="text-sm text-ink/70 truncate">{i.email}</p>
                 <p className="text-xs text-ink/45">
-                  Invitation pending · {ACCESS_LABELS[i.accessLevel] ?? i.accessLevel}
+                  Invitation pending · {ACCESS_LABELS[accessValue(i.accessLevel)] ?? i.accessLevel}
                 </p>
               </div>
             </div>

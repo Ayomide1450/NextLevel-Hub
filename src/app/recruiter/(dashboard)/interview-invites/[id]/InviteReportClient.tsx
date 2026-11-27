@@ -43,6 +43,7 @@ type Turn = {
 type IntegrityFlag = { kind: string; label: string; questions: number[] };
 
 type Payload = {
+  canInviteCandidates: boolean;
   invite: {
     id: string;
     candidateName: string;
@@ -164,7 +165,7 @@ export default function InviteReportClient({ inviteId }: { inviteId: string }) {
     );
   }
 
-  const { invite, session, turns, integrity } = data;
+  const { canInviteCandidates, invite, session, turns, integrity } = data;
   const report = session?.report ?? null;
   const isComplete = session?.status === "COMPLETED";
 
@@ -228,7 +229,11 @@ export default function InviteReportClient({ inviteId }: { inviteId: string }) {
             </div>
           </div>
 
-          {(invite.status === "PENDING" || invite.status === "STARTED") && (
+          {!canInviteCandidates && (invite.status === "PENDING" || invite.status === "STARTED") && (
+            <p className="text-xs text-ink/50">View-only access — the workspace owner can resend or revoke this invite.</p>
+          )}
+
+          {canInviteCandidates && (invite.status === "PENDING" || invite.status === "STARTED") && (
             <div className="flex items-center gap-3 flex-wrap">
               <button
                 onClick={() => act("resend")}

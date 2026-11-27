@@ -18,6 +18,28 @@ import { prisma } from "@/lib/prisma";
 
 const INVITE_TTL_MS = 14 * 24 * 60 * 60 * 1000; // 14 days — a colleague invite isn't urgent the way a candidate's 48h one is
 
+export const TEAM_ACCESS_FULL = "FULL";
+export const TEAM_ACCESS_VIEWER = "VIEWER";
+const LEGACY_TEAM_ACCESS_MEMBER = "MEMBER";
+
+export const TEAM_ACCESS_LEVELS = [TEAM_ACCESS_FULL, TEAM_ACCESS_VIEWER, LEGACY_TEAM_ACCESS_MEMBER] as const;
+export type TeamAccessLevel = (typeof TEAM_ACCESS_LEVELS)[number];
+export type EffectiveTeamAccessLevel = Exclude<TeamAccessLevel, typeof LEGACY_TEAM_ACCESS_MEMBER>;
+
+export function isTeamAccessLevel(value: unknown): value is TeamAccessLevel {
+  return typeof value === "string" && TEAM_ACCESS_LEVELS.includes(value as TeamAccessLevel);
+}
+
+export function normalizeTeamAccessLevel(value: unknown): EffectiveTeamAccessLevel | null {
+  if (value === TEAM_ACCESS_VIEWER) return TEAM_ACCESS_VIEWER;
+  if (value === TEAM_ACCESS_FULL || value === LEGACY_TEAM_ACCESS_MEMBER) return TEAM_ACCESS_FULL;
+  return null;
+}
+
+export function hasFullTeamAccess(value: string | null | undefined): boolean {
+  return value === TEAM_ACCESS_FULL || value === LEGACY_TEAM_ACCESS_MEMBER;
+}
+
 export function generateTeamInviteToken(): string {
   return crypto.randomBytes(32).toString("hex");
 }
@@ -41,7 +63,7 @@ export type TeamContext = {
   visibleRecruiterIds: string[];
   /** The workspace owner: the caller if they own one, else whoever invited them. */
   ownerRecruiterId: string;
-  /** False for a VIEWER, who may read reports but not spend the company's invites. */
+  /** False for a VIEWER, who may read reports but not invite candidates. */
   canInviteCandidates: boolean;
   /** Only a workspace owner may add or remove colleagues. */
   canManageTeam: boolean;
@@ -82,7 +104,7 @@ export async function getTeamContext(userId: string): Promise<TeamContext> {
   return {
     visibleRecruiterIds: [...ids],
     ownerRecruiterId: isOwner ? userId : membership.ownerRecruiterId,
-    canInviteCandidates: isOwner || membership.accessLevel !== "VIEWER",
+    canInviteCandidates: isOwner || hasFullTeamAccess(membership?.accessLevel),
     canManageTeam: isOwner,
   };
 }
