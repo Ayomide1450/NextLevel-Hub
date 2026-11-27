@@ -70,6 +70,60 @@ The Round 46 action item below (open `dev` → `main`) is **still open and still
 now 4 commits ahead. Nothing in this round has been seen working in a browser yet; that needs the merge,
 a deploy, and one live interview.
 
+## Round 47: realtime is a DEAD END on this account; production restored to the working interview
+
+**Real candidates interview tomorrow (2026-11-28). Production serves the turn-based panel. Do not
+re-wire a conversational room without testing it on a real device first.**
+
+### Gemini Live cannot work here — do not retry it blind
+
+Reproduced against the live API, not inferred:
+
+| Attempt | Result |
+|---|---|
+| Raw API key on the socket | **`setupComplete`** — model, setup, free tier all fine |
+| Ephemeral token (v1beta) | `1008 Permission denied on the service` |
+| Ephemeral token (v1alpha) | same |
+| Token as full `auth_tokens/<hex>` vs bare hex | same |
+
+Tokens **mint** fine (HTTP 200) and are **rejected at the websocket**. This account may not use
+ephemeral tokens, whatever the docs imply.
+
+**Round 46's token fix made it worse.** Once minting succeeded the route returned `realtime: true`, so
+the client stopped falling back and instead opened a socket that is always refused — no resumption
+handle, straight to "The connection to the interviewer dropped and couldn't be restored." Every
+candidate dead-ended. That is the regression this round reverted.
+
+Remaining options, both currently unacceptable: the API key in the browser (hands every candidate our
+Gemini credentials) or a server-side relay (cannot outlive a 300s Vercel function). If realtime is
+revisited, the question to answer FIRST is why ephemeral tokens are refused — a tier entitlement is the
+likeliest explanation, and nothing else is worth building until that is known.
+
+### Groq TTS was silently 400ing
+
+`canopylabs/orpheus-v1-english` now requires terms acceptance:
+`400 model_terms_required`. Every question was unspoken, and the browser fallback also failed, so
+candidates got a silent interview. **User accepted the terms in the Groq console — no code change.**
+Worth remembering as a class of failure: Groq has now broken this feature twice via model lifecycle
+(playai-tts deprecation, then this terms gate).
+
+### SpeechInterviewRoom was written and then deleted
+
+Browser `SpeechRecognition` + Groq + `speechSynthesis` — rung 2 of AI-INTERVIEW-V2-PLAN.md. It had
+never run on a real device, is Chromium-only, had unvalidated silence detection, and had 4 lint errors
+(forward references). Deleted rather than shipped in front of real candidates unrehearsed. The design
+is still described in the plan; rebuild it properly WITH a device test when there is time.
+
+### State
+
+- `main` has everything; production = device check → turn-based panel.
+- Phase 2 (resume-aware questions) **dropped by the user** — do not build it.
+- Phase 3 (proctoring credibility) still open and untouched.
+- Crawler/RSS work still uncommitted (~35 files), still not mine, still worth its own branch.
+- Unverified: whether `GEMINI_API_KEY` / `GROQ_API_KEY` are set in **Vercel production** — all testing
+  this session was against local `.env`.
+- Still never done: a full real-device run of the interview end to end.
+
 ## Round 46: realtime was silently never running — found and fixed; added the pre-flight device check
 
 **START HERE NEXT SESSION.** State at the end of this round:
