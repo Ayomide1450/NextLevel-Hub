@@ -31,7 +31,7 @@ export async function GET() {
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const sessions = await prisma.interviewSession.findMany({
-    where: { userId },
+    where: { userId, status: { not: "DELETED" } },
     orderBy: { startedAt: "desc" },
     select: {
       id: true, type: true, role: true, status: true, overallScore: true, startedAt: true, completedAt: true,

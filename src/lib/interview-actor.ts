@@ -73,9 +73,13 @@ async function resolveCandidateActor(): Promise<InterviewActor | null> {
  * guessable-adjacent enough that confirming "this id exists but isn't
  * yours" is a free existence oracle for no benefit.
  */
-export async function authorizeInterviewSession(sessionId: string): Promise<InterviewAccess> {
+export async function authorizeInterviewSession(
+  sessionId: string,
+  options: { forDeletion?: boolean } = {}
+): Promise<InterviewAccess> {
   const session = await prisma.interviewSession.findUnique({ where: { id: sessionId } });
   if (!session) return { ok: false, status: 404, error: "Not found" };
+  if (session.status === "DELETED") return { ok: false, status: 404, error: "Not found" };
 
   // A company-referred interview: the candidate cookie is the only thing
   // that can open it, regardless of who else might be signed in here.
@@ -94,7 +98,8 @@ export async function authorizeInterviewSession(sessionId: string): Promise<Inte
     if (!invite || invite.sessionId !== session.id) {
       return { ok: false, status: 404, error: "Not found" };
     }
-    if (!isInviteUsable(invite)) {
+    const canUseInvite = isInviteUsable(invite) || (options.forDeletion === true && invite.status === "COMPLETED");
+    if (!canUseInvite) {
       return { ok: false, status: 403, error: "This interview link has expired." };
     }
 

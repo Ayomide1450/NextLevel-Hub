@@ -58,10 +58,13 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
       answeredTurns.map((t) => ({ turnIndex: t.turnIndex, questionText: t.questionText, answerText: t.answerText }))
     );
 
-    const updated = await prisma.interviewSession.update({
-      where: { id },
+    const claimed = await prisma.interviewSession.updateMany({
+      where: { id, status: "IN_PROGRESS" },
       data: { status: "COMPLETED", completedAt: new Date(), report: report as object, overallScore: report.overallScore },
     });
+    if (claimed.count === 0) {
+      return NextResponse.json({ error: "This interview has already ended." }, { status: 400 });
+    }
 
     // Closes the loop on a recruiter-requested screening — without this the
     // recruiter who requested it has no signal it's done short of manually
@@ -105,7 +108,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
       ).catch(() => {});
     }
 
-    return NextResponse.json(updated);
+    return NextResponse.json({ status: "COMPLETED", overallScore: report.overallScore });
   } catch (err) {
     console.error("Voice interview report generation error:", err);
     logError("api/interviews/complete", err);

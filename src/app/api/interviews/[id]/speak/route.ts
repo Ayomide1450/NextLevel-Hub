@@ -22,11 +22,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status });
   const { session, actor } = access;
 
-  // Reuses the same bucket as transcribe/next — one question asked, spoken,
-  // answered, and advanced is a handful of calls per turn, so sharing the
-  // budget (30 per 10 min) is generous enough without a second counter to
-  // maintain.
-  const { allowed } = await checkRateLimit(`interview-turn:${actorRateLimitKey(actor)}`, 30, 10 * 60 * 1000);
+  // Separate from the transcribe/next bucket so replaying a question or a
+  // transient client retry can't consume the interview's turn budget and
+  // silently push the candidate onto the browser-voice fallback.
+  const { allowed } = await checkRateLimit(`interview-speak:${actorRateLimitKey(actor)}`, 80, 10 * 60 * 1000);
   if (!allowed) return NextResponse.json({ error: "Too many requests too quickly — please slow down." }, { status: 429 });
 
   const body = await request.json().catch(() => ({}));

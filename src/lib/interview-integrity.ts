@@ -22,11 +22,12 @@ export type IntegrityTurnInput = {
   noFaceMs: number;
   multiFaceMs: number;
   faceMonitoringSupported: boolean;
+  hasVideo?: boolean;
 };
 
 export type IntegrityFlag = {
   // Stable key for UI (icon choice, ordering), not shown to the user.
-  kind: "TAB_SWITCH" | "PASTE" | "NO_FACE" | "MULTI_FACE";
+  kind: "TAB_SWITCH" | "PASTE" | "NO_FACE" | "MULTI_FACE" | "VIDEO_MISSING";
   // Observational, past-tense, no inference. Shown verbatim.
   label: string;
   // 1-based question numbers this was observed on, for "during Q3".
@@ -126,6 +127,16 @@ export function summarizeIntegrity(turns: IntegrityTurnInput[]): IntegritySummar
     flags.push({
       kind: "MULTI_FACE",
       label: `More than one face was in frame for up to ${Math.round(worst / 1000)}s at a time — during ${pluralQuestions(questions)}.`,
+      questions,
+    });
+  }
+
+  const missingVideoTurns = turns.filter((t) => t.hasVideo === false);
+  if (missingVideoTurns.length > 0) {
+    const questions = missingVideoTurns.map((t) => t.turnIndex + 1);
+    flags.push({
+      kind: "VIDEO_MISSING",
+      label: `No video recording was saved for ${pluralQuestions(questions)}.`,
       questions,
     });
   }
