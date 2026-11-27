@@ -2,9 +2,20 @@
 import { useState } from "react";
 import Link from "next/link";
 
-export default function ConfirmVerification({ token }: { token: string }) {
+export default function ConfirmVerification({
+  token,
+  email,
+  callbackUrl,
+}: {
+  token: string;
+  email: string;
+  callbackUrl?: string | null;
+}) {
   const [state, setState] = useState<"idle" | "loading" | "done" | "error">("idle");
   const [error, setError] = useState("");
+  const loginParams = new URLSearchParams({ verified: "1", email });
+  if (callbackUrl) loginParams.set("callbackUrl", callbackUrl);
+  const loginHref = `/login?${loginParams.toString()}`;
 
   async function handleConfirm() {
     setState("loading");
@@ -31,7 +42,7 @@ export default function ConfirmVerification({ token }: { token: string }) {
     return (
       <>
         <p className="text-sm text-ink/65 mb-5">You can now log in with your email and password.</p>
-        <Link href="/login" className="bg-gold text-ink font-semibold text-sm px-6 py-2.5 rounded-xl inline-block">
+        <Link href={loginHref} className="bg-gold text-ink font-semibold text-sm px-6 py-2.5 rounded-xl inline-block">
           Go to log in
         </Link>
       </>

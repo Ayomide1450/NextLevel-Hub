@@ -2,6 +2,7 @@ import ClientRedirect from "@/components/ClientRedirect";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import RecruiterShellClient from "@/components/layout/RecruiterShellClient";
+import { resolveVerifiedCompany } from "@/lib/recruiter-team";
 
 // Recruiter shell — gated to Role.RECRUITER only. proxy.ts already blocks
 // this at the edge based on the JWT's role claim, but that can't see whether
@@ -17,7 +18,9 @@ export default async function RecruiterLayout({ children }: { children: React.Re
   });
   if (!user || user.role !== "RECRUITER") return <ClientRedirect to="/app/dashboard" />;
 
-  if (user.profile?.verificationStatus !== "APPROVED") return <ClientRedirect to="/recruiter/verify-company" />;
+  const canAccessWorkspace =
+    user.profile?.verificationStatus === "APPROVED" || (await resolveVerifiedCompany(session.user.id)).ok;
+  if (!canAccessWorkspace) return <ClientRedirect to="/recruiter/verify-company" />;
 
   return <RecruiterShellClient>{children}</RecruiterShellClient>;
 }

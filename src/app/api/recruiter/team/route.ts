@@ -4,6 +4,7 @@ import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { sendRecruiterTeamInviteEmail } from "@/lib/email";
 import { logError } from "@/lib/error-log";
+import { normalizeEmailForDuplicateCheck } from "@/lib/validate-email";
 import {
   generateTeamInviteToken,
   getTeamContext,
@@ -109,7 +110,7 @@ export async function POST(request: Request) {
   if (!allowed) return NextResponse.json({ error: "Too many invitations — please slow down." }, { status: 429 });
 
   const body = await request.json().catch(() => ({}));
-  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  const email = normalizeEmailForDuplicateCheck(typeof body.email === "string" ? body.email : "");
   const accessLevel = VALID_ACCESS_LEVELS.includes(body.accessLevel) ? body.accessLevel : "MEMBER";
 
   if (!looksLikeEmail(email)) return NextResponse.json({ error: "A valid email is required." }, { status: 400 });

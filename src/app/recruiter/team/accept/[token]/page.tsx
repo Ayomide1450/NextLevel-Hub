@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { prisma } from "@/lib/prisma";
 import AcceptTeamInviteClient from "./AcceptTeamInviteClient";
 
 export const metadata: Metadata = {
@@ -12,5 +13,9 @@ export const metadata: Metadata = {
 // and then sign in or sign up.
 export default async function AcceptTeamInvitePage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  return <AcceptTeamInviteClient token={token} />;
+  const invite = await prisma.recruiterTeamInvite.findUnique({
+    where: { token },
+    select: { email: true },
+  });
+  return <AcceptTeamInviteClient token={token} invitedEmail={invite?.email ?? null} />;
 }

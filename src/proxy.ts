@@ -283,8 +283,12 @@ export default auth(async (req) => {
   const isAdminRoute = pathname.startsWith("/admin");
   const isAdminLoginRoute = pathname === "/admin/login";
   const isAppRoute = pathname.startsWith("/app");
+  const isRecruiterInviteAcceptRoute = pathname.startsWith("/recruiter/team/accept/");
   const isRecruiterRoute =
-    pathname.startsWith("/recruiter") && pathname !== "/recruiter/signup" && pathname !== "/recruiter/login";
+    pathname.startsWith("/recruiter") &&
+    !isRecruiterInviteAcceptRoute &&
+    pathname !== "/recruiter/signup" &&
+    pathname !== "/recruiter/login";
 
   function withDeviceCookie(response: NextResponse) {
     response.headers.set("Content-Security-Policy", cspHeader);

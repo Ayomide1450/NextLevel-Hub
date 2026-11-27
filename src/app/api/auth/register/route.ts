@@ -19,7 +19,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Too many accounts created recently. Please try again later." }, { status: 429 });
     }
 
-    const { name, email, password, role, turnstileToken, country, careerInterests, company } = await request.json();
+    const { name, email, password, role, turnstileToken, country, careerInterests, company, callbackUrl } = await request.json();
 
     const captchaOk = await verifyTurnstile(turnstileToken, ip);
     if (!captchaOk) {
@@ -37,7 +37,16 @@ export async function POST(request: Request) {
     // granted by payment, never chosen at signup.
     const safeRole = role === "RECRUITER" ? "RECRUITER" : "USER";
 
-    const user = await registerUser({ name, email, password, role: safeRole, country, careerInterests, company });
+    const user = await registerUser({
+      name,
+      email,
+      password,
+      role: safeRole,
+      country,
+      careerInterests,
+      company,
+      verificationCallbackUrl: typeof callbackUrl === "string" ? callbackUrl : null,
+    });
 
     return NextResponse.json(
       { id: user.id, email: user.email, requiresVerification: true },

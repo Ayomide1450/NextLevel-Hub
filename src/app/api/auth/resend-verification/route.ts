@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { sendVerificationEmail } from "@/lib/email";
+import { safeTeamInviteCallbackUrl } from "@/lib/safe-callback-url";
 import { checkRateLimit } from "@/lib/rate-limit";
 
 const APP_URL = process.env.NEXTAUTH_URL || "http://localhost:3000";
@@ -12,7 +13,7 @@ const RATE_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 // Always returns a generic success message, whether or not the email exists
 // or is already verified — avoids leaking which emails have accounts.
 export async function POST(request: Request) {
-  const { email } = await request.json();
+  const { email, callbackUrl } = await request.json();
   if (!email) return NextResponse.json({ error: "Email is required." }, { status: 400 });
 
   // Keyed by email (not IP) — the goal here is protecting one person's inbox
@@ -33,7 +34,9 @@ export async function POST(request: Request) {
     await prisma.verificationToken.create({
       data: { identifier: user.email, token, code, expires: new Date(Date.now() + 24 * 60 * 60 * 1000) },
     });
-    await sendVerificationEmail(user.email, `${APP_URL}/verify-email/${token}`, code);
+    const safeCallbackUrl = safeTeamInviteCallbackUrl(typeof callbackUrl === "string" ? callbackUrl : null);
+    const verifyUrl = `${APP_URL}/verify-email/${token}${safeCallbackUrl ? `?callbackUrl=${encodeURIComponent(safeCallbackUrl)}` : ""}`;
+    await sendVerificationEmail(user.email, verifyUrl, code);
   }
 
   return NextResponse.json({ message: "If that email needs verifying, a new link is on its way." });

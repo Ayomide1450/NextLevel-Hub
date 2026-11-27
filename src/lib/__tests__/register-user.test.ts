@@ -78,6 +78,43 @@ describe("registerUser", () => {
     expect(result).toEqual({ id: "u1", email: "new@example.com" });
   });
 
+  it("keeps a team invite callbackUrl in the verification link", async () => {
+    mockedFindUnique.mockResolvedValue(null);
+    mockedCreate.mockResolvedValue({ id: "u1", email: "new@example.com" });
+    const callbackUrl = `/recruiter/team/accept/${"b".repeat(64)}`;
+
+    await registerUser({
+      name: "New",
+      email: "new@example.com",
+      password: "Str0ng!Pass",
+      verificationCallbackUrl: callbackUrl,
+    });
+
+    expect(sendVerificationEmail).toHaveBeenCalledWith(
+      "new@example.com",
+      expect.stringContaining(`callbackUrl=${encodeURIComponent(callbackUrl)}`),
+      expect.stringMatching(/^\d{6}$/)
+    );
+  });
+
+  it("ignores a verification callbackUrl that is not a team invite accept path", async () => {
+    mockedFindUnique.mockResolvedValue(null);
+    mockedCreate.mockResolvedValue({ id: "u1", email: "new@example.com" });
+
+    await registerUser({
+      name: "New",
+      email: "new@example.com",
+      password: "Str0ng!Pass",
+      verificationCallbackUrl: "/admin/users",
+    });
+
+    expect(sendVerificationEmail).toHaveBeenCalledWith(
+      "new@example.com",
+      expect.not.stringContaining("callbackUrl="),
+      expect.stringMatching(/^\d{6}$/)
+    );
+  });
+
   it("does NOT sign the user in or return a password/hash in the result", async () => {
     mockedFindUnique.mockResolvedValue(null);
     mockedCreate.mockResolvedValue({ id: "u1", email: "new@example.com", passwordHash: "hashed-password" });

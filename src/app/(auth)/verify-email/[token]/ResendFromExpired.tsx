@@ -1,7 +1,13 @@
 "use client";
 import { useState } from "react";
 
-export default function ResendFromExpired({ email }: { email: string }) {
+export default function ResendFromExpired({
+  email,
+  callbackUrl,
+}: {
+  email: string;
+  callbackUrl?: string | null;
+}) {
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
 
@@ -11,7 +17,7 @@ export default function ResendFromExpired({ email }: { email: string }) {
       await fetch("/api/auth/resend-verification", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email, callbackUrl }),
       });
       setSent(true);
     } finally {
