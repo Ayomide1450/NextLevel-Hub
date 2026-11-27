@@ -3,6 +3,73 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 47: realtime died at "connecting" — three CSP violations, all ours
+
+**START HERE NEXT SESSION.** User hit "connecting to interview" + a CSP violation in the console. An
+audit of every CSP-gated resource load found **three** independent blocks, all in this app's own CSP
+(`buildCspHeader` in `src/proxy.ts`), none related to the Round 46 token bug:
+
+1. **`connect-src` never allowed the Gemini Live socket.** The browser opens
+   `wss://generativelanguage.googleapis.com/...BidiGenerateContent` *directly* — by design, since a Live
+   session outlives a 300s Vercel function and there is no relay to proxy it through. That origin was
+   simply never added, so the WebSocket was blocked before it ever opened. This is the same failure mode
+   as the Turnstile and Sentry incidents: the third party's *script* allowed, the network call it then
+   makes not.
+2. **The AudioWorklet was loaded from a `blob:` URL.** `AudioWorklet.addModule()` is gated by
+   **`script-src`**, which does not allow `blob:` — so even with the socket open, the mic would never
+   have streamed. Fixed by shipping the worklet as a static same-origin asset
+   (`public/pcm-capture-worklet.js`) rather than adding `blob:` to `script-src`, which would have been a
+   real weakening for one feature. **Don't move it back inline.**
+3. **`media-src` was never set at all**, so it silently fell back to `default-src 'self'` and blocked two
+   things *outside* the realtime path, both of which degrade quietly instead of erroring — which is
+   exactly why neither was ever reported:
+   - **The turn-based interview's AI voice has never played.** `VoiceInterviewPanel` plays Groq TTS as
+     `new Audio(URL.createObjectURL(blob))`; `blob:` was blocked, and its `onerror` handler falls back to
+     the browser's own robotic `speechSynthesis`. The feature "worked", so nobody noticed the real voice
+     never came out once.
+   - **Recruiters could never play interview recordings.** `InviteReportClient` renders
+     `<video src={signedUrl}>` against the Supabase storage origin — a cross-origin media load. Blocked,
+     the player just sits there.
+   Now `media-src 'self' blob: <supabase origin>`, with the origin derived from
+   `NEXT_PUBLIC_SUPABASE_URL` rather than hardcoded. A camera self-view uses `srcObject`, not a URL, and
+   isn't CSP-gated — which is why the live self-view always worked and masked both of these.
+
+Also audited and confirmed **fine**: QR-code images (`img-src` already allows `https:`), the Daily/Jitsi
+iframe (`frame-src`), and team-chat attachments (opened via `window.open`, which CSP doesn't govern).
+
+### What stops this recurring
+
+`connect-src`'s static origin list moved out of `proxy.ts` into `src/lib/csp-connect-origins.ts` — a
+pure module with no Next/Prisma imports, so it's testable under plain Node, with each origin's reason
+documented beside it. `src/lib/__tests__/csp-connect-origins.test.ts` derives the expected WS origin
+from `REALTIME_WS_URL` itself, so the allowlist and the code that dials it can't drift apart again; it
+also pins Turnstile and rejects malformed/pathed/duplicate entries. The assembled header string is
+byte-identical to before apart from the new origin (`'self'` and the dynamic Sentry origin are still
+added in `proxy.ts`). **Add new connect-src origins to that lib module, not to `proxy.ts`.**
+
+`parseOriginOrNull` (same module) derives the storage origin and returns null rather than throwing on a
+missing/malformed env var — `buildCspHeader` runs on every request in the Edge runtime, so a bad env var
+must cost one blocked media player, never every page on the site. Pinned by test.
+
+Verified: typecheck clean, lint clean on changed files, 464/464 tests pass (51 files), and the assembled
+`media-src`/`connect-src` strings printed and eyeballed under both a set and an unset
+`NEXT_PUBLIC_SUPABASE_URL`. `npm run build` fails locally on `/sitemap.xml` for want of a real
+`DATABASE_URL` — pre-existing env limitation, unrelated; it compiles well past the Edge/middleware stage,
+which is what mattered for the new import.
+
+**Not yet verified in a browser** — the fix is a response-header change, so it needs a real deploy and
+one live interview to confirm the socket actually opens. If it still fails after deploying, the next
+step is the one Round 46 already identified: surface the token route's `reason` instead of guessing.
+
+**Committed and pushed to `dev`** — only the CSP files plus this handoff and the CLAUDE.md paragraph.
+The ~35 pre-existing crawler/RSS/apply-confirmation files from Round 46 are still uncommitted and still
+aren't mine; note that CLAUDE.md's crawler-pipeline doc rewrite belongs with *that* work, so only the
+realtime-CSP paragraph was committed out of it and the rest left in the working tree.
+
+The Round 46 action item below (open `dev` → `main`) is **still open and still blocking prod** — `dev` is
+now 4 commits ahead. Nothing in this round has been seen working in a browser yet; that needs the merge,
+a deploy, and one live interview.
+
 ## Round 46: realtime was silently never running — found and fixed; added the pre-flight device check
 
 **START HERE NEXT SESSION.** State at the end of this round:
