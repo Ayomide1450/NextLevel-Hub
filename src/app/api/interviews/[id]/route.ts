@@ -14,7 +14,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   // a session exists) is decided in one place for every interview route —
   // see interview-actor.ts. Handles both a signed-in User and a
   // company-referred candidate with no account.
-  const access = await authorizeInterviewSession(id);
+  // Read-only access is deliberately wider than the mutating routes: a
+  // completed invite must still be readable so the candidate sees the
+  // finished screen (and withdraw button) after a refresh.
+  const access = await authorizeInterviewSession(id, { forRead: true });
   if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status });
 
   const session = await prisma.interviewSession.findUniqueOrThrow({
