@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, Mic, ShieldAlert, VideoOff, Wifi } from "lucide-react";
+import { readApiJson } from "@/lib/api-response";
 
 // The realtime (conversational) interview surface — Gemini Live.
 //
@@ -420,7 +421,7 @@ export default function RealtimeInterviewRoom({
     try {
       const res = await fetch(`/api/interviews/${sessionId}/complete`, { method: "POST" });
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
+        const data = await readApiJson<{ error?: string }>(res);
         throw new Error(data.error || "Couldn't generate the report.");
       }
       onCompleted();
@@ -490,7 +491,7 @@ export default function RealtimeInterviewRoom({
       };
       try {
         const res = await fetch(`/api/interviews/${sessionId}/realtime-token`, { method: "POST" });
-        payload = await res.json();
+        payload = await readApiJson<typeof payload>(res);
         if (!res.ok) throw new Error(payload.error || "Couldn't start the interview.");
       } catch {
         if (!cancelled) onUnavailable("TOKEN_FETCH_FAILED");

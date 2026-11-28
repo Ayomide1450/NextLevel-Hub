@@ -2,6 +2,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { Mic, Square, ShieldAlert, Volume2, VideoOff } from "lucide-react";
 import { unlockAudioPlayback } from "@/lib/audio-unlock";
+import { readApiJson } from "@/lib/api-response";
 
 type PanelState = "idle" | "recording" | "transcribing" | "reviewing" | "thinking" | "speaking" | "ending";
 type VideoUploadState = "idle" | "uploading" | "saved" | "failed";
@@ -500,8 +501,8 @@ export default function VoiceInterviewPanel({
       if (!res.ok) {
         let message = "Couldn't save that recording.";
         try {
-          const data = await res.json();
-          if (typeof data?.error === "string") message = data.error;
+          const data = await readApiJson<{ error?: string }>(res);
+          if (typeof data.error === "string") message = data.error;
         } catch {
           console.error("Couldn't save that recording.");
         }
@@ -667,8 +668,9 @@ export default function VoiceInterviewPanel({
       formData.append("turnIndex", String(turnIndex));
 
       const res = await fetchWithRetry(`/api/interviews/${sessionId}/transcribe`, { method: "POST", body: formData });
-      const data = await res.json();
+      const data = await readApiJson<{ transcript?: string; error?: string }>(res);
       if (!res.ok) throw new Error(data.error || "Transcription failed.");
+      if (typeof data.transcript !== "string") throw new Error("Couldn't hear anything in that recording — please try again.");
 
       // Don't auto-advance — let the user read back what was transcribed
       // and either submit it or re-record before the AI moves on. The
@@ -718,7 +720,7 @@ export default function VoiceInterviewPanel({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ turnIndex }),
       });
-      const data = await res.json();
+      const data = await readApiJson<{ done: boolean; question?: string; turnIndex?: number; error?: string }>(res);
       if (!res.ok) throw new Error(data.error || "Something went wrong.");
 
       if (data.done) {
@@ -726,6 +728,9 @@ export default function VoiceInterviewPanel({
         return;
       }
 
+      if (typeof data.question !== "string" || typeof data.turnIndex !== "number") {
+        throw new Error("Something went wrong getting the next question.");
+      }
       setTurnIndex(data.turnIndex);
       setQuestion(data.question);
       setLastTranscript("");
@@ -749,7 +754,7 @@ export default function VoiceInterviewPanel({
     setState("ending");
     try {
       const res = await fetchWithRetry(`/api/interviews/${sessionId}/complete`, { method: "POST" });
-      const data = await res.json();
+      const data = await readApiJson<{ error?: string }>(res);
       if (!res.ok) throw new Error(data.error || "Couldn't generate your report.");
       onCompleted();
     } catch (err) {

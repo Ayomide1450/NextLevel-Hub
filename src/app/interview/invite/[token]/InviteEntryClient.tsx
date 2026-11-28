@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import { Building2, Video, Mic, Clock, ShieldAlert, CheckCircle2, Loader2 } from "lucide-react";
+import { readApiJson } from "@/lib/api-response";
 
 type InviteInfo = {
   companyName: string;
@@ -46,7 +47,7 @@ export default function InviteEntryClient({ token }: { token: string }) {
   useEffect(() => {
     fetch(`/api/interview-invite/${token}`)
       .then(async (res) => {
-        const data = await res.json();
+        const data = await readApiJson<InviteInfo & { error?: string }>(res);
         if (!res.ok) throw new Error(data.error || "This interview link isn't valid.");
         return data as InviteInfo;
       })
@@ -70,8 +71,8 @@ export default function InviteEntryClient({ token }: { token: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ code: submittedCode }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Couldn't start your interview.");
+      const data = await readApiJson<{ sessionId?: string; error?: string }>(res);
+      if (!res.ok || !data.sessionId) throw new Error(data.error || "Couldn't start your interview.");
       router.push(`/interview/live/${data.sessionId}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
