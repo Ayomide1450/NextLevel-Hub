@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { Mic, ArrowRight, Sparkles, Briefcase, Trash2 } from "lucide-react";
+import { Mic, ArrowRight, Sparkles, Briefcase } from "lucide-react";
 import UpgradeModal from "@/components/ui/UpgradeModal";
 
 type SessionSummary = {
@@ -32,8 +32,6 @@ export default function InterviewsDashboardPage() {
   const [sessions, setSessions] = useState<SessionSummary[] | null>(null);
   const [usage, setUsage] = useState<{ allowed: boolean; used: number; limit: number } | null>(null);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
-  const [deletingId, setDeletingId] = useState("");
-  const [deleteError, setDeleteError] = useState("");
 
   useEffect(() => {
     fetch("/api/interviews")
@@ -57,24 +55,6 @@ export default function InterviewsDashboardPage() {
     }
   }
 
-  async function deleteInterview(id: string) {
-    if (deletingId) return;
-    if (!window.confirm("Delete this interview? Its report, transcript, and recordings will be permanently removed.")) return;
-
-    setDeletingId(id);
-    setDeleteError("");
-    try {
-      const res = await fetch(`/api/interviews/${id}`, { method: "DELETE" });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error || "Couldn't delete this interview.");
-      setSessions((current) => current?.filter((session) => session.id !== id) ?? null);
-    } catch (err) {
-      setDeleteError(err instanceof Error ? err.message : "Something went wrong.");
-    } finally {
-      setDeletingId("");
-    }
-  }
-
   return (
     <div className="max-w-3xl">
       <div className="flex items-start justify-between mb-1 flex-wrap gap-3">
@@ -90,10 +70,6 @@ export default function InterviewsDashboardPage() {
           <Mic size={16} /> Start New Interview
         </Link>
       </div>
-
-      {deleteError && (
-        <div className="text-coral text-sm bg-coral/10 border border-coral/30 rounded-xl px-4 py-3 mt-4">{deleteError}</div>
-      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-6 mb-8">
         <div className="bg-white border border-line rounded-2xl p-5">
@@ -151,16 +127,6 @@ export default function InterviewsDashboardPage() {
                   <ArrowRight size={14} className="text-ink/30" />
                 </div>
               </Link>
-              <button
-                type="button"
-                aria-label={`Delete ${s.role || s.type.replace(/_/g, " ")} interview`}
-                title="Delete interview"
-                onClick={() => deleteInterview(s.id)}
-                disabled={deletingId === s.id}
-                className="text-ink/35 hover:text-coral disabled:opacity-40 mr-5 shrink-0"
-              >
-                <Trash2 size={15} />
-              </button>
             </div>
           ))}
         </div>

@@ -11,6 +11,7 @@ import {
   Clock,
   CheckCircle2,
   Info,
+  Trash2,
 } from "lucide-react";
 
 type SubScores = {
@@ -102,9 +103,10 @@ export default function InviteReportClient({ inviteId }: { inviteId: string }) {
   const [data, setData] = useState<Payload | null>(null);
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
-  const [busy, setBusy] = useState<"resend" | "revoke" | null>(null);
+  const [busy, setBusy] = useState<"resend" | "revoke" | "delete" | null>(null);
   const [notice, setNotice] = useState("");
   const [confirmingRevoke, setConfirmingRevoke] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   const load = useCallback(() => {
     fetch(`/api/recruiter/interview-invites/${inviteId}`)
@@ -119,7 +121,7 @@ export default function InviteReportClient({ inviteId }: { inviteId: string }) {
 
   useEffect(load, [load]);
 
-  async function act(action: "resend" | "revoke") {
+  async function act(action: "resend" | "revoke" | "delete") {
     setBusy(action);
     setActionError("");
     setNotice("");
@@ -134,9 +136,12 @@ export default function InviteReportClient({ inviteId }: { inviteId: string }) {
       setNotice(
         action === "resend"
           ? "Invite resent with a fresh code — the code from the previous email no longer works."
-          : "Invite revoked. The candidate can no longer start or continue this interview."
+          : action === "delete"
+            ? "Interview deleted. Its report, transcript, and recordings were removed."
+            : "Invite revoked. The candidate can no longer start or continue this interview."
       );
       setConfirmingRevoke(false);
+      setConfirmingDelete(false);
       load();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "Something went wrong.");
@@ -176,9 +181,9 @@ export default function InviteReportClient({ inviteId }: { inviteId: string }) {
         <BackLink />
         <div className="bg-white border border-line rounded-2xl p-7 text-center">
           <ShieldAlert size={22} className="text-ink/35 mx-auto mb-3" />
-          <h1 className="font-display text-xl text-ink font-semibold mb-2">Interview withdrawn</h1>
+          <h1 className="font-display text-xl text-ink font-semibold mb-2">Interview deleted</h1>
           <p className="text-sm text-ink/60 leading-relaxed">
-            {invite.candidateName} withdrew this interview. The report, transcript, and recordings were removed.
+            This interview with {invite.candidateName} was deleted. The report, transcript, and recordings were removed.
           </p>
         </div>
       </div>
@@ -208,6 +213,37 @@ export default function InviteReportClient({ inviteId }: { inviteId: string }) {
           </div>
         )}
       </div>
+
+      {isComplete && canInviteCandidates && (
+        <div className="bg-white border border-line rounded-2xl p-4 mb-6">
+          {confirmingDelete ? (
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <p className="text-sm text-ink/70">
+                Delete this submitted interview? Its report, transcript, and recordings will be permanently removed.
+              </p>
+              <div className="flex items-center gap-3 text-sm">
+                <button
+                  onClick={() => act("delete")}
+                  disabled={busy !== null}
+                  className="font-semibold text-coral disabled:opacity-50"
+                >
+                  {busy === "delete" ? "Deleting..." : "Yes, delete"}
+                </button>
+                <button onClick={() => setConfirmingDelete(false)} className="text-ink/40">
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              onClick={() => setConfirmingDelete(true)}
+              className="flex items-center gap-2 text-sm font-semibold text-ink/45 hover:text-coral"
+            >
+              <Trash2 size={14} /> Delete this interview
+            </button>
+          )}
+        </div>
+      )}
 
       {notice && (
         <div className="flex items-start gap-2 text-sage bg-sage/10 border border-sage/30 rounded-xl px-4 py-3 text-sm mb-5">

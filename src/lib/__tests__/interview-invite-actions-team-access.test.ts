@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 
 const {
   mockFindUnique,
+  mockSessionFindUnique,
   mockUpdate,
   mockGetVerifiedUserId,
   mockGetTeamContext,
@@ -10,8 +11,10 @@ const {
   mockGenerateInviteCode,
   mockHashInviteCode,
   mockInviteExpiryFromNow,
+  mockDeleteInterviewSession,
 } = vi.hoisted(() => ({
   mockFindUnique: vi.fn(),
+  mockSessionFindUnique: vi.fn(),
   mockUpdate: vi.fn(),
   mockGetVerifiedUserId: vi.fn(),
   mockGetTeamContext: vi.fn(),
@@ -20,11 +23,16 @@ const {
   mockGenerateInviteCode: vi.fn(),
   mockHashInviteCode: vi.fn(),
   mockInviteExpiryFromNow: vi.fn(),
+  mockDeleteInterviewSession: vi.fn(),
 }));
 
 vi.mock("@/lib/prisma", () => ({
-  prisma: { interviewInvite: { findUnique: mockFindUnique, update: mockUpdate } },
+  prisma: {
+    interviewInvite: { findUnique: mockFindUnique, update: mockUpdate },
+    interviewSession: { findUnique: mockSessionFindUnique },
+  },
 }));
+vi.mock("@/lib/interview-deletion", () => ({ deleteInterviewSession: mockDeleteInterviewSession }));
 vi.mock("@/lib/auth-helpers", () => ({ getVerifiedUserId: mockGetVerifiedUserId }));
 vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: mockCheckRateLimit }));
 vi.mock("@/lib/supabase", () => ({ getInterviewAnswerVideoSignedUrl: vi.fn() }));
@@ -47,7 +55,7 @@ function makeContext(id: string) {
   return { params: Promise.resolve({ id }) };
 }
 
-function actionRequest(action: "resend" | "revoke") {
+function actionRequest(action: "resend" | "revoke" | "delete") {
   return new Request("https://example.com/api/recruiter/interview-invites/invite-1", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -59,6 +67,7 @@ function invite() {
   return {
     id: "invite-1",
     recruiterId: "owner-1",
+    sessionId: null,
     status: "PENDING",
     token: "token-1",
     candidateEmail: "ada@example.com",
@@ -78,21 +87,29 @@ describe("POST /api/recruiter/interview-invites/[id] team access", () => {
     mockGenerateInviteCode.mockReturnValue("123456");
     mockHashInviteCode.mockReturnValue("hashed-code");
     mockInviteExpiryFromNow.mockReturnValue(new Date("2026-12-01T00:00:00.000Z"));
+    mockSessionFindUnique.mockResolvedValue({ status: "COMPLETED" });
+    mockDeleteInterviewSession.mockResolvedValue(true);
   });
 
-  it("blocks a view-only teammate from resending or revoking", async () => {
+  it("blocks a view-only teammate from resending, revoking, or deleting", async () => {
     mockGetTeamContext.mockResolvedValue({
       visibleRecruiterIds: ["member-2", "owner-1"],
       ownerRecruiterId: "owner-1",
       canInviteCandidates: false,
       canManageTeam: false,
     });
+    mockFindUnique.mockResolvedValue({ ...invite(), sessionId: "sess-1", status: "COMPLETED" });
 
-    const res = await POST(actionRequest("resend"), makeContext("invite-1"));
+    const resend = await POST(actionRequest("resend"), makeContext("invite-1"));
+    const revoke = await POST(actionRequest("revoke"), makeContext("invite-1"));
+    const remove = await POST(actionRequest("delete"), makeContext("invite-1"));
 
-    expect(res.status).toBe(403);
+    expect(resend.status).toBe(403);
+    expect(revoke.status).toBe(403);
+    expect(remove.status).toBe(403);
     expect(mockSendEmail).not.toHaveBeenCalled();
     expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockDeleteInterviewSession).not.toHaveBeenCalled();
   });
 
   it("lets a full-access teammate resend", async () => {
@@ -152,5 +169,39 @@ describe("POST /api/recruiter/interview-invites/[id] team access", () => {
 
     expect(res.status).toBe(502);
     expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it("lets a full-access teammate delete a submitted interview", async () => {
+    mockGetTeamContext.mockResolvedValue({
+      visibleRecruiterIds: ["owner-1", "member-2"],
+      ownerRecruiterId: "owner-1",
+      canInviteCandidates: true,
+      canManageTeam: false,
+    });
+    mockFindUnique.mockResolvedValue({ ...invite(), sessionId: "sess-1", status: "COMPLETED" });
+
+    const res = await POST(actionRequest("delete"), makeContext("invite-1"));
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ deleted: true });
+    expect(mockSessionFindUnique).toHaveBeenCalledWith({ where: { id: "sess-1" }, select: { status: true } });
+    expect(mockDeleteInterviewSession).toHaveBeenCalledWith("sess-1");
+  });
+
+  it("refuses to delete an interview that was not submitted", async () => {
+    mockGetTeamContext.mockResolvedValue({
+      visibleRecruiterIds: ["owner-1", "member-2"],
+      ownerRecruiterId: "owner-1",
+      canInviteCandidates: true,
+      canManageTeam: false,
+    });
+    mockFindUnique.mockResolvedValue({ ...invite(), sessionId: "sess-1", status: "STARTED" });
+    mockSessionFindUnique.mockResolvedValue({ status: "IN_PROGRESS" });
+
+    const res = await POST(actionRequest("delete"), makeContext("invite-1"));
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toContain("Only a submitted interview can be deleted");
+    expect(mockDeleteInterviewSession).not.toHaveBeenCalled();
   });
 });
