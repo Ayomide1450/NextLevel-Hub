@@ -4,6 +4,7 @@ import Image from "next/image";
 import { Building2, CheckCircle2, ShieldAlert, Trash2 } from "lucide-react";
 import VoiceInterviewPanel from "@/components/interview/VoiceInterviewPanel";
 import InterviewDeviceCheck from "@/components/interview/InterviewDeviceCheck";
+import { readApiJson } from "@/lib/api-response";
 
 type Turn = { turnIndex: number; questionText: string; answerText: string | null };
 type Session = {
@@ -49,14 +50,8 @@ export default function LiveInterviewClient({ sessionId }: { sessionId: string }
   useEffect(() => {
     fetch(`/api/interviews/${sessionId}`)
       .then(async (res) => {
-        const data = await res.json();
-        if (!res.ok) {
-          throw new Error(
-            res.status === 401
-              ? "Your interview session has expired. Please re-open the link in your invite email."
-              : data.error || "Interview not found."
-          );
-        }
+        const data = await readApiJson<Session & { error?: string }>(res);
+        if (!res.ok) throw new Error(data.error || "Interview not found.");
         return data as Session;
       })
       .then((data) => {
@@ -78,7 +73,7 @@ export default function LiveInterviewClient({ sessionId }: { sessionId: string }
     setDeleteError("");
     try {
       const res = await fetch(`/api/interviews/${sessionId}`, { method: "DELETE" });
-      const body = await res.json();
+      const body = await readApiJson<{ error?: string }>(res);
       if (!res.ok) throw new Error(body.error || "Couldn't withdraw your responses.");
       setWithdrawn(true);
     } catch (err) {
