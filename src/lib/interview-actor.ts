@@ -75,7 +75,7 @@ async function resolveCandidateActor(): Promise<InterviewActor | null> {
  */
 export async function authorizeInterviewSession(
   sessionId: string,
-  options: { forDeletion?: boolean } = {}
+  options: { forDeletion?: boolean; forRead?: boolean } = {}
 ): Promise<InterviewAccess> {
   const session = await prisma.interviewSession.findUnique({ where: { id: sessionId } });
   if (!session) return { ok: false, status: 404, error: "Not found" };
@@ -98,7 +98,13 @@ export async function authorizeInterviewSession(
     if (!invite || invite.sessionId !== session.id) {
       return { ok: false, status: 404, error: "Not found" };
     }
-    const canUseInvite = isInviteUsable(invite) || (options.forDeletion === true && invite.status === "COMPLETED");
+    // A completed interview is no longer sit-able, but its own candidate
+    // still needs to read it: that GET is what renders the "finished"
+    // screen and the withdraw button after a refresh. Only the read and
+    // delete callers opt in here; every mutating route keeps the strict
+    // check, so this does not reopen a finished interview for more turns.
+    const allowsCompleted = options.forDeletion === true || options.forRead === true;
+    const canUseInvite = isInviteUsable(invite) || (allowsCompleted && invite.status === "COMPLETED");
     if (!canUseInvite) {
       return { ok: false, status: 403, error: "This interview link has expired." };
     }

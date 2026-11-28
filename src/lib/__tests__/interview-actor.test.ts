@@ -155,6 +155,23 @@ describe("authorizeInterviewSession — candidate sessions", () => {
     expect((await authorizeInterviewSession("sess-1")).ok).toBe(false);
   });
 
+  it("lets a candidate re-open a completed interview for reading, but not for turns", async () => {
+    mockedSession.mockResolvedValue(candidateSession({ status: "COMPLETED" }));
+    holdingCandidateCookie({ externalCandidateId: "cand-1", inviteId: "inv-1" });
+    mockedInvite.mockResolvedValue({ id: "inv-1", sessionId: "sess-1", status: "COMPLETED", expiresAt: new Date(Date.now() - 1) });
+
+    expect((await authorizeInterviewSession("sess-1", { forRead: true })).ok).toBe(true);
+    expect((await authorizeInterviewSession("sess-1")).ok).toBe(false);
+  });
+
+  it("does not let forRead reopen a revoked invite", async () => {
+    mockedSession.mockResolvedValue(candidateSession({ status: "COMPLETED" }));
+    holdingCandidateCookie({ externalCandidateId: "cand-1", inviteId: "inv-1" });
+    mockedInvite.mockResolvedValue({ id: "inv-1", sessionId: "sess-1", status: "REVOKED", expiresAt: FUTURE });
+
+    expect(await authorizeInterviewSession("sess-1", { forRead: true })).toMatchObject({ ok: false, status: 403 });
+  });
+
   it("refuses a deleted session before any identity branch", async () => {
     mockedSession.mockResolvedValue(candidateSession({ status: "DELETED" }));
     holdingCandidateCookie({ externalCandidateId: "cand-1", inviteId: "inv-1" });
