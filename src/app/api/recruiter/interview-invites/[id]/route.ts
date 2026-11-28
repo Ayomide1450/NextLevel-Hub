@@ -7,6 +7,7 @@ import { summarizeIntegrity } from "@/lib/interview-integrity";
 import { sendCompanyInterviewInviteEmail } from "@/lib/email";
 import { logError } from "@/lib/error-log";
 import { getTeamContext } from "@/lib/recruiter-team";
+import { deleteInterviewSession } from "@/lib/interview-deletion";
 import {
   generateInviteCode,
   hashInviteCode,
@@ -139,7 +140,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   });
 }
 
-// POST /api/recruiter/interview-invites/[id] — { action: "resend" | "revoke" }
+// POST /api/recruiter/interview-invites/[id] — { action: "resend" | "revoke" | "delete" }
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const recruiterId = await getVerifiedUserId();
@@ -156,6 +157,22 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       { error: "Your team access is view-only — ask the workspace owner for full access to manage invites." },
       { status: 403 }
     );
+  }
+
+  if (action === "delete") {
+    if (!invite.sessionId) {
+      return NextResponse.json({ error: "This invite has no interview to delete." }, { status: 400 });
+    }
+    const session = await prisma.interviewSession.findUnique({
+      where: { id: invite.sessionId },
+      select: { status: true },
+    });
+    if (!session || session.status !== "COMPLETED") {
+      return NextResponse.json({ error: "Only a submitted interview can be deleted. Revoke the invite instead." }, { status: 400 });
+    }
+    const deleted = await deleteInterviewSession(invite.sessionId);
+    if (!deleted) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    return NextResponse.json({ deleted: true });
   }
 
   if (action === "revoke") {

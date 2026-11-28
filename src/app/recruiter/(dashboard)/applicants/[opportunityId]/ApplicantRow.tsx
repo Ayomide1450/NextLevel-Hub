@@ -299,7 +299,7 @@ export default function ApplicantRow({
                 {screeningError && <p className="text-[11px] text-coral mt-1">{screeningError}</p>}
               </>
             ) : screening.status === "DELETED" ? (
-              <span className="text-[11px] text-ink/40">AI screening interview was withdrawn by the candidate.</span>
+              <span className="text-[11px] text-ink/40">AI screening interview was deleted.</span>
             ) : screening.status === "IN_PROGRESS" ? (
               <span className="flex items-center gap-1.5 text-[11px] font-semibold text-gold-deep">
                 <Sparkles size={12} /> AI screening interview sent — awaiting completion

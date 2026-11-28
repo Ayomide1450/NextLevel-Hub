@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { authorizeInterviewSession } from "@/lib/interview-actor";
-import { deleteInterviewSession } from "@/lib/interview-deletion";
 
 // GET /api/interviews/[id] — full session config + ordered turns. Powers
 // resuming the live interview page and rendering the report page (the
@@ -17,7 +16,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     // company-referred candidate with no account.
     // Read-only access is deliberately wider than the mutating routes: a
     // completed invite must still be readable so the candidate sees the
-    // finished screen (and withdraw button) after a refresh.
+    // finished screen after a refresh.
     const access = await authorizeInterviewSession(id, { forRead: true });
     if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status });
 
@@ -51,15 +50,4 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     console.error("Interview session load error:", err);
     return NextResponse.json({ error: "Couldn't load your interview. Please try again." }, { status: 502 });
   }
-}
-
-export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  const access = await authorizeInterviewSession(id, { forDeletion: true });
-  if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status });
-
-  const deleted = await deleteInterviewSession(id);
-  if (!deleted) return NextResponse.json({ error: "Not found" }, { status: 404 });
-
-  return NextResponse.json({ deleted: true });
 }

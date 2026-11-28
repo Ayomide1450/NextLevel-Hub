@@ -144,17 +144,6 @@ describe("authorizeInterviewSession — candidate sessions", () => {
     expect((await authorizeInterviewSession("sess-1")).ok).toBe(false);
   });
 
-  it("lets a candidate delete a completed interview from their invite", async () => {
-    mockedSession.mockResolvedValue(candidateSession({ status: "COMPLETED" }));
-    holdingCandidateCookie({ externalCandidateId: "cand-1", inviteId: "inv-1" });
-    mockedInvite.mockResolvedValue({ id: "inv-1", sessionId: "sess-1", status: "COMPLETED", expiresAt: new Date(Date.now() - 1) });
-
-    const result = await authorizeInterviewSession("sess-1", { forDeletion: true });
-
-    expect(result.ok).toBe(true);
-    expect((await authorizeInterviewSession("sess-1")).ok).toBe(false);
-  });
-
   it("lets a candidate re-open a completed interview for reading, but not for turns", async () => {
     mockedSession.mockResolvedValue(candidateSession({ status: "COMPLETED" }));
     holdingCandidateCookie({ externalCandidateId: "cand-1", inviteId: "inv-1" });
@@ -176,7 +165,7 @@ describe("authorizeInterviewSession — candidate sessions", () => {
     mockedSession.mockResolvedValue(candidateSession({ status: "DELETED" }));
     holdingCandidateCookie({ externalCandidateId: "cand-1", inviteId: "inv-1" });
 
-    const result = await authorizeInterviewSession("sess-1", { forDeletion: true });
+    const result = await authorizeInterviewSession("sess-1");
 
     expect(result).toEqual({ ok: false, status: 404, error: "Not found" });
   });
@@ -218,7 +207,7 @@ describe("authorizeInterviewSession — user sessions", () => {
     mockedSession.mockResolvedValue(userSession({ status: "DELETED" }));
     signedInAs("user-1");
 
-    expect(await authorizeInterviewSession("sess-2", { forDeletion: true })).toEqual({
+    expect(await authorizeInterviewSession("sess-2")).toEqual({
       ok: false,
       status: 404,
       error: "Not found",
