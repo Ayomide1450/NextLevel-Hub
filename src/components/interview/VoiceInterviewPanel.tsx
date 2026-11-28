@@ -236,7 +236,11 @@ export default function VoiceInterviewPanel({
           setError("Your browser blocked autoplay — tap \"Play Question\" to hear it.");
           return;
         }
-        if (failed) speakBrowser(text);
+        if (failed) {
+          speakBrowser(text);
+          return;
+        }
+        setState("idle");
       };
 
       fetchWithRetry(`/api/interviews/${sessionId}/speak`, {
