@@ -26,6 +26,18 @@ const sesClient =
       })
     : null;
 
+// SES emits delivery/bounce/complaint events ONLY for mail sent under a
+// configuration set. Without this, the SNS subscription at
+// /api/webhooks/email/ses sits confirmed and permanently silent — which
+// looks like a broken webhook and is actually SES never having been asked to
+// report anything.
+//
+// Set as an env var rather than relying on the console's "default
+// configuration set" for the identity, so the wiring is visible in the repo
+// and the same code works on a second environment with its own topic.
+// Unset is fine: sends work exactly as before, with no delivery reporting.
+const SES_CONFIGURATION_SET = process.env.SES_CONFIGURATION_SET || undefined;
+
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 
 export function isEmailConfigured() {
@@ -138,13 +150,19 @@ async function sendViaSES(
   try {
     if (attachments?.length) {
       const raw = buildRawMimeMessage(safeTo, safeFrom, safeSubject, html, toPlainText(html), attachments, safeReplyTo);
-      const res = await sesClient.send(new SendRawEmailCommand({ RawMessage: { Data: Buffer.from(raw, "utf-8") } }));
+      const res = await sesClient.send(
+        new SendRawEmailCommand({
+          RawMessage: { Data: Buffer.from(raw, "utf-8") },
+          ...(SES_CONFIGURATION_SET ? { ConfigurationSetName: SES_CONFIGURATION_SET } : {}),
+        })
+      );
       return { success: true, messageId: res.MessageId };
     }
     const res = await sesClient.send(
       new SendEmailCommand({
         Source: safeFrom,
         Destination: { ToAddresses: [safeTo] },
+        ...(SES_CONFIGURATION_SET ? { ConfigurationSetName: SES_CONFIGURATION_SET } : {}),
         ...(safeReplyTo ? { ReplyToAddresses: [safeReplyTo] } : {}),
         Message: {
           Subject: { Data: safeSubject, Charset: "UTF-8" },
