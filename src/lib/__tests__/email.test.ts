@@ -170,7 +170,7 @@ describe("email.ts — candidate stage update (company Reply-To)", () => {
     const input = mockSesSend.mock.calls[0][0].input;
     // Display name is the company; the address stays ours, because it's the
     // only one our provider is authorised to send from.
-    expect(input.Source).toBe("Verisca Hiring <noreply@nextlevelhub.xyz>");
+    expect(input.Source).toBe("Verisca <noreply@nextlevelhub.xyz>");
     expect(input.ReplyToAddresses).toEqual(["hello@verisca.org"]);
     expect(input.Destination.ToAddresses).toEqual(["ada@example.com"]);
   });
@@ -190,7 +190,7 @@ describe("email.ts — candidate stage update (company Reply-To)", () => {
     );
 
     expect(mockResendSend).toHaveBeenCalledWith(
-      expect.objectContaining({ replyTo: "hello@verisca.org", from: "Verisca Hiring <noreply@nextlevelhub.xyz>" })
+      expect.objectContaining({ replyTo: "hello@verisca.org", from: "Verisca <noreply@nextlevelhub.xyz>" })
     );
   });
 
@@ -208,7 +208,7 @@ describe("email.ts — candidate stage update (company Reply-To)", () => {
     );
 
     const html = mockSesSend.mock.calls[0][0].input.Message.Body.Html.Data as string;
-    expect(html).toContain("won't be moving forward");
+    expect(html).toContain("we have decided not to move forward");
     // The assessment belongs to the company — an AI sub-score is not a thing
     // to hand someone as the reason they were rejected.
     expect(html).not.toMatch(/\bscore\b|\/100|sub-score|integrity/i);
@@ -231,7 +231,7 @@ describe("email.ts — candidate stage update (company Reply-To)", () => {
     const html = mockSesSend.mock.calls[0][0].input.Message.Body.Html.Data as string;
     expect(html).toContain("Great conversation");
     expect(html).not.toContain("<script>");
-    expect(html).toContain("A note from Verisca");
+    expect(html).toContain("border-left:3px solid");
   });
 
   it("omits the note block entirely when the message is blank", async () => {

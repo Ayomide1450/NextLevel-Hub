@@ -15,6 +15,7 @@ import {
   isInviteUsable,
   normalizeEmail,
 } from "@/lib/interview-invite";
+import { allowedStageTransitions } from "@/lib/interview-stage";
 
 export const maxDuration = 30;
 
@@ -142,6 +143,10 @@ export async function GET(request: Request) {
     invites: invites.map((invite) => ({
       ...invite,
       status: isInviteUsable(invite, now) ? invite.status : invite.status === "COMPLETED" ? "COMPLETED" : "EXPIRED",
+      // Computed server-side so the dropdown can't offer a move the route
+      // would reject. "AI interview" drops out once the candidate has
+      // actually sat it — see allowedStageTransitions.
+      allowedStages: allowedStageTransitions(invite.stage, invite.session?.status === "COMPLETED"),
     })),
   });
 }

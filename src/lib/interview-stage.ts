@@ -59,3 +59,50 @@ export function interviewStageLabel(stage: string): string {
 export function isClosedStage(stage: string): boolean {
   return stage === "REJECTED" || stage === "ACCEPTED";
 }
+
+// --- Which moves are actually offered ---
+//
+// "AI interview" is where every candidate starts and is the only stage that
+// describes something the candidate DID rather than a decision the company
+// made. Once they've sat it, offering it again is nonsense: it invites a
+// recruiter to mark a finished interview as not-yet-done, and there is no
+// mechanism behind the option — picking it wouldn't re-run anything or
+// re-invite anybody. It was in the dropdown purely because the list was
+// rendered unfiltered.
+//
+// Everything else stays freely reachable in both directions on purpose.
+// Real hiring is not a ratchet: a candidate gets moved to Assessment, the
+// take-home is cancelled, they go back to Shortlisted; someone is rejected
+// by mistake and has to be put back. Blocking backward moves would just
+// mean recruiters working around the tool. The one thing worth preventing is
+// the move that can't mean anything.
+const UNREACHABLE_ONCE_INTERVIEWED: InterviewStage[] = ["INTERVIEW"];
+
+/**
+ * The stages a recruiter may move this candidate to, given where they are
+ * now. `interviewed` is whether the AI interview has actually been sat
+ * (session COMPLETED) — not merely whether an invite exists.
+ *
+ * Always includes the candidate's current stage, so a dropdown bound to it
+ * can render its own value; filtering that out would leave the control
+ * showing something the candidate isn't.
+ */
+export function allowedStageTransitions(
+  currentStage: string,
+  interviewed: boolean
+): InterviewStage[] {
+  return INTERVIEW_STAGES.map((s) => s.value).filter(
+    (stage) =>
+      stage === currentStage || !(interviewed && UNREACHABLE_ONCE_INTERVIEWED.includes(stage))
+  );
+}
+
+export function canMoveToStage(
+  currentStage: string,
+  nextStage: string,
+  interviewed: boolean
+): boolean {
+  if (!isInterviewStage(nextStage)) return false;
+  if (nextStage === currentStage) return true;
+  return allowedStageTransitions(currentStage, interviewed).includes(nextStage);
+}

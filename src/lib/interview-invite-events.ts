@@ -1,0 +1,66 @@
+import { prisma } from "@/lib/prisma";
+
+export type InterviewInviteEventType =
+  | "STAGE_CHANGED"
+  | "CANDIDATE_EMAILED"
+  | "DELETED"
+  | "RESTORED"
+  | "PURGED"
+  | "INVITE_RESENT"
+  | "INVITE_REVOKED"
+  | "REMINDER_SENT";
+
+export type InterviewInviteActor = "RECRUITER" | "SYSTEM";
+
+/**
+ * Append-only accountability entry for one candidate's interview — see
+ * InterviewInviteEvent in schema.prisma for why this exists (a shared
+ * workspace had no way to answer "who rejected her?", because the invite row
+ * only ever held the latest actor and each change overwrote the last).
+ *
+ * Fire-and-forget, same convention as recordApplicationEvent and
+ * createNotification: a failed trail write must never block the action it
+ * was recording. The alternative — a rejection that fails because logging it
+ * failed — is worse than a gap in the log.
+ */
+export async function recordInviteEvent({
+  inviteId,
+  type,
+  actorType,
+  actorId,
+  actorName,
+  message,
+}: {
+  inviteId: string;
+  type: InterviewInviteEventType;
+  actorType: InterviewInviteActor;
+  actorId?: string | null;
+  actorName?: string | null;
+  message: string;
+}): Promise<void> {
+  await prisma.interviewInviteEvent
+    .create({
+      data: {
+        inviteId,
+        type,
+        actorType,
+        actorId: actorId ?? null,
+        actorName: actorName ?? null,
+        message,
+      },
+    })
+    .catch(() => {});
+}
+
+/**
+ * Display name for whoever performed an action, resolved once at write time
+ * so the trail keeps reading correctly after that account is gone. Falls back
+ * to the email, then to a neutral label — never to a raw user id, which tells
+ * a reader nothing.
+ */
+export async function resolveActorName(userId: string): Promise<string> {
+  const user = await prisma.user
+    .findUnique({ where: { id: userId }, select: { name: true, email: true } })
+    .catch(() => null);
+  return user?.name?.trim() || user?.email || "A teammate";
+}

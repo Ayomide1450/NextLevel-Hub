@@ -228,7 +228,10 @@ async function synthesizeChunk(text: string, voice: string): Promise<Buffer> {
   if (!res.ok) {
     const body = await res.text().catch(() => "");
     if (res.status === 429) {
-      const cooldownMs = parseGroqRetryAfterMs(body, res.headers.get("retry-after"));
+      // Optional-chained: a real fetch Response always has headers, but this
+      // must not be the line that turns a recoverable 429 into a TypeError
+      // and skips opening the breaker.
+      const cooldownMs = parseGroqRetryAfterMs(body, res.headers?.get?.("retry-after") ?? null);
       groqCooldownUntil = Date.now() + cooldownMs;
       console.warn(`Groq TTS quota hit — skipping Groq for ${Math.round(cooldownMs / 1000)}s, using Gemini.`);
     }

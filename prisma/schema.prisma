@@ -1099,6 +1099,15 @@ model InterviewInvite {
   startedAt DateTime?
   emailSentAt DateTime?
 
+  // One nudge, and only one, for a candidate who was invited and hasn't
+  // started. The invite dies at 48 hours (INVITE_TTL_MS) and plenty of people
+  // archive the first email meaning to come back to it, so the single most
+  // valuable automated message in this whole flow is "you have a day left".
+  // A timestamp rather than a boolean so the reminder's own timing is
+  // auditable, and so a resend (which issues a fresh 48 hours) can clear it
+  // and let exactly one more reminder go out against the new window.
+  reminderSentAt DateTime?
+
   // --- Hiring decision after the interview ---
   // Where this candidate sits in the company's own process. A company-referred
   // candidate has NO Application row (that's the whole point — they were
@@ -1125,9 +1134,48 @@ model InterviewInvite {
   deletedAt DateTime?
   deletedBy String?
 
+  events InterviewInviteEvent[]
+
   @@index([recruiterId, createdAt]) // the company's own invite list, newest first
   @@index([candidateEmail])
   @@index([recruiterId, deletedAt]) // the active vs. deleted split the list view does
+}
+
+// Append-only accountability trail for one candidate's interview — who moved
+// them, who deleted their interview, who resent the invite, and when.
+//
+// A shared recruiter workspace means several people act on the same
+// candidate, and before this there was no way to answer "who rejected her?"
+// or "who deleted that report?" — the invite row only ever held the LATEST
+// actor (stageUpdatedBy/deletedBy), so each change overwrote the evidence of
+// the one before it.
+//
+// Mirrors ApplicationEvent deliberately (same type/actor/message shape, same
+// fire-and-forget write convention) rather than inventing a second audit
+// format. Distinct from AuditTrail, which is account-security events for a
+// single user, and from AdminAuditLog, which is staff actions.
+//
+// actorName is denormalized at write time, with no relation to User: the
+// whole point is that attribution survives that recruiter's account being
+// removed from the team or deleted outright — the same reasoning as
+// Opportunity.postedByAdminName.
+model InterviewInviteEvent {
+  id       String          @id @default(cuid())
+  inviteId String
+  invite   InterviewInvite @relation(fields: [inviteId], references: [id], onDelete: Cascade)
+
+  // "STAGE_CHANGED" | "CANDIDATE_EMAILED" | "DELETED" | "RESTORED"
+  // | "PURGED" | "INVITE_RESENT" | "INVITE_REVOKED" | "REMINDER_SENT"
+  // Plain string, not an enum — same "this set will grow" reasoning as
+  // InterviewSession.status and ApplicationEvent.type.
+  type      String
+  actorType String // "RECRUITER" | "SYSTEM" — reminders and expiries have no human actor
+  actorId   String?
+  actorName String?
+  message   String // human-readable, rendered straight into the timeline
+  createdAt DateTime @default(now())
+
+  @@index([inviteId, createdAt])
 }
 
 // Lets one recruiter share their company's hiring workspace — in practice
