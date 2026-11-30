@@ -9,6 +9,7 @@ import { deleteSessionReplay, rehostExternalOpportunityImage } from "@/lib/supab
 import { computeApplicationMatchScore } from "@/lib/match-score";
 import { pruneEventTables } from "@/lib/prune-events";
 import { sweepExpiredInterviewVideos } from "@/lib/interview-video-retention";
+import { sendDueInviteReminders } from "@/lib/interview-invite-reminders";
 
 const ERROR_AUTO_RESOLVE_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -199,6 +200,20 @@ export async function GET(request: Request) {
     logError("cron/synthetic-checks:interview-video-cleanup", err);
   }
 
+  // Nudges candidates whose 48-hour interview invite is nearly up and who
+  // haven't started. Piggybacked here for the same reason the sweeps above
+  // are: Vercel Hobby caps the project at 2 cron jobs and both slots are
+  // taken (see CLAUDE.md). This route is pinged hourly by cron-job.org, which
+  // is what makes "inside the last 12 hours" a tight enough trigger to be
+  // useful — a daily-only run would fire anywhere up to 24 hours off.
+  let inviteReminders = null;
+  try {
+    inviteReminders = await sendDueInviteReminders();
+  } catch (err) {
+    console.error("Interview invite reminders failed:", err);
+    logError("cron/synthetic-checks:invite-reminders", err);
+  }
+
   // Auto-resolves an ErrorLog row once its specific `source` hasn't recurred
   // in 7 days — "hasn't happened again recently" is the practical, honest
   // definition of "fixed" that's actually automatable; there's no way to
@@ -264,5 +279,5 @@ export async function GET(request: Request) {
     logError("cron/synthetic-checks:event-pruning", err);
   }
 
-  return NextResponse.json({ checkedAt: new Date().toISOString(), results, embeddingBackfill, paymentReconciliation, replayCleanup, interviewVideoCleanup, errorAutoResolve, imageBackfill, eventPruning });
+  return NextResponse.json({ checkedAt: new Date().toISOString(), results, embeddingBackfill, paymentReconciliation, replayCleanup, interviewVideoCleanup, inviteReminders, errorAutoResolve, imageBackfill, eventPruning });
 }

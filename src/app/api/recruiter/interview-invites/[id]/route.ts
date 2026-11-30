@@ -13,7 +13,13 @@ import {
   restoreInterviewSession,
   deleteInterviewSession,
 } from "@/lib/interview-deletion";
-import { isInterviewStage } from "@/lib/interview-stage";
+import {
+  isInterviewStage,
+  canMoveToStage,
+  interviewStageLabel,
+  allowedStageTransitions,
+} from "@/lib/interview-stage";
+import { recordInviteEvent, resolveActorName } from "@/lib/interview-invite-events";
 import {
   generateInviteCode,
   hashInviteCode,
@@ -45,12 +51,17 @@ function isNotifiableStage(stage: string): stage is NotifiableStage {
  * button: the email speaks for the company, and a member acting on the
  * owner's invite shouldn't redirect candidate replies to themselves.
  */
-async function resolveCompanyReplyTo(ownerRecruiterId: string): Promise<string> {
+async function resolveCompanySender(
+  ownerRecruiterId: string
+): Promise<{ replyTo: string; logoUrl: string | null }> {
   const owner = await prisma.user.findUnique({
     where: { id: ownerRecruiterId },
-    select: { email: true, profile: { select: { companyReplyToEmail: true } } },
+    select: { email: true, profile: { select: { companyReplyToEmail: true, companyLogoUrl: true } } },
   });
-  return owner?.profile?.companyReplyToEmail?.trim() || owner?.email || NOTIFY_SUPPORT;
+  return {
+    replyTo: owner?.profile?.companyReplyToEmail?.trim() || owner?.email || NOTIFY_SUPPORT,
+    logoUrl: owner?.profile?.companyLogoUrl?.trim() || null,
+  };
 }
 
 /**
@@ -150,10 +161,23 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       startedAt: invite.startedAt,
       expiresAt: invite.expiresAt,
       status: displayStatus,
+      stage: invite.stage,
+      stageUpdatedAt: invite.stageUpdatedAt,
+      deletedAt: invite.deletedAt,
       // Never the token or codeHash: possession of those is what lets
       // someone SIT this interview, and the recruiter must not be able to
       // sit their own candidate's.
     },
+    // Who did what, newest first. A shared workspace needs this to answer
+    // "who rejected her?" — see InterviewInviteEvent in schema.prisma.
+    events: await prisma.interviewInviteEvent.findMany({
+      where: { inviteId: id },
+      orderBy: { createdAt: "desc" },
+      take: 100,
+      select: { id: true, type: true, actorType: true, actorName: true, message: true, createdAt: true },
+    }),
+    // What this candidate can actually be moved to from here.
+    allowedStages: allowedStageTransitions(invite.stage, session?.status === "COMPLETED"),
     session: session
       ? {
           id: session.id,
@@ -210,6 +234,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
     const deleted = await archiveInterviewSession(invite.sessionId, recruiterId);
     if (!deleted) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    const deleteActor = await resolveActorName(recruiterId);
+    await recordInviteEvent({
+      inviteId: id,
+      type: "DELETED",
+      actorType: "RECRUITER",
+      actorId: recruiterId,
+      actorName: deleteActor,
+      message: `${deleteActor} deleted this interview`,
+    });
     return NextResponse.json({ deleted: true });
   }
 
@@ -222,6 +255,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         { status: 400 }
       );
     }
+    const restoreActor = await resolveActorName(recruiterId);
+    await recordInviteEvent({
+      inviteId: id,
+      type: "RESTORED",
+      actorType: "RECRUITER",
+      actorId: recruiterId,
+      actorName: restoreActor,
+      message: `${restoreActor} restored this interview`,
+    });
     return NextResponse.json({ restored: true });
   }
 
@@ -237,6 +279,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
     const purged = await deleteInterviewSession(invite.sessionId);
     if (!purged) return NextResponse.json({ error: "This interview was already permanently deleted." }, { status: 400 });
+    const purgeActor = await resolveActorName(recruiterId);
+    await recordInviteEvent({
+      inviteId: id,
+      type: "PURGED",
+      actorType: "RECRUITER",
+      actorId: recruiterId,
+      actorName: purgeActor,
+      message: `${purgeActor} permanently deleted this interview's recordings, transcript and report`,
+    });
     return NextResponse.json({ purged: true });
   }
 
@@ -250,6 +301,26 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (invite.deletedAt) {
       return NextResponse.json({ error: "Restore this interview before changing its stage." }, { status: 400 });
     }
+
+    // "AI interview" describes something the candidate DID, not a decision
+    // the company made, so it stops being a destination once they've sat it
+    // — picking it would mark a finished interview as not-yet-done, and
+    // nothing behind the option would re-run or re-invite anything. Enforced
+    // here and not only in the dropdown, so a stale page can't do it either.
+    const interviewed = Boolean(
+      invite.sessionId &&
+        (await prisma.interviewSession.findUnique({
+          where: { id: invite.sessionId },
+          select: { status: true },
+        }))?.status === "COMPLETED"
+    );
+    if (!canMoveToStage(invite.stage, body.stage, interviewed)) {
+      return NextResponse.json(
+        { error: `${invite.candidateName} has already completed the AI interview — you can't move them back to it.` },
+        { status: 400 }
+      );
+    }
+
     const updated = await prisma.interviewInvite.update({
       where: { id },
       data: { stage: body.stage, stageUpdatedAt: new Date(), stageUpdatedBy: recruiterId },
@@ -261,10 +332,22 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // an unexpected automated rejection from a platform they were never told
     // about lands badly and plenty of companies would rather word it
     // themselves.
+    const actorName = await resolveActorName(recruiterId);
+    // Recorded whether or not the candidate is emailed: the internal move is
+    // the thing the team needs to be accountable for.
+    await recordInviteEvent({
+      inviteId: id,
+      type: "STAGE_CHANGED",
+      actorType: "RECRUITER",
+      actorId: recruiterId,
+      actorName,
+      message: `${actorName} moved ${invite.candidateName} from ${interviewStageLabel(invite.stage)} to ${interviewStageLabel(body.stage)}`,
+    });
+
     let notified = false;
     if (body.notifyCandidate === true && isNotifiableStage(body.stage)) {
       const message = typeof body.candidateMessage === "string" ? body.candidateMessage.slice(0, 2000) : null;
-      const replyTo = await resolveCompanyReplyTo(invite.recruiterId);
+      const sender = await resolveCompanySender(invite.recruiterId);
       // Awaited, not fire-and-forget: the recruiter explicitly asked for
       // this to be sent, so "did it send?" is part of the answer. A failure
       // never rolls back the stage change — the move is still correct, it
@@ -275,13 +358,25 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         invite.companyName,
         invite.roleTitle,
         body.stage,
-        replyTo,
-        message
+        sender.replyTo,
+        message,
+        sender.logoUrl
       ).catch((err) => {
         logError("api/recruiter/interview-invites stage email", err);
         return { success: false };
       });
       notified = sent.success;
+
+      await recordInviteEvent({
+        inviteId: id,
+        type: "CANDIDATE_EMAILED",
+        actorType: "RECRUITER",
+        actorId: recruiterId,
+        actorName,
+        message: notified
+          ? `${actorName} emailed ${invite.candidateName} about this${message ? " (with a note)" : ""}`
+          : `${actorName} tried to email ${invite.candidateName}, but the message failed to send`,
+      });
     }
 
     return NextResponse.json({ ...updated, notified });
@@ -292,6 +387,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       return NextResponse.json({ error: "This interview is already complete — there's nothing to revoke." }, { status: 400 });
     }
     await prisma.interviewInvite.update({ where: { id }, data: { status: "REVOKED" } });
+    const revokeActor = await resolveActorName(recruiterId);
+    await recordInviteEvent({
+      inviteId: id,
+      type: "INVITE_REVOKED",
+      actorType: "RECRUITER",
+      actorId: recruiterId,
+      actorName: revokeActor,
+      message: `${revokeActor} revoked ${invite.candidateName}'s invite`,
+    });
     // The candidate's existing cookie keeps resolving, but
     // authorizeInterviewSession re-checks isInviteUsable on every single
     // request, so a revoke takes effect on their very next action rather
@@ -330,11 +434,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     expiresAt: invite.expiresAt,
     failedAttempts: invite.failedAttempts,
     emailSentAt: invite.emailSentAt,
+    reminderSentAt: invite.reminderSentAt,
   };
 
   await prisma.interviewInvite.update({
     where: { id },
-    data: { codeHash: hashInviteCode(code), expiresAt, failedAttempts: 0, emailSentAt: new Date() },
+    // reminderSentAt cleared on purpose: a resend issues a fresh 48-hour
+    // window, and that new window deserves its own expiry nudge. This is a
+    // new invitation, not a repeat of the old one.
+    data: { codeHash: hashInviteCode(code), expiresAt, failedAttempts: 0, emailSentAt: new Date(), reminderSentAt: null },
   });
 
   const interviewUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? "https://www.nextlevelhub.xyz"}/interview/invite/${invite.token}?c=${code}`;
@@ -359,6 +467,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
     return NextResponse.json({ error: "Couldn't send that email — try again in a moment." }, { status: 502 });
   }
+
+  const resendActor = await resolveActorName(recruiterId);
+  await recordInviteEvent({
+    inviteId: id,
+    type: "INVITE_RESENT",
+    actorType: "RECRUITER",
+    actorId: recruiterId,
+    actorName: resendActor,
+    message: `${resendActor} resent the invite with a fresh code and a new 48-hour window`,
+  });
 
   return NextResponse.json({ resent: true, expiresAt });
 }

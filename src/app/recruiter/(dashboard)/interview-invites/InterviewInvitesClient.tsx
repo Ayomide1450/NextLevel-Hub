@@ -25,6 +25,11 @@ type Invite = {
   status: string;
   stage: string;
   stageUpdatedAt: string | null;
+  // Server-computed: what this candidate can actually be moved to. "AI
+  // interview" drops out once they've sat it — offering it would mark a
+  // finished interview as not-yet-done, and nothing behind the option would
+  // re-run anything.
+  allowedStages?: string[];
   deletedAt: string | null;
   expiresAt: string;
   createdAt: string;
@@ -398,7 +403,9 @@ function InviteRow({
             }}
             className="text-xs border border-line-2 rounded-lg px-2 py-1.5 bg-white text-ink disabled:opacity-50"
           >
-            {INTERVIEW_STAGES.map((stage) => (
+            {INTERVIEW_STAGES.filter(
+              (stage) => !invite.allowedStages || invite.allowedStages.includes(stage.value)
+            ).map((stage) => (
               <option key={stage.value} value={stage.value}>
                 {stage.label}
               </option>

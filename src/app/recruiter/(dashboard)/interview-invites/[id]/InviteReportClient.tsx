@@ -63,7 +63,19 @@ type Payload = {
     startedAt: string | null;
     expiresAt: string;
     status: string;
+    stage: string;
+    stageUpdatedAt: string | null;
+    deletedAt: string | null;
   };
+  // Who did what to this candidate, newest first — see InterviewInviteEvent.
+  events?: {
+    id: string;
+    type: string;
+    actorType: string;
+    actorName: string | null;
+    message: string;
+    createdAt: string;
+  }[];
   session: {
     id: string;
     status: string;
@@ -185,7 +197,9 @@ export default function InviteReportClient({ inviteId }: { inviteId: string }) {
           <ShieldAlert size={22} className="text-ink/35 mx-auto mb-3" />
           <h1 className="font-display text-xl text-ink font-semibold mb-2">Interview deleted</h1>
           <p className="text-sm text-ink/60 leading-relaxed">
-            This interview with {invite.candidateName} was deleted. The report, transcript, and recordings were removed.
+            This interview with {invite.candidateName} was deleted. Its report, transcript and recordings are kept &mdash;
+            open <strong className="text-ink/75">Deleted</strong> on the interviews list to restore it, or to remove it
+            for good.
           </p>
         </div>
       </div>
@@ -356,6 +370,40 @@ export default function InviteReportClient({ inviteId }: { inviteId: string }) {
               about whether they stayed in frame — that&apos;s missing information, not a clean result.
             </p>
           )}
+        </div>
+      )}
+
+      {/* --- Who did what ---
+          A shared workspace means several people act on the same candidate.
+          Before this there was no way to answer "who rejected her?" — the
+          invite row only held the LATEST actor, so each change overwrote the
+          evidence of the one before it. See InterviewInviteEvent. */}
+      {data.events && data.events.length > 0 && (
+        <div className="bg-white border border-line rounded-2xl p-6 mb-6">
+          <h2 className="font-display text-lg text-ink font-semibold mb-1">Activity</h2>
+          <p className="text-xs text-ink/45 mb-4">Every change to this candidate, and who made it.</p>
+          <ol className="space-y-3">
+            {data.events.map((event) => (
+              <li key={event.id} className="flex items-start gap-3">
+                <span
+                  className={`mt-1.5 w-1.5 h-1.5 rounded-full shrink-0 ${
+                    event.type === "DELETED" || event.type === "PURGED" || event.type === "INVITE_REVOKED"
+                      ? "bg-coral"
+                      : event.actorType === "SYSTEM"
+                        ? "bg-ink/25"
+                        : "bg-gold"
+                  }`}
+                />
+                <div className="min-w-0">
+                  <p className="text-sm text-ink/80 leading-snug">{event.message}</p>
+                  <p className="text-xs text-ink/40 mt-0.5">
+                    {new Date(event.createdAt).toLocaleString()}
+                    {event.actorType === "SYSTEM" && " · automatic"}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ol>
         </div>
       )}
 

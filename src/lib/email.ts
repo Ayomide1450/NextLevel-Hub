@@ -1,7 +1,7 @@
 import { Resend } from "resend";
 import { SESClient, SendEmailCommand, SendRawEmailCommand } from "@aws-sdk/client-ses";
 import { prisma } from "@/lib/prisma";
-import { wrapEmailTemplate, toPlainText, ctaButton } from "@/lib/email-template";
+import { wrapEmailTemplate, wrapCompanyEmailTemplate, toPlainText, ctaButton, letterButton } from "@/lib/email-template";
 import { FROM_NOREPLY, FROM_SUPPORT, NOTIFY_ADMIN, noreplyAddress } from "@/lib/email-addresses";
 import { escapeHtml } from "@/lib/html-escape";
 import { buildInterviewIcs, buildGoogleCalendarUrl, DEFAULT_INTERVIEW_DURATION_MINUTES } from "@/lib/ics";
@@ -1137,10 +1137,10 @@ export async function sendAlertEmail(subject: string, bodyHtml: string) {
  * platform the candidate was never told about lands badly, and plenty of
  * companies would rather word that themselves.
  *
- * Sends as "<Company> Hiring <noreply@…>" with Reply-To pointed at the
- * company's own inbox, so the candidate sees who it's from and a reply
- * reaches a human there. See Profile.companyReplyToEmail for why this is
- * Reply-To rather than a custom From.
+ * Carries NO NextLevel Hub branding: the candidate was sourced off-platform
+ * and has no account here, so from their side this is correspondence with
+ * the company. See wrapCompanyEmailTemplate for the full reasoning and for
+ * why sender identification stays accurate.
  *
  * Says nothing about the score, for the same reason
  * sendInterviewCompletedEmail doesn't: the assessment belongs to the
@@ -1154,79 +1154,172 @@ export async function sendCandidateStageUpdateEmail(
   roleTitle: string,
   stage: "REJECTED" | "FINAL_INTERVIEW" | "OFFER" | "ACCEPTED",
   replyToEmail: string,
-  recruiterMessage?: string | null
+  recruiterMessage?: string | null,
+  companyLogoUrl?: string | null
 ): Promise<{ success: boolean }> {
-  const safeName = escapeHtml(candidateName?.trim() || "there");
+  // First name only in the greeting — "Dear Ada" reads like a person wrote
+  // it; "Dear Ada Lovelace" reads like a mail merge.
+  const firstName = candidateName?.trim().split(/\s+/)[0] || "there";
+  const safeName = escapeHtml(firstName);
   const safeCompany = escapeHtml(companyName);
   const safeRole = escapeHtml(roleTitle);
 
+  const para = (content: string) =>
+    `<p style="font-size:15px;color:#2E2E2B;line-height:1.75;margin:0 0 16px;">${content}</p>`;
+  const signOff = `<p style="font-size:15px;color:#2E2E2B;line-height:1.75;margin:0;">With best regards,<br /><strong style="color:#1A1A18;">The ${safeCompany} Hiring Team</strong></p>`;
+
   const COPY = {
     REJECTED: {
-      subject: `Update on your application | ${roleTitle}, ${companyName}`,
-      preheader: `An update on your application for ${roleTitle} at ${companyName}.`,
-      heading: "An update on your application",
-      body: `After careful consideration, ${safeCompany} won't be moving forward with your application for
-             the <strong style="color:#12203B;">${safeRole}</strong> role at this time.`,
-      // No false encouragement and no fake reason. A rejection that implies
-      // a specific fixable flaw the company never cited is worse than a
-      // plain one.
-      closing: `Thank you for the time you gave to the interview &mdash; it's genuinely appreciated.`,
+      subject: `Your application for ${roleTitle} at ${companyName}`,
+      preheader: `A decision on your ${roleTitle} application.`,
+      heading: "Thank you for interviewing with us",
+      // Standard professional rejection structure: thank, decide, close.
+      // Deliberately does NOT promise to "keep your CV on file" (usually
+      // untrue) and names no shortcoming the company never cited — a
+      // rejection implying a specific fixable flaw is worse than a plain one.
+      paragraphs: [
+        `Dear ${safeName},`,
+        `Thank you for taking the time to interview for the <strong style="color:#1A1A18;">${safeRole}</strong> position at ${safeCompany}, and for the care you put into your answers.`,
+        `After reviewing all of the candidates we spoke with, we have decided not to move forward with your application for this role.`,
+        `This was a competitive process and the decision was not an easy one. We appreciate your interest in ${safeCompany} and the time you invested in speaking with us.`,
+        `We wish you every success in your search.`,
+      ],
     },
     FINAL_INTERVIEW: {
-      subject: `You're moving forward | ${roleTitle}, ${companyName}`,
-      preheader: `${companyName} would like to take your ${roleTitle} application further.`,
-      heading: "You're moving forward",
-      body: `Good news &mdash; ${safeCompany} would like to take your application for the
-             <strong style="color:#12203B;">${safeRole}</strong> role to a final interview.`,
-      closing: `Someone from the team will be in touch directly with the details.`,
+      subject: `Next steps: final interview for ${roleTitle} at ${companyName}`,
+      preheader: `${companyName} would like to invite you to a final interview.`,
+      heading: "You're through to the final interview",
+      paragraphs: [
+        `Dear ${safeName},`,
+        `Thank you for completing your interview for the <strong style="color:#1A1A18;">${safeRole}</strong> position at ${safeCompany}.`,
+        `We were impressed by your application and would like to invite you to a final interview with our team.`,
+        `A member of the hiring team will follow up shortly with the details and to arrange a time that suits you.`,
+        `We look forward to speaking with you again.`,
+      ],
     },
     OFFER: {
-      subject: `An offer for the ${roleTitle} role | ${companyName}`,
-      preheader: `${companyName} would like to make you an offer for ${roleTitle}.`,
-      heading: "An offer is on its way",
-      body: `${safeCompany} would like to offer you the <strong style="color:#12203B;">${safeRole}</strong> role.`,
-      closing: `The team will follow up directly with the full details.`,
+      subject: `An offer for the ${roleTitle} position at ${companyName}`,
+      preheader: `${companyName} would like to offer you the ${roleTitle} role.`,
+      heading: "We'd like to offer you the role",
+      paragraphs: [
+        `Dear ${safeName},`,
+        `Following your interviews for the <strong style="color:#1A1A18;">${safeRole}</strong> position, we are delighted to tell you that ${safeCompany} would like to offer you the role.`,
+        `A member of our team will be in touch shortly with the full details, including compensation, start date and next steps.`,
+        `Congratulations &mdash; we very much hope you'll join us.`,
+      ],
     },
     ACCEPTED: {
-      subject: `Welcome aboard | ${roleTitle}, ${companyName}`,
+      subject: `Welcome to ${companyName}`,
       preheader: `Your offer for ${roleTitle} at ${companyName} is confirmed.`,
-      heading: "Welcome aboard",
-      body: `Your offer for the <strong style="color:#12203B;">${safeRole}</strong> role at ${safeCompany} is confirmed.`,
-      closing: `The team will be in touch with everything you need to get started.`,
+      heading: "Welcome to the team",
+      paragraphs: [
+        `Dear ${safeName},`,
+        `We're delighted to confirm your offer for the <strong style="color:#1A1A18;">${safeRole}</strong> position at ${safeCompany}.`,
+        `Our team will be in touch with your onboarding details and everything you need ahead of your first day.`,
+        `Welcome aboard &mdash; we're very glad to have you.`,
+      ],
     },
   }[stage];
 
+  // The recruiter's own note sits between the letter and the sign-off, so it
+  // reads as one message rather than a template with an appendix.
   const messageBlock = recruiterMessage?.trim()
-    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#faf7ee;border-radius:10px;margin:18px 0;">
-         <tr><td style="padding:14px 16px;">
-           <p style="font-size:12px;color:#8a8a85;text-transform:uppercase;letter-spacing:0.5px;margin:0 0 6px;">
-             A note from ${safeCompany}
-           </p>
-           <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0;white-space:pre-wrap;">${escapeHtml(
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 18px;">
+         <tr><td style="border-left:3px solid #D9D6CE;padding:2px 0 2px 16px;">
+           <p style="font-size:15px;color:#2E2E2B;line-height:1.75;margin:0;white-space:pre-wrap;">${escapeHtml(
              recruiterMessage.trim()
            )}</p>
          </td></tr>
        </table>`
     : "";
 
-  return sendBranded(
+  const html = wrapCompanyEmailTemplate({
+    preheader: COPY.preheader,
+    companyName,
+    companyLogoUrl,
+    replyToEmail,
+    bodyHtml:
+      `<h1 style="font-size:19px;color:#1A1A18;margin:0 0 20px;font-weight:600;letter-spacing:-0.01em;">${COPY.heading}</h1>` +
+      COPY.paragraphs.map(para).join("") +
+      messageBlock +
+      signOff,
+  });
+
+  return send(
     to,
     COPY.subject,
-    COPY.preheader,
-    `<h1 style="font-size:20px;color:#12203B;margin:0 0 16px;">${COPY.heading}</h1>
-     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">Dear ${safeName},</p>
-     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">${COPY.body}</p>
-     ${messageBlock}
-     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">${COPY.closing}</p>
-     <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:18px 0 0;">
-       This message was sent by ${safeCompany} through NextLevel Hub. Replying goes straight to their team.
-     </p>`,
-    // Display name is the company, so the candidate recognises the sender in
-    // a crowded inbox; the address stays our verified one.
-    `${sanitizeHeaderValue(companyName)} Hiring <${noreplyAddress()}>`,
+    html,
+    // Display name is the company so the candidate recognises the sender in a
+    // crowded inbox; the address stays our verified one.
+    `${sanitizeHeaderValue(companyName)} <${noreplyAddress()}>`,
     undefined,
     `CANDIDATE_STAGE_${stage}`,
     undefined,
     replyToEmail
+  );
+}
+
+/**
+ * One nudge to a candidate whose invite is about to expire and who hasn't
+ * started. Company-branded, same as the stage-update letter — the candidate
+ * has no account here and is being chased by the company, not by us.
+ *
+ * Deliberately does not carry the 6-digit code: only its hash is stored, and
+ * issuing a fresh one would invalidate the link in the email the candidate
+ * already has, which is the exact opposite of the point. The landing page
+ * accepts the code they already have.
+ */
+export async function sendInterviewInviteReminderEmail(
+  to: string,
+  candidateName: string,
+  companyName: string,
+  roleTitle: string,
+  interviewUrl: string,
+  expiresAt: Date,
+  replyToEmail?: string | null,
+  companyLogoUrl?: string | null
+): Promise<{ success: boolean }> {
+  const firstName = candidateName?.trim().split(/\s+/)[0] || "there";
+  const safeName = escapeHtml(firstName);
+  const safeCompany = escapeHtml(companyName);
+  const safeRole = escapeHtml(roleTitle);
+  const hoursLeft = Math.max(1, Math.round((expiresAt.getTime() - Date.now()) / (60 * 60 * 1000)));
+
+  const para = (content: string) =>
+    `<p style="font-size:15px;color:#2E2E2B;line-height:1.75;margin:0 0 16px;">${content}</p>`;
+
+  const html = wrapCompanyEmailTemplate({
+    preheader: `Your interview link for ${roleTitle} expires in about ${hoursLeft} hours.`,
+    companyName,
+    companyLogoUrl,
+    replyToEmail,
+    bodyHtml:
+      `<h1 style="font-size:19px;color:#1A1A18;margin:0 0 20px;font-weight:600;letter-spacing:-0.01em;">A reminder about your interview</h1>` +
+      para(`Dear ${safeName},`) +
+      para(
+        `We invited you to complete a short interview for the <strong style="color:#1A1A18;">${safeRole}</strong> position at ${safeCompany}, and we noticed you haven't started it yet.`
+      ) +
+      // States the deadline plainly rather than manufacturing urgency. The
+      // constraint is real — the link genuinely stops working — so it needs
+      // no exclamation marks, and those are a spam signal besides.
+      para(
+        `Your link stays active for roughly <strong style="color:#1A1A18;">${hoursLeft} more hours</strong>. It takes about 10&ndash;15 minutes, and you can do it from your phone or laptop whenever suits you.`
+      ) +
+      letterButton(interviewUrl, "Start your interview") +
+      para(`If the timing doesn't work, reply to this email and we'll send you a fresh link.`) +
+      `<p style="font-size:15px;color:#2E2E2B;line-height:1.75;margin:0;">With best regards,<br /><strong style="color:#1A1A18;">The ${safeCompany} Hiring Team</strong></p>`,
+  });
+
+  return send(
+    to,
+    `Reminder: your interview for ${roleTitle} at ${companyName}`,
+    html,
+    `${sanitizeHeaderValue(companyName)} <${noreplyAddress()}>`,
+    undefined,
+    "INTERVIEW_INVITE_REMINDER",
+    // One reminder per invite per window is enforced by reminderSentAt, but
+    // an idempotency key makes a double-tick of the hourly cron harmless too.
+    `interview-reminder:${to}:${expiresAt.toISOString()}`,
+    replyToEmail ?? undefined
   );
 }

@@ -16,6 +16,7 @@ const {
   mockRestoreInterviewSession,
   mockUserFindUnique,
   mockSendStageEmail,
+  mockEventCreate,
 } = vi.hoisted(() => ({
   mockFindUnique: vi.fn(),
   mockSessionFindUnique: vi.fn(),
@@ -32,6 +33,7 @@ const {
   mockRestoreInterviewSession: vi.fn(),
   mockUserFindUnique: vi.fn(),
   mockSendStageEmail: vi.fn(),
+  mockEventCreate: vi.fn(),
 }));
 
 vi.mock("@/lib/prisma", () => ({
@@ -39,6 +41,7 @@ vi.mock("@/lib/prisma", () => ({
     interviewInvite: { findUnique: mockFindUnique, update: mockUpdate },
     interviewSession: { findUnique: mockSessionFindUnique },
     user: { findUnique: mockUserFindUnique },
+    interviewInviteEvent: { create: mockEventCreate },
   },
 }));
 vi.mock("@/lib/interview-deletion", () => ({
@@ -115,6 +118,7 @@ describe("POST /api/recruiter/interview-invites/[id] team access", () => {
     mockArchiveInterviewSession.mockResolvedValue(true);
     mockRestoreInterviewSession.mockResolvedValue(true);
     mockSendStageEmail.mockResolvedValue({ success: true });
+    mockEventCreate.mockResolvedValue({});
     mockUserFindUnique.mockResolvedValue({
       email: "recruiter@verisca.org",
       profile: { companyReplyToEmail: "hello@verisca.org" },
@@ -162,6 +166,9 @@ describe("POST /api/recruiter/interview-invites/[id] team access", () => {
         expiresAt: new Date("2026-12-01T00:00:00.000Z"),
         failedAttempts: 0,
         emailSentAt: expect.any(Date),
+        // Cleared so the fresh 48-hour window gets its own expiry nudge —
+        // a resend is a new invitation, not a repeat of the old one.
+        reminderSentAt: null,
       },
     });
   });
@@ -243,6 +250,8 @@ describe("POST /api/recruiter/interview-invites/[id] team access", () => {
     expect((await res.json()).error).toContain("Only a submitted interview can be deleted");
     expect(mockDeleteInterviewSession).not.toHaveBeenCalled();
   });
+  // set-stage now checks whether the AI interview was actually sat, so the
+  // session lookup has to resolve for these.
   const fullAccessTeam = {
     visibleRecruiterIds: ["owner-1", "member-2"],
     ownerRecruiterId: "owner-1",
@@ -403,7 +412,8 @@ describe("POST /api/recruiter/interview-invites/[id] team access", () => {
         "Engineer",
         "REJECTED",
         "hello@verisca.org",
-        "All the best."
+        "All the best.",
+        null // company logo — unset on this fixture
       );
     });
 
@@ -416,8 +426,13 @@ describe("POST /api/recruiter/interview-invites/[id] team access", () => {
         makeContext("invite-1")
       );
 
+      // resolveActorName also reads User, so assert the SENDER lookup
+      // specifically: it must target the invite's owner, not the clicker.
       expect(mockUserFindUnique).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { id: "owner-1" } })
+        expect.objectContaining({
+          where: { id: "owner-1" },
+          select: expect.objectContaining({ email: true }),
+        })
       );
     });
 
