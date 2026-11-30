@@ -1,7 +1,8 @@
 // Pure helpers for the crawl-queue AI extraction pipeline
-// (src/app/api/admin/process-crawl-queue/route.ts) — kept dependency-free
-// (no Prisma/Next imports) so they're cheap to unit test directly, same
-// reasoning as admin-roles.ts.
+// (src/lib/crawl-queue.ts's processOneRawCrawlResult, shared by the
+// scheduled crawl and the ad-hoc "Crawl a URL now" button) — kept
+// dependency-free (no Prisma/Next imports) so they're cheap to unit test
+// directly, same reasoning as admin-roles.ts.
 
 export const OPPORTUNITY_CATEGORIES = [
   "SCHOLARSHIP", "REMOTE_JOB", "JOB", "INTERNSHIP", "GRANT", "FELLOWSHIP", "COMPETITION", "CONFERENCE",

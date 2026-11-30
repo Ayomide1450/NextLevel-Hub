@@ -653,6 +653,7 @@ model Application {
   // its status are left exactly as they were at the moment of withdrawal —
   // this is purely an informational flag layered on top.
   withdrawnAt   DateTime?
+  externalApplyClickedAt DateTime?
   // --- Recruiter-driven hiring pipeline — only meaningful when
   // opportunity.submittedBy is set (an on-platform recruiter's own posting).
   // For any other opportunity, this row stays exactly the plain
@@ -1859,6 +1860,7 @@ model OpportunitySource {
   isActive            Boolean  @default(true)
   crawlFrequencyHours Int      @default(24)
   lastCrawledAt       DateTime?
+  autoPublish         Boolean  @default(false)
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 

@@ -24,9 +24,14 @@ type Props = {
    * reader.
    */
   recordVideo?: boolean;
+  initialStream?: MediaStream | null;
 };
 
 const MAX_RECORDING_MS = 3 * 60 * 1000; // safety net so a forgotten open mic doesn't run forever
+// How long completing the interview waits on the final answer's video
+// upload before giving up on it. Long enough for a clip on a slow mobile
+// connection, short enough that nobody thinks the page has hung.
+const FINAL_VIDEO_UPLOAD_GRACE_MS = 20_000;
 const FACE_CHECK_INTERVAL_MS = 1000;
 
 // Picks the first MediaRecorder MIME type this browser actually supports —
@@ -107,11 +112,15 @@ export default function VoiceInterviewPanel({
   initialQuestion,
   onCompleted,
   recordVideo = false,
+  initialStream = null,
 }: Props) {
   const [state, setState] = useState<PanelState>("speaking");
   const [turnIndex, setTurnIndex] = useState(initialTurnIndex);
   const [question, setQuestion] = useState(initialQuestion);
   const [lastTranscript, setLastTranscript] = useState("");
+  const [typedAnswer, setTypedAnswer] = useState("");
+  const [typedFallback, setTypedFallback] = useState(false);
+  const [typedSaving, setTypedSaving] = useState(false);
   const [error, setError] = useState("");
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [endConfirming, setEndConfirming] = useState(false);
@@ -121,6 +130,7 @@ export default function VoiceInterviewPanel({
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+  const audioBlobRef = useRef<Blob | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const maxDurationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tickTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -163,9 +173,9 @@ export default function VoiceInterviewPanel({
   const isRecordingRef = useRef(false);
 
   // Plays a browser-synthesized fallback voice — used only when the real
-  // AI voice (Groq Orpheus TTS, below) is unconfigured or its request
-  // fails. Kept as a distinct function so speak() below can call it
-  // directly instead of duplicating the browser-TTS setup.
+  // AI voice (Groq/Gemini TTS, below) is unconfigured or its requests fail.
+  // Kept as a distinct function so speak() below can call it directly
+  // instead of duplicating the browser-TTS setup.
   const speakBrowser = useCallback((text: string) => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) {
       // No TTS support at all (very old browser) — skip straight to idle so
@@ -205,12 +215,13 @@ export default function VoiceInterviewPanel({
     speakFallbackRef.current = setTimeout(() => finish(true), Math.max(6000, text.length * 90));
   }, []);
 
-  // Plays the question with a real AI voice (Groq Orpheus TTS, chosen at
-  // interview creation) fetched from /api/interviews/[id]/speak, falling
-  // back to the browser's built-in speechSynthesis on any failure —
-  // unconfigured server, rate limit, network error, or Groq itself being
-  // down. This mirrors the fail-open pattern used throughout this app: a
-  // degraded voice, never a stuck or broken interview.
+  // Plays the question with a real AI voice (Groq Orpheus, with a Gemini
+  // fallback, chosen at interview creation) fetched from
+  // /api/interviews/[id]/speak, falling back to the browser's built-in
+  // speechSynthesis on any failure — unconfigured server, rate limit,
+  // network error, or both providers being down. This mirrors the fail-open
+  // pattern used throughout this app: a degraded voice, never a stuck or
+  // broken interview.
   const speak = useCallback(
     (text: string, forTurnIndex: number) => {
       unlockAudioPlayback();
@@ -297,40 +308,74 @@ export default function VoiceInterviewPanel({
     let cancelled = false;
     let acquired: MediaStream | null = null;
 
-    navigator.mediaDevices
-      .getUserMedia({
-        audio: true,
-        // Modest resolution on purpose: this is a talking-head clip a
-        // recruiter skims, and a 1080p 3-minute answer is a large upload
-        // over the mobile connections a lot of candidates are on.
-        video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" },
-      })
-      .then((stream) => {
-        if (cancelled) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
-        acquired = stream;
-        streamRef.current = stream;
-        if (selfViewRef.current) {
-          selfViewRef.current.srcObject = stream;
-          selfViewRef.current.play().catch(() => {});
-        }
-        faceDetectorRef.current = getFaceDetector();
-        setCameraReady(true);
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setCameraError(
-          "We couldn't access your camera and microphone. This interview is recorded, so both need to be on — allow access for this site in your browser, then reload this page."
-        );
-      });
+    const attachStream = (stream: MediaStream) => {
+      if (cancelled) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      acquired = stream;
+      streamRef.current = stream;
+      if (selfViewRef.current) {
+        selfViewRef.current.srcObject = stream;
+        selfViewRef.current.play().catch(() => {});
+      }
+      faceDetectorRef.current = getFaceDetector();
+      setCameraReady(true);
+    };
+
+    // The handed-off stream is only usable if its tracks are still live.
+    // React Strict Mode runs this effect twice in dev, and the cleanup
+    // between the two runs stops whatever was attached — including a stream
+    // this component was given rather than acquired. Re-acquiring on a dead
+    // handoff is what keeps that from leaving a black self-view and a
+    // silent mic (an ended track still records, it just produces nothing).
+    // getUserMedia doesn't re-prompt here: permission was already granted
+    // in the device check.
+    const handoffIsLive = Boolean(initialStream?.getTracks().some((t) => t.readyState === "live"));
+
+    if (initialStream && handoffIsLive) {
+      attachStream(initialStream);
+    } else {
+      const mediaDevices = typeof navigator === "undefined" ? undefined : navigator.mediaDevices;
+      if (!mediaDevices?.getUserMedia) {
+        queueMicrotask(() => {
+          if (!cancelled) {
+            setCameraError(
+              "This browser can't access your camera or microphone. Use a current browser over HTTPS, then reload this page."
+            );
+          }
+        });
+        return;
+      }
+      try {
+        mediaDevices
+          .getUserMedia({
+            audio: true,
+            video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" },
+          })
+          .then(attachStream)
+          .catch(() => {
+            if (cancelled) return;
+            setCameraError(
+              "We couldn't access your camera and microphone. This interview is recorded, so both need to be on — allow access for this site in your browser, then reload this page."
+            );
+          });
+      } catch {
+        queueMicrotask(() => {
+          if (!cancelled) {
+            setCameraError(
+              "This browser blocked camera or microphone access. Allow both for this site, then reload this page."
+            );
+          }
+        });
+      }
+    }
 
     return () => {
       cancelled = true;
       acquired?.getTracks().forEach((t) => t.stop());
     };
-  }, [recordVideo]);
+  }, [recordVideo, initialStream]);
 
   // --- Integrity listeners, live for the whole interview ---
   // Attached once rather than per recording: a paste or a tab-switch in the
@@ -482,41 +527,45 @@ export default function VoiceInterviewPanel({
     }
   }
 
-  async function uploadPendingVideo(): Promise<boolean> {
+  function uploadPendingVideo(): Promise<boolean> {
     const pending = pendingVideoRef.current;
-    if (!pending) return false;
+    if (!pending) return Promise.resolve(false);
 
     setVideoUploadState("uploading");
-    try {
-      const formData = new FormData();
-      formData.append("video", pending.blob, `answer-${pending.forTurnIndex}.${pending.extension}`);
-      formData.append("turnIndex", String(pending.forTurnIndex));
-      formData.append("durationMs", String(pending.durationMs));
+    const attempt = (async () => {
+      try {
+        const formData = new FormData();
+        formData.append("video", pending.blob, `answer-${pending.forTurnIndex}.${pending.extension}`);
+        formData.append("turnIndex", String(pending.forTurnIndex));
+        formData.append("durationMs", String(pending.durationMs));
 
-      const res = await fetchWithRetry(`/api/interviews/${sessionId}/answer-video`, {
-        method: "POST",
-        body: formData,
-        signal: AbortSignal.timeout(60_000),
-      });
-      if (!res.ok) {
-        let message = "Couldn't save that recording.";
-        try {
-          const data = await readApiJson<{ error?: string }>(res);
-          if (typeof data.error === "string") message = data.error;
-        } catch {
-          console.error("Couldn't save that recording.");
+        const res = await fetchWithRetry(`/api/interviews/${sessionId}/answer-video`, {
+          method: "POST",
+          body: formData,
+          signal: AbortSignal.timeout(60_000),
+        });
+        if (!res.ok) {
+          let message = "Couldn't save that recording.";
+          try {
+            const data = await readApiJson<{ error?: string }>(res);
+            if (typeof data.error === "string") message = data.error;
+          } catch {
+            console.error("Couldn't save that recording.");
+          }
+          throw new Error(message);
         }
-        throw new Error(message);
-      }
 
-      setVideoUploadState("saved");
-      pendingVideoRef.current = null;
-      return true;
-    } catch (err) {
-      console.error("Answer video upload failed:", err);
-      setVideoUploadState("failed");
-      return false;
-    }
+        setVideoUploadState("saved");
+        pendingVideoRef.current = null;
+        return true;
+      } catch (err) {
+        console.error("Answer video upload failed:", err);
+        setVideoUploadState("failed");
+        return false;
+      }
+    })();
+    videoUploadPromiseRef.current = attempt;
+    return attempt;
   }
 
   async function uploadAnswerVideo(forTurnIndex: number, durationMs: number): Promise<boolean> {
@@ -549,12 +598,39 @@ export default function VoiceInterviewPanel({
       // re-prompting. Audio-only practice keeps its original per-answer
       // acquisition, which is what makes the mic indicator honest there:
       // the mic is live only while actually recording.
+      // Re-acquired if the held stream has no live audio track: a stopped
+      // or revoked track still feeds MediaRecorder happily and produces an
+      // empty blob, which surfaces to the candidate as "couldn't hear
+      // anything" with no way to recover.
       let stream = streamRef.current;
-      if (!recordVideo || !stream) {
-        stream = await navigator.mediaDevices.getUserMedia(
-          recordVideo ? { audio: true, video: { width: { ideal: 640 }, height: { ideal: 480 } } } : { audio: true }
-        );
+      if (stream && !stream.getAudioTracks().some((t) => t.readyState === "live")) {
+        stream.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+        stream = null;
+      }
+      if (!stream) {
+        const mediaDevices = typeof navigator === "undefined" ? undefined : navigator.mediaDevices;
+        if (!mediaDevices?.getUserMedia) throw new Error("No media devices available.");
+        if (recordVideo) {
+          try {
+            stream = await mediaDevices.getUserMedia({
+              audio: true,
+              video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" },
+            });
+          } catch {
+            stream = await mediaDevices.getUserMedia({ audio: true });
+          }
+        } else {
+          stream = await mediaDevices.getUserMedia({ audio: true });
+        }
         streamRef.current = stream;
+        // Rebind the self-view: on a re-acquire it's still pointing at the
+        // old, now-stopped stream, which renders as a frozen last frame.
+        if (recordVideo && selfViewRef.current && stream.getVideoTracks().length > 0) {
+          selfViewRef.current.srcObject = stream;
+          selfViewRef.current.play().catch(() => {});
+          setCameraReady(true);
+        }
       }
 
       const audioCtx = new AudioContext();
@@ -643,51 +719,83 @@ export default function VoiceInterviewPanel({
     teardownAudioViz();
   }
 
-  async function handleRecordingStopped() {
+  async function submitAudioTranscription(blob: Blob, forTurnIndex: number) {
+    audioBlobRef.current = blob;
     setState("transcribing");
-    const mimeType = mediaRecorderRef.current?.mimeType || "audio/webm";
-    const blob = new Blob(chunksRef.current, { type: mimeType });
-    // Filename extension follows the actual recorded codec instead of being
-    // hardcoded to .webm — Safari records audio/mp4, and some multipart/
-    // format-sniffing paths trust the filename over the Blob's own type.
-    const extension = mimeType.includes("mp4") ? "mp4" : mimeType.includes("ogg") ? "ogg" : "webm";
-
-    const durationMs = recordingStartedAtRef.current ? Date.now() - recordingStartedAtRef.current : recordingSeconds * 1000;
-
-    // Started before transcription so the (much larger) video upload
-    // overlaps the Whisper round-trip instead of queuing behind it.
-    if (recordVideo) {
-      const stopped = videoStopPromiseRef.current;
-      if (stopped) await stopped;
-      videoUploadPromiseRef.current = uploadAnswerVideo(turnIndex, durationMs);
-    }
-
     try {
+      const mimeType = blob.type || "audio/webm";
+      const extension = mimeType.includes("mp4") ? "mp4" : mimeType.includes("ogg") ? "ogg" : "webm";
       const formData = new FormData();
       formData.append("audio", blob, `answer.${extension}`);
-      formData.append("turnIndex", String(turnIndex));
+      formData.append("turnIndex", String(forTurnIndex));
 
       const res = await fetchWithRetry(`/api/interviews/${sessionId}/transcribe`, { method: "POST", body: formData });
       const data = await readApiJson<{ transcript?: string; error?: string }>(res);
       if (!res.ok) throw new Error(data.error || "Transcription failed.");
       if (typeof data.transcript !== "string") throw new Error("Couldn't hear anything in that recording — please try again.");
 
-      // Don't auto-advance — let the user read back what was transcribed
-      // and either submit it or re-record before the AI moves on. The
-      // transcribe route unconditionally overwrites this turn's answerText,
-      // so re-recording the same (still-unanswered-to-the-AI) turn is safe.
       setLastTranscript(data.transcript);
+      setTypedFallback(false);
+      setTypedAnswer("");
+      setError("");
       setState("reviewing");
     } catch (err) {
       setError(friendlyErrorMessage(err, "Something went wrong transcribing your answer."));
+      setTypedFallback(true);
       setState("idle");
+    }
+  }
+
+  async function handleRecordingStopped() {
+    const mimeType = mediaRecorderRef.current?.mimeType || "audio/webm";
+    const blob = new Blob(chunksRef.current, { type: mimeType });
+    const durationMs = recordingStartedAtRef.current ? Date.now() - recordingStartedAtRef.current : recordingSeconds * 1000;
+
+    if (recordVideo) {
+      const stopped = videoStopPromiseRef.current;
+      if (stopped) await stopped;
+      videoUploadPromiseRef.current = uploadAnswerVideo(turnIndex, durationMs);
+    }
+
+    await submitAudioTranscription(blob, turnIndex);
+  }
+
+  function retryTranscription() {
+    const blob = audioBlobRef.current;
+    if (!blob) return;
+    setError("");
+    void submitAudioTranscription(blob, turnIndex);
+  }
+
+  async function saveTypedAnswer() {
+    if (!typedAnswer.trim() || typedSaving) return;
+    setTypedSaving(true);
+    setError("");
+    try {
+      const res = await fetchWithRetry(`/api/interviews/${sessionId}/answer-text`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ turnIndex, text: typedAnswer.trim() }),
+      });
+      const data = await readApiJson<{ answerText?: string; error?: string }>(res);
+      if (!res.ok || typeof data.answerText !== "string") throw new Error(data.error || "Couldn't save your answer.");
+      setLastTranscript(data.answerText);
+      setTypedFallback(false);
+      setState("reviewing");
+    } catch (err) {
+      setError(friendlyErrorMessage(err, "Couldn't save your typed answer."));
+    } finally {
+      setTypedSaving(false);
     }
   }
 
   function redoAnswer() {
     setError("");
     setLastTranscript("");
+    setTypedAnswer("");
+    setTypedFallback(false);
     setVideoUploadState("idle");
+    audioBlobRef.current = null;
     videoUploadPromiseRef.current = null;
     pendingVideoRef.current = null;
     setState("idle");
@@ -701,16 +809,8 @@ export default function VoiceInterviewPanel({
     // the clean case.)
     if (recordVideo) {
       await reportIntegrity(turnIndex);
-
       const upload = videoUploadPromiseRef.current;
-      if (upload) {
-        const saved = await upload;
-        if (!saved) {
-          setError("Your video didn't upload — retry below before submitting this answer.");
-          setState("reviewing");
-          return;
-        }
-      }
+      if (upload) void upload;
     }
 
     setState("thinking");
@@ -734,6 +834,9 @@ export default function VoiceInterviewPanel({
       setTurnIndex(data.turnIndex);
       setQuestion(data.question);
       setLastTranscript("");
+      setTypedAnswer("");
+      setTypedFallback(false);
+      audioBlobRef.current = null;
       speak(data.question, data.turnIndex);
     } catch (err) {
       setError(friendlyErrorMessage(err, "Something went wrong getting the next question."));
@@ -741,17 +844,34 @@ export default function VoiceInterviewPanel({
     }
   }
 
-  async function completeInterview() {
-    if (recordVideo) {
-      const upload = videoUploadPromiseRef.current;
-      if (upload && !(await upload)) {
-        setError("Your video didn't upload — retry below before ending the interview.");
-        setState("reviewing");
-        return;
-      }
+  // Every answer's clip uploads fire-and-forget so it never blocks the next
+  // question — but "complete" is the moment the candidate is told they're
+  // done and closes the tab, and an in-flight upload dies with the page.
+  // So the LAST clip, and only it, is waited on here. Bounded and
+  // never-throwing: on a slow connection or a failed upload the interview
+  // still completes, and the report already renders "recording didn't
+  // save" for that turn rather than claiming one exists.
+  async function settlePendingVideoUpload() {
+    const upload = videoUploadPromiseRef.current;
+    if (!upload) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        upload,
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, FINAL_VIDEO_UPLOAD_GRACE_MS);
+        }),
+      ]);
+    } catch {
+      // uploadPendingVideo already surfaced the failure in the UI.
+    } finally {
+      if (timer) clearTimeout(timer);
     }
+  }
 
+  async function completeInterview() {
     setState("ending");
+    if (recordVideo) await settlePendingVideoUpload();
     try {
       const res = await fetchWithRetry(`/api/interviews/${sessionId}/complete`, { method: "POST" });
       const data = await readApiJson<{ error?: string }>(res);
@@ -780,30 +900,6 @@ export default function VoiceInterviewPanel({
   const minutes = Math.floor(recordingSeconds / 60);
   const seconds = recordingSeconds % 60;
 
-  // Camera is mandatory for a recorded interview — without it there is no
-  // video to review and no presence signal, so the company would be handed
-  // a report that silently isn't what they asked for. Blocks rather than
-  // degrading.
-  if (recordVideo && cameraError) {
-    return (
-      <div className="bg-white border border-coral/30 rounded-2xl p-7">
-        <div className="flex items-start gap-3">
-          <VideoOff size={20} className="text-coral shrink-0 mt-0.5" />
-          <div>
-            <h3 className="font-display text-lg text-ink font-semibold mb-1.5">Camera and microphone required</h3>
-            <p className="text-sm text-ink/70 leading-relaxed mb-4">{cameraError}</p>
-            <button
-              onClick={() => window.location.reload()}
-              className="bg-gold text-ink font-semibold text-sm px-5 py-2.5 rounded-xl"
-            >
-              Reload and try again
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className="bg-white border border-line rounded-2xl p-7">
       <div className="flex items-center justify-between mb-5">
@@ -814,6 +910,13 @@ export default function VoiceInterviewPanel({
           </span>
         )}
       </div>
+
+      {recordVideo && cameraError && (
+        <div className="flex items-start gap-2 text-coral bg-coral/10 border border-coral/30 rounded-lg px-3.5 py-2.5 text-sm mb-5">
+          <VideoOff size={15} className="shrink-0 mt-0.5" />
+          <span>Camera unavailable — continuing with audio only. {cameraError}</span>
+        </div>
+      )}
 
       {recordVideo && (
         <div className="relative mb-6 rounded-xl overflow-hidden bg-ink/90 aspect-video">
@@ -829,7 +932,7 @@ export default function VoiceInterviewPanel({
 
           {!cameraReady && (
             <div className="absolute inset-0 flex items-center justify-center text-white/70 text-sm">
-              Starting your camera...
+              {cameraError ? "Camera unavailable — audio only" : "Starting your camera..."}
             </div>
           )}
 
@@ -874,7 +977,7 @@ export default function VoiceInterviewPanel({
           <span className={videoUploadState === "failed" ? "text-coral" : "text-ink/50"}>
             {videoUploadState === "uploading" && "Saving video..."}
             {videoUploadState === "saved" && "Video saved."}
-            {videoUploadState === "failed" && "Video didn't save."}
+            {videoUploadState === "failed" && "Video didn't save — your answer can still be submitted."}
           </span>
           {videoUploadState === "failed" && (
             <button onClick={() => void uploadPendingVideo()} className="font-semibold text-ink/70 hover:text-ink">
@@ -898,12 +1001,42 @@ export default function VoiceInterviewPanel({
         </div>
       )}
 
+      {typedFallback && state === "idle" && (
+        <div className="bg-muted rounded-xl px-4 py-3 mb-4">
+          <p className="text-sm text-ink/70 mb-2">
+            Transcription didn&apos;t work. Type your answer below, or retry the audio you just recorded.
+          </p>
+          <textarea
+            value={typedAnswer}
+            onChange={(e) => setTypedAnswer(e.target.value)}
+            maxLength={8000}
+            rows={4}
+            placeholder="Type your answer here"
+            className="w-full rounded-lg border border-line-2 bg-white px-3 py-2 text-sm text-ink mb-2"
+          />
+          <div className="flex items-center gap-3 flex-wrap">
+            <button
+              onClick={() => void saveTypedAnswer()}
+              disabled={!typedAnswer.trim() || typedSaving}
+              className="bg-gold text-ink font-semibold text-sm px-4 py-2 rounded-lg disabled:opacity-50"
+            >
+              {typedSaving ? "Saving..." : "Use typed answer"}
+            </button>
+            {audioBlobRef.current && (
+              <button onClick={retryTranscription} className="font-semibold text-sm text-ink/70 hover:text-ink">
+                Retry transcription
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
           {state === "idle" && (
             <button
               onClick={startRecording}
-              disabled={recordVideo && !cameraReady}
+              disabled={recordVideo && !cameraReady && !cameraError}
               className="flex items-center gap-2 bg-gold text-ink font-semibold text-sm px-6 py-3 rounded-xl disabled:opacity-50"
             >
               <Mic size={16} /> Record Answer
@@ -943,7 +1076,7 @@ export default function VoiceInterviewPanel({
           {state === "speaking" && <span className="text-sm text-ink/50 px-2">Listen to the question...</span>}
         </div>
 
-        {(state === "idle" || state === "recording") && (
+        {state === "idle" && (
           <div>
             {endConfirming ? (
               <div className="flex items-center gap-2 text-xs">

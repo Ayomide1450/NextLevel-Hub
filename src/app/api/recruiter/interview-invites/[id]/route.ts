@@ -213,11 +213,18 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   // deliberate resend by the invite's owner.
   const code = generateInviteCode();
   const expiresAt = inviteExpiryFromNow();
+  const previous = {
+    codeHash: invite.codeHash,
+    expiresAt: invite.expiresAt,
+    failedAttempts: invite.failedAttempts,
+    emailSentAt: invite.emailSentAt,
+  };
 
-  // Code travels in the URL so the emailed button alone gets the candidate
-  // in — same reasoning as the create route. Must stay in sync with it: a
-  // resent link without `?c=` would silently drop the candidate back to
-  // typing a code by hand.
+  await prisma.interviewInvite.update({
+    where: { id },
+    data: { codeHash: hashInviteCode(code), expiresAt, failedAttempts: 0, emailSentAt: new Date() },
+  });
+
   const interviewUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? "https://www.nextlevelhub.xyz"}/interview/invite/${invite.token}?c=${code}`;
 
   try {
@@ -233,13 +240,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!emailed.success) throw new Error("Email provider reported a failed send");
   } catch (err) {
     logError("api/recruiter/interview-invites resend", err);
+    try {
+      await prisma.interviewInvite.update({ where: { id }, data: previous });
+    } catch (rollbackErr) {
+      logError("api/recruiter/interview-invites resend rollback", rollbackErr);
+    }
     return NextResponse.json({ error: "Couldn't send that email — try again in a moment." }, { status: 502 });
   }
-
-  await prisma.interviewInvite.update({
-    where: { id },
-    data: { codeHash: hashInviteCode(code), expiresAt, failedAttempts: 0, emailSentAt: new Date() },
-  });
 
   return NextResponse.json({ resent: true, expiresAt });
 }

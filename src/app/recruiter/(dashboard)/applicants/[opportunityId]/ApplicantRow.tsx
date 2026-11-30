@@ -73,18 +73,20 @@ function ScreeningReportCard({ overallScore, report }: { overallScore: number | 
         <span className={`font-display text-lg font-semibold ${scoreTone(overallScore ?? 0)}`}>{overallScore ?? "—"}</span>
       </div>
       <div className="space-y-2 mb-3">
-        {(Object.keys(report.subScores) as (keyof InterviewReport["subScores"])[]).map((key) => (
-          <div key={key}>
-            <div className="flex items-center justify-between text-[10.5px] mb-0.5">
-              <span className="text-ink/55">{SUB_SCORE_LABELS[key]}</span>
-              <span className={`font-mono font-semibold ${scoreTone(report.subScores[key])}`}>{report.subScores[key]}</span>
+        {(Object.entries(report.subScores) as [keyof InterviewReport["subScores"], number | undefined][])
+          .filter((entry): entry is [keyof InterviewReport["subScores"], number] => typeof entry[1] === "number")
+          .map(([key, value]) => (
+            <div key={key}>
+              <div className="flex items-center justify-between text-[10.5px] mb-0.5">
+                <span className="text-ink/55">{SUB_SCORE_LABELS[key]}</span>
+                <span className={`font-mono font-semibold ${scoreTone(value)}`}>{value}</span>
+              </div>
+              <div className="h-1 bg-muted rounded-full overflow-hidden">
+                <style nonce={nonce}>{`[data-bar-id="${cardId}-${key}"]{width:${value}%}`}</style>
+                <div data-bar-id={`${cardId}-${key}`} className={`h-full rounded-full ${barTone(value)}`} />
+              </div>
             </div>
-            <div className="h-1 bg-muted rounded-full overflow-hidden">
-              <style nonce={nonce}>{`[data-bar-id="${cardId}-${key}"]{width:${report.subScores[key]}%}`}</style>
-              <div data-bar-id={`${cardId}-${key}`} className={`h-full rounded-full ${barTone(report.subScores[key])}`} />
-            </div>
-          </div>
-        ))}
+          ))}
       </div>
       {report.strengths.length > 0 && (
         <p className="text-[11px] text-ink/70 mb-1"><strong className="text-ink">Strengths:</strong> {report.strengths.slice(0, 2).join(" ")}</p>

@@ -33,9 +33,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
   // attacker spreading attempts across addresses. The per-invite
   // failedAttempts ceiling below is the real defence; this just blunts the
   // request rate.
-  const { allowed } = await checkRateLimit(`interview-invite-verify:${token}`, 20, 10 * 60 * 1000);
-  if (!allowed) {
-    return NextResponse.json({ error: "Too many attempts — please wait a few minutes and try again." }, { status: 429 });
+  try {
+    const { allowed } = await checkRateLimit(`interview-invite-verify:${token}`, 20, 10 * 60 * 1000);
+    if (!allowed) {
+      return NextResponse.json({ error: "Too many attempts — please wait a few minutes and try again." }, { status: 429 });
+    }
+  } catch (err) {
+    console.error("Interview invite rate-limit check failed:", err);
   }
 
   const body = await request.json().catch(() => ({}));
@@ -47,15 +51,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
   const invite = await prisma.interviewInvite.findUnique({ where: { token } });
   if (!invite) return NextResponse.json({ error: "This interview link isn't valid." }, { status: 404 });
 
-  if (invite.status === "COMPLETED") {
-    return NextResponse.json({ error: "You've already completed this interview." }, { status: 409 });
-  }
-  if (!isInviteUsable(invite)) {
-    return NextResponse.json(
-      { error: "This interview link has expired. Ask the company that invited you to send a new one." },
-      { status: 403 }
-    );
-  }
   if (invite.failedAttempts >= MAX_CODE_ATTEMPTS) {
     return NextResponse.json(
       { error: "This invite has been locked after too many incorrect codes. Ask the company to resend it." },
@@ -64,8 +59,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
   }
 
   if (!verifyInviteCode(code, invite.codeHash)) {
-    // Counted on the invite itself so the ceiling survives the attacker
-    // changing IP, clearing cookies, or waiting out the rate-limit window.
     await prisma.interviewInvite.update({
       where: { id: invite.id },
       data: { failedAttempts: { increment: 1 } },
@@ -82,11 +75,62 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
     );
   }
 
-  if (!isSpeechToTextConfigured()) {
-    return NextResponse.json({ error: "AI Interview isn't available right now. Please try again later." }, { status: 503 });
+  const email = normalizeEmail(invite.candidateEmail);
+
+  if (invite.status === "COMPLETED") {
+    try {
+      const candidate = await prisma.externalCandidate.upsert({
+        where: { email },
+        create: { email, name: invite.candidateName, phone: invite.candidatePhone },
+        update: { name: invite.candidateName, phone: invite.candidatePhone ?? undefined },
+      });
+      if (!invite.sessionId) return NextResponse.json({ error: "This interview link isn't valid." }, { status: 404 });
+      const { token: sessionToken, expiresAt } = await createCandidateSession(
+        invite.externalCandidateId ?? candidate.id,
+        invite.id
+      );
+      const jar = await cookies();
+      jar.set(CANDIDATE_SESSION_COOKIE, sessionToken, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        path: "/",
+        expires: expiresAt,
+      });
+      return NextResponse.json({ sessionId: invite.sessionId, resumed: true });
+    } catch (err) {
+      console.error("Interview invite re-entry error:", err);
+      logError("api/interview-invite/verify re-entry", err);
+      return NextResponse.json({ error: "Couldn't reopen your interview. Please try again." }, { status: 502 });
+    }
   }
 
-  const email = normalizeEmail(invite.candidateEmail);
+  // An invite that already has a session is a RESUME, not a new start, and
+  // the 48h window gates handing out a new interview. authorizeInterviewSession
+  // already lets a STARTED invite whose session is still IN_PROGRESS carry
+  // on past expiry (see interview-actor.ts); 403-ing here would lock the
+  // candidate out of the front door of an interview the live page would
+  // happily let them finish. Gated on the session's own status so we never
+  // issue a cookie for a session the live page will then reject.
+  const existingSession = invite.sessionId
+    ? await prisma.interviewSession.findUnique({ where: { id: invite.sessionId }, select: { status: true } })
+    : null;
+  const resumingInProgress = existingSession?.status === "IN_PROGRESS";
+
+  if (!resumingInProgress && !isInviteUsable(invite)) {
+    return NextResponse.json(
+      { error: "This interview link has expired. Ask the company that invited you to send a new one." },
+      { status: 403 }
+    );
+  }
+
+  // Only gates STARTING an interview. A resume has no session to create,
+  // and the panel falls back to a typed answer when transcription fails, so
+  // turning someone away from an interview they're already mid-way through
+  // because the STT provider is unconfigured would strand them for nothing.
+  if (!resumingInProgress && !isSpeechToTextConfigured()) {
+    return NextResponse.json({ error: "AI Interview isn't available right now. Please try again later." }, { status: 503 });
+  }
 
   try {
     // Keyed by email so a candidate invited by two companies is one person

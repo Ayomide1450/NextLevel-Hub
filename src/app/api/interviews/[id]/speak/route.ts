@@ -46,7 +46,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   } catch (err) {
     console.error("Voice interview TTS error:", err);
     logError("api/interviews/speak", err);
-    // 502, not 500 — this is an upstream (Groq) failure, and the client
+    // 502, not 500 — this is an upstream TTS failure, and the client
     // treats this endpoint as best-effort: it falls back to browser
     // speechSynthesis on any non-OK response, so this never strands the
     // interview even when it fires.

@@ -220,6 +220,61 @@ describe("generateReport", () => {
     const expectedAverage = Math.round(values.reduce((a, b) => a + b, 0) / values.length);
     expect(report.overallScore).toBe(expectedAverage);
   });
+
+  // A dimension the model leaves out must not become a 0: a 0 reads as
+  // "scored, and scored badly" in the report UI, and averaging it in drops
+  // the candidate's overall score by a seventh per omission.
+  it("omits sub-scores the model didn't return instead of scoring them 0", async () => {
+    mockedJson.mockResolvedValue({
+      ...rawReport,
+      subScores: { contentRelevance: 80, structureAndClarity: 70 },
+    });
+
+    const report = await generateReport(baseConfig, [{ turnIndex: 0, questionText: "Q1", answerText: "A1" }]);
+
+    expect(report.subScores).toEqual({ contentRelevance: 80, structureAndClarity: 70 });
+    expect("confidence" in report.subScores).toBe(false);
+    expect(report.overallScore).toBe(75); // average of the two present, not 150/7
+  });
+
+  it("drops non-numeric sub-scores rather than coercing them", async () => {
+    mockedJson.mockResolvedValue({
+      ...rawReport,
+      subScores: {
+        contentRelevance: 80,
+        structureAndClarity: null,
+        specificityAndExamples: "",
+        communicationSkills: "not applicable",
+        confidence: "60",
+        roleFit: 40,
+      },
+    });
+
+    const report = await generateReport(baseConfig, [{ turnIndex: 0, questionText: "Q1", answerText: "A1" }]);
+
+    expect(report.subScores).toEqual({ contentRelevance: 80, confidence: 60, roleFit: 40 });
+    expect(report.overallScore).toBe(60);
+  });
+
+  it("clamps out-of-range sub-scores into 0-100", async () => {
+    mockedJson.mockResolvedValue({
+      ...rawReport,
+      subScores: { contentRelevance: 140, structureAndClarity: -20, roleFit: 50.4 },
+    });
+
+    const report = await generateReport(baseConfig, [{ turnIndex: 0, questionText: "Q1", answerText: "A1" }]);
+
+    expect(report.subScores).toEqual({ contentRelevance: 100, structureAndClarity: 0, roleFit: 50 });
+  });
+
+  it("returns a 0 overall score, not NaN, when no sub-scores come back at all", async () => {
+    mockedJson.mockResolvedValue({ ...rawReport, subScores: {} });
+
+    const report = await generateReport(baseConfig, [{ turnIndex: 0, questionText: "Q1", answerText: "A1" }]);
+
+    expect(report.subScores).toEqual({});
+    expect(report.overallScore).toBe(0);
+  });
 });
 
 describe("CUSTOM_FROM_JD prompt building", () => {

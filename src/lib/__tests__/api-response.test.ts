@@ -32,4 +32,8 @@ describe("readApiJson", () => {
   it("handles a malformed JSON body without exposing the parser text", async () => {
     await expect(readApiJson(jsonResponse("<!DOCTYPE html>"))).rejects.toThrow("Something went wrong");
   });
+
+  it("turns a generic JSON 401 into an actionable message", async () => {
+    await expect(readApiJson(jsonResponse('{"error":"Unauthorized"}', 401))).rejects.toThrow("Your session has expired");
+  });
 });

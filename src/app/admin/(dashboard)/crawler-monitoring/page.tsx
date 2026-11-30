@@ -40,10 +40,11 @@ export default async function CrawlerMonitoringPage() {
       <div>
         <h2 className="font-display text-2xl text-ink font-semibold mb-1">Crawler monitoring</h2>
         <p className="text-sm text-ink/65">
-          History of every crawl run so far. The old nightly scheduled crawl was removed (GitHub Actions minutes
-          kept running out, silently) — <strong>&quot;Crawl a URL now&quot; below is the only way anything gets
-          crawled today.</strong> Configured sources at <a href="/admin/opportunity-sources" className="text-teal font-semibold">/admin/opportunity-sources</a> are
-          kept for reference but nothing auto-crawls them anymore.
+          History of every crawl run so far. Configured sources are re-crawled automatically on the daily
+          scheduled run (plus hourly when the external health-check ping fires) — see{" "}
+          <a href="/admin/opportunity-sources" className="text-teal font-semibold">/admin/opportunity-sources</a>.
+          &quot;Crawl a URL now&quot; below runs the same extraction pipeline ad-hoc for any page that
+          isn&apos;t a configured source.
         </p>
       </div>
 
@@ -51,7 +52,7 @@ export default async function CrawlerMonitoringPage() {
 
       <div className="bg-white border border-line rounded-2xl overflow-hidden">
         <div className="px-5 py-3.5 border-b border-line">
-          <h3 className="text-sm font-semibold text-ink">Configured sources (not auto-crawled)</h3>
+          <h3 className="text-sm font-semibold text-ink">Configured sources</h3>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">

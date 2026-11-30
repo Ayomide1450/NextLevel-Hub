@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { startExternalApply } from "@/lib/external-apply-prompt";
 
 export default function OpportunityActions({
   opportunityId,
@@ -41,27 +42,21 @@ export default function OpportunityActions({
       return;
     }
 
-    // EXTERNAL — unchanged tracking behavior, now also counting this
-    // specifically as an outbound click (distinct from a page view).
+    // EXTERNAL — single shared path: creates/ finds the tracker row, counts
+    // the outbound click, arms the "Did you apply?" prompt (DB timestamp +
+    // tab-local refocus marker), then opens the external page.
     setTracking(true);
-    const res = await fetch("/api/applications", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ opportunityId }),
-    });
-    if (res.status === 401) {
-      router.push("/login");
-      return;
+    try {
+      const result = await startExternalApply({
+        opportunityId,
+        applyUrl,
+        onUnauthorized: () => router.push("/login"),
+      });
+      if (result.outcome === "unauthorized") return;
+      setMessage(result.outcome === "opened" && result.alreadyTracked ? "Already in your tracker" : "Added to your tracker");
+    } finally {
+      setTracking(false);
     }
-    fetch(`/api/opportunities/${opportunityId}/outbound-click`, { method: "POST" }).catch(() => {});
-    if (res.ok) {
-      setMessage("Added to your tracker");
-      if (applyUrl) window.open(applyUrl, "_blank");
-    } else {
-      setMessage("Already in your tracker");
-      if (applyUrl) window.open(applyUrl, "_blank");
-    }
-    setTracking(false);
   }
 
   return (

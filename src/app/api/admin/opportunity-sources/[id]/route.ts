@@ -21,6 +21,15 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   if (typeof body.name === "string" && body.name.trim()) data.name = body.name.trim();
   if (typeof body.extractionHints === "string") data.extractionHints = body.extractionHints.trim() || null;
   if (typeof body.isActive === "boolean") data.isActive = body.isActive;
+  if (typeof body.autoPublish === "boolean") data.autoPublish = body.autoPublish;
+  if (body.method != null) {
+    // Same rule as POST: only methods the scheduled crawler dispatches on,
+    // so a row can never advertise an acquisition path that won't run.
+    if (body.method !== "HTML" && body.method !== "RSS") {
+      return NextResponse.json({ error: 'method must be "HTML" or "RSS".' }, { status: 400 });
+    }
+    data.method = body.method;
+  }
   if (body.crawlFrequencyHours != null) {
     const hours = Number(body.crawlFrequencyHours);
     if (!Number.isFinite(hours) || hours < 1) {

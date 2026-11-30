@@ -138,43 +138,47 @@ Two independent providers — Paystack (NGN) and NOWPayments (crypto/USD) — bo
 success its own way (webhook is authoritative; the callback page redirect is best-effort UX) before
 calling the shared grant function. Stripe is not integrated and has no environment variable placeholder.
 
-### Content pipeline: nightly crawl → AI extraction
+### Content pipeline: scheduled crawl → AI extraction → review (or auto-publish)
 
-`scripts/crawl.py` runs nightly via GitHub Actions (`.github/workflows/crawl.yml`, free CI minutes, no
-server) using Crawl4AI against active `OpportunitySource` rows (`method: "HTML"` only — RSS/sitemap/API/
-structured-data are configurable in `/admin/opportunity-sources` for a later phase but not crawled yet),
-writing raw markdown directly to `RawCrawlResult` via a plain Postgres connection — completely outside the
-Next.js app / Prisma Client. Sources used to live in `scripts/sources.json`; that file is retired in favor
-of admin-managed `OpportunitySource` rows (`prisma/seed-opportunity-sources.ts` does the one-time import).
-The Next.js side (`/api/admin/process-crawl-queue`) later turns unprocessed rows into `AI_DRAFT`
-opportunities — including a genuinely AI-extracted `applyUrl` (validated via
-`src/lib/validate-external-url.ts`'s SSRF guard, never a guess) and `sourceUrl`/`sourceName`/`tags` —
-using the same AI-extraction path as the Tavily live-search pipeline (`src/lib/tavily.ts`). Review happens
-on the existing `/admin/opportunities` list (already surfaces `AI_DRAFT` rows) and the existing
-`/admin/opportunities/[id]/edit` page, which shows the original crawled markdown alongside the editable
-fields (`ImportReviewPanel`) with Publish/Reject actions (`POST /api/admin/opportunities/[id]/review`) —
-deliberately not a separate review page.
+The pipeline lives entirely inside the Next.js app — no Python, no GitHub Actions (the original
+`scripts/crawl.py` + `.github/workflows/crawl.yml` nightly crawler was deleted after GitHub's free-minute
+quota silently starved it for 9 nights and 17 published listings' deadlines quietly expired; see
+`handoff.md`). Sources are admin-managed `OpportunitySource` rows (`prisma/seed-opportunity-sources.ts`
+does the one-time import; `/admin/opportunity-sources` is the UI).
 
-**Continuous monitoring, dedup, and change detection** (Phase 2, on top of the above): the actual
-extract/rewrite/dedup logic lives in `src/lib/crawl-queue.ts`'s `processCrawlQueueBatch()`, shared by both
-the manual admin trigger (`POST /api/admin/process-crawl-queue`) and a daily piggyback on the
-`synthetic-checks` cron (`src/app/api/cron/synthetic-checks/route.ts`) — this is what makes monitoring
-"continuous" rather than "only when an admin clicks a button," within the Hobby-plan 2-cron-job cap (see
-that route's own comments). `scripts/crawl.py` computes a sha256 `RawCrawlResult.contentHash` at crawl time
-and logs its own `CrawlRun` (`phase: "FETCH"`) row via the same plain-Postgres connection; the extraction
-step logs a second `CrawlRun` (`phase: "EXTRACT"`). A re-crawl whose hash matches `Opportunity.
-sourceContentHash` is a no-op (`RawCrawlResult.outcome: "DUPLICATE"`); a changed hash runs
-`src/lib/opportunity-dedup.ts`'s `findMatchingOpportunity()` (exact URL match, then Jaccard title
-similarity within the same organization) to find what it's an update to. Updating a not-yet-published draft
-happens in place; updating an already-`PUBLISHED` opportunity instead writes `OpportunityChange` rows and
-sets `hasPendingSourceChanges: true` — the live fields are deliberately left untouched until an admin
-applies (or dismisses) the diff via `SourceChangesPanel` on the edit page
-(`POST /api/admin/opportunities/[id]/apply-source-changes`), never a silent change to something already
-public. A listing the AI can't confidently place in time gets `freshness: "UNCLEAR"` →
-`Opportunity.freshnessFlag`, surfaced as a badge on `/admin/opportunities` rather than guessed either way;
-`freshness: "EXPIRED"` items are never imported at all. `/admin/crawler-monitoring` (MANAGER+) is the
-crawl-history/source-status dashboard for all of this. RSS/sitemap/API acquisition methods beyond HTML are
-still not built — `OpportunitySource.method` has the field, nothing crawls those yet.
+**Scheduled acquisition** (`src/lib/scheduled-crawl.ts`'s `runDueSourceCrawl()`): piggybacks as the LAST
+step of the daily `synthetic-checks` Vercel cron (`src/app/api/cron/synthetic-checks/route.ts` — Vercel
+Hobby caps the project at 2 cron jobs and both slots are taken, so it can't have its own entry). The same
+route is also pinged hourly by an external cron-job.org health-check (one-time setup in
+`CRON-JOB-ORG-SETUP.md`, replacing the deleted `.github/workflows/health-check.yml` so zero GitHub
+Actions minutes are spent), so a source is picked up within an hour of becoming due — due-ness is
+computed per source from `lastCrawledAt + crawlFrequencyHours`, oldest-first, max 4 sources per run, under
+a hard 22s budget shared with the rest of that route. `method: "RSS"` sources fetch the feed and crawl up
+to 2 *new* item pages per run (items already fetched within the source's frequency window are skipped);
+`method: "HTML"` (and any future method) fetches the page itself via `src/lib/crawl-fetch.ts`
+(SSRF-validated fetch → Readability → turndown → capped markdown). Failures still bump `lastCrawledAt`
+(a dead source shouldn't eat every budget slot) and land in `CrawlRun`.
+
+**Extraction / dedup / change detection** (`src/lib/crawl-queue.ts`'s `processOneRawCrawlResult()`,
+shared by the scheduled crawl and the ad-hoc "Crawl a URL now" button → `src/lib/adhoc-crawl.ts`):
+markdown → `generateJson` AI extraction (never invent a fact; genuinely AI-extracted `applyUrl` passes
+`src/lib/validate-external-url.ts`'s SSRF guard) → sha256 `RawCrawlResult.contentHash` no-op if unchanged
+→ `src/lib/opportunity-dedup.ts`'s `findMatchingOpportunity()` (exact URL, then Jaccard title similarity
+within the same organization) → new listing or in-place draft update; a changed *published* opportunity
+writes `OpportunityChange` rows + `hasPendingSourceChanges: true` instead (live fields untouched until an
+admin applies/dismisses via `SourceChangesPanel`). `freshness: "UNCLEAR"` → `Opportunity.freshnessFlag`
+badge on `/admin/opportunities`; `freshness: "EXPIRED"` is never imported. Every step logs a `CrawlRun`
+(`phase: "FETCH"` for the source loop, `"EXTRACT"` for what the AI pipeline did) powering
+`/admin/crawler-monitoring` (MANAGER+).
+
+**Auto-publish gate** (trusted sources only): a source with `autoPublish: true` publishes straight to
+`PUBLISHED` — *only* when every check passes: freshness `CURRENT`, deadline not past, `applyUrl` present
+and validated, dedup clean, and the existing row's status is `AI_DRAFT`/`PENDING` (never `REJECTED`).
+Everything else lands in the `AI_DRAFT` review queue as always. On publish (auto or manual via
+`POST /api/admin/opportunities/[id]/review`) the app fires `updateOpportunityEmbedding`,
+`notifyInstantSubscribers`, and featured/trending cache invalidation. Ad-hoc crawls never auto-publish.
+Review UI is the existing `/admin/opportunities` list + edit page (`ImportReviewPanel`, Publish/Reject) —
+deliberately not a separate page.
 
 ### AI Interview: self-practice, recruiter screening, and company-referred candidates
 
@@ -286,11 +290,7 @@ when present, the session recording otherwise. The retention sweep covers both.
 origins there, not in `proxy.ts`. And the PCM capture worklet is a static asset
 (`public/pcm-capture-worklet.js`) rather than a runtime-built Blob URL because
 `AudioWorklet.addModule()` is gated by `script-src`, which doesn't allow `blob:` — don't inline it back
-without weakening `script-src`, which isn't worth it for one feature. Audio/video *playback* is gated by
-`media-src` (`'self' blob:` + the Supabase storage origin): `blob:` is what lets the turn-based
-interview's Groq TTS actually play, and the storage origin is what lets a recruiter play a recording.
-A camera self-view uses `srcObject` rather than a URL and is not CSP-gated, which is why it kept working
-while all of the above was broken.
+without weakening `script-src`, which isn't worth it for one feature.
 
 **Candidate invites expire in 48 hours**, stated verbatim in the invite email — if `INVITE_TTL_MS` in
 `interview-invite.ts` changes, that copy must change with it. Resend issues a fresh code *and* a fresh 48

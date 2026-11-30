@@ -1,8 +1,8 @@
 // Pure diffing between an opportunity's current fields and a freshly
-// re-crawled draft of the same listing — used by process-crawl-queue to
-// build the OpportunityChange rows the admin reviews. Kept dependency-free
-// (no Prisma import) so it's cheap to unit test, same reasoning as
-// opportunity-import.ts.
+// re-crawled draft of the same listing — used by processOneRawCrawlResult
+// (src/lib/crawl-queue.ts) to build the OpportunityChange rows the admin
+// reviews. Kept dependency-free (no Prisma import) so it's cheap to unit
+// test, same reasoning as opportunity-import.ts.
 
 export const TRACKED_CHANGE_FIELDS = ["deadline", "eligibility", "benefits", "description", "documentsNeeded", "applyUrl"] as const;
 export type TrackedChangeField = (typeof TRACKED_CHANGE_FIELDS)[number];

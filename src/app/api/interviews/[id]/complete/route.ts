@@ -39,6 +39,9 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
       externalCandidate: { select: { name: true, email: true } },
     },
   });
+  if (session.status === "COMPLETED") {
+    return NextResponse.json({ status: "COMPLETED", alreadyCompleted: true });
+  }
   if (session.status !== "IN_PROGRESS") {
     return NextResponse.json({ error: "This interview has already ended." }, { status: 400 });
   }
@@ -84,10 +87,15 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     // signal the inviting company gets that a report is ready — they're
     // not watching this app, they sent an email and walked away.
     if (session.invite) {
-      await prisma.interviewInvite.update({
-        where: { id: session.invite.id },
-        data: { status: "COMPLETED" },
-      });
+      try {
+        await prisma.interviewInvite.update({
+          where: { id: session.invite.id },
+          data: { status: "COMPLETED" },
+        });
+      } catch (err) {
+        console.error("Interview invite completion update failed:", err);
+        logError("api/interviews/complete invite", err);
+      }
 
       notifyInviteInterviewCompleted({
         recruiterId: session.invite.recruiterId,

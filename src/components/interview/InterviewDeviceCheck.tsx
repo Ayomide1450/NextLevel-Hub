@@ -28,7 +28,7 @@ import { unlockAudioPlayback } from "@/lib/audio-unlock";
 type Props = {
   roleTitle?: string | null;
   companyName?: string | null;
-  onReady: () => void;
+  onReady: (stream: MediaStream | null) => void;
 };
 
 // Below this the mic is almost certainly muted or the wrong device. Set
@@ -67,24 +67,49 @@ export default function InterviewDeviceCheck({ roleTitle, companyName, onReady }
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const detectorRef = useRef<FaceDetectorLike | null>(null);
   const frameTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const handedOffRef = useRef(false);
 
-  const teardown = useCallback(() => {
+  const stopAnalysis = useCallback(() => {
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    rafRef.current = null;
     if (frameTimerRef.current) clearInterval(frameTimerRef.current);
+    frameTimerRef.current = null;
     audioCtxRef.current?.close().catch(() => {});
-    streamRef.current?.getTracks().forEach((t) => t.stop());
-    streamRef.current = null;
+    audioCtxRef.current = null;
   }, []);
+
+  const teardown = useCallback(
+    (releaseDevices = true) => {
+      stopAnalysis();
+      if (releaseDevices) {
+        streamRef.current?.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+      }
+    },
+    [stopAnalysis]
+  );
 
   useEffect(() => {
     let cancelled = false;
+    const mediaDevices = typeof navigator === "undefined" ? undefined : navigator.mediaDevices;
+    if (!mediaDevices?.getUserMedia) {
+      queueMicrotask(() => {
+        if (!cancelled) {
+          setPermissionError(
+            "This browser can't access your microphone. Use a current browser over HTTPS and allow microphone access for this site, then reload this page."
+          );
+        }
+      });
+      return;
+    }
 
-    navigator.mediaDevices
-      .getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true },
-        video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" },
-      })
-      .then((stream) => {
+    try {
+      mediaDevices
+        .getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true },
+          video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" },
+        })
+        .then((stream) => {
         if (cancelled) {
           stream.getTracks().forEach((t) => t.stop());
           return;
@@ -157,28 +182,35 @@ export default function InterviewDeviceCheck({ roleTitle, companyName, onReady }
           }
         }, 1000);
       })
-      .catch(() => {
+        .catch(() => {
+          if (!cancelled) {
+            setPermissionError(
+              "We couldn't access your camera and microphone. The microphone is required for your answer; if the camera is the problem, you can continue without it."
+            );
+          }
+        });
+    } catch {
+      queueMicrotask(() => {
         if (!cancelled) {
           setPermissionError(
-            "We couldn't access your camera and microphone. This interview is recorded, so both need to be on — allow access for this site in your browser, then reload this page."
+            "This browser blocked your microphone or camera. Allow microphone access for this site, then reload this page."
           );
         }
       });
+    }
 
     return () => {
       cancelled = true;
-      teardown();
+      teardown(!handedOffRef.current);
     };
   }, [teardown]);
 
   function begin() {
     setStarting(true);
     unlockAudioPlayback();
-    // Release the devices before the interview re-acquires them. Holding
-    // two streams on the same camera makes some browsers hand the second
-    // one a black frame.
-    teardown();
-    onReady();
+    handedOffRef.current = true;
+    stopAnalysis();
+    onReady(streamRef.current);
   }
 
   if (permissionError) {
@@ -187,14 +219,25 @@ export default function InterviewDeviceCheck({ roleTitle, companyName, onReady }
         <div className="flex items-start gap-3">
           <ShieldAlert size={20} className="text-coral shrink-0 mt-0.5" />
           <div>
-            <h3 className="font-display text-lg text-ink font-semibold mb-1.5">Camera and microphone required</h3>
+            <h3 className="font-display text-lg text-ink font-semibold mb-1.5">Camera or microphone isn&apos;t available</h3>
             <p className="text-sm text-ink/70 leading-relaxed mb-4">{permissionError}</p>
-            <button
-              onClick={() => window.location.reload()}
-              className="bg-gold text-ink font-semibold text-sm px-5 py-2.5 rounded-xl"
-            >
-              Reload and try again
-            </button>
+            <div className="flex items-center gap-3 flex-wrap">
+              <button
+                onClick={() => {
+                  handedOffRef.current = true;
+                  onReady(null);
+                }}
+                className="bg-gold text-ink font-semibold text-sm px-5 py-2.5 rounded-xl"
+              >
+                Continue without camera
+              </button>
+              <button
+                onClick={() => window.location.reload()}
+                className="font-semibold text-sm text-ink/70 hover:text-ink"
+              >
+                Reload and try again
+              </button>
+            </div>
           </div>
         </div>
       </div>

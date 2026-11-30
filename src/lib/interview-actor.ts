@@ -103,7 +103,10 @@ export async function authorizeInterviewSession(
     // screen after a refresh. Only the read caller opts in here; every
     // mutating route keeps the strict check, so this does not reopen a
     // finished interview for more turns.
-    const canUseInvite = isInviteUsable(invite) || (options.forRead === true && invite.status === "COMPLETED");
+    const canUseInvite =
+      (invite.status === "STARTED" && session.status === "IN_PROGRESS") ||
+      isInviteUsable(invite) ||
+      (options.forRead === true && invite.status === "COMPLETED");
     if (!canUseInvite) {
       return { ok: false, status: 403, error: "This interview link has expired." };
     }

@@ -4,11 +4,12 @@
 // voice the OS ships — usually a flat male voice on Windows/Chrome, with
 // no way to pick a better one).
 //
-// Deliberately a thin, single-provider wrapper, NOT routed through the
+// Deliberately a thin audio-specific wrapper, NOT routed through the
 // generateChatReply/generateJson fallback chain in src/lib/ai.ts — same
-// reasoning as speech-to-text.ts: only Groq is wired for audio here.
-// isTextToSpeechConfigured() lets callers surface that distinction instead
-// of a generic "AI unavailable."
+// reasoning as speech-to-text.ts. Groq Orpheus is primary; on failure,
+// generateSpeech() retries via Gemini 3.8 Flash TTS when GEMINI_API_KEY is
+// set. isTextToSpeechConfigured() lets callers surface that distinction
+// instead of a generic "AI unavailable."
 //
 // Uses plain fetch rather than the groq-sdk package: the installed SDK
 // version (see package.json) predates Groq's audio.speech endpoint, and a
@@ -35,9 +36,72 @@ import { isValidVoice, DEFAULT_VOICE } from "@/lib/tts-voices";
 const TTS_URL = "https://api.groq.com/openai/v1/audio/speech";
 const MODEL = "canopylabs/orpheus-v1-english";
 const MAX_CHARS_PER_REQUEST = 200;
+const GEMINI_TTS_URL = "https://generativelanguage.googleapis.com/v1beta/interactions";
+const GEMINI_TTS_MODEL = "gemini-3.8-flash-tts";
+const GEMINI_VOICES: Record<string, string> = {
+  diana: "Kore",
+  autumn: "Sulafat",
+  hannah: "Laomedeia",
+  daniel: "Fenrir",
+  austin: "Orus",
+  troy: "Charon",
+};
 
 export function isTextToSpeechConfigured(): boolean {
-  return Boolean(process.env.GROQ_API_KEY);
+  return Boolean(process.env.GROQ_API_KEY || process.env.GEMINI_API_KEY);
+}
+
+function pcmToWav(pcm: Buffer): Buffer {
+  const header = Buffer.alloc(44);
+  header.write("RIFF", 0, "ascii");
+  header.writeUInt32LE(36 + pcm.length, 4);
+  header.write("WAVE", 8, "ascii");
+  header.write("fmt ", 12, "ascii");
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(24000, 24);
+  header.writeUInt32LE(48000, 28);
+  header.writeUInt16LE(2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write("data", 36, "ascii");
+  header.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([header, pcm]);
+}
+
+export function decodeGeminiAudio(encoded: string): Buffer {
+  const audio = Buffer.from(encoded, "base64");
+  if (audio.toString("ascii", 0, 4) === "RIFF" && audio.toString("ascii", 8, 12) === "WAVE") return audio;
+  return pcmToWav(audio);
+}
+
+async function synthesizeWithGemini(text: string, voice: string): Promise<Buffer> {
+  const res = await fetch(GEMINI_TTS_URL, {
+    method: "POST",
+    headers: {
+      "x-goog-api-key": process.env.GEMINI_API_KEY ?? "",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model: GEMINI_TTS_MODEL,
+      input: [{ type: "user_input", content: [{ type: "text", text }] }],
+      response_format: { type: "audio" },
+      generation_config: { speech_config: [{ voice: GEMINI_VOICES[voice] ?? "Kore" }] },
+    }),
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!res.ok) throw new Error(`Gemini TTS error ${res.status}`);
+  const data = await res.json();
+  const steps = Array.isArray(data?.steps) ? data.steps : [];
+  let encoded: string | undefined;
+  for (const step of steps) {
+    const parts = Array.isArray(step?.content) ? step.content : [];
+    for (const part of parts) {
+      if (part?.type === "audio" && typeof part.data === "string") encoded = part.data;
+    }
+  }
+  if (!encoded) throw new Error("Gemini TTS returned no audio.");
+  return decodeGeminiAudio(encoded);
 }
 
 // If a voice ID in tts-voices.ts ever gets renamed/retired on Groq's side,
@@ -183,13 +247,19 @@ export function concatWav(buffers: Buffer[]): Buffer {
  * than breaking the page.
  */
 export async function generateSpeech(text: string, voice: string): Promise<Buffer> {
-  const chunks = splitTextForTts(text);
-  const clips: Buffer[] = [];
-  for (const chunk of chunks) {
-    // Sequential, not Promise.all: interview questions are short enough
-    // that this is rarely more than one or two chunks, and sequential
-    // calls are gentler on Groq's per-key rate limit than a burst.
-    clips.push(await synthesizeChunk(chunk, voice));
+  if (process.env.GROQ_API_KEY) {
+    try {
+      const chunks = splitTextForTts(text);
+      const clips: Buffer[] = [];
+      for (const chunk of chunks) {
+        clips.push(await synthesizeChunk(chunk, voice));
+      }
+      return concatWav(clips);
+    } catch (err) {
+      if (!process.env.GEMINI_API_KEY) throw err;
+      console.error("Groq TTS failed, trying Gemini:", err);
+    }
   }
-  return concatWav(clips);
+  if (!process.env.GEMINI_API_KEY) throw new Error("No text-to-speech provider is configured.");
+  return synthesizeWithGemini(text, voice);
 }

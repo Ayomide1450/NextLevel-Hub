@@ -185,22 +185,30 @@ export function nextTurnIndexAfter(turns: TranscriptTurn[]): number {
   return turns.reduce((max, t) => Math.max(max, t.turnIndex), -1) + 1;
 }
 
+export type InterviewSubScores = {
+  contentRelevance: number;
+  structureAndClarity: number;
+  specificityAndExamples: number; // STAR-method usage
+  communicationSkills: number;
+  // Inferred from transcript WORDING ONLY (hedging language, filler
+  // words, assertiveness) — there is no audio tone/prosody analysis in
+  // Phase 1, since no voice-sentiment provider is wired up. Any UI
+  // surfacing this score must say so, not imply real vocal-confidence
+  // analysis.
+  confidence: number;
+  roleFit: number;
+  professionalism: number;
+};
+
 export type InterviewReport = {
-  overallScore: number; // 0-100, computed in code as the average of the 7 sub-scores below — never requested from the model directly
-  subScores: {
-    contentRelevance: number;
-    structureAndClarity: number;
-    specificityAndExamples: number; // STAR-method usage
-    communicationSkills: number;
-    // Inferred from transcript WORDING ONLY (hedging language, filler
-    // words, assertiveness) — there is no audio tone/prosody analysis in
-    // Phase 1, since no voice-sentiment provider is wired up. Any UI
-    // surfacing this score must say so, not imply real vocal-confidence
-    // analysis.
-    confidence: number;
-    roleFit: number;
-    professionalism: number;
-  };
+  overallScore: number; // 0-100, computed in code as the average of the sub-scores actually returned — never requested from the model directly
+  // Partial on purpose: a dimension the model omits is ABSENT, never 0. A 0
+  // here means "scored, and scored badly", so defaulting a missing key to 0
+  // both drags the average down by a seventh per omission and renders an
+  // empty bar that reads as a real judgement on the candidate. Consumers
+  // must iterate the keys actually present (or say "not scored") rather
+  // than assume all seven.
+  subScores: Partial<InterviewSubScores>;
   strengths: string[];
   weaknesses: string[];
   exampleBetterAnswers: { question: string; suggestion: string }[];
@@ -245,13 +253,50 @@ markdown fences, no commentary) in exactly this shape:
 }
 Base every score and comment on the ACTUAL transcript content — never generic advice unrelated to what was said.${jdSection}`;
 
-  const parsed = await generateJson<RawReport>([
+  const parsed = (await generateJson<Partial<RawReport>>([
     { role: "system", content: systemPrompt },
     { role: "user", content: transcriptText },
-  ]);
+  ])) ?? {};
 
-  const values = Object.values(parsed.subScores);
+  const rawScores = parsed.subScores ?? ({} as Partial<InterviewSubScores>);
+  const scoreKeys: (keyof InterviewSubScores)[] = [
+    "contentRelevance",
+    "structureAndClarity",
+    "specificityAndExamples",
+    "communicationSkills",
+    "confidence",
+    "roleFit",
+    "professionalism",
+  ];
+  const subScores: Partial<InterviewSubScores> = {};
+  for (const key of scoreKeys) {
+    // Typed as number, but this is unvalidated model output — an empty
+    // string would otherwise coerce to a real-looking 0.
+    const raw: unknown = rawScores[key];
+    if (raw === null || raw === undefined || raw === "") continue;
+    const value = Number(raw);
+    // Left out entirely when the model omitted it or sent something
+    // non-numeric — see the Partial note on InterviewReport.subScores.
+    if (!Number.isFinite(value)) continue;
+    subScores[key] = Math.min(100, Math.max(0, Math.round(value)));
+  }
+
+  const values = Object.values(subScores);
   const overallScore = values.length > 0 ? Math.round(values.reduce((a, b) => a + b, 0) / values.length) : 0;
+  const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : []);
+  const examples = Array.isArray(parsed.exampleBetterAnswers)
+    ? parsed.exampleBetterAnswers.filter(
+        (item): item is { question: string; suggestion: string } =>
+          Boolean(item) && typeof item.question === "string" && typeof item.suggestion === "string"
+      )
+    : [];
 
-  return { ...parsed, overallScore };
+  return {
+    subScores,
+    strengths: strings(parsed.strengths),
+    weaknesses: strings(parsed.weaknesses),
+    exampleBetterAnswers: examples,
+    resources: strings(parsed.resources),
+    overallScore,
+  };
 }
