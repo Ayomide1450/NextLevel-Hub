@@ -1131,6 +1131,20 @@ export async function sendAlertEmail(subject: string, bodyHtml: string) {
 }
 
 /**
+ * Every stage a candidate can be emailed about. Exported so the route's
+ * validation and this copy map are the same list by construction — a stage
+ * added to one and not the other was previously a silent no-send.
+ */
+export type CandidateNotifiableStage =
+  | "SHORTLISTED"
+  | "ASSESSMENT"
+  | "FINAL_INTERVIEW"
+  | "REFERENCE_CHECK"
+  | "OFFER"
+  | "ACCEPTED"
+  | "REJECTED";
+
+/**
  * Sent to a company-referred interview candidate when the hiring company
  * moves them along or turns them down. Strictly opt-in per change — the
  * recruiter ticks a box, because an unexpected automated rejection from a
@@ -1152,7 +1166,7 @@ export async function sendCandidateStageUpdateEmail(
   candidateName: string,
   companyName: string,
   roleTitle: string,
-  stage: "REJECTED" | "FINAL_INTERVIEW" | "OFFER" | "ACCEPTED",
+  stage: CandidateNotifiableStage,
   replyToEmail: string,
   recruiterMessage?: string | null,
   companyLogoUrl?: string | null
@@ -1224,6 +1238,42 @@ export async function sendCandidateStageUpdateEmail(
         `Following your interview for the <strong style="color:#1A1A18;">${safeRole}</strong> position, we are delighted to tell you that ${safeCompany} would like to offer you the role.`,
         `A member of our team will be in touch shortly with the full details, including compensation, start date and next steps.`,
         `Congratulations &mdash; we very much hope you'll join us.`,
+      ],
+    },
+    // Added so the recruiter can notify on ANY move, not just the four
+    // decision points. These three are progress updates rather than
+    // decisions, so they stay short and promise nothing specific about
+    // timing — the recruiter's own note is where any real detail belongs.
+    SHORTLISTED: {
+      subject: `An update on your application for ${roleTitle} at ${companyName}`,
+      preheader: `${companyName} has shortlisted your application.`,
+      heading: "You've been shortlisted",
+      paragraphs: [
+        `Dear ${safeName},`,
+        `Thank you for completing the interview for the <strong style="color:#1A1A18;">${safeRole}</strong> position at ${safeCompany}.`,
+        `We have reviewed it and shortlisted your application for further consideration.`,
+        `We'll be in touch as the process moves on.`,
+      ],
+    },
+    ASSESSMENT: {
+      subject: `Next step for ${roleTitle} at ${companyName}`,
+      preheader: `${companyName} would like you to complete an assessment.`,
+      heading: "The next step is a short assessment",
+      paragraphs: [
+        `Dear ${safeName},`,
+        `Thank you for completing the interview for the <strong style="color:#1A1A18;">${safeRole}</strong> position at ${safeCompany}.`,
+        `We'd like you to complete a short assessment as the next step.`,
+        `We'll follow up with the details shortly.`,
+      ],
+    },
+    REFERENCE_CHECK: {
+      subject: `Reference check for ${roleTitle} at ${companyName}`,
+      preheader: `${companyName} is ready to take up your references.`,
+      heading: "We're ready to take up your references",
+      paragraphs: [
+        `Dear ${safeName},`,
+        `Good news &mdash; your application for the <strong style="color:#1A1A18;">${safeRole}</strong> position at ${safeCompany} has reached the reference stage.`,
+        `We'll be in touch shortly to ask who we may contact. We won't approach anyone without your say-so.`,
       ],
     },
     ACCEPTED: {

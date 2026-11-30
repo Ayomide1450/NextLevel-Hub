@@ -444,13 +444,43 @@ describe("POST /api/recruiter/interview-invites/[id] team access", () => {
       expect(mockSendStageEmail.mock.calls[0][5]).toBe("recruiter@verisca.org");
     });
 
-    // Internal stages stay silent even if the client asks — a ping per
-    // bookkeeping move trains candidates to ignore the ones that matter.
-    it("stays silent on a stage the candidate isn't told about", async () => {
-      mockUpdate.mockResolvedValue({ stage: "SHORTLISTED", stageUpdatedAt: new Date() });
+    // Every progress stage can now be emailed about, not just the four
+    // decision points: a candidate waiting to hear anything doesn't
+    // experience "you've been shortlisted" as noise, and the recruiter is
+    // opting in per move anyway.
+    it("emails on the progress stages too, not just the decision points", async () => {
+      for (const stage of ["SHORTLISTED", "ASSESSMENT", "REFERENCE_CHECK"]) {
+        vi.clearAllMocks();
+        mockGetTeamContext.mockResolvedValue(fullAccessTeam);
+        mockFindUnique.mockResolvedValue({ ...invite(), sessionId: "sess-1", status: "COMPLETED" });
+        mockSessionFindUnique.mockResolvedValue({ status: "COMPLETED" });
+        mockUserFindUnique.mockResolvedValue({
+          email: "recruiter@verisca.org",
+          profile: { companyReplyToEmail: "hello@verisca.org" },
+        });
+        mockSendStageEmail.mockResolvedValue({ success: true });
+        mockUpdate.mockResolvedValue({ stage, stageUpdatedAt: new Date() });
+
+        const res = await POST(
+          actionRequest("set-stage", { stage, notifyCandidate: true }),
+          makeContext("invite-1")
+        );
+
+        expect(res.status).toBe(200);
+        expect(await res.json()).toMatchObject({ notified: true });
+        expect(mockSendStageEmail.mock.calls[0][4]).toBe(stage);
+      }
+    });
+
+    // The sole exclusion: "AI interview" is where every candidate starts, so
+    // there is no move TO it worth announcing.
+    it("never emails about a move to the AI interview stage", async () => {
+      mockFindUnique.mockResolvedValue({ ...invite(), sessionId: "sess-1", status: "STARTED" });
+      mockSessionFindUnique.mockResolvedValue({ status: "IN_PROGRESS" });
+      mockUpdate.mockResolvedValue({ stage: "INTERVIEW", stageUpdatedAt: new Date() });
 
       const res = await POST(
-        actionRequest("set-stage", { stage: "SHORTLISTED", notifyCandidate: true }),
+        actionRequest("set-stage", { stage: "INTERVIEW", notifyCandidate: true }),
         makeContext("invite-1")
       );
 

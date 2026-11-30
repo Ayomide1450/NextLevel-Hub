@@ -81,10 +81,20 @@ const STATUS_STYLES: Record<string, string> = {
   REVOKED: "bg-coral/10 text-coral",
 };
 
-// The stages the candidate can be emailed about — must stay in sync with
-// NOTIFIABLE_STAGES in the route, which is what actually enforces it.
-// Everything else is internal bookkeeping and saves silently.
-const NOTIFIABLE_STAGES: string[] = ["REJECTED", "FINAL_INTERVIEW", "OFFER", "ACCEPTED"];
+// Every stage opens the compose step, so the recruiter gets the same opt-in
+// choice on every move rather than only on the four decision points. Must
+// stay in sync with NOTIFIABLE_STAGES in the route, which is what actually
+// enforces it. "AI interview" is excluded: it's where everyone starts, so
+// there's no move TO it worth announcing.
+const NOTIFIABLE_STAGES: string[] = [
+  "SHORTLISTED",
+  "ASSESSMENT",
+  "FINAL_INTERVIEW",
+  "REFERENCE_CHECK",
+  "OFFER",
+  "ACCEPTED",
+  "REJECTED",
+];
 
 // Only the stages that carry a signal get their own colour: a decision made
 // (hired/rejected) and the late stages worth spotting at a glance. Everything

@@ -689,3 +689,49 @@ export async function rehostExternalOpportunityImage(sourceUrl: string): Promise
   const { data } = supabase.storage.from(OPPORTUNITY_IMAGE_BUCKET).getPublicUrl(path);
   return data.publicUrl;
 }
+
+const TTS_CACHE_BUCKET = "tts-cache";
+
+// Content-addressed cache of synthesized interview questions.
+//
+// Both TTS providers are on free tiers with hard daily ceilings (Orpheus caps
+// at 3600 tokens/day), and the usage pattern wastes almost all of it: HR
+// interview questions repeat heavily across candidates — "Tell me about
+// yourself" was being synthesized from scratch for every single person. With
+// 15 candidates a day that's 15 identical API calls for one clip.
+//
+// Keyed by sha256(questionText + voice), so the cache hits whenever the same
+// question is asked in the same voice, regardless of candidate or session.
+// Private bucket: a cached clip is read back by the server and streamed to
+// the candidate, never linked directly, so there's no reason to make these
+// publicly addressable.
+//
+// Cache misses and storage failures are non-fatal everywhere below — this is
+// a quota optimization, and TTS already degrades to the browser voice. A
+// broken cache must never be the reason an interview loses its voice.
+export async function getCachedTtsAudio(cacheKey: string): Promise<Buffer | null> {
+  if (!isStorageConfigured()) return null;
+  try {
+    const supabase = getAdminClient();
+    const { data, error } = await supabase.storage.from(TTS_CACHE_BUCKET).download(`${cacheKey}.wav`);
+    if (error || !data) return null;
+    return Buffer.from(await data.arrayBuffer());
+  } catch {
+    return null;
+  }
+}
+
+export async function putCachedTtsAudio(cacheKey: string, audio: Buffer): Promise<void> {
+  if (!isStorageConfigured()) return;
+  try {
+    const supabase = getAdminClient();
+    // upsert so a concurrent write for the same question is harmless rather
+    // than an error — two candidates hitting the same new question at once is
+    // the normal case, not an edge one.
+    await supabase.storage
+      .from(TTS_CACHE_BUCKET)
+      .upload(`${cacheKey}.wav`, audio, { contentType: "audio/wav", upsert: true });
+  } catch {
+    // Deliberately silent: see the note above.
+  }
+}
