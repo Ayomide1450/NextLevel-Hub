@@ -33,14 +33,14 @@ enum AdminRole {
 }
 
 model AdminUser {
-  id                String    @id @default(cuid())
-  name              String
-  email             String    @unique
-  passwordHash      String
-  role              AdminRole @default(STAFF)
-  twoFactorSecret   String?   // base32 secret, only set once 2FA setup is confirmed
-  twoFactorEnabled  Boolean   @default(false)
-  createdAt         DateTime  @default(now())
+  id               String    @id @default(cuid())
+  name             String
+  email            String    @unique
+  passwordHash     String
+  role             AdminRole @default(STAFF)
+  twoFactorSecret  String? // base32 secret, only set once 2FA setup is confirmed
+  twoFactorEnabled Boolean   @default(false)
+  createdAt        DateTime  @default(now())
 
   // Brute-force protection — mirrors User's own fields exactly (same names,
   // same semantics) so credentials-auth.ts's lockout logic reads identically
@@ -108,13 +108,13 @@ model AdminTrustedDevice {
 // shipped (see prisma/seed-admin-invites.ts), where no inviting admin
 // session existed to attribute it to.
 model AdminInvite {
-  id                String    @id @default(cuid())
-  email             String
-  token             String    @unique
-  createdByAdminId  String?
-  expiresAt         DateTime
-  usedAt            DateTime?
-  createdAt         DateTime  @default(now())
+  id               String    @id @default(cuid())
+  email            String
+  token            String    @unique
+  createdByAdminId String?
+  expiresAt        DateTime
+  usedAt           DateTime?
+  createdAt        DateTime  @default(now())
 
   @@index([email])
 }
@@ -134,20 +134,20 @@ model AdminInvite {
 // else in this schema (NotificationSubscription.lastSentAt), just keyed per
 // channel instead of one column on AdminUser.
 model Channel {
-  id            String    @id @default(cuid())
-  slug          String?   @unique // "general" | "announcements" | "managers" | "masters" | "web-master" — null for custom/DM channels
+  id            String     @id @default(cuid())
+  slug          String?    @unique // "general" | "announcements" | "managers" | "masters" | "web-master" — null for custom/DM channels
   name          String
   topic         String?
-  isCustom      Boolean   @default(false)
-  isDm          Boolean   @default(false) // true for 1:1/group DMs — never shown in the channel browser, only under "Direct Messages"
+  isCustom      Boolean    @default(false)
+  isDm          Boolean    @default(false) // true for 1:1/group DMs — never shown in the channel browser, only under "Direct Messages"
   minRank       AdminRole? // built-in channels only: minimum rank that can even see this channel exists. Null for custom/DM channels, which rely on ChannelMember instead.
   createdById   String?
   createdByName String?
   archivedAt    DateTime? // soft — matches this app's no-hard-delete convention (e.g. Opportunity.deletedAt)
-  createdAt     DateTime  @default(now())
+  createdAt     DateTime   @default(now())
 
-  members     ChannelMember[]
-  messages    ChannelMessage[]
+  members  ChannelMember[]
+  messages ChannelMessage[]
 
   @@index([isCustom, archivedAt])
 }
@@ -161,7 +161,7 @@ model ChannelMember {
   channelId  String
   channel    Channel   @relation(fields: [channelId], references: [id], onDelete: Cascade)
   adminId    String
-  adminName  String    // denormalized so the member list renders without a join
+  adminName  String // denormalized so the member list renders without a join
   role       String    @default("MEMBER") // "MEMBER" | "OWNER" — OWNER = channel creator, only one who can rename/archive beyond normal rank privileges
   lastReadAt DateTime? // null = never opened
   mutedAt    DateTime? // per-channel "don't ring me for this one"
@@ -179,9 +179,9 @@ model ChannelMember {
 // isn't, and a soft-deleted message's content is blanked, not the row
 // removed, so a reference mid-poll doesn't 404).
 model ChannelMessage {
-  id                String    @id @default(cuid())
+  id                String           @id @default(cuid())
   channelId         String
-  channel           Channel   @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  channel           Channel          @relation(fields: [channelId], references: [id], onDelete: Cascade)
   senderId          String
   senderName        String
   senderRole        AdminRole
@@ -189,14 +189,14 @@ model ChannelMessage {
   parentMessageId   String?
   parentMessage     ChannelMessage?  @relation("ThreadReplies", fields: [parentMessageId], references: [id], onDelete: Cascade)
   replies           ChannelMessage[] @relation("ThreadReplies")
-  mentionedAdminIds String[] @default([]) // @mention targets parsed at send time — a plain array is enough unless per-mention lifecycle is ever needed
+  mentionedAdminIds String[]         @default([]) // @mention targets parsed at send time — a plain array is enough unless per-mention lifecycle is ever needed
   pinnedAt          DateTime?
   pinnedById        String?
   pinnedByName      String?
   editedAt          DateTime?
   deletedAt         DateTime? // soft delete — content is blanked by the route, row stays
   deletedById       String?
-  createdAt         DateTime  @default(now())
+  createdAt         DateTime         @default(now())
 
   attachments ChannelAttachment[]
   reactions   ChannelMessageReaction[]
@@ -210,13 +210,13 @@ model ChannelMessage {
 // "did I already react" a single indexed lookup and toggling a plain
 // upsert/delete instead of a read-modify-write race on an array column.
 model ChannelMessageReaction {
-  id        String   @id @default(cuid())
+  id        String         @id @default(cuid())
   messageId String
   message   ChannelMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
   adminId   String
   adminName String
-  emoji     String   // free string, no fixed enum — matches this app's free-string-discriminator convention (e.g. Notification.type)
-  createdAt DateTime @default(now())
+  emoji     String // free string, no fixed enum — matches this app's free-string-discriminator convention (e.g. Notification.type)
+  createdAt DateTime       @default(now())
 
   @@unique([messageId, adminId, emoji])
   @@index([messageId])
@@ -228,19 +228,19 @@ model ChannelMessageReaction {
 // attachment so a channel's "Files" tab can query with one indexed lookup
 // instead of joining through two different parent tables.
 model ChannelAttachment {
-  id             String    @id @default(cuid())
+  id             String          @id @default(cuid())
   messageId      String?
   message        ChannelMessage? @relation(fields: [messageId], references: [id], onDelete: Cascade)
   taskId         String?
-  task           AdminTask? @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  task           AdminTask?      @relation(fields: [taskId], references: [id], onDelete: Cascade)
   channelId      String
-  storagePath    String    // Supabase "team-chat-files" bucket path, e.g. `${channelId}/${cuid()}.${ext}`
-  filename       String    // original filename for display only — never used to derive the storage path
+  storagePath    String // Supabase "team-chat-files" bucket path, e.g. `${channelId}/${cuid()}.${ext}`
+  filename       String // original filename for display only — never used to derive the storage path
   contentType    String
   sizeBytes      Int
   uploadedById   String
   uploadedByName String
-  createdAt      DateTime  @default(now())
+  createdAt      DateTime        @default(now())
 
   @@index([channelId, createdAt])
   @@index([messageId])
@@ -260,19 +260,19 @@ enum AdminTaskStatus {
 // an admin being deleted). channelId/sourceMessageId are plain strings, not
 // relations, so archiving a channel never cascades into deleting its tasks.
 model AdminTask {
-  id             String          @id @default(cuid())
-  title          String
-  description    String?
-  status         AdminTaskStatus @default(TODO)
-  assignedToId   String?
-  assignedToName String?
-  createdById    String
-  createdByName  String
-  channelId      String?
+  id              String          @id @default(cuid())
+  title           String
+  description     String?
+  status          AdminTaskStatus @default(TODO)
+  assignedToId    String?
+  assignedToName  String?
+  createdById     String
+  createdByName   String
+  channelId       String?
   sourceMessageId String?
-  dueDate        DateTime?
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
+  dueDate         DateTime?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
 
   comments    AdminTaskComment[]
   attachments ChannelAttachment[]
@@ -283,13 +283,13 @@ model AdminTask {
 }
 
 model AdminTaskComment {
-  id        String   @id @default(cuid())
-  taskId    String
-  task      AdminTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  authorId  String
+  id         String    @id @default(cuid())
+  taskId     String
+  task       AdminTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  authorId   String
   authorName String
-  content   String
-  createdAt DateTime @default(now())
+  content    String
+  createdAt  DateTime  @default(now())
 
   @@index([taskId, createdAt])
 }
@@ -347,7 +347,7 @@ model User {
   email         String    @unique
   emailVerified DateTime?
   image         String?
-  passwordHash  String?   // null for OAuth-only users (Google/LinkedIn)
+  passwordHash  String? // null for OAuth-only users (Google/LinkedIn)
   role          Role      @default(USER)
 
   // --- Security audit additions ---
@@ -358,39 +358,39 @@ model User {
   // after password change" and "logout of all devices" possible at all
   // with stateless JWT sessions, which otherwise have no way to be revoked
   // individually.
-  sessionVersion    Int       @default(0)
-  failedLoginCount  Int       @default(0)
-  lockoutCount      Int       @default(0) // total times ever locked — never resets, unlike failedLoginCount; used to auto-trigger a forced reset on a repeated pattern
-  lockedUntil       DateTime? // null = not locked
-  suspended         Boolean   @default(false) // admin-set — blocks login entirely, distinct from a temporary lockout
-  forcePasswordReset Boolean  @default(false) // admin-set — next login must go through password reset first
-  premiumUntil  DateTime? // set/extended by a successful Paystack payment; null or past = not premium via payment
-  twoFactorSecret  String?   // base32 secret, only set once 2FA setup is confirmed — mirrors AdminUser's field
-  twoFactorEnabled Boolean   @default(false)
-  createdAt     DateTime  @default(now())
+  sessionVersion     Int       @default(0)
+  failedLoginCount   Int       @default(0)
+  lockoutCount       Int       @default(0) // total times ever locked — never resets, unlike failedLoginCount; used to auto-trigger a forced reset on a repeated pattern
+  lockedUntil        DateTime? // null = not locked
+  suspended          Boolean   @default(false) // admin-set — blocks login entirely, distinct from a temporary lockout
+  forcePasswordReset Boolean   @default(false) // admin-set — next login must go through password reset first
+  premiumUntil       DateTime? // set/extended by a successful Paystack payment; null or past = not premium via payment
+  twoFactorSecret    String? // base32 secret, only set once 2FA setup is confirmed — mirrors AdminUser's field
+  twoFactorEnabled   Boolean   @default(false)
+  createdAt          DateTime  @default(now())
 
-  accounts      Account[]
-  sessions      Session[]
-  profile       Profile?
+  accounts                 Account[]
+  sessions                 Session[]
+  profile                  Profile?
   notificationSubscription NotificationSubscription?
-  applications  Application[]
-  candidateInvites CandidateInvite[]
-  talentPoolEntries TalentPoolEntry[]
-  savedOpps     SavedOpportunity[]
-  resumes       Resume[]
-  payments      Payment[]
-  trustedDevices          TrustedDevice[]
-  loginVerificationCodes  LoginVerificationCode[]
-  emailChangeRequests     EmailChangeRequest[]
-  builtResume             BuiltResume?
-  savedSearches           SavedSearch[]
-  passwordResetTokens PasswordResetToken[]
-  usageEvents   UsageEvent[]
-  coverLetters  CoverLetter[]
-  notifications Notification[]
-  aiChats       AiChat[]
-  interviewSessions InterviewSession[]
-  recruiterSavedViews RecruiterSavedView[]
+  applications             Application[]
+  candidateInvites         CandidateInvite[]
+  talentPoolEntries        TalentPoolEntry[]
+  savedOpps                SavedOpportunity[]
+  resumes                  Resume[]
+  payments                 Payment[]
+  trustedDevices           TrustedDevice[]
+  loginVerificationCodes   LoginVerificationCode[]
+  emailChangeRequests      EmailChangeRequest[]
+  builtResume              BuiltResume?
+  savedSearches            SavedSearch[]
+  passwordResetTokens      PasswordResetToken[]
+  usageEvents              UsageEvent[]
+  coverLetters             CoverLetter[]
+  notifications            Notification[]
+  aiChats                  AiChat[]
+  interviewSessions        InterviewSession[]
+  recruiterSavedViews      RecruiterSavedView[]
 }
 
 // --- Auth.js required models ---
@@ -425,7 +425,7 @@ model Session {
 model VerificationToken {
   identifier String
   token      String   @unique
-  code       String?  // optional 6-digit code shown alongside the link, for people who prefer typing a code over switching to their email app
+  code       String? // optional 6-digit code shown alongside the link, for people who prefer typing a code over switching to their email app
   expires    DateTime
 
   @@unique([identifier, token])
@@ -434,27 +434,27 @@ model VerificationToken {
 // --- Product models ---
 
 model Profile {
-  id              String   @id @default(cuid())
-  userId          String   @unique
-  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  fullName        String?
-  gender          String? // candidate accounts only — lets a recruiter filter/see applicant gender on their own postings (see /recruiter/applicants)
-  phone           String?
-  country         String?
-  education       String?
-  careerInterests String[]
-  skills          String[] // extracted from resume analysis (see api/ai/resume) — not manually editable yet, refreshed each time a resume is analyzed
-  resumeUrl       String?
-  company         String? // recruiter accounts only — was previously (wrongly) crammed into User.name as "Name (Company)"
-  companyLogoUrl  String? // recruiter accounts only — shown in the recruiter dashboard header; a URL, not an uploaded file (no dedicated storage bucket for this yet)
-  companyVerified Boolean  @default(false) // admin manually confirms this is a real, legitimate company
-  verificationStatus String @default("APPROVED") // "PENDING" | "APPROVED" | "REJECTED" — defaults to APPROVED so existing recruiter accounts are never retroactively locked out; new signups are explicitly set to PENDING at creation
-  companyRegDocUrl String? // CAC registration document, uploaded at recruiter signup
-  natureOfBusiness String? // e.g. "Recruitment agency", "Tech company", "NGO" — free text, admin-reviewed alongside the CAC doc
-  businessAddress  String?
-  cacNumber        String? // CAC (Corporate Affairs Commission) registration number
-  tin              String? // Tax Identification Number — commonly held alongside a CAC number for Nigerian businesses
-  companyWebsite   String?
+  id                  String   @id @default(cuid())
+  userId              String   @unique
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fullName            String?
+  gender              String? // candidate accounts only — lets a recruiter filter/see applicant gender on their own postings (see /recruiter/applicants)
+  phone               String?
+  country             String?
+  education           String?
+  careerInterests     String[]
+  skills              String[] // extracted from resume analysis (see api/ai/resume) — not manually editable yet, refreshed each time a resume is analyzed
+  resumeUrl           String?
+  company             String? // recruiter accounts only — was previously (wrongly) crammed into User.name as "Name (Company)"
+  companyLogoUrl      String? // recruiter accounts only — shown in the recruiter dashboard header; a URL, not an uploaded file (no dedicated storage bucket for this yet)
+  companyVerified     Boolean  @default(false) // admin manually confirms this is a real, legitimate company
+  verificationStatus  String   @default("APPROVED") // "PENDING" | "APPROVED" | "REJECTED" — defaults to APPROVED so existing recruiter accounts are never retroactively locked out; new signups are explicitly set to PENDING at creation
+  companyRegDocUrl    String? // CAC registration document, uploaded at recruiter signup
+  natureOfBusiness    String? // e.g. "Recruitment agency", "Tech company", "NGO" — free text, admin-reviewed alongside the CAC doc
+  businessAddress     String?
+  cacNumber           String? // CAC (Corporate Affairs Commission) registration number
+  tin                 String? // Tax Identification Number — commonly held alongside a CAC number for Nigerian businesses
+  companyWebsite      String?
   // Where a candidate's reply should land when this company emails them
   // through the platform (a rejection, a move to final interview). Set as
   // Reply-To, never as From: a true custom From would require this company
@@ -466,16 +466,16 @@ model Profile {
   // Nullable: falls back to the recruiter's own account email, so this being
   // unset never blocks a send or strands a reply.
   companyReplyToEmail String?
-  companySocialUrl String? // LinkedIn company page or equivalent — an easy independent way for an admin to cross-check legitimacy
-  submitterRole    String? // the recruiter's own role/title at the company (e.g. "HR Manager") — confirms they have actual authority to post on the company's behalf, not just that the company itself is real
-  portfolioUrl    String?
-  linkedinUrl     String?
+  companySocialUrl    String? // LinkedIn company page or equivalent — an easy independent way for an admin to cross-check legitimacy
+  submitterRole       String? // the recruiter's own role/title at the company (e.g. "HR Manager") — confirms they have actual authority to post on the company's behalf, not just that the company itself is real
+  portfolioUrl        String?
+  linkedinUrl         String?
 
   // Candidate discovery (recruiter-facing search, mirrors LinkedIn's "Open
   // to Work" / Indeed's resume-database opt-in) — a candidate must
   // explicitly turn this on; the default is never-searchable. See
   // src/lib/candidate-search.ts.
-  discoverableByRecruiters Boolean @default(false)
+  discoverableByRecruiters Boolean                     @default(false)
   // 768-dim to match Opportunity.embedding's convention (see that field's
   // comment) — generated from skills/education/careerInterests text via the
   // same Gemini embedding call, regenerated whenever those fields change or
@@ -494,72 +494,72 @@ model Profile {
 }
 
 model Opportunity {
-  id           String              @id @default(cuid())
-  title        String
-  organization String
-  description  String
-  category     OpportunityCategory
+  id                 String                      @id @default(cuid())
+  title              String
+  organization       String
+  description        String
+  category           OpportunityCategory
   // Where the opportunity is based/hosted (a job's location, a scholarship
   // program's administering country) — renamed from `country` to make that
   // distinction explicit now that eligibleCountries exists separately below.
   // @map keeps the underlying DB column named "country" so this rename
   // needed no migration.
-  destinationCountry String? @map("country")
-  remote       Boolean             @default(false)
-  funding      String? // free-text, e.g. "Fully Funded" — kept alongside the structured fields below, not replaced by them, since most scholarship/grant listings have no numeric salary at all
+  destinationCountry String?                     @map("country")
+  remote             Boolean                     @default(false)
+  funding            String? // free-text, e.g. "Fully Funded" — kept alongside the structured fields below, not replaced by them, since most scholarship/grant listings have no numeric salary at all
   // Structured pay range, additive to `funding` above — lets cards/detail
   // pages show a clean "$50,000–$70,000/year" instead of relying on
   // whatever free text a recruiter happened to type. salaryCurrency/Period
   // are plain strings (not enums), same reasoning as applicationMethod.
-  salaryMin      Int?
-  salaryMax      Int?
-  salaryCurrency String?
-  salaryPeriod   String? // "YEAR" | "MONTH" | "HOUR" | "PROJECT"
+  salaryMin          Int?
+  salaryMax          Int?
+  salaryCurrency     String?
+  salaryPeriod       String? // "YEAR" | "MONTH" | "HOUR" | "PROJECT"
   // Structured skill list set at posting time — feeds computeSkillMatch()
   // and match-score.ts directly instead of relying purely on
   // substring-matching the free-text title/description/eligibility.
-  requiredSkills String[] @default([])
-  deadline     DateTime?
-  applicationMethod String @default("EXTERNAL") // "INTERNAL" | "EXTERNAL" — the one field that determines the whole apply workflow; independent of category
-  applyUrl     String? // required only when applicationMethod is EXTERNAL — enforced in application code, not the schema, since Prisma can't do conditional-required fields
-  outboundClicks Int    @default(0) // EXTERNAL only — how many times "Visit Official Website" was actually clicked, distinct from page views
-  shares       Int      @default(0)
+  requiredSkills     String[]                    @default([])
+  deadline           DateTime?
+  applicationMethod  String                      @default("EXTERNAL") // "INTERNAL" | "EXTERNAL" — the one field that determines the whole apply workflow; independent of category
+  applyUrl           String? // required only when applicationMethod is EXTERNAL — enforced in application code, not the schema, since Prisma can't do conditional-required fields
+  outboundClicks     Int                         @default(0) // EXTERNAL only — how many times "Visit Official Website" was actually clicked, distinct from page views
+  shares             Int                         @default(0)
   // 768-dim to match Gemini's gemini-embedding-001 configured at that output
   // size (free tier, no other embedding provider in the existing AI fallback
   // chain offers embeddings). Prisma has no native vector scalar, so this
   // column is written/read via $executeRaw/$queryRaw only — see lib/embeddings.ts.
-  embedding    Unsupported("vector(768)")?
-  imageUrl        String? // shown on cards and the detail page — a real photo/graphic reads much better than text alone
-  eligibility     String? // who can apply — education level, age, etc. (free text; structured nationality eligibility lives in eligibleCountries below)
+  embedding          Unsupported("vector(768)")?
+  imageUrl           String? // shown on cards and the detail page — a real photo/graphic reads much better than text alone
+  eligibility        String? // who can apply — education level, age, etc. (free text; structured nationality eligibility lives in eligibleCountries below)
   // Structured list of countries whose citizens/residents are eligible to
   // apply — distinct from destinationCountry (where the opportunity is
   // physically/administratively based). Empty array means "not specified,"
   // not "no country eligible" — most listings still only fill in the free-text
   // `eligibility` field above.
-  eligibleCountries String[] @default([])
-  howToApply      String? // the actual application steps/process
-  documentsNeeded String? // e.g. transcript, passport, recommendation letters
-  benefits        String? // what winning/being accepted actually includes
-  featured     Boolean             @default(false)
-  status       String              @default("PUBLISHED")
-  deletedAt    DateTime? // soft-delete marker — set instead of actually removing the row, so deletion is always reversible. Existing "status: PUBLISHED" filters throughout the app already exclude these naturally once status also flips to "DELETED"
-  createdAt    DateTime            @default(now())
-  submittedBy  String?             // User.id of the recruiter who posted this, if any — plain string, same reasoning as the deletion-chain fields below
-  views        Int                 @default(0) // incremented once per detail-page load — powers recruiter analytics
+  eligibleCountries  String[]                    @default([])
+  howToApply         String? // the actual application steps/process
+  documentsNeeded    String? // e.g. transcript, passport, recommendation letters
+  benefits           String? // what winning/being accepted actually includes
+  featured           Boolean                     @default(false)
+  status             String                      @default("PUBLISHED")
+  deletedAt          DateTime? // soft-delete marker — set instead of actually removing the row, so deletion is always reversible. Existing "status: PUBLISHED" filters throughout the app already exclude these naturally once status also flips to "DELETED"
+  createdAt          DateTime                    @default(now())
+  submittedBy        String? // User.id of the recruiter who posted this, if any — plain string, same reasoning as the deletion-chain fields below
+  views              Int                         @default(0) // incremented once per detail-page load — powers recruiter analytics
 
   // Deletion approval chain (STAFF requests -> MANAGER recommends -> MASTER approves).
   // Plain string columns holding an AdminUser.id, not a formal relation — AdminUser
   // rows can be deleted/rotated independently and shouldn't block/cascade an
   // opportunity's lifecycle. Look up the admin's name separately when displaying.
-  deletionRequestedBy    String?
-  deletionRequestedAt    DateTime?
-  deletionRecommendedBy  String?
-  deletionRecommendedAt  DateTime?
+  deletionRequestedBy   String?
+  deletionRequestedAt   DateTime?
+  deletionRecommendedBy String?
+  deletionRecommendedAt DateTime?
 
-  savedBy      SavedOpportunity[]
-  applications Application[]
-  candidateInvites CandidateInvite[]
-  coverLetters CoverLetter[]
+  savedBy           SavedOpportunity[]
+  applications      Application[]
+  candidateInvites  CandidateInvite[]
+  coverLetters      CoverLetter[]
   postedByAdminId   String?
   postedByAdminName String? // denormalized on purpose — attribution should survive even if the admin account is later deleted
 
@@ -570,15 +570,15 @@ model Opportunity {
   // back to the exact crawled content so the admin review UI can show the
   // original markdown next to the AI-rewritten fields without duplicating
   // that content onto Opportunity itself.
-  sourceUrl        String?
-  sourceName       String?
-  importedAt       DateTime? // set once, when the AI-draft row is first created
-  lastCheckedAt    DateTime? // touched every time a re-crawl of the same source is compared against this opportunity, whether or not it changed
-  tags             String[] @default([])
-  rawCrawlResultId String?
-  rawCrawlResult   RawCrawlResult? @relation("CreatedFromCrawlResult", fields: [rawCrawlResultId], references: [id])
-  matchedByCrawlResults RawCrawlResult[] @relation("MatchedCrawlResults") // every later re-crawl that matched back to this opportunity, not just the one that created it
-  changes OpportunityChange[]
+  sourceUrl             String?
+  sourceName            String?
+  importedAt            DateTime? // set once, when the AI-draft row is first created
+  lastCheckedAt         DateTime? // touched every time a re-crawl of the same source is compared against this opportunity, whether or not it changed
+  tags                  String[]            @default([])
+  rawCrawlResultId      String?
+  rawCrawlResult        RawCrawlResult?     @relation("CreatedFromCrawlResult", fields: [rawCrawlResultId], references: [id])
+  matchedByCrawlResults RawCrawlResult[]    @relation("MatchedCrawlResults") // every later re-crawl that matched back to this opportunity, not just the one that created it
+  changes               OpportunityChange[]
 
   // sha256 of the most recent crawled markdown checked against this
   // opportunity — lets the crawl extraction step (src/lib/crawl-queue.ts)
@@ -591,8 +591,8 @@ model Opportunity {
   // (see OpportunityChange) — the live fields are deliberately left
   // untouched until an admin applies the change explicitly.
   sourceContentHash       String?
-  freshnessFlag           String?  // "UNCLEAR" | null
-  hasPendingSourceChanges Boolean  @default(false)
+  freshnessFlag           String? // "UNCLEAR" | null
+  hasPendingSourceChanges Boolean @default(false)
 
   // [status, createdAt] covers by far the most common query shape across
   // the app: "WHERE status = 'PUBLISHED' ORDER BY createdAt DESC" — the
@@ -628,34 +628,34 @@ model SavedOpportunity {
 }
 
 model Application {
-  id            String            @id @default(cuid())
-  userId        String
-  opportunityId String
-  status        ApplicationStatus @default(INTERESTED)
-  notes         String?
-  deadline      DateTime?
-  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  opportunity   Opportunity       @relation(fields: [opportunityId], references: [id])
+  id                     String            @id @default(cuid())
+  userId                 String
+  opportunityId          String
+  status                 ApplicationStatus @default(INTERESTED)
+  notes                  String?
+  deadline               DateTime?
+  user                   User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  opportunity            Opportunity       @relation(fields: [opportunityId], references: [id])
   // Added retroactively for time-to-hire analytics (src/lib/hiring-metrics.ts)
   // — existing rows as of rollout get the migration timestamp as their
   // createdAt, not their real application date, so time-to-hire for
   // already-old applications reads short at first and self-corrects as new
   // applications flow through (same trade-off as Profile.onboardingCompletedAt).
-  createdAt     DateTime          @default(now())
-  updatedAt     DateTime          @updatedAt
+  createdAt              DateTime          @default(now())
+  updatedAt              DateTime          @updatedAt
   // Set once, the moment status first transitions to ACCEPTED (cleared if
   // later moved off ACCEPTED) — deliberately a dedicated timestamp rather
   // than reusing `updatedAt`, since updatedAt bumps on ANY field change
   // (e.g. recruiterNotes edited weeks after acceptance), which would silently
   // corrupt a "time to hire" metric computed from it.
-  acceptedAt    DateTime?
+  acceptedAt             DateTime?
   // Set once, the first time the recruiter actually opens this applicant's
   // card (see POST .../mark-viewed) — deliberately one-shot, not a
   // last-viewed timestamp that updates on every open, so the candidate gets
   // exactly one "your application was viewed" notification (matching how
   // LinkedIn/Indeed do this) instead of one every time the recruiter
   // reopens the card while reviewing.
-  viewedAt      DateTime?
+  viewedAt               DateTime?
   // Candidate-initiated withdrawal of their own INTERNAL application —
   // deliberately a standalone flag rather than a new pipeline `status`
   // value, so it doesn't require touching every existing STATUSES/
@@ -663,24 +663,24 @@ model Application {
   // bulk actions, analytics funnel) to add a whole new stage. The row and
   // its status are left exactly as they were at the moment of withdrawal —
   // this is purely an informational flag layered on top.
-  withdrawnAt   DateTime?
+  withdrawnAt            DateTime?
   externalApplyClickedAt DateTime?
   // --- Recruiter-driven hiring pipeline — only meaningful when
   // opportunity.submittedBy is set (an on-platform recruiter's own posting).
   // For any other opportunity, this row stays exactly the plain
   // self-tracked entry it always was — nothing here changes that.
-  recruiterNotes       String? // private — recruiter's own scratchpad, never shown to the candidate
-  candidateMessage     String? // shown TO the candidate (e.g. a rejection note) — deliberately separate from the private notes above
-  interviewRound       Int       @default(0) // 0 = none scheduled yet; 1, 2, 3... for successive rounds
-  interviewScheduledAt DateTime?
+  recruiterNotes         String? // private — recruiter's own scratchpad, never shown to the candidate
+  candidateMessage       String? // shown TO the candidate (e.g. a rejection note) — deliberately separate from the private notes above
+  interviewRound         Int               @default(0) // 0 = none scheduled yet; 1, 2, 3... for successive rounds
+  interviewScheduledAt   DateTime?
   // Null while interviewScheduledAt is set = "proposed, awaiting the
   // candidate's response" — the candidate must explicitly accept or decline
   // (see POST .../interview/accept|decline) rather than a time just being
   // imposed unilaterally. Reset to null again whenever a fresh time is set
   // (a new proposal always needs a fresh confirmation).
-  interviewConfirmedAt DateTime?
-  interviewRoomName    String?   // Jitsi Meet room name (public server, no API key needed — any name works)
-  interviewScore       Int?      // recruiter's own 1-10 rating after the interview
+  interviewConfirmedAt   DateTime?
+  interviewRoomName      String? // Jitsi Meet room name (public server, no API key needed — any name works)
+  interviewScore         Int? // recruiter's own 1-10 rating after the interview
 
   // AI-assisted match ranking (see src/lib/match-score.ts) — computed once,
   // fire-and-forget, right after the application is submitted (or
@@ -691,8 +691,8 @@ model Application {
   // embedding (same pgvector pattern as everywhere else). Advisory only —
   // aiFitSummary is a human-readable strengths/concerns/next-step note, not
   // an auto-reject gate (see that field's own note in match-score.ts).
-  matchScore    Int?
-  aiFitSummary  Json?
+  matchScore   Int?
+  aiFitSummary Json?
 
   // Free-form recruiter labels (e.g. "Top pick", "Needs follow-up") — distinct
   // from `status` (the actual pipeline stage) and `recruiterNotes` (private
@@ -706,8 +706,8 @@ model Application {
   // route blocks requesting a second one while one is still IN_PROGRESS.
   screeningSessions InterviewSession[]
 
-  events ApplicationEvent[]
-  offers Offer[]
+  events           ApplicationEvent[]
+  offers           Offer[]
   documentRequests DocumentRequest[]
 
   @@unique([userId, opportunityId])
@@ -737,10 +737,10 @@ model ApplicationEvent {
   id            String      @id @default(cuid())
   applicationId String
   application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  type          String      // "CREATED" | "STATUS_CHANGED" | "MESSAGE" | "INTERVIEW_SCHEDULED" | "SCREENING_REQUESTED" | "SCREENING_COMPLETED" | "TAG_ADDED" | "TAG_REMOVED" | "VIEWED"
-  actorType     String      // "CANDIDATE" | "RECRUITER" | "SYSTEM"
+  type          String // "CREATED" | "STATUS_CHANGED" | "MESSAGE" | "INTERVIEW_SCHEDULED" | "SCREENING_REQUESTED" | "SCREENING_COMPLETED" | "TAG_ADDED" | "TAG_REMOVED" | "VIEWED"
+  actorType     String // "CANDIDATE" | "RECRUITER" | "SYSTEM"
   actorName     String?
-  message       String      // human-readable, same wording as the equivalent in-app notification where one exists
+  message       String // human-readable, same wording as the equivalent in-app notification where one exists
   createdAt     DateTime    @default(now())
 
   @@index([applicationId, createdAt])
@@ -754,18 +754,18 @@ model ApplicationEvent {
 // exact convention so the same formatSalaryRange-style display logic
 // applies to both.
 model Offer {
-  id            String      @id @default(cuid())
-  applicationId String
-  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  amount        Int?
-  currency      String?
-  period        String?     // "YEAR" | "MONTH" | "HOUR" | "PROJECT"
-  startDate     DateTime?
-  terms         String?     // free text — additional conditions/benefits
-  status        String      @default("PENDING") // "PENDING" | "ACCEPTED" | "DECLINED"
+  id                   String      @id @default(cuid())
+  applicationId        String
+  application          Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  amount               Int?
+  currency             String?
+  period               String? // "YEAR" | "MONTH" | "HOUR" | "PROJECT"
+  startDate            DateTime?
+  terms                String? // free text — additional conditions/benefits
+  status               String      @default("PENDING") // "PENDING" | "ACCEPTED" | "DECLINED"
   createdByRecruiterId String? // plain string, same denormalized-attribution reasoning as elsewhere (e.g. Opportunity.postedByAdminName)
-  createdAt     DateTime    @default(now())
-  respondedAt   DateTime?
+  createdAt            DateTime    @default(now())
+  respondedAt          DateTime?
 
   @@index([applicationId, createdAt])
 }
@@ -775,15 +775,15 @@ model Offer {
 // storage path (like Profile.resumeUrl), resolved to a short-lived signed
 // URL on read, never a permanent public link.
 model DocumentRequest {
-  id            String      @id @default(cuid())
-  applicationId String
-  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  label         String      // e.g. "Transcript", "Government ID", "Portfolio"
-  status        String      @default("REQUESTED") // "REQUESTED" | "UPLOADED"
-  fileUrl       String?
+  id                     String      @id @default(cuid())
+  applicationId          String
+  application            Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  label                  String // e.g. "Transcript", "Government ID", "Portfolio"
+  status                 String      @default("REQUESTED") // "REQUESTED" | "UPLOADED"
+  fileUrl                String?
   requestedByRecruiterId String?
-  createdAt     DateTime    @default(now())
-  uploadedAt    DateTime?
+  createdAt              DateTime    @default(now())
+  uploadedAt             DateTime?
 
   @@index([applicationId, createdAt])
 }
@@ -815,13 +815,13 @@ model Resume {
 }
 
 model CoverLetter {
-  id            String   @id @default(cuid())
+  id            String       @id @default(cuid())
   userId        String
   opportunityId String?
   content       String
   tone          String?
-  createdAt     DateTime @default(now())
-  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt     DateTime     @default(now())
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   opportunity   Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
 }
 
@@ -868,8 +868,88 @@ model EmailLog {
   createdAt         DateTime  @default(now())
   sentAt            DateTime?
 
+  // What the PROVIDER later said happened to this message, as opposed to
+  // `status` above, which only records whether the API call we made was
+  // accepted. The two answer different questions and both are needed: a
+  // recruiter asking "did the candidate actually get it?" cannot be answered
+  // by "we handed it to SES successfully", which is all we knew before.
+  //
+  // Null means no webhook has arrived — either the provider hasn't reported
+  // yet (normal for the first seconds) or webhooks aren't wired up for that
+  // provider. That ambiguity is deliberate and must stay visible in the UI:
+  // "not confirmed" is honest, "not delivered" would be a lie.
+  //
+  // "DELIVERED" | "BOUNCED" | "COMPLAINED" | "DEFERRED". Plain string, not an
+  // enum, because SES and Resend each emit their own event vocabulary and the
+  // set will grow; the mapping lives in src/lib/email-delivery.ts.
+  //
+  // Deliberately NO "OPENED": that needs a tracking pixel, most clients block
+  // it, and a false "not opened" is worse than no signal at all.
+  deliveryStatus   String?
+  // When the provider says the terminal event happened — not when we received
+  // the webhook. Webhooks arrive late and out of order.
+  deliveryStatusAt DateTime?
+  // The provider's own reason, for a bounce or complaint: "mailbox full",
+  // "Suppressed", a typo'd domain. A recruiter seeing "bounced" needs to know
+  // whether to re-ask for the address or stop trying.
+  deliveryDetail   String?
+
   @@index([recipient])
   @@index([emailType, createdAt])
+  // The webhook's only handle on a row is the provider's message id, and it
+  // arrives for every email the app sends — this index is what keeps that
+  // lookup from scanning the whole table.
+  @@index([providerMessageId])
+  // Powers the per-candidate delivery lookup: newest row for one recipient
+  // and template.
+  @@index([recipient, emailType, createdAt])
+}
+
+// A problem a candidate hit DURING their interview, reported by them, from
+// inside the interview screen.
+//
+// Candidates have no account here, no support chat, and no reply path except
+// the Reply-To on the invite email — so when the camera dies or a question
+// won't play, the actual options are "email a stranger and wait" or "abandon
+// it". Both end the same way: the company sees a candidate who didn't
+// finish, with no idea why. The integrity report then reads that abandonment
+// as a signal about the candidate, which is exactly backwards when the cause
+// was our own TTS falling over.
+//
+// Kept separate from InterviewInviteEvent (the recruiter-facing audit trail
+// of who did what) because this is the candidate's own voice and is the one
+// kind of record the candidate — not the company — authors. It's surfaced
+// alongside the report so the company reads a low score in context.
+model InterviewIssueReport {
+  id        String           @id @default(cuid())
+  sessionId String
+  session   InterviewSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  // Coarse buckets the candidate picks from, plus free text. "OTHER" exists
+  // so a report is never blocked by our categories being wrong.
+  // "AUDIO" | "VIDEO" | "QUESTION_NOT_PLAYING" | "UPLOAD_FAILED" | "FROZE" | "OTHER"
+  category String
+  message  String?
+
+  // Which question they were on. The single most useful field for
+  // reproducing the problem, and free to capture.
+  turnIndex Int?
+
+  // Captured automatically, not typed by the candidate — a stranger under
+  // interview pressure should not be asked to find their browser version.
+  // Truncated server-side; never used to identify the person.
+  userAgent String?
+
+  // Set when someone on the hiring side (or staff) has looked at it. An
+  // unacknowledged report is the whole point of the feature: it has to be
+  // visibly outstanding.
+  acknowledgedAt DateTime?
+  acknowledgedBy String? // denormalized name, same reasoning as InterviewInviteEvent.actorName
+
+  createdAt DateTime @default(now())
+
+  @@index([sessionId, createdAt])
+  @@index([acknowledgedAt]) // the "anything outstanding?" query
 }
 
 model PasswordResetToken {
@@ -910,7 +990,7 @@ enum InterviewType {
 // session, so it lives directly on this row rather than a separate config
 // table — same reasoning as Opportunity's one-time-set plain columns.
 model InterviewSession {
-  id              String        @id @default(cuid())
+  id                     String        @id @default(cuid())
   // Nullable as of the company-referred interview feature: a session now
   // belongs EITHER to a platform User (self-practice, or a recruiter-
   // requested screening on an existing Application) OR to an
@@ -921,11 +1001,11 @@ model InterviewSession {
   // src/lib/interview-actor.ts rather than by a DB constraint, since
   // Prisma can't express a CHECK constraint and every read path already
   // goes through that one resolver.
-  userId          String?
-  externalCandidateId String?
-  type            InterviewType @default(HR)
-  role            String?
-  industry        String?
+  userId                 String?
+  externalCandidateId    String?
+  type                   InterviewType @default(HR)
+  role                   String?
+  industry               String?
   // Nullable — most sessions are still candidate self-practice with neither
   // field set. When a recruiter requests a screening interview for a real
   // applicant (src/app/api/recruiter/applications/[id]/request-screening),
@@ -937,11 +1017,11 @@ model InterviewSession {
   // rotated/deleted later. userId stays the CANDIDATE's id either way, so
   // the entire existing candidate-side interview-taking flow (auth checks,
   // /app/interviews/[id]) needs zero changes to support this.
-  applicationId            String?
-  requestedByRecruiterId   String?
-  application     Application? @relation(fields: [applicationId], references: [id], onDelete: SetNull)
-  experienceLevel String?  // "entry" | "mid" | "senior" — plain string like Opportunity.applicationMethod, not an enum: the set may grow
-  difficulty      String?  // "easy" | "medium" | "hard"
+  applicationId          String?
+  requestedByRecruiterId String?
+  application            Application?  @relation(fields: [applicationId], references: [id], onDelete: SetNull)
+  experienceLevel        String? // "entry" | "mid" | "senior" — plain string like Opportunity.applicationMethod, not an enum: the set may grow
+  difficulty             String? // "easy" | "medium" | "hard"
   // Raw job-description text, copied from InterviewInvite at session
   // creation and never changed afterwards — same one-time-set-config
   // reasoning as `role`/`industry` above. Only populated for
@@ -950,14 +1030,14 @@ model InterviewSession {
   // derive questions from. Copied rather than read through the invite
   // relation so a deleted/expired invite can never change what an
   // already-running interview is about.
-  jobDescription  String?
+  jobDescription         String?
   // Denormalized from the inviting recruiter at creation time (plain
   // string, no relation) so a completed report still says who the
   // candidate interviewed for after that recruiter account is deleted —
   // the same attribution-survives-deletion reasoning as
   // Opportunity.postedByAdminName.
-  companyName     String?
-  targetQuestions Int      @default(6) // exact number of questions in the interview; follow-ups count toward this
+  companyName            String?
+  targetQuestions        Int           @default(6) // exact number of questions in the interview; follow-ups count toward this
   // Groq Orpheus TTS voice ID (see VOICES in src/lib/tts-voices.ts) used to
   // read every question in this session aloud — chosen once at creation so
   // a single interview doesn't switch voices mid-conversation. Plain
@@ -967,7 +1047,7 @@ model InterviewSession {
   // browser speechSynthesis (no real voice identity) if TTS is
   // unconfigured or a request fails, so this value being stale/renamed on
   // Groq's side never breaks the interview.
-  voice String @default("diana")
+  voice                  String        @default("diana")
 
   // "IN_PROGRESS" | "COMPLETED" | "ABANDONED" | "DELETED" — plain string, not an enum,
   // deliberately mirroring Opportunity.status: this set is likely to grow
@@ -1005,14 +1085,15 @@ model InterviewSession {
   // chart) can sort/average without deserializing every row's JSON.
   overallScore Int?
 
-  user  User?           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  externalCandidate ExternalCandidate? @relation(fields: [externalCandidateId], references: [id], onDelete: Cascade)
-  invite InterviewInvite?
-  turns InterviewTurn[]
+  user              User?                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  externalCandidate ExternalCandidate?     @relation(fields: [externalCandidateId], references: [id], onDelete: Cascade)
+  invite            InterviewInvite?
+  turns             InterviewTurn[]
+  issueReports      InterviewIssueReport[]
 
   @@index([applicationId]) // "does this application already have a screening session"
   @@index([userId, startedAt]) // history list: "my sessions, most recent first"
-  @@index([userId, status])    // resuming: "do I have an IN_PROGRESS session right now"
+  @@index([userId, status]) // resuming: "do I have an IN_PROGRESS session right now"
   @@index([externalCandidateId, startedAt]) // same two lookups, for the no-account candidate side
 }
 
@@ -1035,8 +1116,8 @@ model ExternalCandidate {
   phone     String?
   createdAt DateTime @default(now())
 
-  sessions InterviewSession[]
-  invites  InterviewInvite[]
+  sessions          InterviewSession[]
+  invites           InterviewInvite[]
   candidateSessions CandidateSession[]
 }
 
@@ -1047,15 +1128,15 @@ model ExternalCandidate {
 // link-plus-short-code shape as device-trust.ts's LoginVerificationCode,
 // for the same reason.
 model InterviewInvite {
-  id            String   @id @default(cuid())
-  token         String   @unique // 32 random bytes, hex — the URL path segment at /interview/invite/<token>
-  codeHash      String   // sha256 of the 6-digit code; never stored in plaintext, same as PasswordResetToken
+  id          String @id @default(cuid())
+  token       String @unique // 32 random bytes, hex — the URL path segment at /interview/invite/<token>
+  codeHash    String // sha256 of the 6-digit code; never stored in plaintext, same as PasswordResetToken
   // Plain string (User.id of the inviting RECRUITER), not a relation —
   // attribution has to survive that recruiter's account being deleted,
   // matching the InterviewSession.requestedByRecruiterId precedent
   // directly above it.
-  recruiterId   String
-  companyName   String
+  recruiterId String
+  companyName String
 
   candidateName  String
   candidateEmail String
@@ -1073,18 +1154,18 @@ model InterviewInvite {
   type            InterviewType @default(CUSTOM_FROM_JD)
   experienceLevel String?
   difficulty      String?
-  targetQuestions Int      @default(6)
-  voice           String   @default("diana")
+  targetQuestions Int           @default(6)
+  voice           String        @default("diana")
 
   // "PENDING" | "STARTED" | "COMPLETED" | "EXPIRED" | "REVOKED" — plain
   // string, not an enum, same reasoning as InterviewSession.status.
-  status    String   @default("PENDING")
+  status    String            @default("PENDING")
   expiresAt DateTime
   // Set when the code is first accepted. The invite is single-use in the
   // sense that it maps to exactly one InterviewSession — re-opening the
   // link after starting resumes that same session rather than creating a
   // second one.
-  sessionId String?  @unique
+  sessionId String?           @unique
   session   InterviewSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
 
   externalCandidateId String?
@@ -1095,8 +1176,8 @@ model InterviewInvite {
   // invite at a small ceiling rather than relying on rate limiting alone.
   failedAttempts Int @default(0)
 
-  createdAt DateTime  @default(now())
-  startedAt DateTime?
+  createdAt   DateTime  @default(now())
+  startedAt   DateTime?
   emailSentAt DateTime?
 
   // One nudge, and only one, for a candidate who was invited and hasn't
@@ -1202,15 +1283,15 @@ model InterviewInviteEvent {
 // verification rather than each needing their own. That's the point — a
 // colleague should not have to re-upload the CAC document.
 model RecruiterTeamMember {
-  id                String   @id @default(cuid())
-  ownerRecruiterId  String   // User.id of the verified recruiter who owns the workspace
-  memberUserId      String   // User.id of the colleague they invited
+  id               String   @id @default(cuid())
+  ownerRecruiterId String // User.id of the verified recruiter who owns the workspace
+  memberUserId     String // User.id of the colleague they invited
   // "FULL" (invite candidates and read reports) | "VIEWER" (read reports
   // only). "MEMBER" is the legacy spelling of FULL and is normalized on read.
   // Plain string, not an enum, matching this app's convention for sets that
   // are likely to grow.
-  accessLevel       String   @default("MEMBER")
-  createdAt         DateTime @default(now())
+  accessLevel      String   @default("MEMBER")
+  createdAt        DateTime @default(now())
 
   @@unique([ownerRecruiterId, memberUserId])
   @@index([memberUserId]) // "which teams am I on" — hit on every recruiter request
@@ -1221,17 +1302,17 @@ model RecruiterTeamMember {
 // the recipient still has to authenticate as a real platform user before
 // the membership is created, so possession of the link alone grants nothing.
 model RecruiterTeamInvite {
-  id               String   @id @default(cuid())
-  token            String   @unique
+  id               String    @id @default(cuid())
+  token            String    @unique
   ownerRecruiterId String
-  companyName      String   // denormalized so the email reads right even if the Profile changes later
+  companyName      String // denormalized so the email reads right even if the Profile changes later
   invitedByName    String
   email            String
-  accessLevel      String   @default("MEMBER")
+  accessLevel      String    @default("MEMBER")
   // "PENDING" | "ACCEPTED" | "REVOKED"
-  status           String   @default("PENDING")
+  status           String    @default("PENDING")
   expiresAt        DateTime
-  createdAt        DateTime @default(now())
+  createdAt        DateTime  @default(now())
   acceptedAt       DateTime?
   acceptedByUserId String?
 
@@ -1247,12 +1328,12 @@ model RecruiterTeamInvite {
 // (nlh_candidate_sid) pointing at this row keeps that blast radius at zero
 // and makes revocation a row delete instead of a sessionVersion bump.
 model CandidateSession {
-  id        String   @id @default(cuid())
-  tokenHash String   @unique // sha256 of the cookie value — the raw token is only ever in the cookie, same treatment as InterviewInvite.codeHash
+  id                  String   @id @default(cuid())
+  tokenHash           String   @unique // sha256 of the cookie value — the raw token is only ever in the cookie, same treatment as InterviewInvite.codeHash
   externalCandidateId String
-  inviteId  String
-  expiresAt DateTime
-  createdAt DateTime @default(now())
+  inviteId            String
+  expiresAt           DateTime
+  createdAt           DateTime @default(now())
 
   externalCandidate ExternalCandidate @relation(fields: [externalCandidateId], references: [id], onDelete: Cascade)
 
@@ -1264,11 +1345,11 @@ model CandidateSession {
 // retried requests, where a mutable JSON array column would need a full
 // read-modify-write on every single turn.
 model InterviewTurn {
-  id           String  @id @default(cuid())
-  sessionId    String
-  turnIndex    Int     // 0-based order within the session — authoritative ordering, not createdAt
-  questionText String
-  answerText   String? // null = question asked but not yet answered — this null-ness IS the "resume where I left off" signal
+  id              String  @id @default(cuid())
+  sessionId       String
+  turnIndex       Int // 0-based order within the session — authoritative ordering, not createdAt
+  questionText    String
+  answerText      String? // null = question asked but not yet answered — this null-ness IS the "resume where I left off" signal
   audioDurationMs Int? // optional client-captured metadata; not used in scoring yet, cheap to keep for later analysis
 
   // --- Per-answer video (company-referred interviews only) ---
@@ -1289,10 +1370,10 @@ model InterviewTurn {
   // focus, a dropped webcam frame, bad lighting, a second person walking
   // through the room), so the report UI must present them as "worth a
   // look" rather than as proof of cheating.
-  tabSwitchCount Int @default(0) // window blur / visibilitychange while this answer was being recorded
-  pasteCount     Int @default(0) // paste events into the page during this answer
-  noFaceMs       Int @default(0) // time no face was detected in frame
-  multiFaceMs    Int @default(0) // time more than one face was in frame
+  tabSwitchCount          Int     @default(0) // window blur / visibilitychange while this answer was being recorded
+  pasteCount              Int     @default(0) // paste events into the page during this answer
+  noFaceMs                Int     @default(0) // time no face was detected in frame
+  multiFaceMs             Int     @default(0) // time more than one face was in frame
   // False when the browser has no FaceDetector support (most browsers
   // today — it's a Chromium-only Shape Detection API). The two *FaceMs
   // columns above are meaningless when this is false, and the report must
@@ -1330,7 +1411,7 @@ model UsageEvent {
 // write to cascade-delete or block on a user relation).
 model ErrorLog {
   id         String    @id @default(cuid())
-  source     String    // e.g. "api/ai/resume", "api/auth/register"
+  source     String // e.g. "api/ai/resume", "api/auth/register"
   message    String
   stack      String?
   resolved   Boolean   @default(false)
@@ -1352,8 +1433,8 @@ model AuditTrail {
   id        String   @id @default(cuid())
   userId    String
   userEmail String
-  action    String   // e.g. "EMAIL_CHANGED", "PASSWORD_RESET", "PAYMENT_COMPLETED", "LOGIN_SUCCESS", "LOGIN_FAILED", "TWO_FACTOR_ENABLED"
-  details   String?  // short human-readable specifics, e.g. old/new email, payment reference, tier
+  action    String // e.g. "EMAIL_CHANGED", "PASSWORD_RESET", "PAYMENT_COMPLETED", "LOGIN_SUCCESS", "LOGIN_FAILED", "TWO_FACTOR_ENABLED"
+  details   String? // short human-readable specifics, e.g. old/new email, payment reference, tier
   ip        String?
   userAgent String?
   createdAt DateTime @default(now())
@@ -1383,10 +1464,10 @@ enum ReplayTrigger {
 model SessionReplay {
   id           String        @id @default(cuid())
   userId       String?
-  sessionLabel String        // client-generated id — ties multiple triggers from the same browser session together
+  sessionLabel String // client-generated id — ties multiple triggers from the same browser session together
   pageUrl      String
   trigger      ReplayTrigger
-  errorLogId   String?       // links to the ErrorLog row this replay corresponds to, when trigger = ERROR — this is the "merge replay + error tracking" connection
+  errorLogId   String? // links to the ErrorLog row this replay corresponds to, when trigger = ERROR — this is the "merge replay + error tracking" connection
   storagePath  String
   durationMs   Int
   createdAt    DateTime      @default(now())
@@ -1405,7 +1486,7 @@ model RageClickEvent {
   id         String   @id @default(cuid())
   userId     String?
   pageUrl    String
-  selector   String   // best-effort tag/id/class description of the clicked element
+  selector   String // best-effort tag/id/class description of the clicked element
   clickCount Int
   createdAt  DateTime @default(now())
 
@@ -1420,11 +1501,11 @@ enum PaymentStatus {
 }
 
 model Payment {
-  id          String        @id @default(cuid())
-  userId      String
-  provider    String        @default("PAYSTACK") // "PAYSTACK" | "NOWPAYMENTS"
-  tier        String        @default("MONTHLY") // "MONTHLY" | "QUARTERLY" | "YEARLY" — see src/lib/pricing.ts
-  reference   String        @unique // Paystack transaction reference, or our own generated id sent to NOWPayments as order_id
+  id                String        @id @default(cuid())
+  userId            String
+  provider          String        @default("PAYSTACK") // "PAYSTACK" | "NOWPAYMENTS"
+  tier              String        @default("MONTHLY") // "MONTHLY" | "QUARTERLY" | "YEARLY" — see src/lib/pricing.ts
+  reference         String        @unique // Paystack transaction reference, or our own generated id sent to NOWPayments as order_id
   // NOWPayments' own numeric payment_id, distinct from `reference` above
   // (which is OUR id, sent to them as order_id). Needed to call their GET
   // /v1/payment/:payment_id status endpoint for reconciliation — querying
@@ -1432,11 +1513,11 @@ model Payment {
   // side. Null for Paystack payments and for NOWPayments rows created before
   // this column existed (those can only resolve via their webhook).
   providerPaymentId String?
-  amountKobo  Int           // Paystack: NGN x100. NOWPayments: USD cents x100 — same integer shape, different currency; avoids float rounding for both
-  status      PaymentStatus @default(PENDING)
-  createdAt   DateTime      @default(now())
-  verifiedAt  DateTime?
-  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amountKobo        Int // Paystack: NGN x100. NOWPayments: USD cents x100 — same integer shape, different currency; avoids float rounding for both
+  status            PaymentStatus @default(PENDING)
+  createdAt         DateTime      @default(now())
+  verifiedAt        DateTime?
+  user              User          @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([status])
@@ -1459,22 +1540,22 @@ enum CampaignStatus {
 // users. Distinct from Announcements (which broadcast one message to
 // everyone immediately) — Campaigns support audience targeting and scheduling.
 model Campaign {
-  id                String         @id @default(cuid())
-  title             String
-  message           String
-  audience          String         @default("ALL") // "ALL", "PREMIUM", "USER"
-  status            CampaignStatus @default(DRAFT)
-  scheduledAt       DateTime?
-  sentAt            DateTime?
-  createdBy         String?        // AdminUser.id — plain string, no relation (same reasoning as Opportunity's deletion-chain fields)
+  id              String         @id @default(cuid())
+  title           String
+  message         String
+  audience        String         @default("ALL") // "ALL", "PREMIUM", "USER"
+  status          CampaignStatus @default(DRAFT)
+  scheduledAt     DateTime?
+  sentAt          DateTime?
+  createdBy       String? // AdminUser.id — plain string, no relation (same reasoning as Opportunity's deletion-chain fields)
   // Plain string columns, not relations, so an admin account can be
   // rotated/deleted without cascading into campaign history — same reasoning
   // as Opportunity's deletion-chain fields and AdminAuditLog's adminName.
-  requestedById     String?
-  requestedByName   String?
-  approvedById      String?
-  approvedByName    String?
-  createdAt         DateTime       @default(now())
+  requestedById   String?
+  requestedByName String?
+  approvedById    String?
+  approvedByName  String?
+  createdAt       DateTime       @default(now())
 }
 
 // Backs the "Your seat is ready" homepage signup form — not tied to a User
@@ -1519,19 +1600,19 @@ model BannedIp {
 // Backs the public /contact form. Not tied to a User — anyone can reach out,
 // logged in or not.
 model ContactMessage {
-  id         String    @id @default(cuid())
-  name       String
-  email      String
-  subject    String    @default("General inquiry")
-  category   String    @default("GENERAL") // GENERAL | ACCOUNT | BUG | PAYMENT | PARTNERSHIP
-  message    String
+  id             String    @id @default(cuid())
+  name           String
+  email          String
+  subject        String    @default("General inquiry")
+  category       String    @default("GENERAL") // GENERAL | ACCOUNT | BUG | PAYMENT | PARTNERSHIP
+  message        String
   attachmentPath String? // private Supabase Storage path — a screenshot/proof of the issue, if the person attached one
-  status     String    @default("OPEN") // OPEN | PENDING | RESOLVED | ARCHIVED
-  assignedTo String?   // admin's display name — informational only, doesn't restrict who CAN reply
-  adminReply String?
-  repliedAt  DateTime?
-  repliedBy  String?
-  createdAt  DateTime  @default(now())
+  status         String    @default("OPEN") // OPEN | PENDING | RESOLVED | ARCHIVED
+  assignedTo     String? // admin's display name — informational only, doesn't restrict who CAN reply
+  adminReply     String?
+  repliedAt      DateTime?
+  repliedBy      String?
+  createdAt      DateTime  @default(now())
 
   @@index([status, createdAt])
 }
@@ -1554,11 +1635,11 @@ model ContactMessage {
 model TrustedDevice {
   id          String   @id @default(cuid())
   userId      String
-  fingerprint String   // device-id cookie value — see src/lib/device-trust.ts
+  fingerprint String // device-id cookie value — see src/lib/device-trust.ts
   lastUsedAt  DateTime @default(now())
-  lastCountry String?  // for geo-anomaly detection — a trusted device suddenly logging in from a new country is still worth a heads-up, even though the cookie itself checks out
-  lastIp      String?  // shown alongside lastCountry on the Settings "trusted devices" list so a user can spot an unrecognized sign-in
-  userAgent   String?  // raw UA string, parsed into a friendly "Browser on OS" label at display time only — never re-derived server-side elsewhere
+  lastCountry String? // for geo-anomaly detection — a trusted device suddenly logging in from a new country is still worth a heads-up, even though the cookie itself checks out
+  lastIp      String? // shown alongside lastCountry on the Settings "trusted devices" list so a user can spot an unrecognized sign-in
+  userAgent   String? // raw UA string, parsed into a friendly "Browser on OS" label at display time only — never re-derived server-side elsewhere
   createdAt   DateTime @default(now())
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -1570,8 +1651,8 @@ model TrustedDevice {
 model LoginVerificationCode {
   id          String   @id @default(cuid())
   userId      String
-  fingerprint String   // same device-id cookie value as TrustedDevice, above
-  code        String   // 6 digits, plain — short expiry makes this an acceptable tradeoff vs. hashing
+  fingerprint String // same device-id cookie value as TrustedDevice, above
+  code        String // 6 digits, plain — short expiry makes this an acceptable tradeoff vs. hashing
   attempts    Int      @default(0) // max 5 wrong guesses before the code is invalidated outright
   expiresAt   DateTime
   createdAt   DateTime @default(now())
@@ -1588,10 +1669,10 @@ model AdminAuditLog {
   id         String   @id @default(cuid())
   adminId    String
   adminName  String
-  action     String   // e.g. "SUSPEND_USER", "APPROVE_OPPORTUNITY_DELETION"
-  targetType String   // e.g. "User", "Opportunity", "AdminUser"
+  action     String // e.g. "SUSPEND_USER", "APPROVE_OPPORTUNITY_DELETION"
+  targetType String // e.g. "User", "Opportunity", "AdminUser"
   targetId   String
-  details    String?  // short human-readable specifics, e.g. the target's email or title
+  details    String? // short human-readable specifics, e.g. the target's email or title
   createdAt  DateTime @default(now())
 
   @@index([createdAt])
@@ -1617,15 +1698,15 @@ model EmailChangeRequest {
 // every few seconds), deliberately not a third-party realtime service, so
 // this costs nothing and needs no new signup/API key.
 model SupportConversation {
-  id                String   @id @default(cuid())
+  id                String           @id @default(cuid())
   userName          String
   userEmail         String
-  status            String   @default("WAITING") // WAITING -> ACTIVE -> CLOSED
+  status            String           @default("WAITING") // WAITING -> ACTIVE -> CLOSED
   assignedAdminId   String?
   assignedAdminName String?
-  transcript        String?  // the AI chat transcript so far, for context when an admin joins
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  transcript        String? // the AI chat transcript so far, for context when an admin joins
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
   messages          SupportMessage[]
 
   @@index([status])
@@ -1653,7 +1734,7 @@ model BuiltResume {
   userId    String   @unique
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   template  String   @default("classic") // "classic" | "modern" | "minimal"
-  data      String   // JSON: { fullName, email, phone, location, summary, experience[], education[], skills[] }
+  data      String // JSON: { fullName, email, phone, location, summary, experience[], education[], skills[] }
   updatedAt DateTime @updatedAt
   createdAt DateTime @default(now())
 }
@@ -1664,17 +1745,17 @@ model BuiltResume {
 // reasoning as the opportunity deletion chain. Master and Web Master still
 // act immediately; this table only exists for the ranks below that.
 model SecurityActionRequest {
-  id               String   @id @default(cuid())
-  targetUserId     String
-  action           String   // "suspend" | "unsuspend" | "unlock" | "force-reset" | "logout-everywhere"
-  reason           String?
-  status           String   @default("PENDING") // PENDING | APPROVED | REJECTED
-  requestedById    String
-  requestedByName  String
-  reviewedById     String?
-  reviewedByName   String?
-  createdAt        DateTime @default(now())
-  reviewedAt       DateTime?
+  id              String    @id @default(cuid())
+  targetUserId    String
+  action          String // "suspend" | "unsuspend" | "unlock" | "force-reset" | "logout-everywhere"
+  reason          String?
+  status          String    @default("PENDING") // PENDING | APPROVED | REJECTED
+  requestedById   String
+  requestedByName String
+  reviewedById    String?
+  reviewedByName  String?
+  createdAt       DateTime  @default(now())
+  reviewedAt      DateTime?
 
   @@index([status])
 }
@@ -1703,16 +1784,16 @@ model AnnouncementRequest {
 // reporter even though reports could be anonymous-ish, so repeat abuse of
 // the report feature itself is traceable.
 model OpportunityReport {
-  id             String   @id @default(cuid())
+  id             String    @id @default(cuid())
   opportunityId  String
   reporterId     String
   reporterName   String
-  reason         String   // "asked_for_money" | "fake_listing" | "suspicious_recruiter" | "other"
+  reason         String // "asked_for_money" | "fake_listing" | "suspicious_recruiter" | "other"
   details        String?
-  status         String   @default("PENDING") // PENDING | ACTIONED | DISMISSED
+  status         String    @default("PENDING") // PENDING | ACTIONED | DISMISSED
   reviewedById   String?
   reviewedByName String?
-  createdAt      DateTime @default(now())
+  createdAt      DateTime  @default(now())
   reviewedAt     DateTime?
 
   @@index([status])
@@ -1725,7 +1806,7 @@ model OpportunityReport {
 // real uptime percentage and "when did this start failing" possible.
 model SyntheticCheckResult {
   id           String   @id @default(cuid())
-  target       String   // e.g. "homepage", "login", "signup", "api/status"
+  target       String // e.g. "homepage", "login", "signup", "api/status"
   success      Boolean
   statusCode   Int?
   responseMs   Int?
@@ -1743,7 +1824,7 @@ model SavedSearch {
   id        String   @id @default(cuid())
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  label     String   // e.g. "Remote Jobs matching 'design'" — generated from query+category at save time
+  label     String // e.g. "Remote Jobs matching 'design'" — generated from query+category at save time
   query     String?
   category  String?
   createdAt DateTime @default(now())
@@ -1756,11 +1837,11 @@ model SavedSearch {
 // stored per-application so a recruiter reviewing applicants sees exactly
 // what each candidate said.
 model ScreeningQuestion {
-  id            String   @id @default(cuid())
+  id            String            @id @default(cuid())
   opportunityId String
   question      String
-  order         Int      @default(0)
-  required      Boolean  @default(true)
+  order         Int               @default(0)
+  required      Boolean           @default(true)
   answers       ScreeningAnswer[]
 
   @@index([opportunityId, order])
@@ -1782,7 +1863,7 @@ model ScreeningAnswer {
 model ApplicationMessage {
   id            String   @id @default(cuid())
   applicationId String
-  senderType    String   // "RECRUITER" | "CANDIDATE"
+  senderType    String // "RECRUITER" | "CANDIDATE"
   senderName    String
   content       String
   createdAt     DateTime @default(now())
@@ -1825,7 +1906,7 @@ model TalentPoolEntry {
   id              String   @id @default(cuid())
   recruiterId     String
   candidateUserId String
-  note            String?  // private — the recruiter's own reason for saving them
+  note            String? // private — the recruiter's own reason for saving them
   createdAt       DateTime @default(now())
 
   candidate User @relation(fields: [candidateUserId], references: [id], onDelete: Cascade)
@@ -1841,9 +1922,9 @@ model TalentPoolEntry {
 // way the Tavily live-search pipeline already does.
 model RawCrawlResult {
   id         String   @id @default(cuid())
-  sourceName String   // denormalized from OpportunitySource.name at crawl time — kept even if the source row is later edited/deleted, so a result stays self-contained
+  sourceName String // denormalized from OpportunitySource.name at crawl time — kept even if the source row is later edited/deleted, so a result stays self-contained
   sourceUrl  String
-  markdown   String   // clean extracted content from Crawl4AI
+  markdown   String // clean extracted content from Crawl4AI
   processed  Boolean  @default(false)
   crawledAt  DateTime @default(now())
 
@@ -1874,7 +1955,7 @@ model RawCrawlResult {
   sourceId String?
   source   OpportunitySource? @relation(fields: [sourceId], references: [id])
 
-  opportunities Opportunity[] @relation("CreatedFromCrawlResult") // imported opportunities that trace back to this exact crawl result
+  opportunities Opportunity[]       @relation("CreatedFromCrawlResult") // imported opportunities that trace back to this exact crawl result
   changes       OpportunityChange[]
 
   @@index([processed, crawledAt])
@@ -1891,10 +1972,10 @@ model RawCrawlResult {
 // Actions minutes ran out. Powers the admin Crawler Monitoring screen's
 // crawl history.
 model CrawlRun {
-  id        String    @id @default(cuid())
-  phase     String    // "FETCH" | "EXTRACT"
-  trigger   String    @default("CRON") // "CRON" | "MANUAL" — MANUAL for an admin clicking "Process queue now"
-  startedAt DateTime  @default(now())
+  id         String    @id @default(cuid())
+  phase      String // "FETCH" | "EXTRACT"
+  trigger    String    @default("CRON") // "CRON" | "MANUAL" — MANUAL for an admin clicking "Process queue now"
+  startedAt  DateTime  @default(now())
   finishedAt DateTime?
 
   sourcesAttempted Int @default(0) // FETCH only
@@ -1918,17 +1999,17 @@ model CrawlRun {
 // (or dismisses) it explicitly, per "detect the change and notify the
 // administrator rather than silently changing the published opportunity."
 model OpportunityChange {
-  id            String   @id @default(cuid())
+  id            String      @id @default(cuid())
   opportunityId String
   opportunity   Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
-  field         String   // e.g. "deadline", "eligibility", "benefits", "description", "documentsNeeded", "applyUrl"
+  field         String // e.g. "deadline", "eligibility", "benefits", "description", "documentsNeeded", "applyUrl"
   oldValue      String?
   newValue      String?
-  detectedAt    DateTime @default(now())
+  detectedAt    DateTime    @default(now())
   appliedAt     DateTime? // null = still pending admin review; set once an admin applies it via the review UI
 
   rawCrawlResultId String?
-  rawCrawlResult    RawCrawlResult? @relation(fields: [rawCrawlResultId], references: [id])
+  rawCrawlResult   RawCrawlResult? @relation(fields: [rawCrawlResultId], references: [id])
 
   @@index([opportunityId, appliedAt])
 }
@@ -1942,22 +2023,22 @@ model OpportunityChange {
 // ad-hoc "Crawl a URL now" button (src/lib/adhoc-crawl.ts) is the manual
 // escape hatch on top.
 model OpportunitySource {
-  id     String @id @default(cuid())
-  name   String
-  url    String
+  id                  String    @id @default(cuid())
+  name                String
+  url                 String
   // "HTML" and "RSS" are implemented (the ad-hoc button is HTML-only; the
   // scheduled crawler dispatches on method and falls back to HTML fetch for
   // anything else). SITEMAP/API/STRUCTURED_DATA remain future values — the
   // admin UI offers HTML and RSS today, so no migration is needed when the
   // rest arrive.
-  method              String   @default("HTML") // "HTML" | "RSS" | "SITEMAP" | "API" | "STRUCTURED_DATA"
-  extractionHints     String?  // free-text notes fed into the AI extraction prompt, e.g. "eligibility is usually under a 'Who can apply' heading"
-  isActive            Boolean  @default(true)
-  crawlFrequencyHours Int      @default(24)
+  method              String    @default("HTML") // "HTML" | "RSS" | "SITEMAP" | "API" | "STRUCTURED_DATA"
+  extractionHints     String? // free-text notes fed into the AI extraction prompt, e.g. "eligibility is usually under a 'Who can apply' heading"
+  isActive            Boolean   @default(true)
+  crawlFrequencyHours Int       @default(24)
   lastCrawledAt       DateTime?
-  autoPublish         Boolean  @default(false)
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
+  autoPublish         Boolean   @default(false)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
   crawlResults RawCrawlResult[]
 
@@ -1968,7 +2049,7 @@ model CareerApplication {
   id              String   @id @default(cuid())
   name            String
   email           String
-  roleType        String   // "JOB" | "INTERNSHIP" | "VOLUNTEER"
+  roleType        String // "JOB" | "INTERNSHIP" | "VOLUNTEER"
   message         String
   resumeUrl       String?
   coverLetter     String?
@@ -2049,8 +2130,8 @@ model CandidateAssessment {
   scoredAt      DateTime?
   scoredBy      String? // recruiter User.id, denormalized — attribution survives deletion
 
-  createdAt DateTime  @default(now())
-  sentAt    DateTime?
+  createdAt      DateTime  @default(now())
+  sentAt         DateTime?
   // Reminder for an unsubmitted assessment, same single-nudge contract as
   // InterviewInvite.reminderSentAt.
   reminderSentAt DateTime?
@@ -2072,10 +2153,10 @@ model FinalInterview {
   interviewerName  String?
   interviewerEmail String?
   // "VIDEO" | "PHONE" | "IN_PERSON" — plain string, the set will grow
-  format       String  @default("VIDEO")
-  locationNote String? // meeting link, address, or phone instructions
-  durationMins Int     @default(45)
-  notes        String? // what to expect, shown to the candidate
+  format           String  @default("VIDEO")
+  locationNote     String? // meeting link, address, or phone instructions
+  durationMins     Int     @default(45)
+  notes            String? // what to expect, shown to the candidate
 
   // "AWAITING_CANDIDATE" | "SCHEDULED" | "COMPLETED" | "CANCELLED" | "NO_SHOW"
   status String @default("AWAITING_CANDIDATE")
@@ -2083,7 +2164,7 @@ model FinalInterview {
   // Set when the candidate books. UTC always — see the timezone note in the
   // plan doc; a bare local time in an email is how this feature gets someone
   // to miss their interview.
-  scheduledAt DateTime?
+  scheduledAt       DateTime?
   // The candidate's own zone, captured at booking so the company can render
   // the time as the candidate understood it rather than as the server did.
   candidateTimeZone String?
@@ -2170,15 +2251,15 @@ model CandidateOffer {
   invite   InterviewInvite @relation(fields: [inviteId], references: [id], onDelete: Cascade)
   token    String          @unique
 
-  jobTitle  String
-  amount    Int?
-  currency  String?
-  period    String? // "YEAR" | "MONTH" — matches Opportunity.salaryPeriod
-  startDate DateTime?
+  jobTitle       String
+  amount         Int?
+  currency       String?
+  period         String? // "YEAR" | "MONTH" — matches Opportunity.salaryPeriod
+  startDate      DateTime?
   // The letter body, as written by the company. Free text rather than a
   // generated template: an offer is a legal-adjacent document and the company
   // must own every word of it.
-  letterBody String
+  letterBody     String
   // Private bucket + signed URL, like every other candidate document.
   attachmentPath String?
 

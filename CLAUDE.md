@@ -324,6 +324,30 @@ Two distinct systems: `Campaign` (targeted/scheduled outreach to matching users,
 (see `vercel.json`) — "new" opportunities are just "created after the cursor," no separate tracking
 needed. Default frequency is `WEEKLY` given Resend's 100/day free-tier cap; daily/instant are opt-in.
 
+**Delivery confirmation** (`src/lib/email-delivery.ts`): `EmailLog.status` only ever recorded that the
+provider *accepted* the send — which is equally true of an accepted send to a typo'd address that reached
+nobody. `EmailLog.deliveryStatus` is what the provider later *said happened*, written by webhooks at
+`/api/webhooks/email/resend` (Svix-signed) and `/api/webhooks/email/ses` (SNS-signed via
+`src/lib/sns-verify.ts`). Four states only: `DELIVERED` / `BOUNCED` / `COMPLAINED` / `DEFERRED`, ranked so
+a late out-of-order webhook can't downgrade what's already known. **Null means "not confirmed", never "not
+delivered"** — webhooks may not be configured at all, and the UI must keep those distinct or a recruiter
+chases someone who already has the email. There is deliberately **no `OPENED`**: it needs a tracking
+pixel, most clients block it, and a false "not opened" is worse than no signal. Both endpoints refuse
+unsigned requests rather than failing open — an unverified one is a public API for marking any email
+bounced. One-time provider setup is in `EMAIL-DELIVERY-SETUP.md`.
+
+### Candidate-reported interview problems
+
+`InterviewIssueReport` + `POST /api/interviews/[id]/report-issue` let the person *sitting* the interview
+say something broke, from inside the interview screen (`ReportIssueButton`, mounted in
+`VoiceInterviewPanel` and on the finished screen). Candidates have no account, no support chat, and no
+reply path except the invite email's Reply-To, so the real alternatives were "email a stranger and wait"
+or "abandon it" — both of which reach the company as *a candidate who didn't finish*, with the integrity
+report then reading that abandonment as a signal about the candidate. That's exactly backwards when the
+cause was our own TTS falling over. Accepted **after** completion too, because the most useful report
+("the last question never played and I had to guess") only occurs to someone once they're done. Rendered
+*above* the scores and integrity panel on the recruiter's report page, for the same reason.
+
 ### Support chat
 
 Polling-based (client asks "any new messages?" on an interval), not a third-party realtime service —

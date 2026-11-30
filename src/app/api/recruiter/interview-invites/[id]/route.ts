@@ -21,6 +21,7 @@ import {
   allowedStageTransitions,
 } from "@/lib/interview-stage";
 import { recordInviteEvent, resolveActorName } from "@/lib/interview-invite-events";
+import { listDeliveriesForCandidate } from "@/lib/email-delivery";
 import {
   generateInviteCode,
   hashInviteCode,
@@ -168,6 +169,30 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     }),
     // What this candidate can actually be moved to from here.
     allowedStages: allowedStageTransitions(invite.stage, session?.status === "COMPLETED"),
+    // Problems the candidate reported while sitting this interview, oldest
+    // first so they read in the order they happened. Rendered next to the
+    // score on purpose: a low score from someone who couldn't hear two of
+    // the questions is not a low score, and the integrity flags are actively
+    // misleading without this context.
+    issueReports: session
+      ? await prisma.interviewIssueReport.findMany({
+          where: { sessionId: session.id },
+          orderBy: { createdAt: "asc" },
+          select: {
+            id: true,
+            category: true,
+            message: true,
+            turnIndex: true,
+            acknowledgedAt: true,
+            acknowledgedBy: true,
+            createdAt: true,
+          },
+        })
+      : [],
+    // Did the candidate actually receive what was sent? See EmailLog's
+    // deliveryStatus — null means no provider webhook has arrived, which is
+    // "not confirmed", not "not delivered".
+    deliveries: await listDeliveriesForCandidate(invite.candidateEmail),
     session: session
       ? {
           id: session.id,
@@ -207,6 +232,28 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       { error: "Your team access is view-only — ask the workspace owner for full access to manage invites." },
       { status: 403 }
     );
+  }
+
+  // Marks a candidate-reported problem as seen. Not a resolution and not a
+  // reply — there's no channel back to a candidate who has no account here —
+  // it only clears the outstanding marker so the team knows someone looked.
+  if (action === "acknowledge-issue") {
+    const reportId = typeof body.reportId === "string" ? body.reportId : "";
+    if (!reportId) return NextResponse.json({ error: "reportId is required." }, { status: 400 });
+    if (!invite.sessionId) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+    const actorName = await resolveActorName(recruiterId);
+    // Scoped to THIS invite's session in the where clause, not just by id:
+    // without it, a recruiter holding any invite they can see could
+    // acknowledge a report belonging to another company's candidate.
+    const updated = await prisma.interviewIssueReport.updateMany({
+      where: { id: reportId, sessionId: invite.sessionId, acknowledgedAt: null },
+      data: { acknowledgedAt: new Date(), acknowledgedBy: actorName },
+    });
+    if (updated.count === 0) {
+      return NextResponse.json({ error: "That report was already acknowledged, or doesn't exist." }, { status: 404 });
+    }
+    return NextResponse.json({ acknowledged: true });
   }
 
   // Moves a submitted interview into the Deleted view. Reversible by design

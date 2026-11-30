@@ -12,6 +12,7 @@ import {
   CheckCircle2,
   Info,
   Trash2,
+  LifeBuoy,
 } from "lucide-react";
 
 type SubScores = {
@@ -89,6 +90,65 @@ type Payload = {
   } | null;
   turns: Turn[];
   integrity: { flags: IntegrityFlag[]; faceMonitoringAvailable: boolean; clean: boolean } | null;
+  // What the candidate said went wrong while sitting this interview.
+  issueReports?: {
+    id: string;
+    category: string;
+    message: string | null;
+    turnIndex: number | null;
+    acknowledgedAt: string | null;
+    acknowledgedBy: string | null;
+    createdAt: string;
+  }[];
+  // Every email this candidate was sent, and what the provider said happened
+  // to it. `deliveryStatus: null` means no webhook has arrived — not
+  // confirmed, which is different from not delivered.
+  deliveries?: {
+    emailType: string;
+    subject: string | null;
+    sendStatus: string;
+    sentAt: string | null;
+    deliveryStatus: string | null;
+    deliveryStatusAt: string | null;
+    deliveryDetail: string | null;
+  }[];
+};
+
+// Mirrors the candidate-facing wording in ReportIssueButton, so what the
+// recruiter reads is recognisably what the candidate chose.
+const ISSUE_LABELS: Record<string, string> = {
+  QUESTION_NOT_PLAYING: "Couldn't hear the question",
+  AUDIO: "Microphone not working",
+  VIDEO: "Camera not working",
+  UPLOAD_FAILED: "Answer wouldn't send",
+  FROZE: "Page froze or reloaded",
+  OTHER: "Something else",
+};
+
+const EMAIL_TYPE_LABELS: Record<string, string> = {
+  COMPANY_INTERVIEW_INVITE: "Interview invite",
+  INTERVIEW_INVITE_REMINDER: "Reminder to start",
+  INTERVIEW_RESUME_REMINDER: "Reminder to finish",
+};
+
+function emailTypeLabel(type: string): string {
+  if (EMAIL_TYPE_LABELS[type]) return EMAIL_TYPE_LABELS[type];
+  // CANDIDATE_STAGE_FINAL_INTERVIEW → "Final interview update"
+  if (type.startsWith("CANDIDATE_STAGE_")) {
+    const stage = type.slice("CANDIDATE_STAGE_".length).toLowerCase().replace(/_/g, " ");
+    return `${stage.charAt(0).toUpperCase()}${stage.slice(1)} update`;
+  }
+  return type;
+}
+
+// Only the statuses that change what a recruiter should do get colour. A
+// confirmed delivery is the expected case; an absent one is honestly reported
+// as unconfirmed rather than dressed up either way.
+const DELIVERY_LABELS: Record<string, { label: string; className: string }> = {
+  DELIVERED: { label: "Delivered", className: "text-sage" },
+  BOUNCED: { label: "Bounced", className: "text-coral font-semibold" },
+  COMPLAINED: { label: "Marked as spam", className: "text-coral font-semibold" },
+  DEFERRED: { label: "Delayed, still retrying", className: "text-gold-deep" },
 };
 
 const SUB_SCORE_LABELS: { key: keyof SubScores; label: string; note?: string }[] = [
@@ -161,6 +221,25 @@ export default function InviteReportClient({ inviteId }: { inviteId: string }) {
       setActionError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
       setBusy(null);
+    }
+  }
+
+  // Clears the outstanding marker. Not a reply and not a fix — there is no
+  // channel back to a candidate with no account here — it only records that
+  // someone on the team looked, so the badge stops nagging the next person.
+  async function acknowledgeIssue(reportId: string) {
+    setActionError("");
+    try {
+      const res = await fetch(`/api/recruiter/interview-invites/${inviteId}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "acknowledge-issue", reportId }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || "That didn't work.");
+      load();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Something went wrong.");
     }
   }
 
@@ -336,6 +415,61 @@ export default function InviteReportClient({ inviteId }: { inviteId: string }) {
         </div>
       )}
 
+      {/* --- What the candidate said went wrong ---
+          Placed ABOVE the scores and the integrity panel deliberately. A
+          score of 48 from someone who couldn't hear two of the questions is
+          not a score of 48, and the integrity flags ("left the frame",
+          "long pause") are actively misleading when the cause was our TTS
+          failing. Whoever reads this page has to hit this first. */}
+      {data.issueReports && data.issueReports.length > 0 && (
+        <div className="bg-white border border-gold/40 rounded-2xl p-6 mb-6">
+          <h2 className="flex items-center gap-2 font-display text-lg text-ink font-semibold mb-1">
+            <LifeBuoy size={17} className="text-gold-deep" />
+            The candidate reported a problem
+          </h2>
+          <p className="text-xs text-ink/55 mb-4 leading-relaxed">
+            Sent by the candidate from inside the interview. Read the scores and integrity findings below in
+            light of this — a technical fault on our side is not a reflection of the candidate.
+          </p>
+          <ul className="space-y-3">
+            {data.issueReports.map((report) => (
+              <li key={report.id} className="border border-line rounded-xl px-4 py-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-ink">
+                      {ISSUE_LABELS[report.category] ?? report.category}
+                      {report.turnIndex !== null && (
+                        <span className="font-normal text-ink/50"> · question {report.turnIndex + 1}</span>
+                      )}
+                    </p>
+                    {report.message && (
+                      <p className="text-sm text-ink/75 mt-1.5 leading-relaxed whitespace-pre-wrap">
+                        {report.message}
+                      </p>
+                    )}
+                    <p className="text-xs text-ink/40 mt-1.5">
+                      {new Date(report.createdAt).toLocaleString()}
+                      {report.acknowledgedAt &&
+                        ` · seen by ${report.acknowledgedBy ?? "your team"} on ${new Date(
+                          report.acknowledgedAt
+                        ).toLocaleDateString()}`}
+                    </p>
+                  </div>
+                  {!report.acknowledgedAt && canInviteCandidates && (
+                    <button
+                      onClick={() => acknowledgeIssue(report.id)}
+                      className="text-xs font-semibold text-ink/60 hover:text-ink border border-line hover:border-ink/25 rounded-lg px-2.5 py-1.5 shrink-0 transition-colors"
+                    >
+                      Mark as seen
+                    </button>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {/* --- Integrity: flags for a human, never a verdict --- */}
       {isComplete && integrity && (
         <div className="bg-white border border-line rounded-2xl p-6 mb-6">
@@ -404,6 +538,49 @@ export default function InviteReportClient({ inviteId }: { inviteId: string }) {
               </li>
             ))}
           </ol>
+        </div>
+      )}
+
+      {/* --- Did they actually get it? ---
+          EmailLog.status only ever recorded that the provider ACCEPTED the
+          send, which is also true of an accepted send to a typo'd address
+          that reached nobody. These rows are what the provider later said
+          happened. */}
+      {data.deliveries && data.deliveries.length > 0 && (
+        <div className="bg-white border border-line rounded-2xl p-6 mb-6">
+          <h2 className="font-display text-lg text-ink font-semibold mb-1">Emails sent</h2>
+          <p className="text-xs text-ink/45 mb-4">What we sent this candidate, and whether it arrived.</p>
+          <ul className="divide-y divide-line">
+            {data.deliveries.map((row, i) => {
+              const badge = row.deliveryStatus ? DELIVERY_LABELS[row.deliveryStatus] : null;
+              return (
+                <li key={`${row.emailType}-${i}`} className="py-2.5 first:pt-0 last:pb-0">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm text-ink/80">{emailTypeLabel(row.emailType)}</p>
+                      <p className="text-xs text-ink/40 mt-0.5">
+                        {row.sentAt ? new Date(row.sentAt).toLocaleString() : "Not sent"}
+                      </p>
+                      {row.deliveryDetail && (
+                        <p className="text-xs text-coral mt-1 leading-relaxed">{row.deliveryDetail}</p>
+                      )}
+                    </div>
+                    <span className={`text-xs shrink-0 ${badge?.className ?? "text-ink/40"}`}>
+                      {row.sendStatus === "FAILED"
+                        ? "Failed to send"
+                        : badge
+                          ? badge.label
+                          : /* The honest answer. A provider webhook may not
+                               have arrived yet, or may not be configured at
+                               all — and "not delivered" would be a lie that
+                               has a recruiter chasing someone who has it. */
+                            "Sent, delivery unconfirmed"}
+                    </span>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
         </div>
       )}
 
