@@ -161,6 +161,54 @@ export function splitTextForTts(text: string, maxChars: number = MAX_CHARS_PER_R
   return chunks.length > 0 ? chunks : [text.slice(0, maxChars)];
 }
 
+// --- Groq quota circuit breaker ---
+//
+// Orpheus on the free `on_demand` tier has a tokens-per-DAY ceiling (3600 at
+// time of writing — roughly 15 candidates' worth of questions), and once it's
+// gone every further request 429s. Without a breaker each of those costs a
+// full round-trip (up to the 15s timeout, times the number of 200-char
+// chunks a question splits into) before Gemini is even tried, which on a day
+// with a dozen concurrent interviews is pure added latency on the critical
+// path of every single question.
+//
+// Module scope, so it's per-Vercel-instance rather than global — Fluid
+// Compute reuses instances across requests, so one 429 spares every later
+// request handled by that instance. Deliberately NOT DB-backed: this is a
+// latency optimization, and the correctness path (fall back to Gemini, then
+// to the browser voice) already holds without it. A shared breaker would
+// mean a DB write on the hot path to save a round-trip.
+let groqCooldownUntil = 0;
+
+// A per-minute/per-token-bucket 429 tells us exactly how long to wait. A
+// per-DAY one is telling us the quota is gone until the daily reset, and
+// honouring its short "try again in 1m36s" just means 429-ing again a minute
+// later, all day. Backs off hard on TPD, honours the stated delay otherwise.
+const TPD_COOLDOWN_MS = 30 * 60 * 1000;
+const MAX_COOLDOWN_MS = 60 * 60 * 1000;
+
+export function parseGroqRetryAfterMs(body: string, retryAfterHeader?: string | null): number {
+  const isDailyLimit = /tokens per day|\bTPD\b/i.test(body);
+  if (isDailyLimit) return TPD_COOLDOWN_MS;
+
+  const header = Number(retryAfterHeader);
+  if (Number.isFinite(header) && header > 0) return Math.min(header * 1000, MAX_COOLDOWN_MS);
+
+  // e.g. "Please try again in 1m36s" / "in 7.66s"
+  const match = body.match(/try again in\s+(?:(\d+)m)?\s*([\d.]+)?s/i);
+  if (match) {
+    const minutes = match[1] ? parseInt(match[1], 10) : 0;
+    const seconds = match[2] ? parseFloat(match[2]) : 0;
+    const ms = Math.ceil((minutes * 60 + seconds) * 1000);
+    if (ms > 0) return Math.min(ms, MAX_COOLDOWN_MS);
+  }
+  return 60_000;
+}
+
+/** Exposed for tests — the breaker is module state by design (see above). */
+export function __resetGroqCooldown(): void {
+  groqCooldownUntil = 0;
+}
+
 async function synthesizeChunk(text: string, voice: string): Promise<Buffer> {
   const res = await fetch(TTS_URL, {
     method: "POST",
@@ -179,6 +227,11 @@ async function synthesizeChunk(text: string, voice: string): Promise<Buffer> {
 
   if (!res.ok) {
     const body = await res.text().catch(() => "");
+    if (res.status === 429) {
+      const cooldownMs = parseGroqRetryAfterMs(body, res.headers.get("retry-after"));
+      groqCooldownUntil = Date.now() + cooldownMs;
+      console.warn(`Groq TTS quota hit — skipping Groq for ${Math.round(cooldownMs / 1000)}s, using Gemini.`);
+    }
     throw new Error(`Groq TTS error ${res.status}${body ? `: ${body.slice(0, 300)}` : ""}`);
   }
 
@@ -247,7 +300,13 @@ export function concatWav(buffers: Buffer[]): Buffer {
  * than breaking the page.
  */
 export async function generateSpeech(text: string, voice: string): Promise<Buffer> {
-  if (process.env.GROQ_API_KEY) {
+  // Groq is skipped outright while its quota breaker is open, as long as
+  // there's a Gemini key to go to instead. With no Gemini key configured we
+  // still try Groq even mid-cooldown: a wasted round-trip is better than
+  // refusing to try the only provider there is.
+  const groqCoolingDown = Date.now() < groqCooldownUntil && Boolean(process.env.GEMINI_API_KEY);
+
+  if (process.env.GROQ_API_KEY && !groqCoolingDown) {
     try {
       const chunks = splitTextForTts(text);
       const clips: Buffer[] = [];
