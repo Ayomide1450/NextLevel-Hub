@@ -31,7 +31,9 @@
 // separately, and concatWav() stitches the resulting WAV clips into one
 // buffer the caller can play as a single, seamless clip.
 
+import { createHash } from "crypto";
 import { isValidVoice, DEFAULT_VOICE } from "@/lib/tts-voices";
+import { getCachedTtsAudio, putCachedTtsAudio } from "@/lib/supabase";
 
 const TTS_URL = "https://api.groq.com/openai/v1/audio/speech";
 const MODEL = "canopylabs/orpheus-v1-english";
@@ -90,7 +92,15 @@ async function synthesizeWithGemini(text: string, voice: string): Promise<Buffer
     }),
     signal: AbortSignal.timeout(20_000),
   });
-  if (!res.ok) throw new Error(`Gemini TTS error ${res.status}`);
+  if (!res.ok) {
+    if (res.status === 429) {
+      const body = await res.text().catch(() => "");
+      const cooldownMs = parseGroqRetryAfterMs(body, res.headers?.get?.("retry-after") ?? null);
+      geminiCooldownUntil = Date.now() + cooldownMs;
+      console.warn(`Gemini TTS quota hit — skipping Gemini for ${Math.round(cooldownMs / 1000)}s.`);
+    }
+    throw new Error(`Gemini TTS error ${res.status}`);
+  }
   const data = await res.json();
   const steps = Array.isArray(data?.steps) ? data.steps : [];
   let encoded: string | undefined;
@@ -179,6 +189,13 @@ export function splitTextForTts(text: string, maxChars: number = MAX_CHARS_PER_R
 // mean a DB write on the hot path to save a round-trip.
 let groqCooldownUntil = 0;
 
+// Gemini needs the same treatment, and for a sharper reason: once Groq's
+// daily quota is gone EVERY request falls through to Gemini, so Gemini hits
+// its own ceiling next and the chain ends up paying two failed round-trips
+// per question before reaching the browser voice. Tracked separately because
+// the two providers' quotas reset independently.
+let geminiCooldownUntil = 0;
+
 // A per-minute/per-token-bucket 429 tells us exactly how long to wait. A
 // per-DAY one is telling us the quota is gone until the daily reset, and
 // honouring its short "try again in 1m36s" just means 429-ing again a minute
@@ -204,9 +221,10 @@ export function parseGroqRetryAfterMs(body: string, retryAfterHeader?: string | 
   return 60_000;
 }
 
-/** Exposed for tests — the breaker is module state by design (see above). */
+/** Exposed for tests — the breakers are module state by design (see above). */
 export function __resetGroqCooldown(): void {
   groqCooldownUntil = 0;
+  geminiCooldownUntil = 0;
 }
 
 async function synthesizeChunk(text: string, voice: string): Promise<Buffer> {
@@ -303,13 +321,45 @@ export function concatWav(buffers: Buffer[]): Buffer {
  * than breaking the page.
  */
 export async function generateSpeech(text: string, voice: string): Promise<Buffer> {
-  // Groq is skipped outright while its quota breaker is open, as long as
-  // there's a Gemini key to go to instead. With no Gemini key configured we
-  // still try Groq even mid-cooldown: a wasted round-trip is better than
-  // refusing to try the only provider there is.
-  const groqCoolingDown = Date.now() < groqCooldownUntil && Boolean(process.env.GEMINI_API_KEY);
+  // Cache first. The same interview question in the same voice produces
+  // byte-identical audio, and HR questions repeat heavily across candidates,
+  // so this is where almost all of the saved quota comes from — not from the
+  // breakers below, which only avoid wasted round-trips once quota is
+  // already gone.
+  const cacheKey = ttsCacheKey(text, voice);
+  // Guarded at the call site as well as inside the helper: this is a quota
+  // optimization and TTS already degrades to the browser voice, so a storage
+  // outage must never be the reason an interview loses its voice.
+  const cached = await getCachedTtsAudio(cacheKey).catch(() => null);
+  if (cached && cached.length > 0) return cached;
 
-  if (process.env.GROQ_API_KEY && !groqCoolingDown) {
+  const audio = await synthesize(text, voice);
+  // Fire-and-forget: a candidate must never wait on a cache write, and a
+  // storage failure must never fail a synthesis that already succeeded.
+  void putCachedTtsAudio(cacheKey, audio);
+  return audio;
+}
+
+/** Stable cache key — same question, same voice, same bytes. */
+export function ttsCacheKey(text: string, voice: string): string {
+  const resolvedVoice = isValidVoice(voice) ? voice : DEFAULT_VOICE;
+  return createHash("sha256").update(`${resolvedVoice}::${text.trim()}`).digest("hex");
+}
+
+async function synthesize(text: string, voice: string): Promise<Buffer> {
+  const now = Date.now();
+  // A provider is skipped while its breaker is open ONLY if there's another
+  // one left to try. With no alternative configured (or both cooling down) we
+  // still attempt the call: a wasted round-trip beats refusing to try at all,
+  // and quotas sometimes reset earlier than the advertised window.
+  const groqReady = Boolean(process.env.GROQ_API_KEY);
+  const geminiReady = Boolean(process.env.GEMINI_API_KEY);
+  const groqCoolingDown = now < groqCooldownUntil;
+  const geminiCoolingDown = now < geminiCooldownUntil;
+
+  const trySkippingGroq = groqCoolingDown && geminiReady && !geminiCoolingDown;
+
+  if (groqReady && !trySkippingGroq) {
     try {
       const chunks = splitTextForTts(text);
       const clips: Buffer[] = [];
@@ -318,10 +368,11 @@ export async function generateSpeech(text: string, voice: string): Promise<Buffe
       }
       return concatWav(clips);
     } catch (err) {
-      if (!process.env.GEMINI_API_KEY) throw err;
+      if (!geminiReady) throw err;
       console.error("Groq TTS failed, trying Gemini:", err);
     }
   }
-  if (!process.env.GEMINI_API_KEY) throw new Error("No text-to-speech provider is configured.");
+
+  if (!geminiReady) throw new Error("No text-to-speech provider is configured.");
   return synthesizeWithGemini(text, voice);
 }

@@ -3,9 +3,48 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 52: copy-accuracy fix, resume reminders, re-invite guard, logo upload + Phase 2 schema
+
+**START HERE NEXT SESSION.** Two PRs, both merged and live (`f585383`, `db516f4`); prod migration runs
+both succeeded.
+
+**PR #127 — fixes the user spotted:**
+- **The rejection letter was lying.** It said "the candidates we spoke with" / "the time you invested in
+  speaking with us". Nobody at the company spoke to the candidate — the AI interviewed them and the
+  company reviewed the recording. Now "we have now reviewed your interview alongside the other
+  applications we received". A test pins the PROPERTY (no "spoke with" phrasing, must contain "reviewed
+  your interview"), not the wording, so a future rewrite can't quietly reintroduce it. **Apply the same
+  rule to every Phase 2 letter.**
+- Letter typography: greeting / body / sign-off now have three different margins instead of one.
+- **Reminders now chase STARTED candidates too**, with resume-specific copy ("your answers are saved",
+  button reads "Finish your interview"). Reminders were also going out with no Reply-To and no logo —
+  `resolveCompanySender` is now shared via `src/lib/company-sender.ts`. The reminder email's trailing
+  args became an options object; adding `resuming` positionally would have landed in the `replyTo` slot.
+- **Re-invite guard widened** to include COMPLETED + exclude deleted. New per-candidate result
+  `ALREADY_INTERVIEWED` (saying "use Resend" would be wrong — the interview is done).
+- **Company logo is uploadable** (`POST /api/recruiter/company-logo`). Goes to the PUBLIC avatars bucket
+  on purpose: an email client fetches it with no cookies and no signed URL, so a private bucket renders
+  broken in every inbox. User said they'd supply the Verisca image — Settings → Company → Upload logo.
+
+**PR #128 — Phase 2 data model, NO UI.** Read `INTERVIEW-PHASE-2-PLAN.md` before touching it. Five
+tables (`CandidateAssessment`, `FinalInterview`, `InterviewSlot`, `ReferenceRequest`, `CandidateOffer`),
+all off `InterviewInvite` not `Application`, each with its own token because these candidates have no
+`User` row. Hard-won bits recorded inline: slot booking must be a conditional `updateMany` (overlapping
+offers would otherwise double-book silently), all times UTC with the offset spelled out in the email
+(an email client runs no JS), assessments scored by a human, a referee's form is one opaque token and
+needs rate limiting, a revised offer is a new row.
+
+**Next, in order (from the plan doc):** Assessment UI → Final interview + `/interview/schedule/[token]`
+(the flagship; candidate picks a slot within 1–2 weeks) → Reference check → Offer. Then the two known
+gaps: the `ASSESSMENT` stage label becomes a lie if a stage can be set without creating an artifact, and
+the recruiter list needs grouping by STAGE (or a board) once six stages carry artifacts.
+
+**Still unverified in a browser after five rounds:** camera handoff, Deleted tab, stage picker, compose
+step, Activity timeline, logo upload. Tests and typecheck only.
+
 ## Round 51: company-branded mail, stage guards, accountability trail, expiry reminders — PR #126 (`c98b956`), live
 
-**START HERE NEXT SESSION.** User asked for a large batch: de-brand the candidate email, stop recruiters
+**Superseded by Round 52 above.** User asked for a large batch: de-brand the candidate email, stop recruiters
 picking nonsense stages, make team changes attributable, remind candidates before the 48h expiry, plus
 four NEW pages (Assessment / Reference check / Final interview with human scheduling / Offer letter). The
 first four shipped this round; **the four pages are NOT built** — see "Phase 2" below.

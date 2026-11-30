@@ -5,6 +5,7 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { getInterviewAnswerVideoSignedUrl } from "@/lib/supabase";
 import { summarizeIntegrity } from "@/lib/interview-integrity";
 import { sendCompanyInterviewInviteEmail, sendCandidateStageUpdateEmail } from "@/lib/email";
+import type { CandidateNotifiableStage } from "@/lib/email";
 import { resolveCompanySender } from "@/lib/company-sender";
 import { logError } from "@/lib/error-log";
 import { getTeamContext } from "@/lib/recruiter-team";
@@ -29,16 +30,27 @@ import {
 
 export const maxDuration = 30;
 
-// The stages a candidate is actually told about. Mirrors the four the
-// existing application pipeline emails on (see NOTIFIABLE_STATUSES in
-// api/recruiter/applications/[id]/update) rather than inventing a second
-// policy. Shortlisted/Assessment/Reference check stay silent — they're
-// internal bookkeeping, and a ping for each would train candidates to
-// ignore the ones that matter.
-const NOTIFIABLE_STAGES = ["REJECTED", "FINAL_INTERVIEW", "OFFER", "ACCEPTED"] as const;
-type NotifiableStage = (typeof NOTIFIABLE_STAGES)[number];
+// Every stage can now be emailed about, not just the four decision points.
+// The earlier restriction assumed Shortlisted/Assessment/Reference check were
+// internal bookkeeping — but a candidate waiting to hear anything at all
+// doesn't experience "you've been shortlisted" as noise, and the recruiter is
+// opting in per move anyway, so the judgement about what's worth sending
+// belongs to them rather than to this list.
+//
+// "AI interview" is the sole exclusion: it's the stage every candidate starts
+// at, so there is no move TO it worth announcing, and allowedStageTransitions
+// already stops it being a destination once the interview is sat.
+const NOTIFIABLE_STAGES: CandidateNotifiableStage[] = [
+  "SHORTLISTED",
+  "ASSESSMENT",
+  "FINAL_INTERVIEW",
+  "REFERENCE_CHECK",
+  "OFFER",
+  "ACCEPTED",
+  "REJECTED",
+];
 
-function isNotifiableStage(stage: string): stage is NotifiableStage {
+function isNotifiableStage(stage: string): stage is CandidateNotifiableStage {
   return (NOTIFIABLE_STAGES as readonly string[]).includes(stage);
 }
 
