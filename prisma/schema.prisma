@@ -455,6 +455,17 @@ model Profile {
   cacNumber        String? // CAC (Corporate Affairs Commission) registration number
   tin              String? // Tax Identification Number — commonly held alongside a CAC number for Nigerian businesses
   companyWebsite   String?
+  // Where a candidate's reply should land when this company emails them
+  // through the platform (a rejection, a move to final interview). Set as
+  // Reply-To, never as From: a true custom From would require this company
+  // to publish DKIM/SPF authorising our sender, and SES/Resend refuse an
+  // unverified From identity outright rather than degrading. So the mail
+  // goes out as "<Company> Hiring <noreply@…>" with replies routed here,
+  // which needs no DNS work from the company at all.
+  //
+  // Nullable: falls back to the recruiter's own account email, so this being
+  // unset never blocks a send or strands a reply.
+  companyReplyToEmail String?
   companySocialUrl String? // LinkedIn company page or equivalent — an easy independent way for an admin to cross-check legitimacy
   submitterRole    String? // the recruiter's own role/title at the company (e.g. "HR Manager") — confirms they have actual authority to post on the company's behalf, not just that the company itself is real
   portfolioUrl    String?

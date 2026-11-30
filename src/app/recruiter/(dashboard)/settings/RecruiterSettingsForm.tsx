@@ -4,9 +4,17 @@ import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { Check } from "lucide-react";
 
-export default function RecruiterSettingsForm({ company, companyLogoUrl }: { company: string; companyLogoUrl: string }) {
+export default function RecruiterSettingsForm({
+  company,
+  companyLogoUrl,
+  companyReplyToEmail,
+}: {
+  company: string;
+  companyLogoUrl: string;
+  companyReplyToEmail: string;
+}) {
   const router = useRouter();
-  const [form, setForm] = useState({ company, companyLogoUrl });
+  const [form, setForm] = useState({ company, companyLogoUrl, companyReplyToEmail });
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
@@ -65,6 +73,24 @@ export default function RecruiterSettingsForm({ company, companyLogoUrl }: { com
               placeholder="https://yoursite.com/logo.png"
               className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm"
             />
+          </div>
+          <div>
+            <label htmlFor="settings-reply-to" className="text-xs font-semibold text-ink/70 mb-1.5 block">
+              Hiring inbox (candidate replies)
+            </label>
+            <input
+              id="settings-reply-to"
+              type="email"
+              value={form.companyReplyToEmail}
+              onChange={(e) => setForm((f) => ({ ...f, companyReplyToEmail: e.target.value }))}
+              placeholder="hello@yourcompany.com"
+              className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm"
+            />
+            <p className="text-xs text-ink/45 mt-1.5">
+              When you email a candidate from an interview &mdash; moving them forward or turning them down &mdash;
+              it goes out under your company&apos;s name and replies land here. Leave blank to use your own account
+              email.
+            </p>
           </div>
         </div>
         {error && <p role="alert" aria-live="polite" className="text-coral text-[13px] mt-3">{error}</p>}

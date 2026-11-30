@@ -13,15 +13,44 @@ export async function PATCH(request: Request) {
   const userId = await getVerifiedUserId();
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { gender, phone, country, education, careerInterests, portfolioUrl, linkedinUrl, discoverableByRecruiters, company, companyLogoUrl } = await request.json();
+  const {
+    gender,
+    phone,
+    country,
+    education,
+    careerInterests,
+    portfolioUrl,
+    linkedinUrl,
+    discoverableByRecruiters,
+    company,
+    companyLogoUrl,
+    companyReplyToEmail,
+  } = await request.json();
+
+  // Where candidate replies to company-sent emails land (see
+  // Profile.companyReplyToEmail). Validated rather than trusted: this value
+  // ends up in a Reply-To header, so a newline or a bare non-address would
+  // either break the header or silently strand every reply. An empty string
+  // clears it back to the account-email fallback.
+  let replyTo: string | null | undefined;
+  if (typeof companyReplyToEmail === "string") {
+    const trimmed = companyReplyToEmail.trim();
+    if (trimmed === "") {
+      replyTo = null;
+    } else if (/^[^\s@<>,;:"]+@[^\s@<>,;:"]+\.[^\s@<>,;:"]+$/.test(trimmed)) {
+      replyTo = trimmed;
+    } else {
+      return NextResponse.json({ error: "That doesn't look like a valid email address." }, { status: 400 });
+    }
+  }
   // careerInterests must be an array (Prisma String[] can't take undefined on create,
   // and we want an explicit [] rather than silently keeping a stale value on update).
   const interests = Array.isArray(careerInterests) ? careerInterests : [];
 
   const profile = await prisma.profile.upsert({
     where: { userId },
-    update: { gender, phone, country, education, careerInterests: interests, portfolioUrl, linkedinUrl, discoverableByRecruiters, company, companyLogoUrl },
-    create: { userId, gender, phone, country, education, careerInterests: interests, portfolioUrl, linkedinUrl, discoverableByRecruiters, company, companyLogoUrl },
+    update: { gender, phone, country, education, careerInterests: interests, portfolioUrl, linkedinUrl, discoverableByRecruiters, company, companyLogoUrl, ...(replyTo !== undefined ? { companyReplyToEmail: replyTo } : {}) },
+    create: { userId, gender, phone, country, education, careerInterests: interests, portfolioUrl, linkedinUrl, discoverableByRecruiters, company, companyLogoUrl, companyReplyToEmail: replyTo ?? null },
   });
 
   // Fire-and-forget — keeps recruiter search relevance current whenever

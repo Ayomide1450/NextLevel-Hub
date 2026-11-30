@@ -2,7 +2,7 @@ import { Resend } from "resend";
 import { SESClient, SendEmailCommand, SendRawEmailCommand } from "@aws-sdk/client-ses";
 import { prisma } from "@/lib/prisma";
 import { wrapEmailTemplate, toPlainText, ctaButton } from "@/lib/email-template";
-import { FROM_NOREPLY, FROM_SUPPORT, NOTIFY_ADMIN } from "@/lib/email-addresses";
+import { FROM_NOREPLY, FROM_SUPPORT, NOTIFY_ADMIN, noreplyAddress } from "@/lib/email-addresses";
 import { escapeHtml } from "@/lib/html-escape";
 import { buildInterviewIcs, buildGoogleCalendarUrl, DEFAULT_INTERVIEW_DURATION_MINUTES } from "@/lib/ics";
 
@@ -70,13 +70,22 @@ function classifyError(error?: string): string {
 // attachments (SES's simple SendEmailCommand has no attachment support;
 // SendRawEmailCommand is the only path that does). The one real caller today
 // is the interview .ics invite.
-function buildRawMimeMessage(to: string, from: string, subject: string, html: string, text: string, attachments: EmailAttachment[]): string {
+function buildRawMimeMessage(
+  to: string,
+  from: string,
+  subject: string,
+  html: string,
+  text: string,
+  attachments: EmailAttachment[],
+  replyTo?: string
+): string {
   const stamp = `${Date.now()}_${Math.random().toString(36).slice(2)}`;
   const boundary = `----=_NLH_MIXED_${stamp}`;
   const altBoundary = `----=_NLH_ALT_${stamp}`;
   const lines: string[] = [
     `From: ${from}`,
     `To: ${to}`,
+    ...(replyTo ? [`Reply-To: ${replyTo}`] : []),
     `Subject: ${subject}`,
     `MIME-Version: 1.0`,
     `Content-Type: multipart/mixed; boundary="${boundary}"`,
@@ -113,14 +122,22 @@ function buildRawMimeMessage(to: string, from: string, subject: string, html: st
   return lines.join("\r\n");
 }
 
-async function sendViaSES(to: string, subject: string, html: string, from: string, attachments?: EmailAttachment[]): Promise<ProviderResult> {
+async function sendViaSES(
+  to: string,
+  subject: string,
+  html: string,
+  from: string,
+  attachments?: EmailAttachment[],
+  replyTo?: string
+): Promise<ProviderResult> {
   if (!sesClient) return { success: false, error: "SES not configured" };
   const safeTo = sanitizeHeaderValue(to);
   const safeSubject = sanitizeHeaderValue(subject);
   const safeFrom = sanitizeHeaderValue(from);
+  const safeReplyTo = replyTo ? sanitizeHeaderValue(replyTo) : undefined;
   try {
     if (attachments?.length) {
-      const raw = buildRawMimeMessage(safeTo, safeFrom, safeSubject, html, toPlainText(html), attachments);
+      const raw = buildRawMimeMessage(safeTo, safeFrom, safeSubject, html, toPlainText(html), attachments, safeReplyTo);
       const res = await sesClient.send(new SendRawEmailCommand({ RawMessage: { Data: Buffer.from(raw, "utf-8") } }));
       return { success: true, messageId: res.MessageId };
     }
@@ -128,6 +145,7 @@ async function sendViaSES(to: string, subject: string, html: string, from: strin
       new SendEmailCommand({
         Source: safeFrom,
         Destination: { ToAddresses: [safeTo] },
+        ...(safeReplyTo ? { ReplyToAddresses: [safeReplyTo] } : {}),
         Message: {
           Subject: { Data: safeSubject, Charset: "UTF-8" },
           Body: {
@@ -144,11 +162,19 @@ async function sendViaSES(to: string, subject: string, html: string, from: strin
   }
 }
 
-async function sendViaResend(to: string, subject: string, html: string, from: string, attachments?: EmailAttachment[]): Promise<ProviderResult> {
+async function sendViaResend(
+  to: string,
+  subject: string,
+  html: string,
+  from: string,
+  attachments?: EmailAttachment[],
+  replyTo?: string
+): Promise<ProviderResult> {
   if (!resend) return { success: false, error: "Resend not configured" };
   try {
     const res = await resend.emails.send({
       from: sanitizeHeaderValue(from),
+      ...(replyTo ? { replyTo: sanitizeHeaderValue(replyTo) } : {}),
       to: sanitizeHeaderValue(to),
       subject: sanitizeHeaderValue(subject),
       html,
@@ -180,7 +206,14 @@ async function send(
   from: string = FROM_NOREPLY,
   attachments: EmailAttachment[] | undefined,
   emailType: string,
-  idempotencyKey?: string
+  idempotencyKey?: string,
+  // Where a reply should go, when it isn't the From address. Lets a
+  // recruiter-triggered email read as the hiring company's own — "Verisca
+  // Hiring <noreply@…>" with replies landing in the company's real inbox —
+  // without that company having to publish DKIM/SPF for our sender, which
+  // is the only way a true custom From would work (SES and Resend both
+  // refuse an unverified From identity outright rather than degrading).
+  replyTo?: string
 ): Promise<{ success: boolean }> {
   let logId: string | null = null;
   if (idempotencyKey) {
@@ -198,11 +231,11 @@ async function send(
     }
   }
 
-  let result = await sendViaSES(to, subject, html, from, attachments);
+  let result = await sendViaSES(to, subject, html, from, attachments, replyTo);
   let provider = "SES";
   if (!result.success) {
     console.error(`[email] SES send failed, falling back to Resend: ${result.error}`);
-    result = await sendViaResend(to, subject, html, from, attachments);
+    result = await sendViaResend(to, subject, html, from, attachments, replyTo);
     provider = "RESEND";
   }
   if (!result.success) {
@@ -241,9 +274,10 @@ async function sendBranded(
   from: string = FROM_NOREPLY,
   attachments: EmailAttachment[] | undefined,
   emailType: string,
-  idempotencyKey?: string
+  idempotencyKey?: string,
+  replyTo?: string
 ): Promise<{ success: boolean }> {
-  return send(to, subject, wrapEmailTemplate({ preheader, bodyHtml }), from, attachments, emailType, idempotencyKey);
+  return send(to, subject, wrapEmailTemplate({ preheader, bodyHtml }), from, attachments, emailType, idempotencyKey, replyTo);
 }
 
 export async function sendVerificationEmail(to: string, verifyUrl: string, code: string) {
@@ -1094,4 +1128,105 @@ export async function sendOpportunityDigestEmail(
 export async function sendAlertEmail(subject: string, bodyHtml: string) {
   const to = NOTIFY_ADMIN;
   await send(to, `[NextLevel Hub Alert] ${subject}`, bodyHtml, FROM_NOREPLY, undefined, "ADMIN_ALERT");
+}
+
+/**
+ * Sent to a company-referred interview candidate when the hiring company
+ * moves them along or turns them down. Strictly opt-in per change — the
+ * recruiter ticks a box, because an unexpected automated rejection from a
+ * platform the candidate was never told about lands badly, and plenty of
+ * companies would rather word that themselves.
+ *
+ * Sends as "<Company> Hiring <noreply@…>" with Reply-To pointed at the
+ * company's own inbox, so the candidate sees who it's from and a reply
+ * reaches a human there. See Profile.companyReplyToEmail for why this is
+ * Reply-To rather than a custom From.
+ *
+ * Says nothing about the score, for the same reason
+ * sendInterviewCompletedEmail doesn't: the assessment belongs to the
+ * company, and an AI sub-score is not a thing to hand someone as the reason
+ * they were rejected.
+ */
+export async function sendCandidateStageUpdateEmail(
+  to: string,
+  candidateName: string,
+  companyName: string,
+  roleTitle: string,
+  stage: "REJECTED" | "FINAL_INTERVIEW" | "OFFER" | "ACCEPTED",
+  replyToEmail: string,
+  recruiterMessage?: string | null
+): Promise<{ success: boolean }> {
+  const safeName = escapeHtml(candidateName?.trim() || "there");
+  const safeCompany = escapeHtml(companyName);
+  const safeRole = escapeHtml(roleTitle);
+
+  const COPY = {
+    REJECTED: {
+      subject: `Update on your application | ${roleTitle}, ${companyName}`,
+      preheader: `An update on your application for ${roleTitle} at ${companyName}.`,
+      heading: "An update on your application",
+      body: `After careful consideration, ${safeCompany} won't be moving forward with your application for
+             the <strong style="color:#12203B;">${safeRole}</strong> role at this time.`,
+      // No false encouragement and no fake reason. A rejection that implies
+      // a specific fixable flaw the company never cited is worse than a
+      // plain one.
+      closing: `Thank you for the time you gave to the interview &mdash; it's genuinely appreciated.`,
+    },
+    FINAL_INTERVIEW: {
+      subject: `You're moving forward | ${roleTitle}, ${companyName}`,
+      preheader: `${companyName} would like to take your ${roleTitle} application further.`,
+      heading: "You're moving forward",
+      body: `Good news &mdash; ${safeCompany} would like to take your application for the
+             <strong style="color:#12203B;">${safeRole}</strong> role to a final interview.`,
+      closing: `Someone from the team will be in touch directly with the details.`,
+    },
+    OFFER: {
+      subject: `An offer for the ${roleTitle} role | ${companyName}`,
+      preheader: `${companyName} would like to make you an offer for ${roleTitle}.`,
+      heading: "An offer is on its way",
+      body: `${safeCompany} would like to offer you the <strong style="color:#12203B;">${safeRole}</strong> role.`,
+      closing: `The team will follow up directly with the full details.`,
+    },
+    ACCEPTED: {
+      subject: `Welcome aboard | ${roleTitle}, ${companyName}`,
+      preheader: `Your offer for ${roleTitle} at ${companyName} is confirmed.`,
+      heading: "Welcome aboard",
+      body: `Your offer for the <strong style="color:#12203B;">${safeRole}</strong> role at ${safeCompany} is confirmed.`,
+      closing: `The team will be in touch with everything you need to get started.`,
+    },
+  }[stage];
+
+  const messageBlock = recruiterMessage?.trim()
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#faf7ee;border-radius:10px;margin:18px 0;">
+         <tr><td style="padding:14px 16px;">
+           <p style="font-size:12px;color:#8a8a85;text-transform:uppercase;letter-spacing:0.5px;margin:0 0 6px;">
+             A note from ${safeCompany}
+           </p>
+           <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0;white-space:pre-wrap;">${escapeHtml(
+             recruiterMessage.trim()
+           )}</p>
+         </td></tr>
+       </table>`
+    : "";
+
+  return sendBranded(
+    to,
+    COPY.subject,
+    COPY.preheader,
+    `<h1 style="font-size:20px;color:#12203B;margin:0 0 16px;">${COPY.heading}</h1>
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">Dear ${safeName},</p>
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">${COPY.body}</p>
+     ${messageBlock}
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">${COPY.closing}</p>
+     <p style="font-size:12.5px;color:#8a8a85;line-height:1.6;margin:18px 0 0;">
+       This message was sent by ${safeCompany} through NextLevel Hub. Replying goes straight to their team.
+     </p>`,
+    // Display name is the company, so the candidate recognises the sender in
+    // a crowded inbox; the address stays our verified one.
+    `${sanitizeHeaderValue(companyName)} Hiring <${noreplyAddress()}>`,
+    undefined,
+    `CANDIDATE_STAGE_${stage}`,
+    undefined,
+    replyToEmail
+  );
 }

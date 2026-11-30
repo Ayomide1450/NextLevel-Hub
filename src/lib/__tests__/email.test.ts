@@ -145,3 +145,121 @@ describe("email.ts — security", () => {
     expect(loggedPayload).not.toContain(secret);
   });
 });
+
+// Reply-To is how a recruiter-triggered email reads as the hiring company's
+// own without that company publishing DKIM/SPF for our sender — SES and
+// Resend both refuse an unverified From identity outright, so a true custom
+// From isn't an option. See Profile.companyReplyToEmail.
+describe("email.ts — candidate stage update (company Reply-To)", () => {
+  it("sends under the company name from our verified address, with replies routed to the company", async () => {
+    mockSesSend.mockResolvedValue({ MessageId: "ses-stage-1" });
+    const { sendCandidateStageUpdateEmail } = await importEmailWith({
+      ...SES_ENV,
+      EMAIL_FROM_NOREPLY: "NextLevel Hub <noreply@nextlevelhub.xyz>",
+    });
+
+    await sendCandidateStageUpdateEmail(
+      "ada@example.com",
+      "Ada Lovelace",
+      "Verisca",
+      "Backend Engineer",
+      "REJECTED",
+      "hello@verisca.org"
+    );
+
+    const input = mockSesSend.mock.calls[0][0].input;
+    // Display name is the company; the address stays ours, because it's the
+    // only one our provider is authorised to send from.
+    expect(input.Source).toBe("Verisca Hiring <noreply@nextlevelhub.xyz>");
+    expect(input.ReplyToAddresses).toEqual(["hello@verisca.org"]);
+    expect(input.Destination.ToAddresses).toEqual(["ada@example.com"]);
+  });
+
+  it("passes Reply-To through the Resend fallback too", async () => {
+    mockSesSend.mockRejectedValue(new Error("SES down"));
+    mockResendSend.mockResolvedValue({ data: { id: "resend-stage-1" }, error: null });
+    const { sendCandidateStageUpdateEmail } = await importEmailWith(SES_AND_RESEND_ENV);
+
+    await sendCandidateStageUpdateEmail(
+      "ada@example.com",
+      "Ada",
+      "Verisca",
+      "Backend Engineer",
+      "REJECTED",
+      "hello@verisca.org"
+    );
+
+    expect(mockResendSend).toHaveBeenCalledWith(
+      expect.objectContaining({ replyTo: "hello@verisca.org", from: "Verisca Hiring <noreply@nextlevelhub.xyz>" })
+    );
+  });
+
+  it("never mentions a score, and says a rejection plainly without inventing a reason", async () => {
+    mockSesSend.mockResolvedValue({ MessageId: "ses-stage-2" });
+    const { sendCandidateStageUpdateEmail } = await importEmailWith(SES_ENV);
+
+    await sendCandidateStageUpdateEmail(
+      "ada@example.com",
+      "Ada",
+      "Verisca",
+      "Backend Engineer",
+      "REJECTED",
+      "hello@verisca.org"
+    );
+
+    const html = mockSesSend.mock.calls[0][0].input.Message.Body.Html.Data as string;
+    expect(html).toContain("won't be moving forward");
+    // The assessment belongs to the company — an AI sub-score is not a thing
+    // to hand someone as the reason they were rejected.
+    expect(html).not.toMatch(/\bscore\b|\/100|sub-score|integrity/i);
+  });
+
+  it("includes the recruiter's own note when given, escaped", async () => {
+    mockSesSend.mockResolvedValue({ MessageId: "ses-stage-3" });
+    const { sendCandidateStageUpdateEmail } = await importEmailWith(SES_ENV);
+
+    await sendCandidateStageUpdateEmail(
+      "ada@example.com",
+      "Ada",
+      "Verisca",
+      "Backend Engineer",
+      "FINAL_INTERVIEW",
+      "hello@verisca.org",
+      'Great conversation — <script>alert(1)</script> talk soon'
+    );
+
+    const html = mockSesSend.mock.calls[0][0].input.Message.Body.Html.Data as string;
+    expect(html).toContain("Great conversation");
+    expect(html).not.toContain("<script>");
+    expect(html).toContain("A note from Verisca");
+  });
+
+  it("omits the note block entirely when the message is blank", async () => {
+    mockSesSend.mockResolvedValue({ MessageId: "ses-stage-4" });
+    const { sendCandidateStageUpdateEmail } = await importEmailWith(SES_ENV);
+
+    await sendCandidateStageUpdateEmail("ada@example.com", "Ada", "Verisca", "Backend Engineer", "OFFER", "hello@verisca.org", "   ");
+
+    const html = mockSesSend.mock.calls[0][0].input.Message.Body.Html.Data as string;
+    expect(html).not.toContain("A note from");
+  });
+
+  it("can't be used to inject a header through the company name or reply address", async () => {
+    mockSesSend.mockResolvedValue({ MessageId: "ses-stage-5" });
+    const { sendCandidateStageUpdateEmail } = await importEmailWith(SES_ENV);
+
+    await sendCandidateStageUpdateEmail(
+      "ada@example.com",
+      "Ada",
+      "Verisca\r\nBcc: attacker@evil.com",
+      "Backend Engineer",
+      "REJECTED",
+      "hello@verisca.org\r\nBcc: attacker@evil.com"
+    );
+
+    const input = mockSesSend.mock.calls[0][0].input;
+    expect(input.Source).not.toContain("\n");
+    expect(input.Source).not.toContain("\r");
+    expect(String(input.ReplyToAddresses[0])).not.toMatch(/[\r\n]/);
+  });
+});
