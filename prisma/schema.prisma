@@ -1088,8 +1088,35 @@ model InterviewInvite {
   startedAt DateTime?
   emailSentAt DateTime?
 
+  // --- Hiring decision after the interview ---
+  // Where this candidate sits in the company's own process. A company-referred
+  // candidate has NO Application row (that's the whole point — they were
+  // sourced off-platform), so the recruiter had nowhere to record "advance" or
+  // "reject" and the list was a dead end after the report.
+  //
+  // Plain string rather than the ApplicationStatus enum, even though the
+  // vocabulary is deliberately a SUBSET of it (see INTERVIEW_STAGES in
+  // src/lib/interview-stage.ts): reusing the enum would tie an off-platform
+  // candidate's stage to a type that carries self-tracked application states
+  // (INTERESTED/PREPARING) that can never apply here, and every stage added
+  // for applications would silently become offerable here too. Same
+  // "plain string, the set may grow" reasoning as InterviewSession.status.
+  stage          String    @default("INTERVIEW")
+  stageUpdatedAt DateTime?
+  // Recruiter User.id, denormalized with no relation — same
+  // attribution-survives-deletion reasoning as recruiterId above.
+  stageUpdatedBy String?
+
+  // Soft delete, matching this app's no-hard-delete convention. A deleted
+  // interview keeps its transcript, scores and report so a decision stays
+  // auditable; it just leaves the active list. Restorable, because "deleted
+  // the wrong candidate" is the obvious mistake to make from a list.
+  deletedAt DateTime?
+  deletedBy String?
+
   @@index([recruiterId, createdAt]) // the company's own invite list, newest first
   @@index([candidateEmail])
+  @@index([recruiterId, deletedAt]) // the active vs. deleted split the list view does
 }
 
 // Lets one recruiter share their company's hiring workspace — in practice

@@ -107,7 +107,10 @@ export default async function RecruiterApplicantsPage({
   // re-screened for a later round.
   const screeningSessions = applications.length
     ? await prisma.interviewSession.findMany({
-        where: { applicationId: { in: applications.map((a) => a.id) } },
+        // A deleted screening must not resurface on the applicant's card —
+        // the recruiter deleted it, and on a permanent delete the report and
+        // scores it would render from are cleared anyway.
+        where: { applicationId: { in: applications.map((a) => a.id) }, status: { not: "DELETED" } },
         orderBy: { startedAt: "desc" },
         select: { id: true, applicationId: true, status: true, overallScore: true, report: true },
       })

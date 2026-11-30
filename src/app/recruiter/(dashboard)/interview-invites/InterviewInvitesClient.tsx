@@ -1,7 +1,21 @@
 "use client";
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
-import { Video, Plus, Loader2, ShieldAlert, ChevronRight, Mail, X, CheckCircle2, AlertCircle, Info } from "lucide-react";
+import {
+  Video,
+  Plus,
+  Loader2,
+  ShieldAlert,
+  ChevronRight,
+  Mail,
+  X,
+  CheckCircle2,
+  AlertCircle,
+  Info,
+  Trash2,
+  RotateCcw,
+} from "lucide-react";
+import { INTERVIEW_STAGES, interviewStageLabel } from "@/lib/interview-stage";
 
 type Invite = {
   id: string;
@@ -9,6 +23,9 @@ type Invite = {
   candidateEmail: string;
   roleTitle: string;
   status: string;
+  stage: string;
+  stageUpdatedAt: string | null;
+  deletedAt: string | null;
   expiresAt: string;
   createdAt: string;
   startedAt: string | null;
@@ -16,12 +33,61 @@ type Invite = {
   session: { id: string; status: string; overallScore: number | null; completedAt: string | null } | null;
 };
 
+// Completed interviews are separated from in-progress and not-started ones
+// rather than interleaved by date. They're the only rows that carry a score,
+// a report to read, and a decision to make — a recruiter opening this page
+// is almost always coming to act on those, and a date-sorted mixed list
+// buries them behind every invite that was just sent out.
+//
+// Order is by what needs attention: finished work first, then interviews
+// underway, then invites still waiting on the candidate, then dead rows.
+const SECTIONS = [
+  {
+    key: "COMPLETED",
+    label: "Completed",
+    statuses: ["COMPLETED"],
+    empty: "No completed interviews yet.",
+  },
+  {
+    key: "STARTED",
+    label: "In progress",
+    statuses: ["STARTED"],
+    empty: "Nobody is mid-interview right now.",
+  },
+  {
+    key: "PENDING",
+    label: "Not started",
+    statuses: ["PENDING"],
+    empty: "No invites waiting on a candidate.",
+  },
+  {
+    key: "CLOSED",
+    label: "Expired & revoked",
+    statuses: ["EXPIRED", "REVOKED"],
+    empty: "Nothing expired or revoked.",
+  },
+] as const;
+
 const STATUS_STYLES: Record<string, string> = {
   PENDING: "bg-ink/5 text-ink/60",
   STARTED: "bg-gold/15 text-gold-deep",
   COMPLETED: "bg-sage/15 text-sage",
   EXPIRED: "bg-ink/5 text-ink/40",
   REVOKED: "bg-coral/10 text-coral",
+};
+
+// Only the stages that carry a signal get their own colour: a decision made
+// (hired/rejected) and the late stages worth spotting at a glance. Everything
+// else stays neutral so the list doesn't read like a traffic light.
+const STAGE_STYLES: Record<string, string> = {
+  INTERVIEW: "bg-sage/15 text-sage",
+  SHORTLISTED: "bg-gold/15 text-gold-deep",
+  ASSESSMENT: "bg-ink/5 text-ink/60",
+  FINAL_INTERVIEW: "bg-gold/15 text-gold-deep",
+  REFERENCE_CHECK: "bg-ink/5 text-ink/60",
+  OFFER: "bg-sage/15 text-sage",
+  ACCEPTED: "bg-sage/25 text-sage",
+  REJECTED: "bg-coral/10 text-coral",
 };
 
 const STATUS_LABELS: Record<string, string> = {
@@ -37,9 +103,13 @@ export default function InterviewInvitesClient() {
   const [canInviteCandidates, setCanInviteCandidates] = useState<boolean | null>(null);
   const [loadError, setLoadError] = useState("");
   const [showForm, setShowForm] = useState(false);
+  const [view, setView] = useState<"active" | "deleted">("active");
+  const [actionError, setActionError] = useState("");
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   const load = useCallback(() => {
-    fetch("/api/recruiter/interview-invites")
+    const query = view === "deleted" ? "?view=deleted" : "";
+    fetch(`/api/recruiter/interview-invites${query}`)
       .then(async (res) => {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Couldn't load your invites.");
@@ -50,9 +120,34 @@ export default function InterviewInvitesClient() {
         setCanInviteCandidates(data.canInviteCandidates);
       })
       .catch((err) => setLoadError(err instanceof Error ? err.message : "Something went wrong."));
-  }, []);
+  }, [view]);
 
   useEffect(load, [load]);
+
+  // One helper for every row action (stage change, delete, restore, purge) —
+  // they all POST the same endpoint and all want the same reload-on-success
+  // and surfaced-error behaviour.
+  const runAction = useCallback(
+    async (inviteId: string, body: Record<string, unknown>) => {
+      setBusyId(inviteId);
+      setActionError("");
+      try {
+        const res = await fetch(`/api/recruiter/interview-invites/${inviteId}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "That didn't work — please try again.");
+        load();
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : "Something went wrong.");
+      } finally {
+        setBusyId(null);
+      }
+    },
+    [load]
+  );
 
   return (
     <div className="max-w-4xl">
@@ -92,16 +187,52 @@ export default function InterviewInvitesClient() {
         </div>
       )}
 
-      {loadError && (
+      {(loadError || actionError) && (
         <div className="flex items-start gap-2 text-coral bg-coral/10 border border-coral/30 rounded-xl px-4 py-3 text-sm mt-6">
           <ShieldAlert size={15} className="shrink-0 mt-0.5" />
-          {loadError}
+          {loadError || actionError}
+        </div>
+      )}
+
+      {/* Deleted interviews live behind their own tab rather than being mixed
+          into the pipeline with a strikethrough — this list is what a
+          recruiter works from, and a deleted candidate is not part of it. */}
+      {!showForm && (
+        <div className="flex items-center gap-1 mt-6 border-b border-line">
+          {(["active", "deleted"] as const).map((tab) => (
+            <button
+              key={tab}
+              onClick={() => {
+                if (tab === view) return;
+                setInvites(null);
+                setLoadError("");
+                setActionError("");
+                setView(tab);
+              }}
+              className={`text-sm font-semibold px-3 py-2 -mb-px border-b-2 transition-colors ${
+                view === tab ? "border-gold text-ink" : "border-transparent text-ink/45 hover:text-ink/70"
+              }`}
+            >
+              {tab === "active" ? "Interviews" : "Deleted"}
+            </button>
+          ))}
         </div>
       )}
 
       {!invites && !loadError && <p className="text-sm text-ink/40 mt-8">Loading...</p>}
 
-      {invites && invites.length === 0 && !showForm && (
+      {invites && invites.length === 0 && !showForm && view === "deleted" && (
+        <div className="bg-white border border-line rounded-2xl p-10 text-center mt-6">
+          <Trash2 size={22} className="text-ink/25 mx-auto mb-3" />
+          <p className="font-display text-lg text-ink font-semibold mb-1.5">Nothing deleted</p>
+          <p className="text-sm text-ink/60 max-w-md mx-auto">
+            Interviews you delete land here. They keep their transcript, scores and recordings, so you can restore
+            one if you deleted the wrong candidate.
+          </p>
+        </div>
+      )}
+
+      {invites && invites.length === 0 && !showForm && view === "active" && (
         <div className="bg-white border border-line rounded-2xl p-10 text-center mt-6">
           <Video size={22} className="text-ink/25 mx-auto mb-3" />
           <p className="font-display text-lg text-ink font-semibold mb-1.5">No interviews yet</p>
@@ -113,37 +244,202 @@ export default function InterviewInvitesClient() {
         </div>
       )}
 
-      {invites && invites.length > 0 && (
+      {invites && invites.length > 0 && view === "deleted" && (
         <div className="mt-6 bg-white border border-line rounded-2xl divide-y divide-line">
           {invites.map((invite) => (
-            <Link
+            <InviteRow
               key={invite.id}
-              href={`/recruiter/interview-invites/${invite.id}`}
-              className="flex items-center gap-4 px-5 py-4 hover:bg-muted/50 transition-colors first:rounded-t-2xl last:rounded-b-2xl"
-            >
-              <div className="min-w-0 flex-1">
-                <p className="font-semibold text-ink text-sm truncate">{invite.candidateName}</p>
-                <p className="text-xs text-ink/50 truncate">
-                  {invite.roleTitle} · {invite.candidateEmail}
-                </p>
-              </div>
-
-              {/* Only shown once complete — a score mid-interview would be a
-                  partial judgement, and there isn't one until the report
-                  is generated anyway. */}
-              {invite.status === "COMPLETED" && invite.session?.overallScore !== null && invite.session && (
-                <span className="font-mono text-sm font-semibold text-ink shrink-0">{invite.session.overallScore}/100</span>
-              )}
-
-              <span
-                className={`text-xs font-semibold px-2.5 py-1 rounded-lg shrink-0 ${STATUS_STYLES[invite.status] ?? "bg-ink/5 text-ink/50"}`}
-              >
-                {STATUS_LABELS[invite.status] ?? invite.status}
-              </span>
-
-              <ChevronRight size={16} className="text-ink/25 shrink-0" />
-            </Link>
+              invite={invite}
+              view={view}
+              canAct={canInviteCandidates === true}
+              busy={busyId === invite.id}
+              onAction={runAction}
+            />
           ))}
+        </div>
+      )}
+
+      {invites && invites.length > 0 && view === "active" && (
+        <div className="mt-6 space-y-6">
+          {SECTIONS.map((section) => {
+            const rows = invites.filter((i) => (section.statuses as readonly string[]).includes(i.status));
+            // An empty section is hidden rather than shown with its empty
+            // copy — four "nothing here" cards on a page with two real
+            // interviews is noise, not information.
+            if (rows.length === 0) return null;
+            return (
+              <section key={section.key}>
+                <div className="flex items-center gap-2 mb-2 px-1">
+                  <h2 className="text-xs font-semibold uppercase tracking-wide text-ink/45">{section.label}</h2>
+                  <span className="text-xs font-mono text-ink/35">{rows.length}</span>
+                </div>
+                <div className="bg-white border border-line rounded-2xl divide-y divide-line">
+                  {rows.map((invite) => (
+                    <InviteRow
+                      key={invite.id}
+                      invite={invite}
+                      view={view}
+                      canAct={canInviteCandidates === true}
+                      busy={busyId === invite.id}
+                      onAction={runAction}
+                    />
+                  ))}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function InviteRow({
+  invite,
+  view,
+  canAct,
+  busy,
+  onAction,
+}: {
+  invite: Invite;
+  view: "active" | "deleted";
+  canAct: boolean;
+  busy: boolean;
+  onAction: (inviteId: string, body: Record<string, unknown>) => void;
+}) {
+  const [confirming, setConfirming] = useState<"delete" | "purge" | null>(null);
+  const isComplete = invite.status === "COMPLETED";
+
+  return (
+    <div className="px-5 py-4 first:rounded-t-2xl last:rounded-b-2xl hover:bg-muted/40 transition-colors">
+      <div className="flex items-center gap-4">
+        <Link href={`/recruiter/interview-invites/${invite.id}`} className="min-w-0 flex-1">
+          <p className="font-semibold text-ink text-sm truncate">{invite.candidateName}</p>
+          <p className="text-xs text-ink/50 truncate">
+            {invite.roleTitle} · {invite.candidateEmail}
+          </p>
+        </Link>
+
+        {/* Only shown once complete — a score mid-interview would be a
+            partial judgement, and there isn't one until the report
+            is generated anyway. */}
+        {isComplete && invite.session?.overallScore !== null && invite.session && (
+          <span className="font-mono text-sm font-semibold text-ink shrink-0">{invite.session.overallScore}/100</span>
+        )}
+
+        {/* The stage carries the decision, so in the Completed section it
+            replaces the status chip rather than sitting next to it — "Complete"
+            alongside "Rejected" is one redundant word and one real one. */}
+        {view === "active" && isComplete ? (
+          <span
+            className={`text-xs font-semibold px-2.5 py-1 rounded-lg shrink-0 ${
+              STAGE_STYLES[invite.stage] ?? "bg-sage/15 text-sage"
+            }`}
+          >
+            {interviewStageLabel(invite.stage)}
+          </span>
+        ) : (
+          <span
+            className={`text-xs font-semibold px-2.5 py-1 rounded-lg shrink-0 ${STATUS_STYLES[invite.status] ?? "bg-ink/5 text-ink/50"}`}
+          >
+            {STATUS_LABELS[invite.status] ?? invite.status}
+          </span>
+        )}
+
+        <Link href={`/recruiter/interview-invites/${invite.id}`} className="shrink-0">
+          <ChevronRight size={16} className="text-ink/25" />
+        </Link>
+      </div>
+
+      {view === "active" && isComplete && canAct && (
+        <div className="flex items-center gap-2 flex-wrap mt-3 pl-0">
+          <label className="text-xs text-ink/45" htmlFor={`stage-${invite.id}`}>
+            Move to
+          </label>
+          <select
+            id={`stage-${invite.id}`}
+            value={invite.stage}
+            disabled={busy}
+            onChange={(e) => onAction(invite.id, { action: "set-stage", stage: e.target.value })}
+            className="text-xs border border-line-2 rounded-lg px-2 py-1.5 bg-white text-ink disabled:opacity-50"
+          >
+            {INTERVIEW_STAGES.map((stage) => (
+              <option key={stage.value} value={stage.value}>
+                {stage.label}
+              </option>
+            ))}
+          </select>
+
+          {confirming === "delete" ? (
+            <span className="flex items-center gap-2 text-xs">
+              <span className="text-ink/60">Delete this interview?</span>
+              <button
+                onClick={() => {
+                  setConfirming(null);
+                  onAction(invite.id, { action: "delete" });
+                }}
+                disabled={busy}
+                className="font-semibold text-coral disabled:opacity-50"
+              >
+                Yes, delete
+              </button>
+              <button onClick={() => setConfirming(null)} className="text-ink/50">
+                Cancel
+              </button>
+            </span>
+          ) : (
+            <button
+              onClick={() => setConfirming("delete")}
+              disabled={busy}
+              className="flex items-center gap-1.5 text-xs font-semibold text-ink/50 hover:text-coral disabled:opacity-50 ml-auto"
+            >
+              <Trash2 size={13} /> Delete
+            </button>
+          )}
+          {busy && <Loader2 size={13} className="animate-spin text-ink/40" />}
+        </div>
+      )}
+
+      {view === "deleted" && canAct && (
+        <div className="flex items-center gap-3 flex-wrap mt-3 text-xs">
+          <span className="text-ink/45">
+            Deleted{invite.deletedAt ? ` ${new Date(invite.deletedAt).toLocaleDateString()}` : ""}
+          </span>
+          <button
+            onClick={() => onAction(invite.id, { action: "restore" })}
+            disabled={busy}
+            className="flex items-center gap-1.5 font-semibold text-ink/70 hover:text-ink disabled:opacity-50"
+          >
+            <RotateCcw size={13} /> Restore
+          </button>
+          {confirming === "purge" ? (
+            <span className="flex items-center gap-2">
+              {/* Spelled out, because this one really is unrecoverable. */}
+              <span className="text-ink/60">Permanently delete the recordings, transcript and report?</span>
+              <button
+                onClick={() => {
+                  setConfirming(null);
+                  onAction(invite.id, { action: "delete-permanently" });
+                }}
+                disabled={busy}
+                className="font-semibold text-coral disabled:opacity-50"
+              >
+                Yes, delete forever
+              </button>
+              <button onClick={() => setConfirming(null)} className="text-ink/50">
+                Cancel
+              </button>
+            </span>
+          ) : (
+            <button
+              onClick={() => setConfirming("purge")}
+              disabled={busy}
+              className="flex items-center gap-1.5 font-semibold text-ink/50 hover:text-coral disabled:opacity-50 ml-auto"
+            >
+              <Trash2 size={13} /> Delete permanently
+            </button>
+          )}
+          {busy && <Loader2 size={13} className="animate-spin text-ink/40" />}
         </div>
       )}
     </div>
