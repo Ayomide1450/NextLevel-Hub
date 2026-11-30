@@ -122,6 +122,7 @@ export default function VoiceInterviewPanel({
   const [typedFallback, setTypedFallback] = useState(false);
   const [typedSaving, setTypedSaving] = useState(false);
   const [error, setError] = useState("");
+  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [endConfirming, setEndConfirming] = useState(false);
   const [cameraReady, setCameraReady] = useState(false);
@@ -227,6 +228,7 @@ export default function VoiceInterviewPanel({
       unlockAudioPlayback();
       setState("speaking");
       setError("");
+      setAutoplayBlocked(false);
 
       if (audioElRef.current) {
         audioElRef.current.pause();
@@ -245,7 +247,7 @@ export default function VoiceInterviewPanel({
         aiSpeakTimeoutRef.current = null;
         if (blocked) {
           setState("idle");
-          setError("Your browser blocked autoplay — tap \"Play Question\" to hear it.");
+          setAutoplayBlocked(true);
           return;
         }
         if (failed) {
@@ -994,7 +996,33 @@ export default function VoiceInterviewPanel({
         className={`w-full h-16 rounded-xl bg-ink/5 mb-5 ${state === "recording" ? "" : "opacity-30"}`}
       />
 
-      {error && (
+      {/* Autoplay getting blocked isn't an error the candidate caused or can
+          read their way out of — it needs one tap. It used to surface as a
+          red error banner pointing at the faint tertiary "Play Question"
+          link, which is easy to miss when you're sitting in front of a
+          webcam waiting for a question that never comes. Prominent primary
+          action instead, and the tap itself grants the activation the rest
+          of the interview's audio needs. */}
+      {autoplayBlocked && (
+        <div className="bg-gold/10 border border-gold/40 rounded-xl px-4 py-3.5 mb-4">
+          <p className="text-sm text-ink/80 mb-2.5">
+            Your browser needs one tap before it will play audio. The question is written above — tap below to
+            hear it.
+          </p>
+          <button
+            onClick={() => {
+              unlockAudioPlayback();
+              setAutoplayBlocked(false);
+              speak(question, turnIndex);
+            }}
+            className="flex items-center gap-2 bg-gold text-ink font-semibold text-sm px-5 py-2.5 rounded-xl"
+          >
+            <Volume2 size={15} /> Play question
+          </button>
+        </div>
+      )}
+
+      {error && !autoplayBlocked && (
         <div className="flex items-start gap-2 text-coral bg-coral/10 border border-coral/30 rounded-lg px-3.5 py-2.5 text-sm mb-4">
           <ShieldAlert size={15} className="shrink-0 mt-0.5" />
           {error}

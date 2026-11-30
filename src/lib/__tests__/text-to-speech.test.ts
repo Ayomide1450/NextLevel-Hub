@@ -5,6 +5,8 @@ import {
   splitTextForTts,
   concatWav,
   decodeGeminiAudio,
+  parseGroqRetryAfterMs,
+  __resetGroqCooldown,
 } from "@/lib/text-to-speech";
 
 /** Builds a minimal, valid canonical PCM WAV buffer wrapping the given sample bytes — enough for parseWav/concatWav to round-trip. */
@@ -121,6 +123,9 @@ describe("generateSpeech", () => {
   beforeEach(() => {
     process.env.GROQ_API_KEY = "test-key";
     delete process.env.GEMINI_API_KEY;
+    // Module state by design (see the breaker comment in text-to-speech.ts) —
+    // without this a 429 in one test would skip Groq in every later one.
+    __resetGroqCooldown();
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -214,5 +219,100 @@ describe("generateSpeech", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     const geminiInit = fetchMock.mock.calls[1][1] as RequestInit;
     expect(JSON.parse(geminiInit.body as string).generation_config.speech_config).toEqual([{ voice: "Kore" }]);
+  });
+});
+
+// The free Orpheus tier has a tokens-per-DAY ceiling (3600 — roughly 15
+// candidates' worth of questions). Once it's gone, every further request
+// 429s, so the breaker exists to stop paying a full round-trip per question
+// just to learn that again.
+describe("parseGroqRetryAfterMs", () => {
+  it("backs off hard on a tokens-per-day limit, ignoring the short stated delay", () => {
+    const body =
+      '{"error":{"message":"Rate limit reached for model `canopylabs/orpheus-v1-english` ... on tokens per day (TPD): Limit 3600, Used 3436, Requested 168. Please try again in 1m36s."}}';
+    // Honouring "1m36s" on a daily limit just means 429-ing again a minute
+    // later, all day — the quota is gone until the daily reset.
+    expect(parseGroqRetryAfterMs(body)).toBe(30 * 60 * 1000);
+  });
+
+  it("honours the stated delay for a non-daily limit", () => {
+    expect(parseGroqRetryAfterMs("Please try again in 1m36s")).toBe(96_000);
+    expect(parseGroqRetryAfterMs("Please try again in 7.66s")).toBe(7_660);
+  });
+
+  it("prefers a retry-after header when there's no daily limit", () => {
+    expect(parseGroqRetryAfterMs("slow down", "45")).toBe(45_000);
+  });
+
+  it("caps any single cooldown at an hour and defaults when it can't tell", () => {
+    expect(parseGroqRetryAfterMs("slow down", "99999")).toBe(60 * 60 * 1000);
+    expect(parseGroqRetryAfterMs("something unparseable")).toBe(60_000);
+  });
+});
+
+describe("generateSpeech Groq quota breaker", () => {
+  const originalGroq = process.env.GROQ_API_KEY;
+  const originalGemini = process.env.GEMINI_API_KEY;
+
+  beforeEach(() => {
+    process.env.GROQ_API_KEY = "test-key";
+    process.env.GEMINI_API_KEY = "gemini-test-key";
+    __resetGroqCooldown();
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    __resetGroqCooldown();
+    if (originalGroq === undefined) delete process.env.GROQ_API_KEY;
+    else process.env.GROQ_API_KEY = originalGroq;
+    if (originalGemini === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = originalGemini;
+  });
+
+  function stubGroq429ThenGemini() {
+    return vi.fn(async (url: string) => {
+      if (String(url).includes("api.groq.com")) {
+        return {
+          ok: false,
+          status: 429,
+          headers: { get: () => null },
+          text: async () => '{"error":{"message":"Rate limit reached ... on tokens per day (TPD): Limit 3600"}}',
+        } as unknown as Response;
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          steps: [{ content: [{ type: "audio", data: makeWav([9, 8, 7]).toString("base64") }] }],
+        }),
+      } as unknown as Response;
+    });
+  }
+
+  it("stops calling Groq on subsequent questions once the daily quota 429s", async () => {
+    const fetchMock = stubGroq429ThenGemini();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await generateSpeech("First question?", "diana");
+    const afterFirst = fetchMock.mock.calls.length;
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("api.groq.com"))).toBe(true);
+
+    await generateSpeech("Second question?", "diana");
+
+    // Second question went straight to Gemini — exactly one more call, and
+    // not to Groq. This is the whole point: no wasted round-trip (up to 15s,
+    // times the chunk count) on the critical path of every later question.
+    const newCalls = fetchMock.mock.calls.slice(afterFirst);
+    expect(newCalls).toHaveLength(1);
+    expect(String(newCalls[0][0])).toContain("generativelanguage.googleapis.com");
+  });
+
+  it("still tries Groq mid-cooldown when Gemini isn't configured", async () => {
+    const fetchMock = stubGroq429ThenGemini();
+    vi.stubGlobal("fetch", fetchMock);
+    await generateSpeech("First question?", "diana"); // opens the breaker
+
+    delete process.env.GEMINI_API_KEY;
+    // A wasted round-trip beats refusing to try the only provider there is.
+    await expect(generateSpeech("Second question?", "diana")).rejects.toThrow(/Groq TTS error 429/);
+    expect(String(fetchMock.mock.calls.at(-1)?.[0])).toContain("api.groq.com");
   });
 });
