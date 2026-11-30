@@ -3,6 +3,7 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { Mic, Square, ShieldAlert, Volume2, VideoOff } from "lucide-react";
 import { unlockAudioPlayback } from "@/lib/audio-unlock";
 import { readApiJson } from "@/lib/api-response";
+import ReportIssueButton from "@/components/interview/ReportIssueButton";
 
 type PanelState = "idle" | "recording" | "transcribing" | "reviewing" | "thinking" | "speaking" | "ending";
 type VideoUploadState = "idle" | "uploading" | "saved" | "failed";
@@ -1123,6 +1124,13 @@ export default function VoiceInterviewPanel({
             )}
           </div>
         )}
+      </div>
+
+      {/* Always reachable, in every state. The states where something is most
+          likely to be broken — mid-recording, stuck on "transcribing" — are
+          exactly the ones a state-gated button would hide it in. */}
+      <div className="mt-5 pt-4 border-t border-line flex justify-center">
+        <ReportIssueButton sessionId={sessionId} turnIndex={turnIndex} />
       </div>
     </div>
   );

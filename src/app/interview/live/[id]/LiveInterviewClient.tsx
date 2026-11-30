@@ -4,6 +4,7 @@ import Image from "next/image";
 import { Building2, CheckCircle2, ShieldAlert } from "lucide-react";
 import VoiceInterviewPanel from "@/components/interview/VoiceInterviewPanel";
 import InterviewDeviceCheck from "@/components/interview/InterviewDeviceCheck";
+import ReportIssueButton from "@/components/interview/ReportIssueButton";
 import { readApiJson } from "@/lib/api-response";
 
 type Turn = { turnIndex: number; questionText: string; answerText: string | null };
@@ -92,6 +93,14 @@ export default function LiveInterviewClient({ sessionId }: { sessionId: string }
               Your responses have been submitted to {companyName} for review. They will contact you directly regarding
               next steps. You may now close this page.
             </p>
+            {/* Offered here too, not only mid-interview. The single most
+                useful report is "the last question never played and I had to
+                guess", and a candidate only has the presence of mind to send
+                that once they've finished — so this is the moment it arrives,
+                not an afterthought. */}
+            <div className="mt-5 pt-4 border-t border-line flex justify-center">
+              <ReportIssueButton sessionId={sessionId} />
+            </div>
           </div>
         )}
 

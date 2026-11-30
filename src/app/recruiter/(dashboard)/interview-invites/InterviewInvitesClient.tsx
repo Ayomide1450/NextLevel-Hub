@@ -15,6 +15,7 @@ import {
   Trash2,
   RotateCcw,
   BellRing,
+  LifeBuoy,
 } from "lucide-react";
 import { INTERVIEW_STAGES, interviewStageLabel } from "@/lib/interview-stage";
 
@@ -37,6 +38,45 @@ type Invite = {
   startedAt: string | null;
   emailSentAt: string | null;
   session: { id: string; status: string; overallScore: number | null; completedAt: string | null } | null;
+  // How many problems the candidate reported while sitting this interview.
+  openIssueCount?: number;
+  // What the email provider said happened to the last thing we sent them.
+  // `status: null` means no webhook has arrived — "not confirmed", NOT
+  // "not delivered". Rendering those two the same would have a recruiter
+  // chasing someone who already has the email.
+  delivery?: {
+    status: "DELIVERED" | "BOUNCED" | "COMPLAINED" | "DEFERRED" | null;
+    statusAt: string | null;
+    detail: string | null;
+    sendStatus: string;
+    sentAt: string | null;
+  } | null;
+};
+
+// Only the states worth interrupting a recruiter for get a visible badge.
+// A confirmed delivery is the expected case and says "nothing to do here",
+// so it stays quiet; a bounce is the one that needs acting on today.
+const DELIVERY_BADGES: Record<string, { label: string; className: string; title: string }> = {
+  BOUNCED: {
+    label: "Email bounced",
+    className: "bg-coral/10 text-coral",
+    title: "The address rejected it permanently — this candidate never got it. Check the address.",
+  },
+  COMPLAINED: {
+    label: "Marked as spam",
+    className: "bg-coral/10 text-coral",
+    title: "Delivered, then reported as spam by the recipient.",
+  },
+  DEFERRED: {
+    label: "Delayed",
+    className: "bg-gold/15 text-gold-deep",
+    title: "The receiving server is deferring it — still being retried.",
+  },
+  DELIVERED: {
+    label: "Delivered",
+    className: "bg-sage/15 text-sage",
+    title: "The receiving mail server accepted it.",
+  },
 };
 
 // Completed interviews are separated from in-progress and not-started ones
@@ -447,6 +487,39 @@ function InviteRow({
           <p className="text-xs text-ink/50 truncate">
             {invite.roleTitle} · {invite.candidateEmail}
           </p>
+          <div className="flex items-center gap-2 mt-1 flex-wrap">
+            {/* A bounce is why a "didn't bother to start" candidate didn't
+                start, and it's invisible without this. */}
+            {invite.delivery?.status && DELIVERY_BADGES[invite.delivery.status] && (
+              <span
+                title={invite.delivery.detail || DELIVERY_BADGES[invite.delivery.status].title}
+                className={`text-[11px] font-semibold px-2 py-0.5 rounded-md ${
+                  DELIVERY_BADGES[invite.delivery.status].className
+                }`}
+              >
+                {DELIVERY_BADGES[invite.delivery.status].label}
+              </span>
+            )}
+            {/* The send itself failed — we never reached a provider. Separate
+                from a bounce, and the only one that's our fault. */}
+            {invite.delivery?.sendStatus === "FAILED" && (
+              <span
+                title="We couldn't hand this email to a provider at all. Resend it."
+                className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-coral/10 text-coral"
+              >
+                Email failed to send
+              </span>
+            )}
+            {Boolean(invite.openIssueCount) && (
+              <span
+                title="This candidate reported a problem during their interview. Open their report to read it."
+                className="flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-gold/15 text-gold-deep"
+              >
+                <LifeBuoy size={10} />
+                {invite.openIssueCount === 1 ? "Reported a problem" : `${invite.openIssueCount} problems reported`}
+              </span>
+            )}
+          </div>
         </Link>
 
         {/* Only shown once complete — a score mid-interview would be a

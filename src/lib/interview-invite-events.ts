@@ -8,9 +8,17 @@ export type InterviewInviteEventType =
   | "PURGED"
   | "INVITE_RESENT"
   | "INVITE_REVOKED"
-  | "REMINDER_SENT";
+  | "REMINDER_SENT"
+  // The candidate said something went wrong during their interview. The only
+  // event type the candidate authors — see InterviewIssueReport.
+  | "ISSUE_REPORTED";
 
-export type InterviewInviteActor = "RECRUITER" | "SYSTEM";
+// CANDIDATE is deliberately part of this union rather than being folded into
+// SYSTEM: a trail that cannot distinguish "the platform did this" from "the
+// person being interviewed said this" is useless for the one case that
+// matters, which is a company reading a low score next to a report that the
+// questions never played.
+export type InterviewInviteActor = "RECRUITER" | "SYSTEM" | "CANDIDATE";
 
 /**
  * Append-only accountability entry for one candidate's interview — see

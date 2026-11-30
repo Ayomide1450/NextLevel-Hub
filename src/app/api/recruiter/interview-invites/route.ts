@@ -16,6 +16,11 @@ import {
   normalizeEmail,
 } from "@/lib/interview-invite";
 import { allowedStageTransitions } from "@/lib/interview-stage";
+import {
+  getDeliveryForRecipients,
+  pickLatestDelivery,
+  CANDIDATE_EMAIL_TYPES,
+} from "@/lib/email-delivery";
 
 export const maxDuration = 30;
 
@@ -138,9 +143,31 @@ export async function GET(request: Request) {
       // Never the token or codeHash — the recruiter has no legitimate use
       // for the raw link (the candidate was emailed it), and exposing it
       // here would let a recruiter sit their own candidate's interview.
-      session: { select: { id: true, status: true, overallScore: true, completedAt: true } },
+      session: {
+        select: {
+          id: true,
+          status: true,
+          overallScore: true,
+          completedAt: true,
+          // Just the count on the list — the reports themselves are read on
+          // the detail view. A recruiter scanning 25 rows needs to know
+          // "this one hit a problem", not what the problem was.
+          _count: { select: { issueReports: true } },
+        },
+      },
     },
   });
+
+  // Did the candidate actually receive what we sent them? EmailLog.status
+  // only ever recorded that the provider ACCEPTED the send, which is also
+  // true of an accepted send to a typo'd address that reached nobody.
+  //
+  // Fetched for the whole page in one query rather than per row: 25
+  // candidates would otherwise be 25 round-trips for a status badge.
+  const deliveries = await getDeliveryForRecipients(
+    invites.map((i) => i.candidateEmail),
+    CANDIDATE_EMAIL_TYPES
+  ).catch(() => new Map());
 
   // "EXPIRED" is computed, not stored — nothing sweeps PENDING rows on a
   // schedule (no free Vercel cron slot, see CLAUDE.md), so the list has to
@@ -155,6 +182,13 @@ export async function GET(request: Request) {
       // would reject. "AI interview" drops out once the candidate has
       // actually sat it — see allowedStageTransitions.
       allowedStages: allowedStageTransitions(invite.stage, invite.session?.status === "COMPLETED"),
+      openIssueCount: invite.session?._count.issueReports ?? 0,
+      // Null when no webhook has arrived for this candidate — rendered as
+      // "not confirmed", never as "not delivered". The distinction matters:
+      // webhooks may not be configured at all, and claiming a successfully
+      // delivered email never arrived would have a recruiter chasing someone
+      // who already has it.
+      delivery: pickLatestDelivery(deliveries, invite.candidateEmail, CANDIDATE_EMAIL_TYPES),
     })),
   });
 }
