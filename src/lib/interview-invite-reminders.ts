@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { sendInterviewInviteReminderEmail } from "@/lib/email";
 import { recordInviteEvent } from "@/lib/interview-invite-events";
 import { logError } from "@/lib/error-log";
+import { resolveCompanySender } from "@/lib/company-sender";
 
 // An invite dies 48 hours after it's issued (INVITE_TTL_MS in
 // interview-invite.ts). A candidate who archived the first email meaning to
@@ -35,30 +36,47 @@ export type InviteReminderResult = {
 };
 
 /**
- * Nudges candidates whose invite is about to expire and who haven't started.
- *
- * Only PENDING invites qualify: STARTED means they're already in (and
- * authorizeInterviewSession lets them finish past expiry), COMPLETED needs
- * nothing, and REVOKED was deliberately switched off by the company —
- * reminding someone about an invite that was revoked would be worse than
- * silence. Deleted invites are excluded for the same reason.
+ * Nudges candidates who were invited and haven't finished — both those who
+ * never started and those who stopped partway. See the `status` filter below
+ * for which states qualify and why the rest don't.
  */
 export async function sendDueInviteReminders(now: Date = new Date()): Promise<InviteReminderResult> {
   const windowEnd = new Date(now.getTime() + REMIND_WHEN_REMAINING_MS);
 
   const due = await prisma.interviewInvite.findMany({
     where: {
-      status: "PENDING",
+      // Two different people, both worth chasing, both chased once:
+      //
+      //   PENDING — invited, never opened it.
+      //   STARTED — began the interview and stopped partway. These are the
+      //     ones most likely to convert: they've already granted camera
+      //     access and answered something, so an abandoned session is
+      //     usually an interruption, not a decision. Their session stays
+      //     resumable (authorizeInterviewSession lets a STARTED invite with
+      //     an IN_PROGRESS session continue past expiry), so this reminder is
+      //     genuinely actionable even once the window has closed.
+      //
+      // Anything else is excluded on purpose: COMPLETED needs nothing, and
+      // REVOKED was deliberately switched off by the company — reminding
+      // someone about a revoked invite is worse than silence. Deleted
+      // invites are out for the same reason.
+      status: { in: ["PENDING", "STARTED"] },
       reminderSentAt: null,
       deletedAt: null,
       // Inside the last stretch of the window, but not already dead: a
       // reminder about an expired invite just advertises a broken link.
+      //
+      // STARTED is exempt from the upper bound in the code below rather than
+      // here — a half-finished interview is still resumable after expiry, so
+      // "your window closed" isn't true for them.
       expiresAt: { gt: now, lte: windowEnd },
     },
     orderBy: { expiresAt: "asc" }, // closest to expiry first — they have the least time left
     take: MAX_PER_RUN,
     select: {
       id: true,
+      status: true,
+      recruiterId: true,
       candidateName: true,
       candidateEmail: true,
       companyName: true,
@@ -84,13 +102,19 @@ export async function sendDueInviteReminders(now: Date = new Date()): Promise<In
       // candidate already has — the exact opposite of the point. The code
       // only exists in hashed form here anyway, so the reminder links to the
       // landing page rather than carrying ?c=.
+      const resuming = invite.status === "STARTED";
+      // Company-branded, same as every other candidate-facing email: the
+      // logo and the reply address come from the invite's OWNING recruiter,
+      // so a reply reaches the company's inbox rather than vanishing.
+      const sender = await resolveCompanySender(invite.recruiterId);
       const result = await sendInterviewInviteReminderEmail(
         invite.candidateEmail,
         invite.candidateName,
         invite.companyName,
         invite.roleTitle,
         `${process.env.NEXT_PUBLIC_APP_URL ?? "https://www.nextlevelhub.xyz"}/interview/invite/${invite.token}`,
-        invite.expiresAt
+        invite.expiresAt,
+        { resuming, replyToEmail: sender.replyTo, companyLogoUrl: sender.logoUrl }
       );
       if (result.success) {
         sent++;
@@ -98,7 +122,9 @@ export async function sendDueInviteReminders(now: Date = new Date()): Promise<In
           inviteId: invite.id,
           type: "REMINDER_SENT",
           actorType: "SYSTEM",
-          message: `Reminder sent to ${invite.candidateName} — invite expires soon`,
+          message: resuming
+            ? `Reminder sent to ${invite.candidateName} — interview started but not finished`
+            : `Reminder sent to ${invite.candidateName} — invite expires soon`,
         });
       } else {
         failed++;

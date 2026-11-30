@@ -208,7 +208,14 @@ describe("email.ts — candidate stage update (company Reply-To)", () => {
     );
 
     const html = mockSesSend.mock.calls[0][0].input.Message.Body.Html.Data as string;
-    expect(html).toContain("we have decided not to move forward");
+    expect(html).toContain("decided not to take your application further");
+    // Nobody at the company spoke to this candidate — the AI conducted the
+    // interview and the company reviewed the recording. Claiming a
+    // conversation that never happened is the exact false implication this
+    // letter must avoid, and a candidate who only ever talked to a machine
+    // notices immediately.
+    expect(html).not.toMatch(/candidates we spoke (with|to)|speaking with us|we spoke with you/i);
+    expect(html).toContain("reviewed your interview");
     // The assessment belongs to the company — an AI sub-score is not a thing
     // to hand someone as the reason they were rejected.
     expect(html).not.toMatch(/\bscore\b|\/100|sub-score|integrity/i);

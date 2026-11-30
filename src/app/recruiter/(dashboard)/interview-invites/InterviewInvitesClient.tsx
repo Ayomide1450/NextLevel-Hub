@@ -569,13 +569,22 @@ type CandidateRow = { name: string; email: string; phone: string };
 type InviteResult = {
   email: string;
   name: string;
-  status: "SENT" | "ALREADY_INVITED" | "DUPLICATE" | "INVALID" | "EMAIL_FAILED" | "RATE_LIMITED" | "FAILED";
+  status:
+    | "SENT"
+    | "ALREADY_INVITED"
+    | "ALREADY_INTERVIEWED"
+    | "DUPLICATE"
+    | "INVALID"
+    | "EMAIL_FAILED"
+    | "RATE_LIMITED"
+    | "FAILED";
   message?: string;
 };
 
 const RESULT_LABELS: Record<InviteResult["status"], string> = {
   SENT: "Invite sent",
   ALREADY_INVITED: "Already invited",
+  ALREADY_INTERVIEWED: "Already interviewed",
   DUPLICATE: "Listed twice",
   INVALID: "Not valid",
   EMAIL_FAILED: "Email failed",
