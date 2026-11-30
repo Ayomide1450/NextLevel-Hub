@@ -3,9 +3,48 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 50: candidates now hear about a stage change — PR #125 (`335a36f`), live
+
+**START HERE NEXT SESSION.** Found while answering "do candidates get a message when rejected?" — they
+did not. Nothing was sent at all. Platform candidates (who applied through a posting) already got an
+in-app `Notification` + email on four statuses via `notifyApplicationStatusChanged`; company-referred
+candidates got nothing, and structurally can't get the in-app half (no `User` row, by design).
+
+**The sender decision, which is the load-bearing part.** Sends as `<Company> Hiring
+<noreply@nextlevelhub.xyz>` with `Reply-To` at the company's inbox — NOT a custom From. **SES and Resend
+both refuse an unverified From identity outright** (it fails, it doesn't degrade), so `From:
+hello@verisca.org` requires verisca.org to publish DKIM/SPF for our sender. Doing that generally means
+per-tenant sending domains: a stored domain, DNS instructions in the UI, polling the provider's
+verification API, and a fallback for everyone unverified. That's the real feature if a customer ever
+demands a true custom From — the `companyReplyToEmail` column and the Settings field were deliberately
+shaped so it can be layered on without a migration. Don't "fix" the Reply-To approach without reading
+this.
+
+- `email.ts` had **no Reply-To support at all**; now threaded through `send`/`sendBranded`, SES
+  (`ReplyToAddresses` + a `Reply-To` MIME header on the raw/attachment path) and Resend (`replyTo` — the
+  installed SDK uses the camelCase form, `reply_to` is the response shape only).
+- Opt-in per change: picking a notifiable stage opens a compose step (checkbox + optional note). Notifiable
+  set mirrors the application pipeline's existing four — REJECTED / FINAL_INTERVIEW / OFFER / ACCEPTED —
+  and is enforced **server-side**, so a client asking to notify on an internal stage is ignored.
+- Email never mentions the score, same rule as `sendInterviewCompletedEmail`. Rejection copy invents no
+  reason the company didn't give.
+- A failed send does NOT roll back the stage change; the response carries `notified` and the UI says so,
+  so nobody thinks a candidate was told something they never received.
+- Reply-To resolves from the invite's **owning** recruiter, not the teammate clicking — a member must not
+  redirect candidate replies to themselves.
+- New `Profile.companyReplyToEmail`, set under recruiter **Settings → Company**, validated on write (it
+  lands in a mail header). Falls back to the owner's account email.
+
+**Operational step the user still needs to do:** set `hello@verisca.org` in recruiter Settings → Company
+for the Verisca account. Until then replies route to that recruiter's own account email — works, just not
+the shared inbox.
+
+**Verified:** lint 0 errors, tsc clean, 570/570 tests (14 new, incl. header-injection and send-failure
+cases). CI green incl. the real `build`. Prod migration run succeeded.
+
 ## Round 49: live TTS quota outage + recruiter interview dashboard (all shipped to prod)
 
-**START HERE NEXT SESSION.** Candidates were mid-interview while this was done, so it went out as two
+**Superseded by Round 50 above.** Candidates were mid-interview while this was done, so it went out as two
 separate deploys. All merged to `main` and live; both prod Prisma migration runs succeeded.
 
 **Deploy 1 — PR #123 (`d7ad153`), the live-traffic hotfix:**
