@@ -14,6 +14,7 @@ import {
   Info,
   Trash2,
   RotateCcw,
+  BellRing,
 } from "lucide-react";
 import { INTERVIEW_STAGES, interviewStageLabel } from "@/lib/interview-stage";
 
@@ -46,32 +47,51 @@ type Invite = {
 //
 // Order is by what needs attention: finished work first, then interviews
 // underway, then invites still waiting on the candidate, then dead rows.
+//
+// `remindGroup` is what puts a "Remind all" button on a section header. Only
+// the two sections where a nudge means anything have one, and they're separate
+// buttons rather than one page-level "remind everyone": the two groups get
+// different emails (start vs. resume) and a recruiter normally wants to chase
+// exactly one of them.
 const SECTIONS = [
   {
     key: "COMPLETED",
     label: "Completed",
     statuses: ["COMPLETED"],
     empty: "No completed interviews yet.",
+    remindGroup: null,
   },
   {
     key: "STARTED",
     label: "In progress",
     statuses: ["STARTED"],
     empty: "Nobody is mid-interview right now.",
+    remindGroup: "IN_PROGRESS",
+    remindLabel: "Remind all to finish",
   },
   {
     key: "PENDING",
     label: "Not started",
     statuses: ["PENDING"],
     empty: "No invites waiting on a candidate.",
+    remindGroup: "NOT_STARTED",
+    remindLabel: "Remind all to start",
   },
   {
     key: "CLOSED",
     label: "Expired & revoked",
     statuses: ["EXPIRED", "REVOKED"],
     empty: "Nothing expired or revoked.",
+    remindGroup: null,
   },
-] as const;
+] as const satisfies readonly {
+  key: string;
+  label: string;
+  statuses: readonly string[];
+  empty: string;
+  remindGroup: "NOT_STARTED" | "IN_PROGRESS" | null;
+  remindLabel?: string;
+}[];
 
 const STATUS_STYLES: Record<string, string> = {
   PENDING: "bg-ink/5 text-ink/60",
@@ -126,6 +146,10 @@ export default function InterviewInvitesClient() {
   const [view, setView] = useState<"active" | "deleted">("active");
   const [actionError, setActionError] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [remindBusy, setRemindBusy] = useState<string | null>(null);
+  // Kept separate from actionError: the result of a batch send is normally
+  // good news ("4 reminded") and shouldn't render in the red error strip.
+  const [remindNotice, setRemindNotice] = useState("");
 
   const load = useCallback(() => {
     const query = view === "deleted" ? "?view=deleted" : "";
@@ -180,6 +204,47 @@ export default function InterviewInvitesClient() {
     [load]
   );
 
+  // Chases a whole group in one click. The per-candidate 6-hour cooldown is
+  // enforced server-side, so a second click is mostly a no-op — which is why
+  // the result is reported as a count rather than assumed.
+  const remindGroup = useCallback(
+    async (group: "NOT_STARTED" | "IN_PROGRESS") => {
+      setRemindBusy(group);
+      setActionError("");
+      setRemindNotice("");
+      try {
+        const res = await fetch("/api/recruiter/interview-invites/remind", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ group }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "Couldn't send those reminders.");
+
+        const parts: string[] = [];
+        parts.push(data.sent === 1 ? "Reminded 1 candidate." : `Reminded ${data.sent} candidates.`);
+        // Stated explicitly rather than folded into the total: a recruiter who
+        // clicks and sees "Reminded 0" needs to know the reason is "they were
+        // already chased this morning", not "this button is broken".
+        if (data.skippedRecent > 0) {
+          parts.push(
+            `${data.skippedRecent} ${data.skippedRecent === 1 ? "was" : "were"} already reminded in the last few hours, so ${data.skippedRecent === 1 ? "it was" : "they were"} skipped.`
+          );
+        }
+        if (data.failed > 0) {
+          parts.push(`${data.failed} didn't send — let them know another way.`);
+        }
+        setRemindNotice(parts.join(" "));
+        load();
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : "Something went wrong.");
+      } finally {
+        setRemindBusy(null);
+      }
+    },
+    [load]
+  );
+
   return (
     <div className="max-w-4xl">
       <div className="flex items-start justify-between gap-4 flex-wrap mb-2">
@@ -222,6 +287,16 @@ export default function InterviewInvitesClient() {
         <div className="flex items-start gap-2 text-coral bg-coral/10 border border-coral/30 rounded-xl px-4 py-3 text-sm mt-6">
           <ShieldAlert size={15} className="shrink-0 mt-0.5" />
           {loadError || actionError}
+        </div>
+      )}
+
+      {remindNotice && (
+        <div className="flex items-start gap-2 text-ink/70 bg-sage/10 border border-sage/30 rounded-xl px-4 py-3 text-sm mt-6">
+          <CheckCircle2 size={15} className="shrink-0 mt-0.5 text-sage" />
+          <span className="flex-1">{remindNotice}</span>
+          <button onClick={() => setRemindNotice("")} className="text-ink/35 hover:text-ink/70 shrink-0">
+            <X size={14} />
+          </button>
         </div>
       )}
 
@@ -303,6 +378,20 @@ export default function InterviewInvitesClient() {
                 <div className="flex items-center gap-2 mb-2 px-1">
                   <h2 className="text-xs font-semibold uppercase tracking-wide text-ink/45">{section.label}</h2>
                   <span className="text-xs font-mono text-ink/35">{rows.length}</span>
+                  {section.remindGroup && canInviteCandidates && (
+                    <button
+                      onClick={() => remindGroup(section.remindGroup)}
+                      disabled={remindBusy !== null}
+                      className="ml-auto flex items-center gap-1.5 text-xs font-semibold text-ink/70 hover:text-ink border border-line hover:border-ink/25 rounded-lg px-2.5 py-1.5 disabled:opacity-50 transition-colors"
+                    >
+                      {remindBusy === section.remindGroup ? (
+                        <Loader2 size={13} className="animate-spin" />
+                      ) : (
+                        <BellRing size={13} />
+                      )}
+                      {section.remindLabel}
+                    </button>
+                  )}
                 </div>
                 <div className="bg-white border border-line rounded-2xl divide-y divide-line">
                   {rows.map((invite) => (

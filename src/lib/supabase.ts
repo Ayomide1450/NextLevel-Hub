@@ -728,9 +728,26 @@ export async function putCachedTtsAudio(cacheKey: string, audio: Buffer): Promis
     // upsert so a concurrent write for the same question is harmless rather
     // than an error — two candidates hitting the same new question at once is
     // the normal case, not an edge one.
-    await supabase.storage
+    const { error } = await supabase.storage
       .from(TTS_CACHE_BUCKET)
       .upload(`${cacheKey}.wav`, audio, { contentType: "audio/wav", upsert: true });
+
+    // Self-provisioning, unlike every other bucket here. The others hold user
+    // data and were created deliberately in the Supabase dashboard; this one
+    // holds regenerable audio, and a cache that silently does nothing until
+    // someone remembers to click "New bucket" is a cache that never saves the
+    // quota it exists to save — which is exactly what happened: the breakers
+    // and the cache shipped, the bucket didn't, and the 429s continued.
+    //
+    // Runs only on the "bucket not found" path, so it's one wasted round-trip
+    // once rather than a check on every synthesis. Still non-fatal: if the
+    // service-role key can't create buckets, TTS carries on uncached.
+    if (error && /not found/i.test(error.message)) {
+      await supabase.storage.createBucket(TTS_CACHE_BUCKET, { public: false });
+      await supabase.storage
+        .from(TTS_CACHE_BUCKET)
+        .upload(`${cacheKey}.wav`, audio, { contentType: "audio/wav", upsert: true });
+    }
   } catch {
     // Deliberately silent: see the note above.
   }
