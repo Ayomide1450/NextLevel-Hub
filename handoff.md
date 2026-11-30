@@ -3,9 +3,54 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 49: live TTS quota outage + recruiter interview dashboard (all shipped to prod)
+
+**START HERE NEXT SESSION.** Candidates were mid-interview while this was done, so it went out as two
+separate deploys. All merged to `main` and live; both prod Prisma migration runs succeeded.
+
+**Deploy 1 — PR #123 (`d7ad153`), the live-traffic hotfix:**
+- **Groq Orpheus TTS daily quota.** The free `on_demand` tier caps tokens-per-DAY at 3600 — roughly 15
+  candidates' worth of questions — and once it's gone every request 429s. The Gemini fallback existed but
+  only ran *after* paying a full Groq round-trip (up to the 15s timeout × the number of 200-char chunks the
+  question splits into), on every question, for the rest of the day. Added a module-scope quota breaker in
+  `text-to-speech.ts`: a 429 opens it and later requests go straight to Gemini. `parseGroqRetryAfterMs`
+  honours the stated delay for a per-minute limit but backs off 30 min on a per-DAY one, because waiting
+  the advertised "1m36s" on an exhausted daily quota just 429s again a minute later. Still tries Groq
+  mid-cooldown when no `GEMINI_API_KEY` is set. **Worth knowing: Orpheus's free tier is too small for this
+  product's real usage — Gemini is effectively the primary TTS most days now. A paid Groq tier or a larger
+  Gemini quota is the actual fix.**
+- **Blocked autoplay** set a red error banner pointing at the faint tertiary "Play Question" link. Now a
+  prominent gold panel with a primary "Play question" button; the tap also grants the activation the rest
+  of the interview's audio needs.
+
+**Deploy 2 — PR #124 (`61e1bfa`), the recruiter dashboard:**
+- **Deleted interviews were still showing** — root cause found: the delete marked `InterviewSession.status
+  = DELETED` but left the `InterviewInvite` row untouched, and the list is built from invites. Now flags
+  both, and the list query excludes invites whose session is DELETED (which also sweeps up the ones deleted
+  before this existed). Same missing filter fixed on the applicants page's screening-session query.
+- **Delete is reversible now.** `deleteInterviewSession` purged recordings/turns/report immediately, which
+  made a "deleted interviews" list impossible. Split: `archiveInterviewSession()` = the recruiter's Delete
+  button, keeps everything, lands in a new **Deleted** tab; the old purge is now "Delete permanently",
+  reachable only from that tab and gated on `invite.deletedAt` being set. `restoreInterviewSession()`
+  refuses on a purged interview (report is null) rather than restoring an empty shell.
+- **Stage / reject** — new `InterviewInvite.stage` + `src/lib/interview-stage.ts`. A deliberate SUBSET of
+  `ApplicationStatus` (company-referred candidates have no Application row), and NOT that enum — read the
+  module comment before adding a stage.
+- **Completed separated from in progress / not started**, sections ordered by what needs attention with
+  counts; empty sections hidden.
+
+**Verified:** lint 0 errors, tsc clean, 556/556 tests across 60 files (35 new this round). CI green on both
+PRs including the real `build` job.
+
+**Not done / next:**
+- **None of the UI was exercised in a browser this round, and neither was Round 48's camera-handoff fix.**
+  One manual pass through a company-referred interview (device check → record → submit) plus the new
+  Deleted tab / stage picker is the outstanding verification.
+- The TTS quota ceiling above is a billing decision, not a code one.
+
 ## Round 48: review of the uncommitted interview work — four real bugs found and fixed
 
-**START HERE NEXT SESSION.** User asked me to "check the interview and see if there's a problem", then to
+**Superseded by Round 49 above.** User asked me to "check the interview and see if there's a problem", then to
 fix everything I found. Typecheck and tests were already green, so all four were logic-level. All fixed,
 all still uncommitted on `dev` alongside the rest of the in-flight interview work.
 

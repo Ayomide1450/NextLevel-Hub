@@ -4,7 +4,8 @@ import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { getInterviewAnswerVideoSignedUrl } from "@/lib/supabase";
 import { summarizeIntegrity } from "@/lib/interview-integrity";
-import { sendCompanyInterviewInviteEmail } from "@/lib/email";
+import { sendCompanyInterviewInviteEmail, sendCandidateStageUpdateEmail } from "@/lib/email";
+import { NOTIFY_SUPPORT } from "@/lib/email-addresses";
 import { logError } from "@/lib/error-log";
 import { getTeamContext } from "@/lib/recruiter-team";
 import {
@@ -21,6 +22,36 @@ import {
 } from "@/lib/interview-invite";
 
 export const maxDuration = 30;
+
+// The stages a candidate is actually told about. Mirrors the four the
+// existing application pipeline emails on (see NOTIFIABLE_STATUSES in
+// api/recruiter/applications/[id]/update) rather than inventing a second
+// policy. Shortlisted/Assessment/Reference check stay silent — they're
+// internal bookkeeping, and a ping for each would train candidates to
+// ignore the ones that matter.
+const NOTIFIABLE_STAGES = ["REJECTED", "FINAL_INTERVIEW", "OFFER", "ACCEPTED"] as const;
+type NotifiableStage = (typeof NOTIFIABLE_STAGES)[number];
+
+function isNotifiableStage(stage: string): stage is NotifiableStage {
+  return (NOTIFIABLE_STAGES as readonly string[]).includes(stage);
+}
+
+/**
+ * Where a candidate's reply should land. The company's configured address
+ * if it has one, otherwise the recruiter's own account email — so a reply
+ * always reaches a human, even before anyone fills this in.
+ *
+ * Read from the invite's OWNING recruiter, not the teammate clicking the
+ * button: the email speaks for the company, and a member acting on the
+ * owner's invite shouldn't redirect candidate replies to themselves.
+ */
+async function resolveCompanyReplyTo(ownerRecruiterId: string): Promise<string> {
+  const owner = await prisma.user.findUnique({
+    where: { id: ownerRecruiterId },
+    select: { email: true, profile: { select: { companyReplyToEmail: true } } },
+  });
+  return owner?.profile?.companyReplyToEmail?.trim() || owner?.email || NOTIFY_SUPPORT;
+}
 
 /**
  * Loads an invite and confirms it belongs to the calling recruiter.
@@ -224,7 +255,36 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       data: { stage: body.stage, stageUpdatedAt: new Date(), stageUpdatedBy: recruiterId },
       select: { stage: true, stageUpdatedAt: true },
     });
-    return NextResponse.json(updated);
+
+    // Strictly opt-in. The stage change itself is internal bookkeeping; the
+    // candidate only hears about it if the recruiter asks for that, because
+    // an unexpected automated rejection from a platform they were never told
+    // about lands badly and plenty of companies would rather word it
+    // themselves.
+    let notified = false;
+    if (body.notifyCandidate === true && isNotifiableStage(body.stage)) {
+      const message = typeof body.candidateMessage === "string" ? body.candidateMessage.slice(0, 2000) : null;
+      const replyTo = await resolveCompanyReplyTo(invite.recruiterId);
+      // Awaited, not fire-and-forget: the recruiter explicitly asked for
+      // this to be sent, so "did it send?" is part of the answer. A failure
+      // never rolls back the stage change — the move is still correct, it
+      // just didn't reach the candidate, and the UI says so.
+      const sent = await sendCandidateStageUpdateEmail(
+        invite.candidateEmail,
+        invite.candidateName,
+        invite.companyName,
+        invite.roleTitle,
+        body.stage,
+        replyTo,
+        message
+      ).catch((err) => {
+        logError("api/recruiter/interview-invites stage email", err);
+        return { success: false };
+      });
+      notified = sent.success;
+    }
+
+    return NextResponse.json({ ...updated, notified });
   }
 
   if (action === "revoke") {

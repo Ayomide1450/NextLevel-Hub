@@ -7,6 +7,18 @@
 /** Sender address for automated/transactional mail (verification, password reset, welcome, alerts). Never expects a reply. */
 export const FROM_NOREPLY = process.env.EMAIL_FROM_NOREPLY || "NextLevel Hub <noreply@nextlevelhub.xyz>";
 
+/**
+ * The bare address out of FROM_NOREPLY (`"Name <a@b>"` → `a@b`), for the one
+ * case that needs to keep our verified sending address but swap the display
+ * name — a recruiter-triggered email that should read as the hiring company
+ * ("Verisca Hiring <noreply@…>"). Returns the value unchanged if it's already
+ * a bare address, so an env var set either way works.
+ */
+export function noreplyAddress(): string {
+  const match = FROM_NOREPLY.match(/<([^>]+)>/);
+  return (match ? match[1] : FROM_NOREPLY).trim();
+}
+
 /** Sender address for anything expecting a real human reply (contact-form replies, support responses). */
 export const FROM_SUPPORT = process.env.EMAIL_FROM_SUPPORT || "NextLevel Hub Support <support@nextlevelhub.xyz>";
 

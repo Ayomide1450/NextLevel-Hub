@@ -14,6 +14,8 @@ const {
   mockDeleteInterviewSession,
   mockArchiveInterviewSession,
   mockRestoreInterviewSession,
+  mockUserFindUnique,
+  mockSendStageEmail,
 } = vi.hoisted(() => ({
   mockFindUnique: vi.fn(),
   mockSessionFindUnique: vi.fn(),
@@ -28,12 +30,15 @@ const {
   mockDeleteInterviewSession: vi.fn(),
   mockArchiveInterviewSession: vi.fn(),
   mockRestoreInterviewSession: vi.fn(),
+  mockUserFindUnique: vi.fn(),
+  mockSendStageEmail: vi.fn(),
 }));
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     interviewInvite: { findUnique: mockFindUnique, update: mockUpdate },
     interviewSession: { findUnique: mockSessionFindUnique },
+    user: { findUnique: mockUserFindUnique },
   },
 }));
 vi.mock("@/lib/interview-deletion", () => ({
@@ -45,7 +50,10 @@ vi.mock("@/lib/auth-helpers", () => ({ getVerifiedUserId: mockGetVerifiedUserId 
 vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: mockCheckRateLimit }));
 vi.mock("@/lib/supabase", () => ({ getInterviewAnswerVideoSignedUrl: vi.fn() }));
 vi.mock("@/lib/interview-integrity", () => ({ summarizeIntegrity: vi.fn() }));
-vi.mock("@/lib/email", () => ({ sendCompanyInterviewInviteEmail: mockSendEmail }));
+vi.mock("@/lib/email", () => ({
+  sendCompanyInterviewInviteEmail: mockSendEmail,
+  sendCandidateStageUpdateEmail: mockSendStageEmail,
+}));
 vi.mock("@/lib/error-log", () => ({ logError: vi.fn() }));
 vi.mock("@/lib/recruiter-team", () => ({ getTeamContext: mockGetTeamContext }));
 vi.mock("@/lib/interview-invite", () => ({
@@ -106,6 +114,11 @@ describe("POST /api/recruiter/interview-invites/[id] team access", () => {
     mockDeleteInterviewSession.mockResolvedValue(true);
     mockArchiveInterviewSession.mockResolvedValue(true);
     mockRestoreInterviewSession.mockResolvedValue(true);
+    mockSendStageEmail.mockResolvedValue({ success: true });
+    mockUserFindUnique.mockResolvedValue({
+      email: "recruiter@verisca.org",
+      profile: { companyReplyToEmail: "hello@verisca.org" },
+    });
   });
 
   it("blocks a view-only teammate from resending, revoking, or deleting", async () => {
@@ -357,5 +370,114 @@ describe("POST /api/recruiter/interview-invites/[id] team access", () => {
     expect(mockUpdate).not.toHaveBeenCalled();
     expect(mockRestoreInterviewSession).not.toHaveBeenCalled();
     expect(mockDeleteInterviewSession).not.toHaveBeenCalled();
+  });
+  // The candidate email is strictly opt-in: the stage change is internal
+  // bookkeeping, and an unexpected automated rejection lands badly.
+  describe("candidate notification", () => {
+    beforeEach(() => {
+      mockGetTeamContext.mockResolvedValue(fullAccessTeam);
+      mockFindUnique.mockResolvedValue({ ...invite(), sessionId: "sess-1", status: "COMPLETED" });
+      mockUpdate.mockResolvedValue({ stage: "REJECTED", stageUpdatedAt: new Date() });
+    });
+
+    it("sends nothing unless the recruiter asked for it", async () => {
+      const res = await POST(actionRequest("set-stage", { stage: "REJECTED" }), makeContext("invite-1"));
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ notified: false });
+      expect(mockSendStageEmail).not.toHaveBeenCalled();
+    });
+
+    it("emails the candidate under the company name with the company reply address", async () => {
+      const res = await POST(
+        actionRequest("set-stage", { stage: "REJECTED", notifyCandidate: true, candidateMessage: "All the best." }),
+        makeContext("invite-1")
+      );
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ notified: true });
+      expect(mockSendStageEmail).toHaveBeenCalledWith(
+        "ada@example.com",
+        "Ada",
+        "Acme",
+        "Engineer",
+        "REJECTED",
+        "hello@verisca.org",
+        "All the best."
+      );
+    });
+
+    // Reply-To comes from the invite's OWNER, not the teammate clicking —
+    // the email speaks for the company, so a member mustn't redirect
+    // candidate replies to themselves.
+    it("resolves the reply address from the invite's owning recruiter", async () => {
+      await POST(
+        actionRequest("set-stage", { stage: "REJECTED", notifyCandidate: true }),
+        makeContext("invite-1")
+      );
+
+      expect(mockUserFindUnique).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: "owner-1" } })
+      );
+    });
+
+    it("falls back to the owner's account email when no company inbox is set", async () => {
+      mockUserFindUnique.mockResolvedValue({ email: "recruiter@verisca.org", profile: { companyReplyToEmail: null } });
+
+      await POST(actionRequest("set-stage", { stage: "REJECTED", notifyCandidate: true }), makeContext("invite-1"));
+
+      expect(mockSendStageEmail.mock.calls[0][5]).toBe("recruiter@verisca.org");
+    });
+
+    // Internal stages stay silent even if the client asks — a ping per
+    // bookkeeping move trains candidates to ignore the ones that matter.
+    it("stays silent on a stage the candidate isn't told about", async () => {
+      mockUpdate.mockResolvedValue({ stage: "SHORTLISTED", stageUpdatedAt: new Date() });
+
+      const res = await POST(
+        actionRequest("set-stage", { stage: "SHORTLISTED", notifyCandidate: true }),
+        makeContext("invite-1")
+      );
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ notified: false });
+      expect(mockSendStageEmail).not.toHaveBeenCalled();
+    });
+
+    // The move is still correct if the email bounced; the UI reports it so
+    // nobody believes a candidate was told something they never received.
+    it("still applies the stage change when the email fails, and reports it", async () => {
+      mockSendStageEmail.mockResolvedValue({ success: false });
+
+      const res = await POST(
+        actionRequest("set-stage", { stage: "REJECTED", notifyCandidate: true }),
+        makeContext("invite-1")
+      );
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ stage: "REJECTED", notified: false });
+      expect(mockUpdate).toHaveBeenCalled();
+    });
+
+    it("survives the email throwing rather than failing the whole move", async () => {
+      mockSendStageEmail.mockRejectedValue(new Error("provider exploded"));
+
+      const res = await POST(
+        actionRequest("set-stage", { stage: "REJECTED", notifyCandidate: true }),
+        makeContext("invite-1")
+      );
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ notified: false });
+    });
+
+    it("caps an over-long recruiter note instead of rejecting the move", async () => {
+      await POST(
+        actionRequest("set-stage", { stage: "REJECTED", notifyCandidate: true, candidateMessage: "x".repeat(5000) }),
+        makeContext("invite-1")
+      );
+
+      expect(String(mockSendStageEmail.mock.calls[0][6]).length).toBe(2000);
+    });
   });
 });

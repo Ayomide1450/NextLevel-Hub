@@ -76,6 +76,11 @@ const STATUS_STYLES: Record<string, string> = {
   REVOKED: "bg-coral/10 text-coral",
 };
 
+// The stages the candidate can be emailed about — must stay in sync with
+// NOTIFIABLE_STAGES in the route, which is what actually enforces it.
+// Everything else is internal bookkeeping and saves silently.
+const NOTIFIABLE_STAGES: string[] = ["REJECTED", "FINAL_INTERVIEW", "OFFER", "ACCEPTED"];
+
 // Only the stages that carry a signal get their own colour: a decision made
 // (hired/rejected) and the late stages worth spotting at a glance. Everything
 // else stays neutral so the list doesn't read like a traffic light.
@@ -139,6 +144,17 @@ export default function InterviewInvitesClient() {
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || "That didn't work — please try again.");
+        // The stage change succeeded even if the email didn't, so this is a
+        // notice on a successful action rather than an error — but it has to
+        // be said, or the recruiter believes a candidate was told something
+        // they never received.
+        if (body.notifyCandidate === true) {
+          setActionError(
+            data.notified
+              ? ""
+              : "Stage updated, but the email to the candidate didn't send. Let them know another way."
+          );
+        }
         load();
       } catch (err) {
         setActionError(err instanceof Error ? err.message : "Something went wrong.");
@@ -308,7 +324,16 @@ function InviteRow({
   onAction: (inviteId: string, body: Record<string, unknown>) => void;
 }) {
   const [confirming, setConfirming] = useState<"delete" | "purge" | null>(null);
+  const [pendingStage, setPendingStage] = useState<string | null>(null);
+  const [notifyCandidate, setNotifyCandidate] = useState(false);
+  const [candidateMessage, setCandidateMessage] = useState("");
   const isComplete = invite.status === "COMPLETED";
+
+  function closeCompose() {
+    setPendingStage(null);
+    setNotifyCandidate(false);
+    setCandidateMessage("");
+  }
 
   return (
     <div className="px-5 py-4 first:rounded-t-2xl last:rounded-b-2xl hover:bg-muted/40 transition-colors">
@@ -360,7 +385,17 @@ function InviteRow({
             id={`stage-${invite.id}`}
             value={invite.stage}
             disabled={busy}
-            onChange={(e) => onAction(invite.id, { action: "set-stage", stage: e.target.value })}
+            onChange={(e) => {
+              const next = e.target.value;
+              // A stage the candidate can be told about opens the compose
+              // step instead of saving straight away, so the decision to
+              // email is made deliberately and with the wording in view.
+              if (NOTIFIABLE_STAGES.includes(next)) {
+                setPendingStage(next);
+                return;
+              }
+              onAction(invite.id, { action: "set-stage", stage: next });
+            }}
             className="text-xs border border-line-2 rounded-lg px-2 py-1.5 bg-white text-ink disabled:opacity-50"
           >
             {INTERVIEW_STAGES.map((stage) => (
@@ -397,6 +432,68 @@ function InviteRow({
             </button>
           )}
           {busy && <Loader2 size={13} className="animate-spin text-ink/40" />}
+        </div>
+      )}
+
+      {/* Compose step for the stages a candidate can be told about. The
+          stage is saved either way — the only question here is whether the
+          candidate hears about it, and in whose words. */}
+      {view === "active" && isComplete && canAct && pendingStage && (
+        <div className="bg-muted rounded-xl px-4 py-3.5 mt-3">
+          <p className="text-sm text-ink/80 mb-2.5">
+            Move <strong className="text-ink">{invite.candidateName}</strong> to{" "}
+            <strong className="text-ink">{interviewStageLabel(pendingStage)}</strong>.
+          </p>
+
+          <label className="flex items-start gap-2 text-sm text-ink/75 mb-2.5 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={notifyCandidate}
+              onChange={(e) => setNotifyCandidate(e.target.checked)}
+              className="mt-0.5"
+            />
+            <span>
+              Email {invite.candidateName.split(" ")[0] || "the candidate"} about this
+              <span className="block text-xs text-ink/45 mt-0.5">
+                Sent under your company&apos;s name, with replies going to your company inbox. Never mentions
+                their score.
+              </span>
+            </span>
+          </label>
+
+          {notifyCandidate && (
+            <textarea
+              value={candidateMessage}
+              onChange={(e) => setCandidateMessage(e.target.value)}
+              maxLength={2000}
+              rows={3}
+              placeholder="Optional note in your own words — shown to the candidate above your company name."
+              className="w-full rounded-lg border border-line-2 bg-white px-3 py-2 text-sm text-ink mb-2.5"
+            />
+          )}
+
+          <div className="flex items-center gap-3 flex-wrap">
+            <button
+              onClick={() => {
+                const stage = pendingStage;
+                closeCompose();
+                onAction(invite.id, {
+                  action: "set-stage",
+                  stage,
+                  notifyCandidate,
+                  candidateMessage: candidateMessage.trim() || undefined,
+                });
+              }}
+              disabled={busy}
+              className="bg-gold text-ink font-semibold text-sm px-4 py-2 rounded-lg disabled:opacity-50"
+            >
+              {notifyCandidate ? "Move and send email" : "Move without emailing"}
+            </button>
+            <button onClick={closeCompose} className="text-sm font-semibold text-ink/50 hover:text-ink">
+              Cancel
+            </button>
+            {busy && <Loader2 size={13} className="animate-spin text-ink/40" />}
+          </div>
         </div>
       )}
 
