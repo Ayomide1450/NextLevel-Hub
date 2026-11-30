@@ -16,7 +16,9 @@ type SubScores = {
 
 type Report = {
   overallScore: number;
-  subScores: SubScores;
+  // Only the dimensions the model actually scored — a missing one is absent
+  // rather than 0. See InterviewReport.subScores in voice-interview-ai.ts.
+  subScores: Partial<SubScores>;
   strengths: string[];
   weaknesses: string[];
   exampleBetterAnswers: { question: string; suggestion: string }[];
@@ -116,18 +118,20 @@ export default function InterviewReportPage() {
       <div className="bg-white border border-line rounded-2xl p-6 mb-5">
         <h3 className="text-base font-semibold text-ink mb-4">Breakdown</h3>
         <div className="space-y-3.5">
-          {(Object.keys(report.subScores) as (keyof SubScores)[]).map((key) => (
-            <div key={key}>
-              <div className="flex items-center justify-between text-xs mb-1">
-                <span className="text-ink/60">{SUB_SCORE_LABELS[key]}</span>
-                <span className={`font-mono font-semibold ${scoreTone(report.subScores[key])}`}>{report.subScores[key]}</span>
+          {(Object.entries(report.subScores) as [keyof SubScores, number | undefined][])
+            .filter((entry): entry is [keyof SubScores, number] => typeof entry[1] === "number")
+            .map(([key, value]) => (
+              <div key={key}>
+                <div className="flex items-center justify-between text-xs mb-1">
+                  <span className="text-ink/60">{SUB_SCORE_LABELS[key]}</span>
+                  <span className={`font-mono font-semibold ${scoreTone(value)}`}>{value}</span>
+                </div>
+                <div className="h-1.5 bg-muted rounded-full overflow-hidden">
+                  <style nonce={nonce}>{`[data-bar-id="${pageId}-${key}"]{width:${value}%}`}</style>
+                  <div data-bar-id={`${pageId}-${key}`} className={`h-full rounded-full ${barTone(value)}`} />
+                </div>
               </div>
-              <div className="h-1.5 bg-muted rounded-full overflow-hidden">
-                <style nonce={nonce}>{`[data-bar-id="${pageId}-${key}"]{width:${report.subScores[key]}%}`}</style>
-                <div data-bar-id={`${pageId}-${key}`} className={`h-full rounded-full ${barTone(report.subScores[key])}`} />
-              </div>
-            </div>
-          ))}
+            ))}
         </div>
       </div>
 

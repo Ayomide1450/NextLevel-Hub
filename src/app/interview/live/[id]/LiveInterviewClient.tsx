@@ -43,6 +43,7 @@ export default function LiveInterviewClient({ sessionId }: { sessionId: string }
   // recorded attempt, not during it — and it supplies the user gesture
   // browsers want before granting camera access.
   const [setupConfirmed, setSetupConfirmed] = useState(false);
+  const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
 
   useEffect(() => {
     fetch(`/api/interviews/${sessionId}`)
@@ -125,7 +126,10 @@ export default function LiveInterviewClient({ sessionId }: { sessionId: string }
                   <InterviewDeviceCheck
                     roleTitle={session.invite?.roleTitle}
                     companyName={session.invite?.companyName}
-                    onReady={() => setSetupConfirmed(true)}
+                    onReady={(stream) => {
+                      setCameraStream(stream);
+                      setSetupConfirmed(true);
+                    }}
                   />
                 );
               }
@@ -145,6 +149,7 @@ export default function LiveInterviewClient({ sessionId }: { sessionId: string }
                   initialTurnIndex={currentTurn.turnIndex}
                   initialQuestion={currentTurn.questionText}
                   recordVideo
+                  initialStream={cameraStream}
                   onCompleted={() => setFinished(true)}
                 />
               );

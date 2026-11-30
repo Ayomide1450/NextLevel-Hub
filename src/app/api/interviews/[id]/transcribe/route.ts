@@ -33,7 +33,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: "This interview has already ended." }, { status: 400 });
   }
 
-  const { allowed } = await checkRateLimit(`interview-turn:${actorRateLimitKey(actor)}`, 30, 10 * 60 * 1000);
+  const { allowed } = await checkRateLimit(`interview-transcribe:${actorRateLimitKey(actor)}`, 60, 10 * 60 * 1000);
   if (!allowed) return NextResponse.json({ error: "Too many requests too quickly — please slow down." }, { status: 429 });
 
   const formData = await request.formData();

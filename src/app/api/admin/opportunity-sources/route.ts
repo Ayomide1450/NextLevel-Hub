@@ -25,9 +25,18 @@ export async function POST(request: Request) {
   const url = typeof body.url === "string" ? body.url.trim() : "";
   const extractionHints = typeof body.extractionHints === "string" ? body.extractionHints.trim() : null;
   const crawlFrequencyHours = Number.isFinite(Number(body.crawlFrequencyHours)) ? Number(body.crawlFrequencyHours) : 24;
+  // HTML and RSS are the two methods the scheduled crawler actually
+  // dispatches on today (src/lib/scheduled-crawl.ts); anything else is
+  // rejected rather than stored-as-HTML, so the row never claims an
+  // acquisition method that won't run.
+  const method = body.method === "RSS" ? "RSS" : body.method === "HTML" ? "HTML" : null;
+  const autoPublish = body.autoPublish === true;
 
   if (!name || !url) {
     return NextResponse.json({ error: "Name and URL are required." }, { status: 400 });
+  }
+  if (!method) {
+    return NextResponse.json({ error: 'method must be "HTML" or "RSS".' }, { status: 400 });
   }
   if (crawlFrequencyHours < 1) {
     return NextResponse.json({ error: "Crawl frequency must be at least 1 hour." }, { status: 400 });
@@ -38,12 +47,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: urlCheck.reason }, { status: 400 });
   }
 
-  // "HTML" is the only method actually implemented in Phase 1 — the field
-  // exists on the model so RSS/sitemap/API/structured-data can be added
-  // later without a migration, but nothing crawls those yet.
   const source = await prisma.opportunitySource.create({
-    data: { name, url, extractionHints: extractionHints || null, crawlFrequencyHours, method: "HTML" },
+    data: { name, url, extractionHints: extractionHints || null, crawlFrequencyHours, method, autoPublish },
   });
-  logAdminAction({ adminId: admin.id, adminName: admin.name, action: "CREATE_OPPORTUNITY_SOURCE", targetType: "OpportunitySource", targetId: source.id, details: source.name });
+  logAdminAction({ adminId: admin.id, adminName: admin.name, action: "CREATE_OPPORTUNITY_SOURCE", targetType: "OpportunitySource", targetId: source.id, details: `${source.name} (method=${method}${autoPublish ? ", autoPublish" : ""})` });
   return NextResponse.json(source, { status: 201 });
 }

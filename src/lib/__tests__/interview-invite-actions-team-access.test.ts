@@ -70,6 +70,10 @@ function invite() {
     sessionId: null,
     status: "PENDING",
     token: "token-1",
+    codeHash: "old-hash",
+    expiresAt: new Date("2026-11-30T00:00:00.000Z"),
+    failedAttempts: 2,
+    emailSentAt: new Date("2026-11-29T00:00:00.000Z"),
     candidateEmail: "ada@example.com",
     candidateName: "Ada",
     companyName: "Acme",
@@ -156,7 +160,7 @@ describe("POST /api/recruiter/interview-invites/[id] team access", () => {
     expect(mockUpdate).toHaveBeenCalledTimes(1);
   });
 
-  it("does not rotate the code when the email provider reports failure", async () => {
+  it("restores the old code when the email provider reports failure", async () => {
     mockGetTeamContext.mockResolvedValue({
       visibleRecruiterIds: ["owner-1", "member-2"],
       ownerRecruiterId: "owner-1",
@@ -168,7 +172,13 @@ describe("POST /api/recruiter/interview-invites/[id] team access", () => {
     const res = await POST(actionRequest("resend"), makeContext("invite-1"));
 
     expect(res.status).toBe(502);
-    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockUpdate).toHaveBeenCalledTimes(2);
+    expect(mockUpdate.mock.calls[1][0].data).toEqual({
+      codeHash: "old-hash",
+      expiresAt: new Date("2026-11-30T00:00:00.000Z"),
+      failedAttempts: 2,
+      emailSentAt: new Date("2026-11-29T00:00:00.000Z"),
+    });
   });
 
   it("lets a full-access teammate delete a submitted interview", async () => {

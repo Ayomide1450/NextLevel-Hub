@@ -36,8 +36,9 @@ export default function CrawlUrlForm() {
     <div className="bg-white border border-line rounded-2xl p-5 mb-6">
       <h3 className="text-sm font-semibold text-ink mb-1">Crawl a URL now</h3>
       <p className="text-xs text-ink/50 mb-3">
-        Paste any opportunity listing page — fetched and AI-extracted immediately, same pipeline as the nightly
-        source crawl, landing as an AI_DRAFT for review below. Doesn&apos;t need to be a configured source.
+        Paste any opportunity listing page — fetched and AI-extracted immediately, same pipeline as the
+        scheduled source crawl, landing as an AI_DRAFT for review below (ad-hoc crawls never auto-publish).
+        Doesn&apos;t need to be a configured source.
       </p>
       <div className="flex gap-2">
         <input

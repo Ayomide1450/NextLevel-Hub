@@ -3,9 +3,53 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 48: review of the uncommitted interview work — four real bugs found and fixed
+
+**START HERE NEXT SESSION.** User asked me to "check the interview and see if there's a problem", then to
+fix everything I found. Typecheck and tests were already green, so all four were logic-level. All fixed,
+all still uncommitted on `dev` alongside the rest of the in-flight interview work.
+
+1. **Handed-off camera stream was killed on mount (dev-breaking).** `VoiceInterviewPanel`'s camera effect
+   now receives a live `MediaStream` from `InterviewDeviceCheck` instead of acquiring its own, but its
+   cleanup still stopped tracks unconditionally. React Strict Mode (Next's dev default) runs the effect
+   twice, so the cleanup between runs *ended* the handoff's camera and mic, and the second run re-attached
+   the dead stream with `cameraReady = true`. Black self-view, and recording an ended track yields an empty
+   blob → "Couldn't hear anything in that recording," unrecoverable. Fixed by checking the handoff for a
+   live track and re-acquiring if it's dead (no re-prompt — permission was already granted in the device
+   check). Also added the same liveness check in `startRecording` for a stream that dies mid-interview
+   (revoked permission, unplugged device), plus a self-view rebind on re-acquire.
+2. **Mid-interview resume was blocked by invite expiry.** `interview-actor.ts` was widened to let a
+   `STARTED` invite with an `IN_PROGRESS` session continue past the 48h window, but the verify route still
+   ran `isInviteUsable()` before reaching the resume branch — so re-opening the email link after expiry
+   403'd a candidate out of an interview the live page would have let them finish. The verify route now
+   looks up the existing session and skips both the expiry gate and the `isSpeechToTextConfigured()` gate
+   when resuming an `IN_PROGRESS` session (gated on the *session's* status, so it never issues a cookie for
+   a session the live page will reject).
+3. **The last answer's video was never waited for.** Per-answer uploads went fire-and-forget (right: they
+   must not block the next question), but `completeInterview` dropped its await too — so the final clip was
+   in flight exactly when the candidate is told they're done and closes the tab. Added
+   `settlePendingVideoUpload()`: waits on the last upload only, bounded at
+   `FINAL_VIDEO_UPLOAD_GRACE_MS` (20s), never throws.
+4. **Missing sub-scores scored 0.** The new `generateReport` hardening filled all seven keys, defaulting an
+   absent one to `0` and averaging all seven — so a model formatting slip cost ~29 points and rendered a
+   real-looking zero bar. `InterviewReport.subScores` is now `Partial<InterviewSubScores>`: an omitted
+   dimension is absent, the average covers only what came back (0 overall if nothing did). Updated the
+   three consumers — the two card/report lists iterate present entries, and `InviteReportClient` renders
+   "Not scored — the scorer didn't return this dimension, it isn't a low score," matching the integrity
+   panel's "missing information, not a clean result" rule. 5 new tests in `voice-interview-ai.test.ts`.
+
+**Verified:** `npm run lint` 0 errors (32 pre-existing warnings, none from this work), `npx tsc --noEmit`
+clean, full suite 527/527 across 59 files. `npm run build` fails locally at `/sitemap.xml` on a Prisma
+`DATABASE_URL` datasource validation error — environmental (local env not loaded), unrelated to these
+files, and CI covers it.
+
+**Not done / next:** none of this is committed yet. Nothing was run against a real browser — fix 1 in
+particular is reasoned from the Strict Mode double-invoke and deserves one manual pass through a
+company-referred interview (device check → record → submit) before merging.
+
 ## Round 47: realtime died at "connecting" — three CSP violations, all ours
 
-**START HERE NEXT SESSION.** User hit "connecting to interview" + a CSP violation in the console. An
+**Superseded by Round 48 above.** User hit "connecting to interview" + a CSP violation in the console. An
 audit of every CSP-gated resource load found **three** independent blocks, all in this app's own CSP
 (`buildCspHeader` in `src/proxy.ts`), none related to the Round 46 token bug:
 

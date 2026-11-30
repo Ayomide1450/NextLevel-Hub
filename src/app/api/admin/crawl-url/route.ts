@@ -5,7 +5,9 @@ import { crawlAndExtractUrl } from "@/lib/adhoc-crawl";
 // POST /api/admin/crawl-url — "Crawl a URL now" on /admin/crawler-monitoring.
 // Same MANAGER+ rank as source management/monitoring itself. Fetches one
 // admin-supplied URL immediately and runs it through the same extraction
-// pipeline as the nightly OpportunitySource crawl — see src/lib/adhoc-crawl.ts.
+// pipeline as the scheduled OpportunitySource crawl — see
+// src/lib/adhoc-crawl.ts. Ad-hoc results always land in the AI_DRAFT
+// review queue; they never auto-publish (see the gate in crawl-queue.ts).
 export const maxDuration = 60;
 
 export async function POST(req: Request) {

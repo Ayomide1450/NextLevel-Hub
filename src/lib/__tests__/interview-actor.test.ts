@@ -131,13 +131,26 @@ describe("authorizeInterviewSession — candidate sessions", () => {
     expect(result).toMatchObject({ ok: false, status: 403 });
   });
 
-  it("403s on an expired invite", async () => {
+  it("lets an in-progress interview finish even if its invite has since expired", async () => {
     mockedSession.mockResolvedValue(candidateSession());
     holdingCandidateCookie({ externalCandidateId: "cand-1", inviteId: "inv-1" });
     mockedInvite.mockResolvedValue({
       id: "inv-1",
       sessionId: "sess-1",
       status: "STARTED",
+      expiresAt: new Date(Date.now() - 1),
+    });
+
+    expect((await authorizeInterviewSession("sess-1")).ok).toBe(true);
+  });
+
+  it("still refuses an expired invite that was never started", async () => {
+    mockedSession.mockResolvedValue(candidateSession({ status: "COMPLETED" }));
+    holdingCandidateCookie({ externalCandidateId: "cand-1", inviteId: "inv-1" });
+    mockedInvite.mockResolvedValue({
+      id: "inv-1",
+      sessionId: "sess-1",
+      status: "PENDING",
       expiresAt: new Date(Date.now() - 1),
     });
 

@@ -26,7 +26,9 @@ type SubScores = {
 
 type Report = {
   overallScore: number;
-  subScores: SubScores;
+  // Only the dimensions the model actually scored — a missing one is absent
+  // rather than 0. See InterviewReport.subScores in voice-interview-ai.ts.
+  subScores: Partial<SubScores>;
   strengths: string[];
   weaknesses: string[];
   exampleBetterAnswers: { question: string; suggestion: string }[];
@@ -363,6 +365,23 @@ export default function InviteReportClient({ inviteId }: { inviteId: string }) {
           <div className="space-y-3.5">
             {SUB_SCORE_LABELS.map(({ key, label, note }) => {
               const value = report.subScores[key];
+              // A dimension the scorer didn't return is shown as not scored,
+              // not as a zero bar — the same "missing information, not a
+              // clean result" rule the integrity panel above follows.
+              if (typeof value !== "number") {
+                return (
+                  <div key={key}>
+                    <div className="flex items-baseline justify-between gap-3 mb-1">
+                      <span className="text-sm text-ink/80">{label}</span>
+                      <span className="font-mono text-sm font-semibold text-ink/35">Not scored</span>
+                    </div>
+                    <div className="h-1.5 bg-ink/8 rounded-full overflow-hidden" />
+                    <p className="text-xs text-ink/40 mt-1">
+                      The scorer didn&apos;t return this dimension — it isn&apos;t a low score.
+                    </p>
+                  </div>
+                );
+              }
               return (
                 <div key={key}>
                   <div className="flex items-baseline justify-between gap-3 mb-1">

@@ -4,7 +4,12 @@ export async function readApiJson<T>(response: Response): Promise<T> {
     throw new Error(apiErrorMessage(response.status));
   }
   try {
-    return (await response.json()) as T;
+    const data = (await response.json()) as T & { error?: unknown };
+    const message = typeof data.error === "string" ? data.error.trim() : "";
+    if ((response.status === 401 || response.status === 403) && /^(unauthorized|forbidden)$/i.test(message)) {
+      throw new Error(apiErrorMessage(response.status));
+    }
+    return data;
   } catch {
     throw new Error(apiErrorMessage(response.status));
   }

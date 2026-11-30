@@ -29,6 +29,18 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       );
     }
     data.status = body.status;
+    // Whatever path records APPLIED — this PATCH, the modal's Yes button,
+    // or the user's own dropdown on the applications list — the "Did you
+    // apply?" prompt has answered itself, so disarm it in the same write.
+    if (body.status === "APPLIED") data.externalApplyClickedAt = null;
+  }
+  // Arms/disarms the "Did you apply?" prompt: the modal sends
+  // clearExternalApplyClickedAt: true on Yes/No (not on "Remind me later",
+  // which leaves the timestamp set). Only ever clearable, never settable
+  // from here — setting it is exclusively POST .../external-click's job,
+  // so a stale prompt can't be re-armed by an unrelated PATCH.
+  if (body.clearExternalApplyClickedAt === true) {
+    data.externalApplyClickedAt = null;
   }
 
   const updated = await prisma.application.update({ where: { id }, data });

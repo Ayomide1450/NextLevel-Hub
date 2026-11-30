@@ -243,6 +243,7 @@ export default auth(async (req) => {
     pathname !== "/maintenance" &&
     pathname !== "/support" &&
     !pathname.startsWith("/admin") &&
+    !pathname.startsWith("/interview") &&
     !pathname.startsWith("/_next") &&
     !pathname.startsWith("/api/health") &&
     (await getMaintenanceStateForMiddleware())

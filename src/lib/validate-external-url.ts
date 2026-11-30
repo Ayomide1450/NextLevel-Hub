@@ -5,7 +5,8 @@ import net from "node:net";
  * SSRF guard for any URL this app will either fetch itself (crawler
  * dispatch, source config) or store as a value another admin/user will
  * eventually click (an AI-extracted applyUrl) — used by the opportunity
- * aggregation pipeline (OpportunitySource CRUD, process-crawl-queue). Two
+ * aggregation pipeline (OpportunitySource CRUD, the crawl extraction step
+ * in src/lib/crawl-queue.ts). Two
  * checks: the URL must be well-formed http(s), and — since a hostname can
  * resolve to a private/loopback address even when the string itself looks
  * public (DNS rebinding, or an admin pasting "http://localhost:3000/…" by

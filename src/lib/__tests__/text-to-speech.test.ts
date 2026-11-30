@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { generateSpeech, isTextToSpeechConfigured, splitTextForTts, concatWav } from "@/lib/text-to-speech";
+import {
+  generateSpeech,
+  isTextToSpeechConfigured,
+  splitTextForTts,
+  concatWav,
+  decodeGeminiAudio,
+} from "@/lib/text-to-speech";
 
 /** Builds a minimal, valid canonical PCM WAV buffer wrapping the given sample bytes — enough for parseWav/concatWav to round-trip. */
 function makeWav(sampleBytes: number[]): Buffer {
@@ -29,16 +35,35 @@ function makeWav(sampleBytes: number[]): Buffer {
 }
 
 describe("isTextToSpeechConfigured", () => {
-  const original = process.env.GROQ_API_KEY;
+  const originalGroq = process.env.GROQ_API_KEY;
+  const originalGemini = process.env.GEMINI_API_KEY;
   afterEach(() => {
-    process.env.GROQ_API_KEY = original;
+    if (originalGroq === undefined) delete process.env.GROQ_API_KEY;
+    else process.env.GROQ_API_KEY = originalGroq;
+    if (originalGemini === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = originalGemini;
   });
 
-  it("is true only when GROQ_API_KEY is set", () => {
+  it("is true when either Groq or Gemini is configured", () => {
+    delete process.env.GROQ_API_KEY;
+    delete process.env.GEMINI_API_KEY;
+    expect(isTextToSpeechConfigured()).toBe(false);
     process.env.GROQ_API_KEY = "test-key";
     expect(isTextToSpeechConfigured()).toBe(true);
     delete process.env.GROQ_API_KEY;
-    expect(isTextToSpeechConfigured()).toBe(false);
+    process.env.GEMINI_API_KEY = "test-key";
+    expect(isTextToSpeechConfigured()).toBe(true);
+  });
+});
+
+describe("decodeGeminiAudio", () => {
+  it("wraps raw PCM in a playable WAV and passes through a WAV response", () => {
+    const pcm = Buffer.from([1, 2, 3, 4]);
+    const wrapped = decodeGeminiAudio(pcm.toString("base64"));
+    expect(wrapped.toString("ascii", 0, 4)).toBe("RIFF");
+    expect(wrapped.toString("ascii", 36, 40)).toBe("data");
+    expect(Array.from(wrapped.subarray(44))).toEqual([1, 2, 3, 4]);
+    expect(Buffer.compare(decodeGeminiAudio(wrapped.toString("base64")), wrapped)).toBe(0);
   });
 });
 
@@ -95,9 +120,11 @@ describe("concatWav", () => {
 describe("generateSpeech", () => {
   beforeEach(() => {
     process.env.GROQ_API_KEY = "test-key";
+    delete process.env.GEMINI_API_KEY;
   });
   afterEach(() => {
     vi.unstubAllGlobals();
+    delete process.env.GEMINI_API_KEY;
   });
 
   it("returns the raw audio bytes for a short question (single chunk), falling back to the default voice for an unknown id", async () => {
@@ -160,5 +187,32 @@ describe("generateSpeech", () => {
     );
 
     await expect(generateSpeech("Tell me about yourself.", "diana")).rejects.toThrow(/400/);
+  });
+
+  it("falls back to Gemini when Groq is rate limited", async () => {
+    process.env.GEMINI_API_KEY = "gemini-test-key";
+    const fakeWav = makeWav([9, 8, 7]);
+    const fetchMock = vi.fn(async (url: string, _init: RequestInit) => {
+      if (String(url).includes("api.groq.com")) {
+        return {
+          ok: false,
+          status: 429,
+          text: async () => JSON.stringify({ error: { message: "Rate limit reached" } }),
+        } as unknown as Response;
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          steps: [{ content: [{ type: "audio", data: fakeWav.toString("base64") }] }],
+        }),
+      } as unknown as Response;
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await generateSpeech("Tell me about yourself.", "diana");
+    expect(Buffer.compare(result, fakeWav)).toBe(0);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const geminiInit = fetchMock.mock.calls[1][1] as RequestInit;
+    expect(JSON.parse(geminiInit.body as string).generation_config.speech_config).toEqual([{ voice: "Kore" }]);
   });
 });

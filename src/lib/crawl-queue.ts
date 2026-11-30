@@ -5,6 +5,9 @@ import { validateExternalUrl } from "@/lib/validate-external-url";
 import { hashContent } from "@/lib/content-hash";
 import { findMatchingOpportunity } from "@/lib/opportunity-dedup";
 import { diffOpportunityFields } from "@/lib/opportunity-change-diff";
+import { updateOpportunityEmbedding } from "@/lib/vector-search";
+import { notifyInstantSubscribers } from "@/lib/notification-engine";
+import { invalidateCache, CACHE_KEYS } from "@/lib/cache";
 import {
   OPPORTUNITY_CATEGORIES,
   isDraftComplete,
@@ -19,13 +22,14 @@ const CATEGORIES = OPPORTUNITY_CATEGORIES;
 
 // Extraction prompt for turning a crawled/fetched page's raw markdown into
 // reviewable AI_DRAFT opportunities (or applying a detected change to an
-// existing one) — used by the ad-hoc single-URL crawl (src/lib/adhoc-crawl.ts).
-// The old nightly Crawl4AI/GitHub-Actions pipeline (scripts/crawl.py) that
-// used to feed a processing queue here was removed — GitHub Actions minutes
+// existing one) — shared by the ad-hoc single-URL crawl
+// (src/lib/adhoc-crawl.ts) and the scheduled source crawl
+// (src/lib/scheduled-crawl.ts). The original Crawl4AI/GitHub-Actions
+// pipeline (scripts/crawl.py) was removed because GitHub Actions minutes
 // were exhausted often enough that the scheduled job silently stopped
-// running for over a week without anyone noticing (see handoff.md), and
-// "Crawl a URL now" covers the actual use case without needing a queue,
-// a cron, or Python at all. Extraction requirements — never invent a fact
+// running for over a week without anyone noticing (see handoff.md); the
+// replacement lives inside the app's own cron and needs no Python at all.
+// Extraction requirements — never invent a fact
 // not present in the source —
 // are enforced by this prompt AND by the required-field filter, a
 // deadline/URL parser that only ever accepts well-formed values, and a
@@ -82,6 +86,12 @@ export type CrawlQueueBatchResult = {
   itemsExpired: number;
   itemsFailed: number;
   itemsNeedsReview: number;
+  // Subset of itemsNew/itemsUpdated that cleared the auto-publish gate
+  // (trusted source + freshness CURRENT + deadline not past + applyUrl
+  // validated + dedup clean) and went straight to PUBLISHED instead of
+  // landing in the AI_DRAFT review queue. Ad-hoc manual crawls always
+  // contribute 0 here — they never pass autoPublish.
+  itemsAutoPublished: number;
 };
 
 type QueueItem = {
@@ -91,12 +101,42 @@ type QueueItem = {
   markdown: string;
   contentHash: string | null;
   source?: { extractionHints: string | null } | null;
+  // The source's trust flag (OpportunitySource.autoPublish) — true only for
+  // the scheduled crawl of an opted-in source. Undefined/false (the ad-hoc
+  // path) means "always land in the review queue".
+  autoPublish?: boolean;
 };
+
+/**
+ * Everything that must happen alongside an auto-publish, mirroring what
+ * POST /api/admin/opportunities does on manual create and what the review
+ * route does on manual publish: search embedding + INSTANT subscriber
+ * notification. Fire-and-forget by design — a slow embedding or a failed
+ * email must never fail the crawl that produced the listing.
+ *
+ * The notify call here is also a bug fix for the manual path: the review
+ * route (publish from AI_DRAFT) historically never notified anyone, so
+ * INSTANT subscribers silently missed every imported opportunity. That
+ * route now calls notifyInstantSubscribers too.
+ */
+function publishSideEffects(
+  opportunityId: string,
+  opportunity: { title: string; organization: string; category: string; deadline: Date | null }
+): void {
+  updateOpportunityEmbedding(opportunityId).catch(() => {});
+  notifyInstantSubscribers({ id: opportunityId, ...opportunity }).catch((err) =>
+    console.error("Instant subscriber notification failed:", err)
+  );
+  // Featured/trending read from the DB on a timer — without this a fresh
+  // auto-published listing wouldn't show on the homepage until TTL expiry.
+  invalidateCache(CACHE_KEYS.FEATURED_OPPORTUNITIES, CACHE_KEYS.TRENDING_OPPORTUNITIES).catch(() => {});
+}
 
 /**
  * Extracts + imports a single already-stored RawCrawlResult row — the shared
  * extraction/dedup/change-detection logic behind the ad-hoc single-URL crawl
- * (src/lib/adhoc-crawl.ts). Mutates `stats` in place.
+ * (src/lib/adhoc-crawl.ts) and the scheduled source crawl
+ * (src/lib/scheduled-crawl.ts). Mutates `stats` in place.
  */
 export async function processOneRawCrawlResult(item: QueueItem, stats: CrawlQueueBatchResult): Promise<void> {
   // Models don't reliably know today's real-world date on their own (their
@@ -152,6 +192,18 @@ export async function processOneRawCrawlResult(item: QueueItem, stats: CrawlQueu
 
         const match = await findMatchingOpportunity({ title: d.title, organization: d.organization, sourceUrl: item.sourceUrl, applyUrl });
 
+        // The auto-publish gate: trusted source AND every safety check the
+        // manual review path would apply. Anything at all that doesn't
+        // clear every condition falls back to AI_DRAFT as before — the
+        // gate only ever accelerates, never skips review for a
+        // questionable listing. Dedup-clean is implicit here: this branch
+        // only runs when findMatchingOpportunity found no existing row.
+        const canAutoPublish =
+          item.autoPublish === true &&
+          freshness === "CURRENT" &&
+          applyUrl !== null && // EXTERNAL publish guard — no verified apply link, no publish
+          (deadline === null || deadline.getTime() >= Date.now());
+
         if (!match) {
           const created = await prisma.opportunity.create({
             data: {
@@ -170,7 +222,7 @@ export async function processOneRawCrawlResult(item: QueueItem, stats: CrawlQueu
               applicationMethod: "EXTERNAL",
               applyUrl,
               tags,
-              status: "AI_DRAFT",
+              status: canAutoPublish ? "PUBLISHED" : "AI_DRAFT",
               sourceUrl: item.sourceUrl,
               sourceName: item.sourceName,
               importedAt: new Date(),
@@ -183,6 +235,10 @@ export async function processOneRawCrawlResult(item: QueueItem, stats: CrawlQueu
           matchedOpportunityId = created.id;
           outcome = "NEW";
           stats.itemsNew++;
+          if (canAutoPublish) {
+            stats.itemsAutoPublished++;
+            publishSideEffects(created.id, { title: created.title, organization: created.organization, category: created.category, deadline: created.deadline });
+          }
           continue;
         }
 
@@ -244,7 +300,7 @@ export async function processOneRawCrawlResult(item: QueueItem, stats: CrawlQueu
           ]);
         } else {
           // Not live yet (still AI_DRAFT/PENDING/REJECTED) — safe to update in place, nothing public to protect.
-          await prisma.opportunity.update({
+          const updated = await prisma.opportunity.update({
             where: { id: match.opportunityId },
             data: {
               title: d.title,
@@ -266,6 +322,20 @@ export async function processOneRawCrawlResult(item: QueueItem, stats: CrawlQueu
               freshnessFlag,
             },
           });
+          // Promote a still-awaiting-review draft when the source is
+          // trusted and the gate passes — otherwise a trusted source's
+          // first listing would publish, but every later addition would
+          // pile up in AI_DRAFT forever with no one around to clear them.
+          // REJECTED is deliberately excluded: an admin already said no,
+          // and no automated re-crawl may override that.
+          if (canAutoPublish && (existing.status === "AI_DRAFT" || existing.status === "PENDING")) {
+            const published = await prisma.opportunity.update({
+              where: { id: match.opportunityId },
+              data: { status: "PUBLISHED" },
+            });
+            stats.itemsAutoPublished++;
+            publishSideEffects(published.id, { title: published.title, organization: published.organization, category: published.category, deadline: published.deadline });
+          }
         }
         outcome = "UPDATED";
         stats.itemsUpdated++;
