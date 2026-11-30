@@ -61,6 +61,20 @@ Design:
    (`updateMany` with `status: "OPEN"` in the where, then check `count`),
    not a blind `update`.
 
+**The venue is Zoom** (confirmed 30 Nov 2026). The company pastes its own Zoom
+link; we do not integrate with Zoom's API, create meetings on their behalf, or
+hold a Zoom credential. `FinalInterview.format = "VIDEO"` plus the existing
+`locationNote` column already carry it — the link goes in `locationNote` and is
+repeated in both the slot-offer email and the confirmation.
+
+This is the same call CLAUDE.md records for admin team chat: realtime media is
+a third-party embed, never in-house. The difference here is that a final
+interview is a human-to-human call between the company and the candidate, so
+there is nothing for this app to host at all — it only has to carry a URL and a
+time. Validate the pasted link through `validate-external-url.ts` like every
+other admin-supplied URL, and do NOT require a zoom.us host: a company that
+runs the call on Teams or Meet instead should not be blocked by a field label.
+
 **Timezone is the trap.** Store UTC only. Render in the candidate's detected
 zone AND spell out the offset in the email (an email client won't run JS), e.g.
 "Tue 9 Dec, 3:00 PM (WAT, UTC+1)". Never send a bare local time.
