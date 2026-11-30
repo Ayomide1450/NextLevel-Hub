@@ -139,7 +139,7 @@ export default function InviteReportClient({ inviteId }: { inviteId: string }) {
         action === "resend"
           ? "Invite resent with a fresh code — the code from the previous email no longer works."
           : action === "delete"
-            ? "Interview deleted. Its report, transcript, and recordings were removed."
+            ? "Interview deleted — you'll find it under Deleted on the interviews list, where you can restore it."
             : "Invite revoked. The candidate can no longer start or continue this interview."
       );
       setConfirmingRevoke(false);
@@ -221,7 +221,8 @@ export default function InviteReportClient({ inviteId }: { inviteId: string }) {
           {confirmingDelete ? (
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <p className="text-sm text-ink/70">
-                Delete this submitted interview? Its report, transcript, and recordings will be permanently removed.
+                Delete this submitted interview? It moves to the Deleted list and keeps its report, transcript and
+                recordings, so you can restore it.
               </p>
               <div className="flex items-center gap-3 text-sm">
                 <button

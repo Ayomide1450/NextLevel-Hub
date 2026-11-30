@@ -12,6 +12,8 @@ const {
   mockHashInviteCode,
   mockInviteExpiryFromNow,
   mockDeleteInterviewSession,
+  mockArchiveInterviewSession,
+  mockRestoreInterviewSession,
 } = vi.hoisted(() => ({
   mockFindUnique: vi.fn(),
   mockSessionFindUnique: vi.fn(),
@@ -24,6 +26,8 @@ const {
   mockHashInviteCode: vi.fn(),
   mockInviteExpiryFromNow: vi.fn(),
   mockDeleteInterviewSession: vi.fn(),
+  mockArchiveInterviewSession: vi.fn(),
+  mockRestoreInterviewSession: vi.fn(),
 }));
 
 vi.mock("@/lib/prisma", () => ({
@@ -32,7 +36,11 @@ vi.mock("@/lib/prisma", () => ({
     interviewSession: { findUnique: mockSessionFindUnique },
   },
 }));
-vi.mock("@/lib/interview-deletion", () => ({ deleteInterviewSession: mockDeleteInterviewSession }));
+vi.mock("@/lib/interview-deletion", () => ({
+  deleteInterviewSession: mockDeleteInterviewSession,
+  archiveInterviewSession: mockArchiveInterviewSession,
+  restoreInterviewSession: mockRestoreInterviewSession,
+}));
 vi.mock("@/lib/auth-helpers", () => ({ getVerifiedUserId: mockGetVerifiedUserId }));
 vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: mockCheckRateLimit }));
 vi.mock("@/lib/supabase", () => ({ getInterviewAnswerVideoSignedUrl: vi.fn() }));
@@ -55,11 +63,14 @@ function makeContext(id: string) {
   return { params: Promise.resolve({ id }) };
 }
 
-function actionRequest(action: "resend" | "revoke" | "delete") {
+function actionRequest(
+  action: "resend" | "revoke" | "delete" | "restore" | "delete-permanently" | "set-stage",
+  extra: Record<string, unknown> = {}
+) {
   return new Request("https://example.com/api/recruiter/interview-invites/invite-1", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action }),
+    body: JSON.stringify({ action, ...extra }),
   });
 }
 
@@ -93,6 +104,8 @@ describe("POST /api/recruiter/interview-invites/[id] team access", () => {
     mockInviteExpiryFromNow.mockReturnValue(new Date("2026-12-01T00:00:00.000Z"));
     mockSessionFindUnique.mockResolvedValue({ status: "COMPLETED" });
     mockDeleteInterviewSession.mockResolvedValue(true);
+    mockArchiveInterviewSession.mockResolvedValue(true);
+    mockRestoreInterviewSession.mockResolvedValue(true);
   });
 
   it("blocks a view-only teammate from resending, revoking, or deleting", async () => {
@@ -195,7 +208,10 @@ describe("POST /api/recruiter/interview-invites/[id] team access", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ deleted: true });
     expect(mockSessionFindUnique).toHaveBeenCalledWith({ where: { id: "sess-1" }, select: { status: true } });
-    expect(mockDeleteInterviewSession).toHaveBeenCalledWith("sess-1");
+    // Archived, NOT purged — "Delete" has to be undoable from the Deleted
+    // view, so the destructive path is a separate, explicit action.
+    expect(mockArchiveInterviewSession).toHaveBeenCalledWith("sess-1", "member-2");
+    expect(mockDeleteInterviewSession).not.toHaveBeenCalled();
   });
 
   it("refuses to delete an interview that was not submitted", async () => {
@@ -212,6 +228,134 @@ describe("POST /api/recruiter/interview-invites/[id] team access", () => {
 
     expect(res.status).toBe(400);
     expect((await res.json()).error).toContain("Only a submitted interview can be deleted");
+    expect(mockDeleteInterviewSession).not.toHaveBeenCalled();
+  });
+  const fullAccessTeam = {
+    visibleRecruiterIds: ["owner-1", "member-2"],
+    ownerRecruiterId: "owner-1",
+    canInviteCandidates: true,
+    canManageTeam: false,
+  };
+
+  it("moves a candidate to a later stage, recording who did it", async () => {
+    mockGetTeamContext.mockResolvedValue(fullAccessTeam);
+    mockFindUnique.mockResolvedValue({ ...invite(), sessionId: "sess-1", status: "COMPLETED" });
+    mockUpdate.mockResolvedValue({ stage: "OFFER", stageUpdatedAt: new Date("2026-11-30T12:00:00.000Z") });
+
+    const res = await POST(actionRequest("set-stage", { stage: "OFFER" }), makeContext("invite-1"));
+
+    expect(res.status).toBe(200);
+    const data = mockUpdate.mock.calls[0][0].data;
+    expect(data.stage).toBe("OFFER");
+    expect(data.stageUpdatedBy).toBe("member-2");
+    expect(data.stageUpdatedAt).toBeInstanceOf(Date);
+  });
+
+  it("rejects a candidate through the same stage action", async () => {
+    mockGetTeamContext.mockResolvedValue(fullAccessTeam);
+    mockFindUnique.mockResolvedValue({ ...invite(), sessionId: "sess-1", status: "COMPLETED" });
+    mockUpdate.mockResolvedValue({ stage: "REJECTED", stageUpdatedAt: new Date() });
+
+    const res = await POST(actionRequest("set-stage", { stage: "REJECTED" }), makeContext("invite-1"));
+
+    expect(res.status).toBe(200);
+    expect(mockUpdate.mock.calls[0][0].data.stage).toBe("REJECTED");
+  });
+
+  // The route validates against interview-stage.ts's vocabulary, not the
+  // ApplicationStatus enum — an application-only stage must not slip through.
+  it("refuses a stage outside the interview vocabulary", async () => {
+    mockGetTeamContext.mockResolvedValue(fullAccessTeam);
+    mockFindUnique.mockResolvedValue({ ...invite(), sessionId: "sess-1", status: "COMPLETED" });
+
+    for (const stage of ["UNDER_REVIEW", "INTERESTED", "NOT_A_STAGE", "", 7, null]) {
+      const res = await POST(actionRequest("set-stage", { stage }), makeContext("invite-1"));
+      expect(res.status).toBe(400);
+    }
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it("refuses a stage change on a deleted interview", async () => {
+    mockGetTeamContext.mockResolvedValue(fullAccessTeam);
+    mockFindUnique.mockResolvedValue({
+      ...invite(),
+      sessionId: "sess-1",
+      status: "COMPLETED",
+      deletedAt: new Date(),
+    });
+
+    const res = await POST(actionRequest("set-stage", { stage: "OFFER" }), makeContext("invite-1"));
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toContain("Restore this interview");
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it("restores a deleted interview", async () => {
+    mockGetTeamContext.mockResolvedValue(fullAccessTeam);
+    mockFindUnique.mockResolvedValue({
+      ...invite(),
+      sessionId: "sess-1",
+      status: "REVOKED",
+      deletedAt: new Date(),
+    });
+
+    const res = await POST(actionRequest("restore"), makeContext("invite-1"));
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ restored: true });
+    expect(mockRestoreInterviewSession).toHaveBeenCalledWith("sess-1");
+  });
+
+  it("explains why a purged interview can't be restored", async () => {
+    mockGetTeamContext.mockResolvedValue(fullAccessTeam);
+    mockFindUnique.mockResolvedValue({ ...invite(), sessionId: "sess-1", deletedAt: new Date() });
+    mockRestoreInterviewSession.mockResolvedValue(false);
+
+    const res = await POST(actionRequest("restore"), makeContext("invite-1"));
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toContain("permanently deleted");
+  });
+
+  // The destructive path is gated on the interview already being in the
+  // Deleted view, so it can never be one misclick from the active list.
+  it("refuses a permanent delete on an interview that wasn't deleted first", async () => {
+    mockGetTeamContext.mockResolvedValue(fullAccessTeam);
+    mockFindUnique.mockResolvedValue({ ...invite(), sessionId: "sess-1", status: "COMPLETED", deletedAt: null });
+
+    const res = await POST(actionRequest("delete-permanently"), makeContext("invite-1"));
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toContain("Delete this interview first");
+    expect(mockDeleteInterviewSession).not.toHaveBeenCalled();
+  });
+
+  it("purges an interview that is already in the Deleted view", async () => {
+    mockGetTeamContext.mockResolvedValue(fullAccessTeam);
+    mockFindUnique.mockResolvedValue({ ...invite(), sessionId: "sess-1", deletedAt: new Date() });
+
+    const res = await POST(actionRequest("delete-permanently"), makeContext("invite-1"));
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ purged: true });
+    expect(mockDeleteInterviewSession).toHaveBeenCalledWith("sess-1");
+  });
+
+  it("blocks a view-only teammate from every new action too", async () => {
+    mockGetTeamContext.mockResolvedValue({ ...fullAccessTeam, canInviteCandidates: false });
+    mockFindUnique.mockResolvedValue({ ...invite(), sessionId: "sess-1", status: "COMPLETED" });
+
+    for (const req of [
+      actionRequest("set-stage", { stage: "REJECTED" }),
+      actionRequest("restore"),
+      actionRequest("delete-permanently"),
+    ]) {
+      const res = await POST(req, makeContext("invite-1"));
+      expect(res.status).toBe(403);
+    }
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockRestoreInterviewSession).not.toHaveBeenCalled();
     expect(mockDeleteInterviewSession).not.toHaveBeenCalled();
   });
 });

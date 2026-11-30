@@ -7,7 +7,12 @@ import { summarizeIntegrity } from "@/lib/interview-integrity";
 import { sendCompanyInterviewInviteEmail } from "@/lib/email";
 import { logError } from "@/lib/error-log";
 import { getTeamContext } from "@/lib/recruiter-team";
-import { deleteInterviewSession } from "@/lib/interview-deletion";
+import {
+  archiveInterviewSession,
+  restoreInterviewSession,
+  deleteInterviewSession,
+} from "@/lib/interview-deletion";
+import { isInterviewStage } from "@/lib/interview-stage";
 import {
   generateInviteCode,
   hashInviteCode,
@@ -159,6 +164,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     );
   }
 
+  // Moves a submitted interview into the Deleted view. Reversible by design
+  // — everything is kept, see archiveInterviewSession.
   if (action === "delete") {
     if (!invite.sessionId) {
       return NextResponse.json({ error: "This invite has no interview to delete." }, { status: 400 });
@@ -170,9 +177,54 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!session || session.status !== "COMPLETED") {
       return NextResponse.json({ error: "Only a submitted interview can be deleted. Revoke the invite instead." }, { status: 400 });
     }
-    const deleted = await deleteInterviewSession(invite.sessionId);
+    const deleted = await archiveInterviewSession(invite.sessionId, recruiterId);
     if (!deleted) return NextResponse.json({ error: "Not found" }, { status: 404 });
     return NextResponse.json({ deleted: true });
+  }
+
+  if (action === "restore") {
+    if (!invite.sessionId) return NextResponse.json({ error: "There's nothing to restore." }, { status: 400 });
+    const restored = await restoreInterviewSession(invite.sessionId);
+    if (!restored) {
+      return NextResponse.json(
+        { error: "This interview can't be restored — it was permanently deleted." },
+        { status: 400 }
+      );
+    }
+    return NextResponse.json({ restored: true });
+  }
+
+  // The irreversible one: drops the recordings, the transcript and the
+  // report for good. Only reachable from the Deleted view, so it's always a
+  // second, deliberate decision rather than one misclick.
+  if (action === "delete-permanently") {
+    if (!invite.sessionId) {
+      return NextResponse.json({ error: "This invite has no interview to delete." }, { status: 400 });
+    }
+    if (!invite.deletedAt) {
+      return NextResponse.json({ error: "Delete this interview first, then delete it permanently." }, { status: 400 });
+    }
+    const purged = await deleteInterviewSession(invite.sessionId);
+    if (!purged) return NextResponse.json({ error: "This interview was already permanently deleted." }, { status: 400 });
+    return NextResponse.json({ purged: true });
+  }
+
+  // Where the candidate sits in the company's own process after the report.
+  // These candidates have no Application row, so this is the only place a
+  // decision about them can live — see src/lib/interview-stage.ts.
+  if (action === "set-stage") {
+    if (!isInterviewStage(body.stage)) {
+      return NextResponse.json({ error: "That isn't a stage you can move a candidate to." }, { status: 400 });
+    }
+    if (invite.deletedAt) {
+      return NextResponse.json({ error: "Restore this interview before changing its stage." }, { status: 400 });
+    }
+    const updated = await prisma.interviewInvite.update({
+      where: { id },
+      data: { stage: body.stage, stageUpdatedAt: new Date(), stageUpdatedBy: recruiterId },
+      select: { stage: true, stageUpdatedAt: true },
+    });
+    return NextResponse.json(updated);
   }
 
   if (action === "revoke") {

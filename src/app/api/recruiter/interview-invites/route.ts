@@ -81,7 +81,7 @@ async function requireVerifiedRecruiter(
 // GET /api/recruiter/interview-invites — the recruiter's own invites,
 // newest first, with just enough of the session to render a status + score
 // column. The report itself is fetched per-invite by the detail route.
-export async function GET() {
+export async function GET(request: Request) {
   const recruiterId = await getVerifiedUserId();
   if (!recruiterId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -93,9 +93,25 @@ export async function GET() {
   // their own id back, so behaviour is unchanged for them.
   const team = await getTeamContext(recruiterId);
 
+  // The deleted list is a separate view, not a flag on every row: it's looked
+  // at rarely (to undo a mistake) and mixing soft-deleted candidates into the
+  // active pipeline is exactly the bug this split fixes.
+  const url = new URL(request.url);
+  const wantsDeleted = url.searchParams.get("view") === "deleted";
+
   const invites = await prisma.interviewInvite.findMany({
-    where: { recruiterId: { in: team.visibleRecruiterIds } },
-    orderBy: { createdAt: "desc" },
+    // Two shapes count as deleted, and both have to be handled: an invite
+    // soft-deleted here (deletedAt set), and a session deleted before this
+    // feature existed, which left the invite row untouched. That second case
+    // is why deleted interviews were still appearing in this list — the
+    // session was gone but nothing filtered the invite pointing at it.
+    where: {
+      recruiterId: { in: team.visibleRecruiterIds },
+      ...(wantsDeleted
+        ? { OR: [{ deletedAt: { not: null } }, { session: { status: "DELETED" } }] }
+        : { deletedAt: null, NOT: { session: { status: "DELETED" } } }),
+    },
+    orderBy: wantsDeleted ? { deletedAt: "desc" } : { createdAt: "desc" },
     take: 200,
     select: {
       id: true,
@@ -103,6 +119,9 @@ export async function GET() {
       candidateEmail: true,
       roleTitle: true,
       status: true,
+      stage: true,
+      stageUpdatedAt: true,
+      deletedAt: true,
       expiresAt: true,
       createdAt: true,
       startedAt: true,
