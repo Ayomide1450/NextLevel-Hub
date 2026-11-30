@@ -3,9 +3,51 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 51: company-branded mail, stage guards, accountability trail, expiry reminders — PR #126 (`c98b956`), live
+
+**START HERE NEXT SESSION.** User asked for a large batch: de-brand the candidate email, stop recruiters
+picking nonsense stages, make team changes attributable, remind candidates before the 48h expiry, plus
+four NEW pages (Assessment / Reference check / Final interview with human scheduling / Offer letter). The
+first four shipped this round; **the four pages are NOT built** — see "Phase 2" below.
+
+- **`wrapCompanyEmailTemplate`** (email-template.ts) — zero NextLevel Hub branding, for mail the employer
+  sends a candidate. Company monogram-or-logo header, no brand gold, letter register. Stage-update and
+  reminder emails both use it. Don't "restore" the branding: the candidate has no account here and is
+  corresponding with the employer, which is also why sender identification stays accurate.
+- **`allowedStageTransitions` / `canMoveToStage`** (interview-stage.ts) — "AI interview" stops being a
+  destination once the session is COMPLETED. Enforced in the route AND filtered from the dropdown via a
+  server-computed `allowedStages` on both list and detail payloads. All other stages stay reachable both
+  ways deliberately (assessments get cancelled, rejections get reversed).
+- **`InterviewInviteEvent`** + `interview-invite-events.ts` — the accountability trail. Mirrors
+  ApplicationEvent. `stageUpdatedBy`/`deletedBy` only held the LATEST actor, so each change destroyed the
+  previous attribution; this is append-only with a denormalized actor name. Rendered as "Activity" on the
+  interview detail page.
+- **`interview-invite-reminders.ts`** — one nudge inside the final 12h of the 48h window, piggybacked on
+  the hourly synthetic-checks cron (both Vercel cron slots still taken). `reminderSentAt` stamped BEFORE
+  the send on purpose; a resend clears it. Reminder deliberately carries no `?c=` code — only the hash is
+  stored and minting a new one would invalidate the link the candidate already holds.
+
+**FOUND, NOT FIXED — real gap, do this next.** The duplicate-invite guard in
+`POST /api/recruiter/interview-invites` (around line 304) only matches `status: { in: ["PENDING",
+"STARTED"] }` and ignores `deletedAt`. So a candidate who already **COMPLETED** the interview for that
+exact role — including one already rejected or hired — can be silently re-invited, producing a second
+invite and a second interview for the same role with no warning. Exactly the class of bug the user asked
+to be swept for. Fix is to widen that `findFirst` and return a distinct result status so the batch UI can
+say "already interviewed for this role" rather than "already invited".
+
+**Phase 2, agreed with the user and not started:** Assessment page, Reference check page, Final interview
+with a **human** interviewer, and Offer letter. Final interview must let the candidate pick a slot within
+1–2 weeks (candidate-facing self-scheduling — note there is no Availability/Slot model anywhere yet, and
+`sendInterviewScheduledEmail` already exists for the Application path but assumes a `User`). These
+candidates have no `User` row, so any candidate-facing scheduling page has to live outside every gated
+subtree and authenticate via the existing `CandidateSession` cookie, same as `/interview/live/[id]`.
+
+**Verified:** lint 0 errors, tsc clean, 585/585 tests (28 new). CI green incl. real `build`. Prod
+migration run succeeded.
+
 ## Round 50: candidates now hear about a stage change — PR #125 (`335a36f`), live
 
-**START HERE NEXT SESSION.** Found while answering "do candidates get a message when rejected?" — they
+**Superseded by Round 51 above.** Found while answering "do candidates get a message when rejected?" — they
 did not. Nothing was sent at all. Platform candidates (who applied through a posting) already got an
 in-app `Notification` + email on four statuses via `notifyApplicationStatusChanged`; company-referred
 candidates got nothing, and structurally can't get the in-app half (no `User` row, by design).

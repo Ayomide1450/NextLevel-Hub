@@ -1164,9 +1164,15 @@ export async function sendCandidateStageUpdateEmail(
   const safeCompany = escapeHtml(companyName);
   const safeRole = escapeHtml(roleTitle);
 
+  // A letter has three rhythms, not one: the greeting sits close to what it
+  // introduces, body paragraphs breathe evenly, and the sign-off is set apart.
+  // Giving all three the same margin is what made this read as a block of
+  // text rather than a letter.
+  const greeting = (content: string) =>
+    `<p style="font-size:15px;color:#2E2E2B;line-height:1.75;margin:0 0 18px;">${content}</p>`;
   const para = (content: string) =>
     `<p style="font-size:15px;color:#2E2E2B;line-height:1.75;margin:0 0 16px;">${content}</p>`;
-  const signOff = `<p style="font-size:15px;color:#2E2E2B;line-height:1.75;margin:0;">With best regards,<br /><strong style="color:#1A1A18;">The ${safeCompany} Hiring Team</strong></p>`;
+  const signOff = `<p style="font-size:15px;color:#2E2E2B;line-height:1.75;margin:26px 0 0;">With best regards,<br /><strong style="color:#1A1A18;">The ${safeCompany} Hiring Team</strong></p>`;
 
   const COPY = {
     REJECTED: {
@@ -1174,14 +1180,26 @@ export async function sendCandidateStageUpdateEmail(
       preheader: `A decision on your ${roleTitle} application.`,
       heading: "Thank you for interviewing with us",
       // Standard professional rejection structure: thank, decide, close.
-      // Deliberately does NOT promise to "keep your CV on file" (usually
-      // untrue) and names no shortcoming the company never cited — a
-      // rejection implying a specific fixable flaw is worse than a plain one.
+      //
+      // Every claim here has to be literally true of THIS process, which is
+      // narrower than a normal rejection letter. Nobody at the company spoke
+      // to this candidate — the interview was conducted by the AI and the
+      // company reviewed the recording and transcript afterwards. So the
+      // wording is "reviewing your interview", never "the candidates we
+      // spoke with" or "the time you spent speaking with us": claiming a
+      // conversation that never happened is exactly the kind of false
+      // implication this letter is supposed to avoid, and a candidate who
+      // knows they only ever talked to a machine will notice immediately.
+      //
+      // Also deliberately absent: any promise to "keep your CV on file"
+      // (usually untrue) and any named shortcoming the company never cited —
+      // a rejection implying a specific fixable flaw is worse than a plain
+      // one.
       paragraphs: [
         `Dear ${safeName},`,
-        `Thank you for taking the time to interview for the <strong style="color:#1A1A18;">${safeRole}</strong> position at ${safeCompany}, and for the care you put into your answers.`,
-        `After reviewing all of the candidates we spoke with, we have decided not to move forward with your application for this role.`,
-        `This was a competitive process and the decision was not an easy one. We appreciate your interest in ${safeCompany} and the time you invested in speaking with us.`,
+        `Thank you for completing the interview for the <strong style="color:#1A1A18;">${safeRole}</strong> position at ${safeCompany}, and for the care you put into your answers.`,
+        `We have now reviewed your interview alongside the other applications we received for this role, and we have decided not to take your application further on this occasion.`,
+        `This was a competitive process and the decision was not an easy one. We appreciate your interest in ${safeCompany} and the time you gave to the process.`,
         `We wish you every success in your search.`,
       ],
     },
@@ -1193,7 +1211,7 @@ export async function sendCandidateStageUpdateEmail(
         `Dear ${safeName},`,
         `Thank you for completing your interview for the <strong style="color:#1A1A18;">${safeRole}</strong> position at ${safeCompany}.`,
         `We were impressed by your application and would like to invite you to a final interview with our team.`,
-        `A member of the hiring team will follow up shortly with the details and to arrange a time that suits you.`,
+        `A member of the hiring team will be in touch shortly to arrange a time that suits you.`,
         `We look forward to speaking with you again.`,
       ],
     },
@@ -1203,7 +1221,7 @@ export async function sendCandidateStageUpdateEmail(
       heading: "We'd like to offer you the role",
       paragraphs: [
         `Dear ${safeName},`,
-        `Following your interviews for the <strong style="color:#1A1A18;">${safeRole}</strong> position, we are delighted to tell you that ${safeCompany} would like to offer you the role.`,
+        `Following your interview for the <strong style="color:#1A1A18;">${safeRole}</strong> position, we are delighted to tell you that ${safeCompany} would like to offer you the role.`,
         `A member of our team will be in touch shortly with the full details, including compensation, start date and next steps.`,
         `Congratulations &mdash; we very much hope you'll join us.`,
       ],
@@ -1239,8 +1257,8 @@ export async function sendCandidateStageUpdateEmail(
     companyLogoUrl,
     replyToEmail,
     bodyHtml:
-      `<h1 style="font-size:19px;color:#1A1A18;margin:0 0 20px;font-weight:600;letter-spacing:-0.01em;">${COPY.heading}</h1>` +
-      COPY.paragraphs.map(para).join("") +
+      `<h1 style="font-size:19px;color:#1A1A18;margin:0 0 22px;font-weight:600;letter-spacing:-0.01em;">${COPY.heading}</h1>` +
+      COPY.paragraphs.map((text, i) => (i === 0 ? greeting(text) : para(text))).join("") +
       messageBlock +
       signOff,
   });
@@ -1260,14 +1278,22 @@ export async function sendCandidateStageUpdateEmail(
 }
 
 /**
- * One nudge to a candidate whose invite is about to expire and who hasn't
- * started. Company-branded, same as the stage-update letter — the candidate
- * has no account here and is being chased by the company, not by us.
+ * One nudge to a candidate who was invited and hasn't finished. Two audiences,
+ * one email, different middle paragraph:
+ *
+ *   `resuming: false` — they never opened it. Pitch the interview.
+ *   `resuming: true`  — they started and stopped partway. Don't re-pitch
+ *     anything; they know what it is. Tell them their answers are saved and
+ *     they can pick up where they left off, because the single reason people
+ *     abandon a half-finished interview and never return is assuming they'd
+ *     have to start over.
+ *
+ * Company-branded like the stage letter — the candidate has no account here
+ * and is being chased by the company, not by us.
  *
  * Deliberately does not carry the 6-digit code: only its hash is stored, and
  * issuing a fresh one would invalidate the link in the email the candidate
- * already has, which is the exact opposite of the point. The landing page
- * accepts the code they already have.
+ * already has, which is the exact opposite of the point.
  */
 export async function sendInterviewInviteReminderEmail(
   to: string,
@@ -1276,49 +1302,67 @@ export async function sendInterviewInviteReminderEmail(
   roleTitle: string,
   interviewUrl: string,
   expiresAt: Date,
-  replyToEmail?: string | null,
-  companyLogoUrl?: string | null
+  options: { resuming?: boolean; replyToEmail?: string | null; companyLogoUrl?: string | null } = {}
 ): Promise<{ success: boolean }> {
+  const { resuming = false, replyToEmail = null, companyLogoUrl = null } = options;
   const firstName = candidateName?.trim().split(/\s+/)[0] || "there";
   const safeName = escapeHtml(firstName);
   const safeCompany = escapeHtml(companyName);
   const safeRole = escapeHtml(roleTitle);
   const hoursLeft = Math.max(1, Math.round((expiresAt.getTime() - Date.now()) / (60 * 60 * 1000)));
 
+  const greeting = (content: string) =>
+    `<p style="font-size:15px;color:#2E2E2B;line-height:1.75;margin:0 0 18px;">${content}</p>`;
   const para = (content: string) =>
     `<p style="font-size:15px;color:#2E2E2B;line-height:1.75;margin:0 0 16px;">${content}</p>`;
 
+  const middle = resuming
+    ? para(
+        `You started the interview for the <strong style="color:#1A1A18;">${safeRole}</strong> position at ${safeCompany} but didn't get to the end. <strong style="color:#1A1A18;">Your answers so far are saved</strong> &mdash; opening the link again picks up at the next question rather than starting over.`
+      )
+    : para(
+        `We invited you to complete a short interview for the <strong style="color:#1A1A18;">${safeRole}</strong> position at ${safeCompany}, and we noticed you haven't started it yet.`
+      );
+
+  // States the deadline plainly rather than manufacturing urgency. The
+  // constraint is real — the link stops working — so it needs no exclamation
+  // marks, and those are a spam signal besides.
+  const timing = resuming
+    ? para(`It only takes a few more minutes, and you can finish it on your phone or laptop.`)
+    : para(
+        `Your link stays active for roughly <strong style="color:#1A1A18;">${hoursLeft} more hours</strong>. It takes about 10&ndash;15 minutes, and you can do it from your phone or laptop whenever suits you.`
+      );
+
   const html = wrapCompanyEmailTemplate({
-    preheader: `Your interview link for ${roleTitle} expires in about ${hoursLeft} hours.`,
+    preheader: resuming
+      ? `Your ${roleTitle} interview is saved — pick up where you left off.`
+      : `Your interview link for ${roleTitle} expires in about ${hoursLeft} hours.`,
     companyName,
     companyLogoUrl,
     replyToEmail,
     bodyHtml:
-      `<h1 style="font-size:19px;color:#1A1A18;margin:0 0 20px;font-weight:600;letter-spacing:-0.01em;">A reminder about your interview</h1>` +
-      para(`Dear ${safeName},`) +
-      para(
-        `We invited you to complete a short interview for the <strong style="color:#1A1A18;">${safeRole}</strong> position at ${safeCompany}, and we noticed you haven't started it yet.`
-      ) +
-      // States the deadline plainly rather than manufacturing urgency. The
-      // constraint is real — the link genuinely stops working — so it needs
-      // no exclamation marks, and those are a spam signal besides.
-      para(
-        `Your link stays active for roughly <strong style="color:#1A1A18;">${hoursLeft} more hours</strong>. It takes about 10&ndash;15 minutes, and you can do it from your phone or laptop whenever suits you.`
-      ) +
-      letterButton(interviewUrl, "Start your interview") +
+      `<h1 style="font-size:19px;color:#1A1A18;margin:0 0 22px;font-weight:600;letter-spacing:-0.01em;">${
+        resuming ? "Your interview is waiting where you left it" : "A reminder about your interview"
+      }</h1>` +
+      greeting(`Dear ${safeName},`) +
+      middle +
+      timing +
+      letterButton(interviewUrl, resuming ? "Finish your interview" : "Start your interview") +
       para(`If the timing doesn't work, reply to this email and we'll send you a fresh link.`) +
-      `<p style="font-size:15px;color:#2E2E2B;line-height:1.75;margin:0;">With best regards,<br /><strong style="color:#1A1A18;">The ${safeCompany} Hiring Team</strong></p>`,
+      `<p style="font-size:15px;color:#2E2E2B;line-height:1.75;margin:26px 0 0;">With best regards,<br /><strong style="color:#1A1A18;">The ${safeCompany} Hiring Team</strong></p>`,
   });
 
   return send(
     to,
-    `Reminder: your interview for ${roleTitle} at ${companyName}`,
+    resuming
+      ? `Finish your interview for ${roleTitle} at ${companyName}`
+      : `Reminder: your interview for ${roleTitle} at ${companyName}`,
     html,
     `${sanitizeHeaderValue(companyName)} <${noreplyAddress()}>`,
     undefined,
-    "INTERVIEW_INVITE_REMINDER",
-    // One reminder per invite per window is enforced by reminderSentAt, but
-    // an idempotency key makes a double-tick of the hourly cron harmless too.
+    resuming ? "INTERVIEW_RESUME_REMINDER" : "INTERVIEW_INVITE_REMINDER",
+    // One reminder per invite per window is enforced by reminderSentAt, but an
+    // idempotency key makes a double-tick of the hourly cron harmless too.
     `interview-reminder:${to}:${expiresAt.toISOString()}`,
     replyToEmail ?? undefined
   );

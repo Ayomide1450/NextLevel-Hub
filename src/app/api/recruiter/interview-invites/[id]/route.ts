@@ -5,7 +5,7 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { getInterviewAnswerVideoSignedUrl } from "@/lib/supabase";
 import { summarizeIntegrity } from "@/lib/interview-integrity";
 import { sendCompanyInterviewInviteEmail, sendCandidateStageUpdateEmail } from "@/lib/email";
-import { NOTIFY_SUPPORT } from "@/lib/email-addresses";
+import { resolveCompanySender } from "@/lib/company-sender";
 import { logError } from "@/lib/error-log";
 import { getTeamContext } from "@/lib/recruiter-team";
 import {
@@ -40,28 +40,6 @@ type NotifiableStage = (typeof NOTIFIABLE_STAGES)[number];
 
 function isNotifiableStage(stage: string): stage is NotifiableStage {
   return (NOTIFIABLE_STAGES as readonly string[]).includes(stage);
-}
-
-/**
- * Where a candidate's reply should land. The company's configured address
- * if it has one, otherwise the recruiter's own account email — so a reply
- * always reaches a human, even before anyone fills this in.
- *
- * Read from the invite's OWNING recruiter, not the teammate clicking the
- * button: the email speaks for the company, and a member acting on the
- * owner's invite shouldn't redirect candidate replies to themselves.
- */
-async function resolveCompanySender(
-  ownerRecruiterId: string
-): Promise<{ replyTo: string; logoUrl: string | null }> {
-  const owner = await prisma.user.findUnique({
-    where: { id: ownerRecruiterId },
-    select: { email: true, profile: { select: { companyReplyToEmail: true, companyLogoUrl: true } } },
-  });
-  return {
-    replyTo: owner?.profile?.companyReplyToEmail?.trim() || owner?.email || NOTIFY_SUPPORT,
-    logoUrl: owner?.profile?.companyLogoUrl?.trim() || null,
-  };
 }
 
 /**

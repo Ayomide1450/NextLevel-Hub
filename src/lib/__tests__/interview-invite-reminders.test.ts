@@ -13,6 +13,9 @@ vi.mock("@/lib/prisma", () => ({
 vi.mock("@/lib/email", () => ({ sendInterviewInviteReminderEmail: mockSendReminder }));
 vi.mock("@/lib/interview-invite-events", () => ({ recordInviteEvent: mockRecordEvent }));
 vi.mock("@/lib/error-log", () => ({ logError: vi.fn() }));
+vi.mock("@/lib/company-sender", () => ({
+  resolveCompanySender: vi.fn(async () => ({ replyTo: "hello@verisca.org", logoUrl: null })),
+}));
 
 import { sendDueInviteReminders } from "@/lib/interview-invite-reminders";
 
@@ -21,6 +24,8 @@ const NOW = new Date("2026-11-30T12:00:00.000Z");
 function invite(overrides: Record<string, unknown> = {}) {
   return {
     id: "invite-1",
+    status: "PENDING",
+    recruiterId: "owner-1",
     candidateName: "Ada Lovelace",
     candidateEmail: "ada@example.com",
     companyName: "Verisca",
@@ -39,16 +44,17 @@ describe("sendDueInviteReminders", () => {
     mockRecordEvent.mockResolvedValue(undefined);
   });
 
-  it("only considers un-started, un-reminded, undeleted invites inside the final window", async () => {
+  it("only considers unfinished, un-reminded, undeleted invites inside the final window", async () => {
     mockFindMany.mockResolvedValue([]);
 
     await sendDueInviteReminders(NOW);
 
     const where = mockFindMany.mock.calls[0][0].where;
-    // STARTED candidates are already in (and may finish past expiry);
-    // COMPLETED needs nothing; REVOKED was deliberately switched off, and
-    // reminding someone about a revoked invite is worse than silence.
-    expect(where.status).toBe("PENDING");
+    // Both the never-started and the stopped-partway candidate get chased.
+    // COMPLETED needs nothing; REVOKED was deliberately switched off by the
+    // company, and reminding someone about a revoked invite is worse than
+    // silence.
+    expect(where.status).toEqual({ in: ["PENDING", "STARTED"] });
     expect(where.reminderSentAt).toBeNull();
     expect(where.deletedAt).toBeNull();
     // Not already dead — a reminder about an expired invite just advertises
@@ -81,6 +87,7 @@ describe("sendDueInviteReminders", () => {
     // the candidate already has.
     expect(String(args[4])).toContain("/interview/invite/tok-1");
     expect(String(args[4])).not.toContain("?c=");
+    expect(args[6]).toMatchObject({ resuming: false, replyToEmail: "hello@verisca.org" });
     expect(mockRecordEvent).toHaveBeenCalledWith(
       expect.objectContaining({ type: "REMINDER_SENT", actorType: "SYSTEM" })
     );
@@ -130,5 +137,21 @@ describe("sendDueInviteReminders", () => {
     expect(result).toEqual({ considered: 0, sent: 0, failed: 0 });
     expect(mockSendReminder).not.toHaveBeenCalled();
     expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  // Someone who started and stopped is the likeliest to convert — they've
+  // already granted camera access and answered something. The copy must tell
+  // them their answers are saved, since assuming otherwise is the main reason
+  // people never come back.
+  it("marks a half-finished interview as resuming, with its own event wording", async () => {
+    mockFindMany.mockResolvedValue([invite({ status: "STARTED" })]);
+
+    const result = await sendDueInviteReminders(NOW);
+
+    expect(result.sent).toBe(1);
+    expect(mockSendReminder.mock.calls[0][6]).toMatchObject({ resuming: true });
+    expect(mockRecordEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ message: expect.stringContaining("started but not finished") })
+    );
   });
 });

@@ -19,6 +19,29 @@ export default function RecruiterSettingsForm({
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
   const [confirming, setConfirming] = useState(false);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+
+  async function handleLogoUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingLogo(true);
+    setError("");
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      const res = await fetch("/api/recruiter/company-logo", { method: "POST", body });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Couldn't upload that image.");
+      // Saved server-side already, so the form's own Save isn't needed for
+      // this field — reflecting it here keeps the preview honest.
+      setForm((f) => ({ ...f, companyLogoUrl: data.companyLogoUrl }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't upload that image.");
+    } finally {
+      setUploadingLogo(false);
+      e.target.value = "";
+    }
+  }
   const [deleting, setDeleting] = useState(false);
 
   async function handleSave() {
@@ -64,15 +87,34 @@ export default function RecruiterSettingsForm({
             />
           </div>
           <div>
-            <label htmlFor="settings-company-logo" className="text-xs font-semibold text-ink/70 mb-1.5 block">Company logo URL</label>
-            <input
-              id="settings-company-logo"
-              type="url"
-              value={form.companyLogoUrl}
-              onChange={(e) => setForm((f) => ({ ...f, companyLogoUrl: e.target.value }))}
-              placeholder="https://yoursite.com/logo.png"
-              className="w-full border-[1.5px] border-line-2 rounded-xl px-4 py-2.5 text-sm"
-            />
+            <label className="text-xs font-semibold text-ink/70 mb-1.5 block">Company logo</label>
+            <p className="text-xs text-ink/45 mb-2">
+              Appears on emails sent to candidates. Without one they see your company&apos;s initial instead.
+            </p>
+            <div className="flex items-center gap-3 flex-wrap">
+              {form.companyLogoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element -- an arbitrary external/Supabase URL, not a known-domain next/image source
+                <img
+                  src={form.companyLogoUrl}
+                  alt="Company logo"
+                  className="w-11 h-11 rounded-lg object-cover border border-line"
+                />
+              ) : (
+                <div className="w-11 h-11 rounded-lg bg-ink text-white font-semibold text-lg flex items-center justify-center">
+                  {(form.company.trim()[0] || "?").toUpperCase()}
+                </div>
+              )}
+              <label className="cursor-pointer border-[1.5px] border-line-2 rounded-xl px-4 py-2 text-sm font-semibold text-ink/70 hover:text-ink">
+                {uploadingLogo ? "Uploading..." : form.companyLogoUrl ? "Replace" : "Upload logo"}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="hidden"
+                  disabled={uploadingLogo}
+                  onChange={handleLogoUpload}
+                />
+              </label>
+            </div>
           </div>
           <div>
             <label htmlFor="settings-reply-to" className="text-xs font-semibold text-ink/70 mb-1.5 block">

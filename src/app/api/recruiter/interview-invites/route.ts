@@ -33,7 +33,15 @@ const MAX_CANDIDATES_PER_REQUEST = 25;
 type InviteResult = {
   email: string;
   name: string;
-  status: "SENT" | "ALREADY_INVITED" | "DUPLICATE" | "INVALID" | "EMAIL_FAILED" | "RATE_LIMITED" | "FAILED";
+  status:
+    | "SENT"
+    | "ALREADY_INVITED"
+    | "ALREADY_INTERVIEWED"
+    | "DUPLICATE"
+    | "INVALID"
+    | "EMAIL_FAILED"
+    | "RATE_LIMITED"
+    | "FAILED";
   message?: string;
   inviteId?: string;
 };
@@ -301,9 +309,43 @@ export async function POST(request: Request) {
     try {
       // One live invite per (candidate, role, company) — chasing a
       // candidate should resend the SAME link, not mint a second one.
+      //
+      // COMPLETED is in this check, not just PENDING/STARTED. Leaving it out
+      // meant a candidate who had already sat the interview for this exact
+      // role — including one the team had already rejected or hired — could
+      // be silently re-invited, producing a second interview and a second
+      // report for the same role with nothing flagging it. The recruiter
+      // sending a batch has no way to remember 25 names, so the tool has to.
+      //
+      // Deleted invites are deliberately NOT matched: deleting an interview
+      // and inviting that person again is a coherent thing to want, and
+      // blocking it would mean the only way to re-interview someone is to
+      // restore a record you chose to remove.
       const existing = await prisma.interviewInvite.findFirst({
-        where: { recruiterId: { in: teamIds }, candidateEmail: candidate.email, roleTitle, status: { in: ["PENDING", "STARTED"] } },
+        where: {
+          recruiterId: { in: teamIds },
+          candidateEmail: candidate.email,
+          roleTitle,
+          deletedAt: null,
+          status: { in: ["PENDING", "STARTED", "COMPLETED"] },
+        },
+        orderBy: { createdAt: "desc" },
       });
+
+      // An already-finished interview is a different situation from a live
+      // invite, and saying "already invited — use Resend" would be actively
+      // wrong advice (there is nothing to resend; the interview is done).
+      if (existing?.status === "COMPLETED") {
+        results.push({
+          email: candidate.email,
+          name: candidate.name,
+          status: "ALREADY_INTERVIEWED",
+          message: "Already completed this interview — open their report instead of re-inviting.",
+          inviteId: existing.id,
+        });
+        continue;
+      }
+
       if (existing && isInviteUsable(existing)) {
         results.push({
           email: candidate.email,
