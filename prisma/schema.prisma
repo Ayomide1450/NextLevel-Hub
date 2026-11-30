@@ -1136,6 +1136,15 @@ model InterviewInvite {
 
   events InterviewInviteEvent[]
 
+  // --- Phase 2 artifacts (see INTERVIEW-PHASE-2-PLAN.md) ---
+  // Lists, not single relations: a candidate can be given a second assessment,
+  // re-interviewed after a reschedule, have several referees, or receive a
+  // revised offer. "The current one" is always the most recent row.
+  assessments       CandidateAssessment[]
+  finalInterviews   FinalInterview[]
+  referenceRequests ReferenceRequest[]
+  offers            CandidateOffer[]
+
   @@index([recruiterId, createdAt]) // the company's own invite list, newest first
   @@index([candidateEmail])
   @@index([recruiterId, deletedAt]) // the active vs. deleted split the list view does
@@ -1992,4 +2001,197 @@ model NotificationSubscription {
   enabled    Boolean  @default(false) // opt-in — no one gets subscribed just by having a row exist
   lastSentAt DateTime @default(now()) // cursor: only opportunities created after this are "new" for the next send
   createdAt  DateTime @default(now())
+}
+
+// --- AI Interview Phase 2: what happens AFTER the interview ---
+//
+// All five models below hang off InterviewInvite, never off Application: a
+// company-referred candidate has no Application row (that's the premise of
+// InterviewInvite), so the existing Application-scoped Offer/ApplicationEvent
+// models can't be reused for them. See INTERVIEW-PHASE-2-PLAN.md.
+//
+// Each carries its own `token` because the candidate reaches these pages
+// without a User row and without NextAuth — the token is in the emailed URL,
+// and the page authenticates via the existing nlh_candidate_sid cookie flow.
+// Statuses are plain strings for the same reason as everywhere else in this
+// app: the sets will grow.
+
+// A take-home test or written exercise sent to a candidate at the ASSESSMENT
+// stage. The submission is deliberately either text or a file (or both) —
+// forcing an upload excludes a candidate answering from a phone, and forcing
+// text excludes anything that is genuinely a spreadsheet.
+model CandidateAssessment {
+  id       String          @id @default(cuid())
+  inviteId String
+  invite   InterviewInvite @relation(fields: [inviteId], references: [id], onDelete: Cascade)
+  token    String          @unique
+
+  title String
+  brief String // the exercise itself, as written by the recruiter
+  dueAt DateTime?
+
+  // "SENT" | "SUBMITTED" | "SCORED" | "EXPIRED" | "WITHDRAWN"
+  status String @default("SENT")
+
+  submissionText String?
+  // Private bucket + signed URL on read, same treatment as resumes and
+  // interview videos. A candidate's work product must never sit on a
+  // guessable public URL.
+  submissionPath String?
+  submissionType String?
+  submittedAt    DateTime?
+
+  // Scored by a human, not the AI: an arbitrary take-home has no rubric the
+  // model could be held to, and this is the stage where a company's own
+  // judgement is the whole point.
+  score         Int?
+  reviewerNotes String?
+  scoredAt      DateTime?
+  scoredBy      String? // recruiter User.id, denormalized — attribution survives deletion
+
+  createdAt DateTime  @default(now())
+  sentAt    DateTime?
+  // Reminder for an unsubmitted assessment, same single-nudge contract as
+  // InterviewInvite.reminderSentAt.
+  reminderSentAt DateTime?
+
+  @@index([inviteId, createdAt])
+  @@index([status, dueAt]) // the reminder sweep's lookup
+}
+
+// A human interview round, as opposed to the AI one. Exists mainly to hang
+// slots off — the actual value here is that the CANDIDATE picks the time.
+model FinalInterview {
+  id       String          @id @default(cuid())
+  inviteId String
+  invite   InterviewInvite @relation(fields: [inviteId], references: [id], onDelete: Cascade)
+  token    String          @unique
+
+  // Free text, not a relation to User: the interviewer is frequently a hiring
+  // manager who has no account here at all.
+  interviewerName  String?
+  interviewerEmail String?
+  // "VIDEO" | "PHONE" | "IN_PERSON" — plain string, the set will grow
+  format       String  @default("VIDEO")
+  locationNote String? // meeting link, address, or phone instructions
+  durationMins Int     @default(45)
+  notes        String? // what to expect, shown to the candidate
+
+  // "AWAITING_CANDIDATE" | "SCHEDULED" | "COMPLETED" | "CANCELLED" | "NO_SHOW"
+  status String @default("AWAITING_CANDIDATE")
+
+  // Set when the candidate books. UTC always — see the timezone note in the
+  // plan doc; a bare local time in an email is how this feature gets someone
+  // to miss their interview.
+  scheduledAt DateTime?
+  // The candidate's own zone, captured at booking so the company can render
+  // the time as the candidate understood it rather than as the server did.
+  candidateTimeZone String?
+
+  slots InterviewSlot[]
+
+  createdAt   DateTime  @default(now())
+  invitedAt   DateTime?
+  completedAt DateTime?
+
+  @@index([inviteId, createdAt])
+}
+
+// One concrete time the company has offered. Concrete slots rather than a
+// free-form availability calendar: far less to build, and strictly better for
+// a candidate who is choosing exactly once.
+model InterviewSlot {
+  id               String         @id @default(cuid())
+  finalInterviewId String
+  finalInterview   FinalInterview @relation(fields: [finalInterviewId], references: [id], onDelete: Cascade)
+
+  startsAt DateTime // UTC
+  endsAt   DateTime // UTC
+
+  // "OPEN" | "BOOKED" | "WITHDRAWN"
+  //
+  // Booking MUST be a conditional write (updateMany with status: "OPEN" in
+  // the where, then check count) rather than a blind update: two candidates
+  // can legitimately be offered overlapping slots, and a blind update would
+  // silently double-book instead of telling the second candidate to pick
+  // again.
+  status String @default("OPEN")
+
+  createdAt DateTime @default(now())
+
+  @@index([finalInterviewId, startsAt])
+}
+
+// A reference request. The referee is a third party who never signed up here
+// and never consented to an account, so their form is reached by a single
+// opaque token and nothing else — no login, no account creation, and the
+// token is the only credential. Rate-limit it: a reference form that emails
+// strangers is a phishing-shaped surface.
+model ReferenceRequest {
+  id       String          @id @default(cuid())
+  inviteId String
+  invite   InterviewInvite @relation(fields: [inviteId], references: [id], onDelete: Cascade)
+  token    String          @unique
+
+  refereeName         String
+  refereeEmail        String
+  refereeRelationship String? // "Former manager", "Colleague" — free text
+
+  // "REQUESTED" | "SENT" | "COMPLETED" | "DECLINED" | "EXPIRED"
+  status String @default("REQUESTED")
+
+  // The referee's answers. Json rather than columns because the question set
+  // is a company's own and will differ per role — same precedent as
+  // Resume.feedback and InterviewSession.report.
+  responses   Json?
+  refereeNote String?
+  completedAt DateTime?
+
+  createdAt DateTime  @default(now())
+  sentAt    DateTime?
+  expiresAt DateTime?
+
+  @@index([inviteId, createdAt])
+}
+
+// A structured offer to a company-referred candidate.
+//
+// Separate from the Application-scoped `Offer` model on purpose — these
+// candidates have no Application — but amount/currency/period mirror
+// Opportunity.salaryMin/Currency/Period's exact convention so the same
+// formatting logic applies to both.
+//
+// A revised offer is a NEW row, never an edit: the original's terms and the
+// candidate's response to them stay intact, which is the same reasoning the
+// existing Offer model documents.
+model CandidateOffer {
+  id       String          @id @default(cuid())
+  inviteId String
+  invite   InterviewInvite @relation(fields: [inviteId], references: [id], onDelete: Cascade)
+  token    String          @unique
+
+  jobTitle  String
+  amount    Int?
+  currency  String?
+  period    String? // "YEAR" | "MONTH" — matches Opportunity.salaryPeriod
+  startDate DateTime?
+  // The letter body, as written by the company. Free text rather than a
+  // generated template: an offer is a legal-adjacent document and the company
+  // must own every word of it.
+  letterBody String
+  // Private bucket + signed URL, like every other candidate document.
+  attachmentPath String?
+
+  // "DRAFT" | "SENT" | "ACCEPTED" | "DECLINED" | "WITHDRAWN" | "EXPIRED"
+  status String @default("DRAFT")
+
+  respondedAt   DateTime?
+  candidateNote String?
+  expiresAt     DateTime?
+
+  createdAt DateTime  @default(now())
+  sentAt    DateTime?
+  sentBy    String? // recruiter User.id, denormalized
+
+  @@index([inviteId, createdAt])
 }
