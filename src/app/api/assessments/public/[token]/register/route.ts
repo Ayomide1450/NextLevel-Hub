@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { logError } from "@/lib/error-log";
-import { issueAssessmentFromTemplate } from "@/lib/assessment-attempt";
+import { issueAssessmentFromTemplate, planForTemplate } from "@/lib/assessment-attempt";
 import {
   isPublicLinkOpen,
   looksLikeEmail,
@@ -12,7 +12,8 @@ import { normalizeEmail, generateInviteToken, generateInviteCode, hashInviteCode
 import { recordInviteEvent } from "@/lib/interview-invite-events";
 import { resolveCompanySender } from "@/lib/company-sender";
 import { sendAssessmentInviteEmail } from "@/lib/email";
-import { totalAllowedSeconds } from "@/lib/assessment-roles";
+import { getSection } from "@/lib/assessment-sections";
+import { sectionAllowances } from "@/lib/assessment-timer";
 
 export const maxDuration = 30;
 
@@ -114,6 +115,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
           experienceLevel: true,
           difficulty: true,
           durationSeconds: true,
+          sections: true,
+          sectionDurationsJson: true,
+          roleFamily: true,
           title: true,
         },
       },
@@ -242,6 +246,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
     void (async () => {
       try {
         const sender = await resolveCompanySender(link.recruiterId);
+        // The battery, not just the role section. A self-registered
+        // candidate gets the identical breakdown an invited one does —
+        // entering through a shared link changes how their identity is
+        // recorded, never what they are told about the test.
+        const plan = planForTemplate(link.template);
+        const allowances = sectionAllowances(plan, 0);
         await sendAssessmentInviteEmail(
           candidateEmail,
           candidateName,
@@ -249,9 +259,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
           link.template.roleTitle,
           assessmentUrl,
           {
-            durationSeconds: totalAllowedSeconds({
-              durationSeconds: link.template.durationSeconds,
-            }),
+            durationSeconds: allowances.reduce((sum, n) => sum + n, 0),
+            sections: plan.map((entry, i) => ({
+              label: getSection(entry.section).label,
+              itemCount: entry.itemCount,
+              durationSeconds: allowances[i] ?? entry.durationSeconds,
+              scored: entry.scored,
+            })),
             replyToEmail: sender.replyTo,
             companyLogoUrl: sender.logoUrl,
           }

@@ -18,9 +18,10 @@ import { formatRemaining } from "@/lib/assessment-timer";
 import { itemTypeUsesOptions } from "@/lib/assessment-roles";
 import { useAssessmentIntegrity } from "./useAssessmentIntegrity";
 
-// The candidate's assessment screen: landing → running → finished.
+// The candidate's assessment screen: landing → (section intro → questions)*
+// → finished.
 //
-// Four things in here are load-bearing and should not be "simplified":
+// Six things in here are load-bearing and should not be "simplified":
 //
 //  1. **The timer is display only.** It counts down from a server-supplied
 //     `remainingSeconds` and is re-synced from the server on every autosave.
@@ -29,23 +30,46 @@ import { useAssessmentIntegrity } from "./useAssessmentIntegrity";
 //  2. **Starting requires a button press.** The clock must not start because
 //     an email client prefetched the URL, and the candidate has to be able to
 //     read what they are in for and choose when to begin.
-//  3. **Autosave is per-answer and debounced, plus on navigation.** A dropped
+//  3. **So does entering each later section.** A section's deadline is
+//     stamped server-side when the candidate enters it, so the intro card
+//     for section 2 is shown BEFORE the advance request fires — otherwise
+//     they would be reading the intro on their own time.
+//  4. **Autosave is per-answer and debounced, plus on navigation.** A dropped
 //     connection or a closed laptop must not destroy a timed attempt that
 //     cannot be retaken.
-//  4. **Submitting on timeout goes through the same endpoint as pressing
+//  5. **A section running out advances; only the last one submits.** Running
+//     out of time on the English section is an ordinary step forward, not the
+//     end of the assessment.
+//  6. **Submitting on timeout goes through the same endpoint as pressing
 //     submit.** The server derives `timedOut` itself, so the two cannot
 //     disagree.
+//
+// Note what this component never receives and therefore cannot show: marks.
+// `points` is not in the candidate payload at all — see toCandidateQuestion
+// in assessment-questions.ts for why that reversed an earlier decision.
 
 type Question = {
   id: string;
   order: number;
+  section: string;
   type: string;
   prompt: string;
+  /** Reading passage or data table, rendered as prose above the prompt. */
+  passage: string | null;
   codeSnippet: string | null;
   language: string | null;
   options: string[];
-  points: number;
-  skill: string | null;
+};
+
+type SectionView = {
+  section: string;
+  label: string;
+  blurb: string;
+  itemCount: number;
+  durationSeconds: number;
+  /** False for the work-style questionnaire, and told to the candidate. */
+  scored: boolean;
+  state: "DONE" | "CURRENT" | "UPCOMING";
 };
 
 type SavedAnswer = { responseText: string | null; selectedOptions: number[] };
@@ -59,10 +83,15 @@ type AssessmentView = {
   companyName: string;
   roleFamilyLabel: string;
   totalSeconds: number;
+  /** Seconds left in the CURRENT SECTION, not in the whole battery. */
   remainingSeconds: number | null;
   open: boolean;
   timedOut: boolean;
   dueAt: string | null;
+  sections: SectionView[];
+  currentSectionIndex: number | null;
+  /** Shared stem above the work-style items; null elsewhere. */
+  sectionStem: string | null;
   // Populated even before the attempt starts, unlike `questions` — see
   // loadAssessmentForCandidate. The landing page needs the count to be
   // honest about what the candidate is committing to.
@@ -78,8 +107,9 @@ type Draft = { responseText: string; selectedOptions: number[] };
 // that a browser closed mid-sentence loses at most a clause.
 const AUTOSAVE_DEBOUNCE_MS = 1_200;
 
-// Warn when this little is left. Two minutes is enough to finish a sentence
-// and look at the questions they skipped, which is what the warning is for.
+// Warn when this little is left in the section. Two minutes is enough to
+// finish a sentence and look at the questions they skipped, which is what
+// the warning is for.
 const LOW_TIME_SECONDS = 120;
 
 export default function AssessmentRunner({ token }: { token: string }) {
@@ -87,8 +117,27 @@ export default function AssessmentRunner({ token }: { token: string }) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [starting, setStarting] = useState(false);
+  const [advancing, setAdvancing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [finished, setFinished] = useState<{ timedOut: boolean } | null>(null);
+
+  /**
+   * Set when the candidate has finished a section but has NOT yet entered
+   * the next one.
+   *
+   * This gap exists on purpose: the server stamps the next section's
+   * deadline when the advance request arrives, so the intro card has to be
+   * read before that request fires. Holding the candidate here costs them
+   * nothing, and skipping it would charge them for reading.
+   *
+   * Carries which section ended and why, because "you ran out of time on
+   * that section" and "you finished that section" need different wording —
+   * and the first must not read as a failure.
+   */
+  const [betweenSections, setBetweenSections] = useState<{
+    fromIndex: number;
+    ranOutOfTime: boolean;
+  } | null>(null);
 
   const [index, setIndex] = useState(0);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
@@ -101,7 +150,10 @@ export default function AssessmentRunner({ token }: { token: string }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
-  const running = Boolean(assessment?.open) && !finished;
+  // Not running while the candidate sits between sections — the clock is
+  // genuinely stopped there, and leaving the countdown live would show it
+  // ticking down time they are not being charged.
+  const running = Boolean(assessment?.open) && !finished && !betweenSections;
   const integrity = useAssessmentIntegrity(running);
 
   // Per-question time, attributed to whichever question is on screen.
@@ -112,6 +164,11 @@ export default function AssessmentRunner({ token }: { token: string }) {
 
   const questions = assessment?.questions ?? [];
   const current = questions[index] ?? null;
+
+  const sections = assessment?.sections ?? [];
+  const sectionIndex = assessment?.currentSectionIndex ?? 0;
+  const currentSection = sections[sectionIndex] ?? null;
+  const isLastSection = sectionIndex >= sections.length - 1;
 
   // --- loading ---
 
@@ -240,6 +297,7 @@ export default function AssessmentRunner({ token }: { token: string }) {
         return;
       }
       applyView(data.assessment);
+      setIndex(0);
       questionEnteredAtRef.current = Date.now();
       // Offered, never forced. A candidate who declines still sits the test;
       // the report simply records that presence wasn't monitored, which is
@@ -249,6 +307,38 @@ export default function AssessmentRunner({ token }: { token: string }) {
       setLoadError("We couldn't start the assessment. Check your connection and try again.");
     } finally {
       setStarting(false);
+    }
+  }
+
+  // --- moving between sections ---
+
+  async function beginNextSection() {
+    if (!betweenSections) return;
+    setAdvancing(true);
+    try {
+      const res = await fetch(`/api/assessments/${token}/section`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fromIndex: betweenSections.fromIndex }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setLoadError(data?.error ?? "We couldn't move you to the next section.");
+        return;
+      }
+      if (data.done) {
+        await submit(false);
+        return;
+      }
+      applyView(data.assessment);
+      setBetweenSections(null);
+      setIndex(0);
+      setSaveState("idle");
+      questionEnteredAtRef.current = Date.now();
+    } catch {
+      setLoadError("We couldn't move you to the next section. Check your connection and try again.");
+    } finally {
+      setAdvancing(false);
     }
   }
 
@@ -318,16 +408,50 @@ export default function AssessmentRunner({ token }: { token: string }) {
     [token, flushCurrent, integrity]
   );
 
+  /**
+   * Ends the current section. Submits if it was the last one, otherwise
+   * parks the candidate on the next section's intro card.
+   *
+   * Does NOT fire the advance request. That happens when they press the
+   * button on the intro card, because the request is what starts the next
+   * section's clock — see the note in the file header.
+   *
+   * Declared after `submit` rather than before it so `submit` can be a real
+   * dependency. An earlier version sat above it and suppressed the
+   * exhaustive-deps warning, which would have let this close over a stale
+   * submit and, on the last section, silently fail to submit at all.
+   */
+  const endSection = useCallback(
+    async (ranOutOfTime: boolean) => {
+      if (isLastSection) {
+        await submit(ranOutOfTime);
+        return;
+      }
+      try {
+        await flushCurrent();
+      } catch {
+        /* answers were autosaved as they worked; moving on matters more */
+      }
+      setBetweenSections({ fromIndex: sectionIndex, ranOutOfTime });
+    },
+    [isLastSection, submit, flushCurrent, sectionIndex]
+  );
+
   // The countdown. Display only — see the file header.
+  //
+  // Reaching zero ENDS THE SECTION rather than the assessment. Only the last
+  // section's clock submits; running out on the English section is a step
+  // forward, and treating it as the end would throw away the rest of a
+  // battery the candidate was perfectly able to sit.
   useEffect(() => {
     if (!running || remaining === null) return;
     if (remaining <= 0) {
-      void submit(true);
+      void endSection(true);
       return;
     }
     const timer = setTimeout(() => setRemaining((r) => (r === null ? null : r - 1)), 1000);
     return () => clearTimeout(timer);
-  }, [running, remaining, submit]);
+  }, [running, remaining, endSection]);
 
   // A refresh mid-attempt is recoverable (answers are saved), but a candidate
   // who closes the tab by accident should be asked first.
@@ -399,6 +523,77 @@ export default function AssessmentRunner({ token }: { token: string }) {
     );
   }
 
+  // Between sections: the next section's intro, and the one place the clock
+  // is genuinely stopped.
+  if (assessment && betweenSections) {
+    const next = sections[betweenSections.fromIndex + 1];
+    return (
+      <Shell>
+        <div className="bg-white border border-line rounded-2xl p-7">
+          <p className="text-xs font-semibold tracking-wide uppercase text-ink/40 mb-2">
+            Section {betweenSections.fromIndex + 2} of {sections.length}
+          </p>
+
+          {betweenSections.ranOutOfTime ? (
+            // Framed as a normal step, not a failure. Each section has its
+            // own clock precisely so running out of one does not cost them
+            // the rest, and the wording has to say that plainly or the
+            // candidate will assume the worst at exactly the wrong moment.
+            <div className="bg-paper border border-line rounded-xl p-3.5 mb-4 flex gap-2.5">
+              <Clock size={15} className="text-ink/40 shrink-0 mt-0.5" />
+              <p className="text-xs text-ink/65 leading-relaxed">
+                That section&apos;s time ran out. Everything you answered was saved. Each section is timed
+                separately, so this doesn&apos;t affect the time you get for the rest.
+              </p>
+            </div>
+          ) : (
+            <div className="bg-sage/10 border border-sage/25 rounded-xl p-3.5 mb-4 flex gap-2.5">
+              <CheckCircle2 size={15} className="text-sage shrink-0 mt-0.5" />
+              <p className="text-xs text-ink/65 leading-relaxed">
+                Section finished and saved. Take a moment if you need one &mdash;{" "}
+                <strong className="text-ink">the clock is stopped</strong> until you press the button
+                below.
+              </p>
+            </div>
+          )}
+
+          <h1 className="font-display text-2xl text-ink font-semibold mb-1">{next?.label}</h1>
+          <p className="text-sm text-ink/65 leading-relaxed mb-5">{next?.blurb}</p>
+
+          <dl className="grid grid-cols-2 gap-3 mb-5 text-sm">
+            <div className="border border-line rounded-xl p-3">
+              <dt className="text-ink/45 text-xs mb-0.5">Time for this section</dt>
+              <dd className="text-ink font-semibold">
+                {Math.round((next?.durationSeconds ?? 0) / 60)} minutes
+              </dd>
+            </div>
+            <div className="border border-line rounded-xl p-3">
+              <dt className="text-ink/45 text-xs mb-0.5">Questions</dt>
+              <dd className="text-ink font-semibold">{next?.itemCount}</dd>
+            </div>
+          </dl>
+
+          <p className="text-xs text-ink/50 leading-relaxed mb-5">
+            Once you start this section you can move freely between its questions, but you can&apos;t go
+            back to a section you&apos;ve finished.
+          </p>
+
+          <button
+            onClick={beginNextSection}
+            disabled={advancing}
+            className="w-full bg-ink text-white font-semibold text-sm rounded-xl py-3.5 hover:bg-ink/90 disabled:opacity-50 flex items-center justify-center gap-2"
+          >
+            {advancing ? <Loader2 size={16} className="animate-spin" /> : null}
+            {advancing ? "Starting..." : `Start the ${next?.label.toLowerCase()} section`}
+          </button>
+          <p className="text-center text-xs text-ink/40 mt-3">
+            Pressing this starts this section&apos;s timer.
+          </p>
+        </div>
+      </Shell>
+    );
+  }
+
   // Already submitted, or never started and the window has closed.
   if (assessment && !assessment.open && assessment.status === "SENT" && assessment.timedOut) {
     return (
@@ -437,7 +632,7 @@ export default function AssessmentRunner({ token }: { token: string }) {
 
           <dl className="grid grid-cols-2 gap-3 mb-5 text-sm">
             <div className="border border-line rounded-xl p-3">
-              <dt className="text-ink/45 text-xs mb-0.5">Time allowed</dt>
+              <dt className="text-ink/45 text-xs mb-0.5">Total time</dt>
               <dd className="text-ink font-semibold">
                 {Math.round(assessment.totalSeconds / 60)} minutes
               </dd>
@@ -450,6 +645,44 @@ export default function AssessmentRunner({ token }: { token: string }) {
             </div>
           </dl>
 
+          {/* The whole battery laid out before they commit. Someone deciding
+              whether to start an hour-long assessment right now needs to see
+              all four sections and their individual clocks — discovering a
+              third section halfway through is the kind of surprise that makes
+              people abandon a test they would have passed. */}
+          <div className="border border-line rounded-xl overflow-hidden mb-5">
+            <p className="text-xs font-semibold text-ink px-4 py-2.5 bg-paper border-b border-line">
+              What you&apos;ll be asked, in order
+            </p>
+            <ol className="divide-y divide-line">
+              {assessment.sections.map((section, i) => (
+                <li key={section.section} className="px-4 py-3 flex gap-3">
+                  <span className="w-5 h-5 shrink-0 rounded-full bg-ink/5 text-ink/50 text-[11px] font-semibold flex items-center justify-center mt-0.5">
+                    {i + 1}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-ink">
+                      {section.label}
+                      {!section.scored ? (
+                        // Said on the landing page as well as above the
+                        // items themselves. A candidate who believes the
+                        // work-style section is marked answers it
+                        // strategically, which makes it worthless.
+                        <span className="ml-1.5 text-[11px] font-normal text-ink/45">
+                          &mdash; not marked
+                        </span>
+                      ) : null}
+                    </p>
+                    <p className="text-xs text-ink/45 mt-0.5">
+                      {section.itemCount} questions &middot;{" "}
+                      {Math.round(section.durationSeconds / 60)} minutes
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+
           {/* Said before they commit, not after. A candidate is entitled to
               know a test is monitored, what is collected, and that it is
               observational — being told afterwards would be a trick. */}
@@ -457,10 +690,14 @@ export default function AssessmentRunner({ token }: { token: string }) {
             <p className="text-xs font-semibold text-ink mb-1.5">Before you begin</p>
             <ul className="text-xs text-ink/60 leading-relaxed space-y-1 list-disc pl-4">
               <li>
-                The timer starts when you press the button below and keeps running, so start when you
-                have a clear stretch.
+                <strong className="text-ink/80">Each section is timed separately.</strong> The clock
+                stops between sections, so you can take a breather before starting the next one.
               </li>
-              <li>Your answers save as you go. You can move between questions freely.</li>
+              <li>
+                You can move freely between the questions in a section, but you can&apos;t go back to a
+                section you&apos;ve finished.
+              </li>
+              <li>Your answers save as you go.</li>
               <li>
                 We record how long each answer took, whether you leave the page, and whether text is
                 pasted in. This is shown to {assessment.companyName} as context, never as a judgement.
@@ -488,7 +725,7 @@ export default function AssessmentRunner({ token }: { token: string }) {
             {starting ? "Starting..." : "Start the assessment"}
           </button>
           <p className="text-center text-xs text-ink/40 mt-3">
-            Pressing this starts your timer. It can&apos;t be paused or restarted.
+            Pressing this starts the timer for the first section.
           </p>
         </div>
       </Shell>
@@ -509,6 +746,7 @@ export default function AssessmentRunner({ token }: { token: string }) {
     const d = drafts[q.id];
     return d && (d.responseText.trim() || d.selectedOptions.length > 0);
   }).length;
+  const isLikert = current.type === "LIKERT_5";
 
   return (
     <main className="min-h-screen bg-paper">
@@ -518,9 +756,11 @@ export default function AssessmentRunner({ token }: { token: string }) {
         <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-xs text-ink/45 truncate">
-              {assessment.companyName} &middot; {assessment.roleTitle}
+              Section {sectionIndex + 1} of {sections.length} &middot; {assessment.companyName}
             </p>
-            <p className="text-sm font-semibold text-ink truncate">{assessment.title}</p>
+            <p className="text-sm font-semibold text-ink truncate">
+              {currentSection?.label ?? assessment.title}
+            </p>
           </div>
           <div className="flex items-center gap-3 shrink-0">
             {cameraOn ? (
@@ -541,6 +781,9 @@ export default function AssessmentRunner({ token }: { token: string }) {
               }`}
               role="timer"
               aria-live="off"
+              // Named explicitly: with four clocks in an assessment, a bare
+              // number is ambiguous about which one is running out.
+              title="Time left in this section"
             >
               {remaining === null ? "--:--" : formatRemaining(remaining)}
             </div>
@@ -563,26 +806,47 @@ export default function AssessmentRunner({ token }: { token: string }) {
         <div className="bg-coral/10 border-b border-coral/20">
           <p className="max-w-3xl mx-auto px-4 py-2 text-xs text-coral font-medium flex items-center gap-1.5">
             <AlertCircle size={13} />
-            Under {Math.ceil(LOW_TIME_SECONDS / 60)} minutes left. Your answers are already saved — submit
-            whenever you&apos;re ready.
+            Under {Math.ceil(LOW_TIME_SECONDS / 60)} minutes left in this section. Your answers are
+            already saved.
           </p>
         </div>
       ) : null}
 
       <div className="max-w-3xl mx-auto px-4 py-6">
+        {/* The work-style section's framing, repeated above the items rather
+            than only on its intro card. It is the single most important
+            sentence in the whole battery: a candidate who thinks this part is
+            marked answers it as they imagine an employer wants, and the
+            profile that comes out is a measure of their guess about the
+            employer rather than of them. */}
+        {assessment.sectionStem ? (
+          <div className="bg-white border border-line rounded-2xl p-5 mb-4">
+            <p className="text-sm text-ink/75 leading-relaxed">{assessment.sectionStem}</p>
+            <p className="text-xs text-ink/50 leading-relaxed mt-2">
+              This section isn&apos;t marked and there are no right answers.
+            </p>
+          </div>
+        ) : null}
+
         <div className="bg-white border border-line rounded-2xl p-6">
           <div className="flex items-start justify-between gap-3 mb-4">
-            <div>
-              <p className="text-xs text-ink/45">
-                Question {current.order} of {questions.length}
-                {current.skill ? <> &middot; {current.skill}</> : null}
-              </p>
-              <p className="text-xs text-ink/35 mt-0.5">
-                {current.points} {current.points === 1 ? "mark" : "marks"}
-              </p>
-            </div>
+            <p className="text-xs text-ink/45">
+              Question {index + 1} of {questions.length}
+            </p>
             <SaveIndicator state={saveState} />
           </div>
+
+          {/* The shared stimulus — a reading passage or a data table — above
+              the question it belongs to. Rendered as prose in a tinted panel
+              rather than in a code block: a comprehension passage set in
+              monospace reads as a configuration file. */}
+          {current.passage ? (
+            <div className="bg-paper border border-line rounded-xl p-4 mb-4">
+              <p className="text-sm text-ink/80 leading-relaxed whitespace-pre-wrap">
+                {current.passage}
+              </p>
+            </div>
+          ) : null}
 
           <p className="text-[15px] text-ink leading-relaxed whitespace-pre-wrap mb-4">
             {current.prompt}
@@ -594,7 +858,13 @@ export default function AssessmentRunner({ token }: { token: string }) {
             </pre>
           ) : null}
 
-          {itemTypeUsesOptions(current.type) ? (
+          {isLikert ? (
+            <LikertScale
+              question={current}
+              selected={draft.selectedOptions[0] ?? null}
+              onChange={(i) => updateDraft(current.id, { selectedOptions: [i] })}
+            />
+          ) : itemTypeUsesOptions(current.type) ? (
             <OptionList
               question={current}
               // MCQ_MULTI is the only type that allows more than one, and
@@ -648,19 +918,30 @@ export default function AssessmentRunner({ token }: { token: string }) {
             </button>
           ) : (
             <button
-              onClick={() => void submit(false)}
-              disabled={submitting}
+              onClick={() => void endSection(false)}
+              disabled={submitting || advancing}
               className="flex items-center gap-1.5 bg-ink text-white font-semibold text-sm rounded-xl px-5 py-2.5 hover:bg-ink/90 disabled:opacity-50"
             >
-              {submitting ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}
-              {submitting ? "Submitting..." : "Submit assessment"}
+              {submitting || advancing ? (
+                <Loader2 size={15} className="animate-spin" />
+              ) : isLastSection ? (
+                <Send size={15} />
+              ) : (
+                <ChevronRight size={15} />
+              )}
+              {submitting
+                ? "Submitting..."
+                : isLastSection
+                  ? "Submit assessment"
+                  : "Finish this section"}
             </button>
           )}
         </div>
 
         {/* A jump list, so nobody has to click Next six times to revisit
             question 2 — and so skipped questions are visible at a glance
-            rather than discovered when the timer runs out. */}
+            rather than discovered when the timer runs out. Scoped to this
+            section, which is all the candidate can reach. */}
         <div className="flex flex-wrap gap-1.5 mt-6">
           {questions.map((q, i) => {
             const d = drafts[q.id];
@@ -669,7 +950,7 @@ export default function AssessmentRunner({ token }: { token: string }) {
               <button
                 key={q.id}
                 onClick={() => void goTo(i)}
-                aria-label={`Question ${q.order}${answered ? ", answered" : ", not answered"}`}
+                aria-label={`Question ${i + 1}${answered ? ", answered" : ", not answered"}`}
                 className={`w-8 h-8 rounded-lg text-xs font-semibold border transition-colors ${
                   i === index
                     ? "bg-ink text-white border-ink"
@@ -678,7 +959,7 @@ export default function AssessmentRunner({ token }: { token: string }) {
                       : "bg-white text-ink/40 border-line hover:border-ink/30"
                 }`}
               >
-                {q.order}
+                {i + 1}
               </button>
             );
           })}
@@ -686,11 +967,11 @@ export default function AssessmentRunner({ token }: { token: string }) {
 
         {index === questions.length - 1 ? null : (
           <button
-            onClick={() => void submit(false)}
-            disabled={submitting}
+            onClick={() => void endSection(false)}
+            disabled={submitting || advancing}
             className="text-xs text-ink/45 hover:text-ink underline mt-5"
           >
-            Submit now and finish early
+            {isLastSection ? "Submit now and finish early" : "Finish this section early"}
           </button>
         )}
       </div>
@@ -749,6 +1030,57 @@ function SaveIndicator({ state }: { state: "idle" | "saving" | "saved" | "error"
     <span className="text-xs text-coral flex items-center gap-1 shrink-0">
       <AlertCircle size={11} /> Not saved — check your connection
     </span>
+  );
+}
+
+/**
+ * The five-point work-style scale.
+ *
+ * A separate control from OptionList, not a variant of it, because the two
+ * are answering different questions. OptionList presents four independent
+ * choices where one is correct; this presents one ORDERED scale where none
+ * is. Rendering it as a vertical list of radio buttons would hide the order
+ * that is the entire meaning of the item, so it lays out left-to-right with
+ * the ends labelled — and collapses to a stack on narrow screens, where
+ * horizontal would be unreadable rather than merely tight.
+ */
+function LikertScale({
+  question,
+  selected,
+  onChange,
+}: {
+  question: Question;
+  selected: number | null;
+  onChange: (index: number) => void;
+}) {
+  return (
+    <fieldset>
+      <legend className="text-xs text-ink/45 mb-2.5">
+        How accurately does this describe you?
+      </legend>
+      <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
+        {question.options.map((option, i) => {
+          const isSelected = selected === i;
+          return (
+            <label
+              key={i}
+              className={`flex sm:flex-col items-center sm:justify-center gap-2 sm:gap-1.5 border rounded-xl p-3 sm:py-3.5 sm:px-2 cursor-pointer transition-colors text-center ${
+                isSelected ? "border-ink/40 bg-ink/[0.03]" : "border-line hover:border-ink/20"
+              }`}
+            >
+              <input
+                type="radio"
+                name={`q-${question.id}`}
+                checked={isSelected}
+                onChange={() => onChange(i)}
+                className="accent-ink shrink-0"
+              />
+              <span className="text-xs text-ink leading-snug">{option}</span>
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
   );
 }
 

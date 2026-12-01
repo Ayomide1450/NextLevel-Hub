@@ -3,7 +3,8 @@ import { sendInterviewInviteReminderEmail, sendAssessmentReminderEmail } from "@
 import { recordInviteEvent } from "@/lib/interview-invite-events";
 import { logError } from "@/lib/error-log";
 import { resolveCompanySender } from "@/lib/company-sender";
-import { totalAllowedSeconds } from "@/lib/assessment-roles";
+import { parseSectionPlan } from "@/lib/assessment-sections";
+import { sectionAllowances } from "@/lib/assessment-timer";
 
 // An invite dies 48 hours after it's issued (INVITE_TTL_MS in
 // interview-invite.ts). A candidate who archived the first email meaning to
@@ -214,6 +215,7 @@ export async function sendDueAssessmentReminders(
       token: true,
       dueAt: true,
       durationSeconds: true,
+      sectionsJson: true,
       extraTimeSeconds: true,
       invite: {
         select: {
@@ -252,7 +254,13 @@ export async function sendDueAssessmentReminders(
         {
           // The accommodation is included, because the candidate is being
           // told how long they personally get — not what the standard is.
-          durationSeconds: totalAllowedSeconds(assessment),
+          // The battery total from the snapshotted plan. durationSeconds
+          // alone is the role section's allowance, so using it here would
+          // tell a candidate the test is half as long as it is.
+          durationSeconds: sectionAllowances(
+            parseSectionPlan(assessment.sectionsJson),
+            assessment.extraTimeSeconds
+          ).reduce((sum, n) => sum + n, 0),
           dueAt: assessment.dueAt,
           replyToEmail: sender.replyTo,
           companyLogoUrl: sender.logoUrl,

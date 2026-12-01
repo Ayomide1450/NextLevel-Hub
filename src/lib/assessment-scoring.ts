@@ -20,7 +20,26 @@
 
 import { generateJson } from "@/lib/ai";
 import { isAutoScorable } from "@/lib/assessment-questions";
-import { POINTS_PER_ITEM } from "@/lib/assessment-roles";
+import { POINTS_PER_ITEM, isTraitItemType } from "@/lib/assessment-roles";
+
+/**
+ * Drops personality items before anything in this module touches them.
+ *
+ * Belt and braces: callers already pass only scored sections, and this
+ * filters again. The duplication is deliberate, because of a specific trap
+ * in the code below — `question.points > 0 ? question.points :
+ * POINTS_PER_ITEM` appears in both clampPoints and summarizeAssessmentScore,
+ * and a trait item is stored with `points: 0`. So a personality item that
+ * reached either one would not merely be counted; it would be counted as
+ * worth ten marks, silently inflating every maximum by 300 and turning a
+ * work-style questionnaire into most of the test's weight.
+ *
+ * One filter at the entry point is cheaper than making that fallback
+ * conditional in two places and hoping the third place remembers.
+ */
+export function scoredQuestionsOnly(questions: readonly ScorableQuestion[]): ScorableQuestion[] {
+  return questions.filter((q) => !isTraitItemType(q.type));
+}
 
 export type ScorableQuestion = {
   id: string;
@@ -179,9 +198,12 @@ export type AssessmentScoreSummary = {
  * indistinguishable in the record.
  */
 export function summarizeAssessmentScore(
-  questions: ScorableQuestion[],
+  allQuestions: ScorableQuestion[],
   answers: ScorableAnswer[]
 ): AssessmentScoreSummary {
+  // Personality items are removed here, not by the caller. See
+  // scoredQuestionsOnly for why this module does not trust its input.
+  const questions = scoredQuestionsOnly(allQuestions);
   const byQuestion = new Map(answers.map((a) => [a.questionId, a]));
 
   let autoPoints = 0;
@@ -305,7 +327,13 @@ export async function suggestRubricScores(
 ): Promise<RubricSuggestion[]> {
   const byQuestion = new Map(answers.map((a) => [a.questionId, a]));
 
-  const subjective = questions.filter((q) => !isAutoScorable(q.type));
+  // NOT simply `!isAutoScorable(q.type)`. A personality item is not
+  // auto-scorable either, so that predicate alone would hand all thirty
+  // work-style statements to the rubric marker — which would both produce
+  // scores for a section that must never have any, and pay for a model call
+  // to mark "I check my work carefully" against a rubric that does not
+  // exist. scoredQuestionsOnly removes them first.
+  const subjective = scoredQuestionsOnly(questions).filter((q) => !isAutoScorable(q.type));
   const payload = subjective
     .map((q) => {
       const response = (byQuestion.get(q.id)?.responseText ?? "").trim();

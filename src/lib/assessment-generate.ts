@@ -119,10 +119,16 @@ RULES FOR EVERY QUESTION TYPE
 - MCQ_SINGLE: exactly ${MCQ_OPTION_COUNT} options, exactly ONE correct. The three wrong options must be plausible to someone who half-knows the answer — not obviously absurd, and not secretly also correct.
 - MCQ_MULTI: exactly ${MCQ_OPTION_COUNT} options, TWO or THREE correct. Never all four.
 - CODE_SPOT_BUG: give a snippet containing exactly ONE real defect, then ${MCQ_OPTION_COUNT} candidate diagnoses of which exactly one is right. The wrong diagnoses must describe things that are genuinely not the bug — never a second real defect, or the question has two correct answers. Put the diagnosis options in "options" and the index of the right one in "correctOptions". Use "expectedAnswer" to explain the defect for the reviewer.
+- CODE_SPOT_BUG, CRITICAL: the snippet must contain NO comment that points at, hints at, or draws attention to the defect. No "// bug here", no "// <-- problem", no "// FIXME", no "// note this line", no comment on the offending line that is absent from the others. The snippet must read exactly like ordinary working code a colleague wrote. A comment marking the answer makes the question free, and this has actually happened.
+- CODE_SPOT_BUG, CRITICAL: the option you mark correct must describe THE ACTUAL DEFECT in the snippet you wrote, in terms that match the code. Do not write a generic diagnosis that sounds right for this kind of code but does not describe what is wrong with this particular snippet. Re-read your snippet and your answer together before you emit them.
 - CODE_WRITE: ask the candidate to write or correct code in an editor. NOTHING EXECUTES THEIR CODE, so never say "make the tests pass", never reference a test runner, and never depend on exact output. Ask for an approach that can be judged by reading it. Put any starter code in "codeSnippet".
 - SHORT_TEXT: a few sentences. Put a model answer in "expectedAnswer".
 - SCENARIO: a concrete, realistic situation from this role, with enough detail to be answerable. Ask what they would do and why.
 - For SHORT_TEXT, CODE_WRITE and SCENARIO you MUST write a "rubric": what a full-marks answer contains, what a half-marks answer is missing, and what scores zero. Be specific enough that two different reviewers would land on a similar number.
+
+CONTEXT YOU NEED
+This is ONE SECTION of a four-part assessment. The candidate also sits a general English section, a quantitative reasoning section, and a work-style questionnaire, all of which are fixed and are NOT your job. Yours is the role-specific part, and it is the only part that is about this job.
+Therefore: do not write general reading-comprehension questions, do not write arithmetic or percentage questions, and do not ask anything about the candidate's personality, preferences or working style. Those are covered. Every question you write must require knowledge or judgement specific to ${input.roleTitle}.
 
 FAIRNESS RULES — these are not optional
 - Every question must relate to work this role actually does. No puzzles, no riddles, no "guess what I'm thinking", no obscure trivia.

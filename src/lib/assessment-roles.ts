@@ -1,11 +1,15 @@
-// What a role-specific assessment is allowed to be made of.
+// What the ROLE section of an assessment is allowed to be made of.
 //
-// This module is the content strategy for the LIVE_TIMED assessment, kept
-// separate from the AI that writes the questions and from the engine that
-// scores them. The split matters: the AI is told WHICH item types to produce
-// and how many, and it cannot invent a seventh type or decide a sales role
-// should be tested with a coding question. Generation is constrained by this
-// file, not trusted to taste.
+// This module is the content strategy for the role-specific section only —
+// the other three sections of the battery (English, quantitative,
+// personality) are role-independent and come from fixed banks. See
+// assessment-sections.ts for the battery as a whole.
+//
+// It is kept separate from the AI that writes the questions and from the
+// engine that scores them. The split matters: the AI is told WHICH item
+// types to produce and how many, and it cannot invent an eighth type or
+// decide a sales role should be tested with a coding question. Generation is
+// constrained by this file, not trusted to taste.
 //
 // Zero Next/Prisma imports, so it's importable from both client components
 // (the recruiter's composer renders these labels) and plain-Node Vitest —
@@ -26,20 +30,32 @@
 //   3. Nothing here produces a pass mark. Thresholds are a hiring decision
 //      and belong to the company, not to this library.
 
-/** The six item shapes. There is deliberately no seventh. */
+/**
+ * The seven item shapes, each declaring HOW it is scored. There is
+ * deliberately no eighth.
+ *
+ * `scoring` replaced an earlier `objective: boolean`, because a boolean
+ * could only express two of the three things that can happen to an answer:
+ *
+ *   AUTO   — checked against a stored key. No human, no model.
+ *   RUBRIC — read by a person, with an AI suggestion to start from.
+ *   TRAIT  — not marked at all; contributes to a personality profile.
+ *
+ * Collapsing TRAIT into "not objective" is what would make a work-style
+ * questionnaire silently demand a rubric, and then silently acquire a score.
+ */
 export const ASSESSMENT_ITEM_TYPES = [
   {
     value: "MCQ_SINGLE",
     label: "Multiple choice",
     hint: "One correct option out of four.",
-    /** Machine-checkable against a stored key — no human or model needed. */
-    objective: true,
+    scoring: "AUTO",
   },
   {
     value: "MCQ_MULTI",
     label: "Multiple choice (select all)",
     hint: "Several correct options; partial credit, never negative.",
-    objective: true,
+    scoring: "AUTO",
   },
   {
     value: "CODE_SPOT_BUG",
@@ -52,13 +68,13 @@ export const ASSESSMENT_ITEM_TYPES = [
     // code — and produces an answer that is either right or wrong. A
     // recruiter who wants the reasoning in prose adds a SHORT_TEXT item; the
     // two scoring paths stay separate rather than being mixed in one item.
-    objective: true,
+    scoring: "AUTO",
   },
   {
     value: "SHORT_TEXT",
     label: "Short written answer",
     hint: "A few sentences, scored against a reference answer.",
-    objective: false,
+    scoring: "RUBRIC",
   },
   {
     value: "CODE_WRITE",
@@ -70,7 +86,7 @@ export const ASSESSMENT_ITEM_TYPES = [
     // what the answer demonstrates, and the rubric says so plainly — which
     // also keeps the question honest: "show me how you'd approach this" is
     // answerable without a test runner, "make these tests pass" is not.
-    objective: false,
+    scoring: "RUBRIC",
   },
   {
     value: "SCENARIO",
@@ -79,11 +95,21 @@ export const ASSESSMENT_ITEM_TYPES = [
     // Situational judgement is the workhorse of non-technical assessment and
     // the best-validated predictor available for roles where there is no
     // code to read. It is also the only item type every family can use.
-    objective: false,
+    scoring: "RUBRIC",
+  },
+  {
+    value: "LIKERT_5",
+    label: "Work-style statement",
+    hint: "A statement rated on a five-point accuracy scale. Never marked.",
+    // The personality section's only item type. TRAIT rather than RUBRIC is
+    // the whole point: it has no answer key AND no rubric, because there is
+    // nothing to be right about. See assessment-personality.ts.
+    scoring: "TRAIT",
   },
 ] as const;
 
 export type AssessmentItemType = (typeof ASSESSMENT_ITEM_TYPES)[number]["value"];
+export type ItemScoringMode = (typeof ASSESSMENT_ITEM_TYPES)[number]["scoring"];
 
 const ITEM_TYPE_VALUES = new Set<string>(ASSESSMENT_ITEM_TYPES.map((t) => t.value));
 
@@ -91,29 +117,49 @@ export function isAssessmentItemType(value: unknown): value is AssessmentItemTyp
   return typeof value === "string" && ITEM_TYPE_VALUES.has(value);
 }
 
-const OBJECTIVE_TYPES = new Set<string>(
-  ASSESSMENT_ITEM_TYPES.filter((t) => t.objective).map((t) => t.value)
+const SCORING_BY_TYPE = new Map<string, ItemScoringMode>(
+  ASSESSMENT_ITEM_TYPES.map((t) => [t.value, t.scoring])
 );
 
 /**
- * Whether this item type can be scored deterministically from a stored key.
+ * How an answer to this item type gets marked.
  *
  * The one place the distinction is defined. Scoring, generation, the
  * candidate payload builder and the report all ask this rather than keeping
  * their own list, so adding an item type can't leave one of them behind.
+ * Unknown types fall back to RUBRIC — a human looking at something
+ * unrecognised is the safe outcome; auto-marking it would invent a result.
  */
+export function itemTypeScoring(type: string): ItemScoringMode {
+  return SCORING_BY_TYPE.get(type) ?? "RUBRIC";
+}
+
+/** Whether this item type can be scored deterministically from a stored key. */
 export function isObjectiveItemType(type: string): boolean {
-  return OBJECTIVE_TYPES.has(type);
+  return itemTypeScoring(type) === "AUTO";
+}
+
+/**
+ * Whether this item carries no marks at all.
+ *
+ * Distinct from "not objective": a TRAIT item is not unscored-pending-review,
+ * it is outside the score entirely and must never reach the rubric scorer or
+ * the total.
+ */
+export function isTraitItemType(type: string): boolean {
+  return itemTypeScoring(type) === "TRAIT";
 }
 
 /** Item types that carry `options` the candidate picks from. */
 export function itemTypeUsesOptions(type: string): boolean {
-  return type === "MCQ_SINGLE" || type === "MCQ_MULTI" || type === "CODE_SPOT_BUG";
+  return (
+    type === "MCQ_SINGLE" || type === "MCQ_MULTI" || type === "CODE_SPOT_BUG" || type === "LIKERT_5"
+  );
 }
 
 /** Item types that must carry a `rubric` — an unrubriced free-text item is unscoreable. */
 export function itemTypeNeedsRubric(type: string): boolean {
-  return !isObjectiveItemType(type);
+  return itemTypeScoring(type) === "RUBRIC";
 }
 
 /** Item types that show a code snippet. */
@@ -195,12 +241,12 @@ export const ASSESSMENT_ROLE_FAMILIES: readonly AssessmentRoleFamily[] = [
       "component API design",
     ],
     itemMix: [
-      { type: "CODE_SPOT_BUG", count: 3 },
-      { type: "MCQ_SINGLE", count: 2 },
+      { type: "CODE_SPOT_BUG", count: 4 },
+      { type: "MCQ_SINGLE", count: 3 },
       { type: "CODE_WRITE", count: 1 },
-      { type: "SHORT_TEXT", count: 1 },
+      { type: "SHORT_TEXT", count: 2 },
     ],
-    defaultDurationSeconds: 30 * 60,
+    defaultDurationSeconds: 28 * 60,
     codeLanguage: "tsx",
   },
   {
@@ -230,12 +276,12 @@ export const ASSESSMENT_ROLE_FAMILIES: readonly AssessmentRoleFamily[] = [
       "caching",
     ],
     itemMix: [
-      { type: "CODE_SPOT_BUG", count: 3 },
-      { type: "MCQ_SINGLE", count: 2 },
-      { type: "SHORT_TEXT", count: 1 },
+      { type: "CODE_SPOT_BUG", count: 4 },
+      { type: "MCQ_SINGLE", count: 3 },
+      { type: "SHORT_TEXT", count: 2 },
       { type: "SCENARIO", count: 1 },
     ],
-    defaultDurationSeconds: 32 * 60,
+    defaultDurationSeconds: 28 * 60,
     codeLanguage: "ts",
   },
   {
@@ -261,11 +307,12 @@ export const ASSESSMENT_ROLE_FAMILIES: readonly AssessmentRoleFamily[] = [
       "scaling and cost",
     ],
     itemMix: [
-      { type: "CODE_SPOT_BUG", count: 2 },
-      { type: "MCQ_SINGLE", count: 3 },
+      { type: "CODE_SPOT_BUG", count: 3 },
+      { type: "MCQ_SINGLE", count: 4 },
       { type: "SCENARIO", count: 2 },
+      { type: "SHORT_TEXT", count: 1 },
     ],
-    defaultDurationSeconds: 30 * 60,
+    defaultDurationSeconds: 28 * 60,
     codeLanguage: "yaml",
   },
   {
@@ -290,12 +337,12 @@ export const ASSESSMENT_ROLE_FAMILIES: readonly AssessmentRoleFamily[] = [
       "release and permissions",
     ],
     itemMix: [
-      { type: "CODE_SPOT_BUG", count: 3 },
-      { type: "MCQ_SINGLE", count: 2 },
+      { type: "CODE_SPOT_BUG", count: 4 },
+      { type: "MCQ_SINGLE", count: 3 },
       { type: "CODE_WRITE", count: 1 },
-      { type: "SHORT_TEXT", count: 1 },
+      { type: "SHORT_TEXT", count: 2 },
     ],
-    defaultDurationSeconds: 30 * 60,
+    defaultDurationSeconds: 28 * 60,
     codeLanguage: "kotlin",
   },
   {
@@ -322,12 +369,12 @@ export const ASSESSMENT_ROLE_FAMILIES: readonly AssessmentRoleFamily[] = [
       "communicating a finding",
     ],
     itemMix: [
-      { type: "CODE_SPOT_BUG", count: 2 },
-      { type: "MCQ_SINGLE", count: 2 },
-      { type: "SHORT_TEXT", count: 2 },
+      { type: "CODE_SPOT_BUG", count: 3 },
+      { type: "MCQ_SINGLE", count: 3 },
+      { type: "SHORT_TEXT", count: 3 },
       { type: "SCENARIO", count: 1 },
     ],
-    defaultDurationSeconds: 32 * 60,
+    defaultDurationSeconds: 29 * 60,
     codeLanguage: "sql",
   },
   {
@@ -351,11 +398,11 @@ export const ASSESSMENT_ROLE_FAMILIES: readonly AssessmentRoleFamily[] = [
       "scoping under constraint",
     ],
     itemMix: [
-      { type: "SCENARIO", count: 2 },
-      { type: "SHORT_TEXT", count: 2 },
-      { type: "MCQ_SINGLE", count: 2 },
+      { type: "SCENARIO", count: 3 },
+      { type: "SHORT_TEXT", count: 3 },
+      { type: "MCQ_SINGLE", count: 4 },
     ],
-    defaultDurationSeconds: 35 * 60,
+    defaultDurationSeconds: 33 * 60,
     codeLanguage: null,
   },
   {
@@ -380,11 +427,11 @@ export const ASSESSMENT_ROLE_FAMILIES: readonly AssessmentRoleFamily[] = [
       "handoff and specification",
     ],
     itemMix: [
-      { type: "SCENARIO", count: 2 },
-      { type: "SHORT_TEXT", count: 2 },
-      { type: "MCQ_SINGLE", count: 2 },
+      { type: "SCENARIO", count: 3 },
+      { type: "SHORT_TEXT", count: 3 },
+      { type: "MCQ_SINGLE", count: 4 },
     ],
-    defaultDurationSeconds: 30 * 60,
+    defaultDurationSeconds: 33 * 60,
     codeLanguage: null,
   },
   {
@@ -412,10 +459,10 @@ export const ASSESSMENT_ROLE_FAMILIES: readonly AssessmentRoleFamily[] = [
     ],
     itemMix: [
       { type: "SCENARIO", count: 3 },
-      { type: "SHORT_TEXT", count: 2 },
-      { type: "MCQ_SINGLE", count: 1 },
+      { type: "SHORT_TEXT", count: 3 },
+      { type: "MCQ_SINGLE", count: 4 },
     ],
-    defaultDurationSeconds: 28 * 60,
+    defaultDurationSeconds: 33 * 60,
     codeLanguage: null,
   },
   {
@@ -442,10 +489,10 @@ export const ASSESSMENT_ROLE_FAMILIES: readonly AssessmentRoleFamily[] = [
     ],
     itemMix: [
       { type: "SCENARIO", count: 3 },
-      { type: "SHORT_TEXT", count: 2 },
-      { type: "MCQ_SINGLE", count: 1 },
+      { type: "SHORT_TEXT", count: 3 },
+      { type: "MCQ_SINGLE", count: 4 },
     ],
-    defaultDurationSeconds: 25 * 60,
+    defaultDurationSeconds: 33 * 60,
     codeLanguage: null,
   },
   {
@@ -472,11 +519,11 @@ export const ASSESSMENT_ROLE_FAMILIES: readonly AssessmentRoleFamily[] = [
       "brand judgement",
     ],
     itemMix: [
-      { type: "SCENARIO", count: 2 },
-      { type: "SHORT_TEXT", count: 2 },
-      { type: "MCQ_SINGLE", count: 2 },
+      { type: "SCENARIO", count: 3 },
+      { type: "SHORT_TEXT", count: 3 },
+      { type: "MCQ_SINGLE", count: 4 },
     ],
-    defaultDurationSeconds: 28 * 60,
+    defaultDurationSeconds: 33 * 60,
     codeLanguage: null,
   },
   {
@@ -503,9 +550,9 @@ export const ASSESSMENT_ROLE_FAMILIES: readonly AssessmentRoleFamily[] = [
       "explaining numbers to non-finance",
     ],
     itemMix: [
-      { type: "MCQ_SINGLE", count: 3 },
-      { type: "SHORT_TEXT", count: 2 },
-      { type: "SCENARIO", count: 1 },
+      { type: "MCQ_SINGLE", count: 5 },
+      { type: "SHORT_TEXT", count: 3 },
+      { type: "SCENARIO", count: 2 },
     ],
     defaultDurationSeconds: 30 * 60,
     codeLanguage: null,
@@ -535,10 +582,10 @@ export const ASSESSMENT_ROLE_FAMILIES: readonly AssessmentRoleFamily[] = [
     ],
     itemMix: [
       { type: "SCENARIO", count: 3 },
-      { type: "SHORT_TEXT", count: 2 },
-      { type: "MCQ_SINGLE", count: 1 },
+      { type: "SHORT_TEXT", count: 3 },
+      { type: "MCQ_SINGLE", count: 4 },
     ],
-    defaultDurationSeconds: 28 * 60,
+    defaultDurationSeconds: 33 * 60,
     codeLanguage: null,
   },
   {
@@ -566,10 +613,10 @@ export const ASSESSMENT_ROLE_FAMILIES: readonly AssessmentRoleFamily[] = [
     ],
     itemMix: [
       { type: "SCENARIO", count: 3 },
-      { type: "SHORT_TEXT", count: 1 },
-      { type: "MCQ_SINGLE", count: 2 },
+      { type: "SHORT_TEXT", count: 2 },
+      { type: "MCQ_SINGLE", count: 5 },
     ],
-    defaultDurationSeconds: 25 * 60,
+    defaultDurationSeconds: 31 * 60,
     codeLanguage: null,
   },
   {
@@ -594,11 +641,11 @@ export const ASSESSMENT_ROLE_FAMILIES: readonly AssessmentRoleFamily[] = [
       "headline and summary craft",
     ],
     itemMix: [
-      { type: "SHORT_TEXT", count: 3 },
-      { type: "SCENARIO", count: 1 },
-      { type: "MCQ_SINGLE", count: 2 },
+      { type: "SHORT_TEXT", count: 4 },
+      { type: "SCENARIO", count: 2 },
+      { type: "MCQ_SINGLE", count: 4 },
     ],
-    defaultDurationSeconds: 30 * 60,
+    defaultDurationSeconds: 32 * 60,
     codeLanguage: null,
   },
   {
@@ -628,12 +675,13 @@ export const ASSESSMENT_ROLE_FAMILIES: readonly AssessmentRoleFamily[] = [
       "API design",
     ],
     itemMix: [
-      { type: "CODE_SPOT_BUG", count: 3 },
-      { type: "MCQ_SINGLE", count: 2 },
+      { type: "CODE_SPOT_BUG", count: 4 },
+      { type: "MCQ_SINGLE", count: 3 },
       { type: "CODE_WRITE", count: 1 },
+      { type: "SHORT_TEXT", count: 1 },
       { type: "SCENARIO", count: 1 },
     ],
-    defaultDurationSeconds: 32 * 60,
+    defaultDurationSeconds: 30 * 60,
     codeLanguage: "ts",
   },
   {
@@ -655,10 +703,10 @@ export const ASSESSMENT_ROLE_FAMILIES: readonly AssessmentRoleFamily[] = [
     ],
     itemMix: [
       { type: "SCENARIO", count: 3 },
-      { type: "SHORT_TEXT", count: 2 },
-      { type: "MCQ_SINGLE", count: 1 },
+      { type: "SHORT_TEXT", count: 3 },
+      { type: "MCQ_SINGLE", count: 4 },
     ],
-    defaultDurationSeconds: 28 * 60,
+    defaultDurationSeconds: 33 * 60,
     codeLanguage: null,
   },
   // No `as const` here, unlike ASSESSMENT_ITEM_TYPES: these entries are

@@ -10,6 +10,7 @@ import {
   POINTS_PER_ITEM,
   isAssessmentItemType,
   isObjectiveItemType,
+  isTraitItemType,
   itemTypeNeedsRubric,
   itemTypeUsesOptions,
 } from "@/lib/assessment-roles";
@@ -18,8 +19,10 @@ import {
 export type FullQuestion = {
   id: string;
   order: number;
+  section: string;
   type: string;
   prompt: string;
+  passage: string | null;
   codeSnippet: string | null;
   language: string | null;
   options: string[];
@@ -28,22 +31,24 @@ export type FullQuestion = {
   rubric: string | null;
   points: number;
   skill: string | null;
+  traitKey: string | null;
+  bankItemId: string | null;
 };
 
 /**
  * What the candidate's browser receives. Note what is absent:
- * `correctOptions`, `expectedAnswer` and `rubric`.
+ * `correctOptions`, `expectedAnswer`, `rubric`, `traitKey` — and `points`.
  */
 export type CandidateSafeQuestion = {
   id: string;
   order: number;
+  section: string;
   type: string;
   prompt: string;
+  passage: string | null;
   codeSnippet: string | null;
   language: string | null;
   options: string[];
-  points: number;
-  skill: string | null;
 };
 
 /**
@@ -56,21 +61,37 @@ export type CandidateSafeQuestion = {
  * it until someone decides it should. The answer key to a live test is
  * exactly the kind of thing that must not leak by default.
  *
- * `points` and `skill` ARE shown deliberately: a candidate is entitled to
- * know what a question is worth and what it claims to test. Hiding the marks
- * doesn't protect the test, it just makes the test feel arbitrary.
+ * **`points` is deliberately NOT sent, reversing an earlier decision.** The
+ * old reasoning was that a candidate is entitled to know what a question is
+ * worth. That argument only holds if they ever see a result — and they do
+ * not: this product never shows a candidate their marks, because the score
+ * is the company's hiring record and releasing it invites an argument about
+ * a number the candidate cannot see the marking behind. Given that, per-item
+ * marks do no good and two kinds of harm: they imply a self-assessment the
+ * candidate will never get, and they publish the test's weighting, which is
+ * the company's to keep. The one legitimate use — "spend longer on the
+ * 20-mark question" — does not apply when every item is worth the same.
+ *
+ * **`traitKey` is withheld too**, for a sharper reason. It encodes which
+ * trait an item loads on and in which direction, so a candidate holding it
+ * could answer every item to manufacture whatever profile they wanted. That
+ * is the answer key to the personality section in all but name.
+ *
+ * `skill` is also gone: on a personality item it IS the trait name, and
+ * carving out an exception per section is the kind of conditional that leaks
+ * the first time someone adds a section.
  */
 export function toCandidateQuestion(q: FullQuestion): CandidateSafeQuestion {
   return {
     id: q.id,
     order: q.order,
+    section: q.section,
     type: q.type,
     prompt: q.prompt,
+    passage: q.passage,
     codeSnippet: q.codeSnippet,
     language: q.language,
     options: q.options,
-    points: q.points,
-    skill: q.skill,
   };
 }
 
@@ -118,6 +139,10 @@ export type QuestionValidationResult = { ok: true } | { ok: false; reason: strin
 // a question it found hard with extra noise.
 export const MCQ_OPTION_COUNT = 4;
 
+// The personality scale's point count. Five with a true midpoint — see
+// LIKERT_OPTIONS in assessment-bank-personality.ts for why an odd number.
+export const LIKERT_POINT_COUNT = 5;
+
 const MAX_PROMPT_CHARS = 2_000;
 const MAX_SNIPPET_CHARS = 4_000;
 
@@ -139,6 +164,7 @@ export function validateQuestion(q: {
   correctOptions?: number[] | null;
   rubric?: string | null;
   points?: number | null;
+  traitKey?: string | null;
 }): QuestionValidationResult {
   if (!isAssessmentItemType(q.type)) return { ok: false, reason: `Unknown item type "${q.type}"` };
 
@@ -159,6 +185,43 @@ export function validateQuestion(q: {
 
   const options = (q.options ?? []).map((o) => (o ?? "").trim());
   const correct = q.correctOptions ?? [];
+
+  // Trait items are checked on their own terms and then returned early.
+  // Running them through the MCQ rules below would demand an answer key for
+  // a question that has nothing to be right about — and, worse, would pass
+  // if someone ever gave one, quietly turning a work-style statement into a
+  // marked item.
+  if (isTraitItemType(q.type)) {
+    const traitKey = (q.traitKey ?? "").trim();
+    if (!/^[OCEAS][+-]$/.test(traitKey)) {
+      return {
+        ok: false,
+        reason: `Work-style statements need a trait key like "C+" or "C-", got "${traitKey}"`,
+      };
+    }
+    if (options.length !== LIKERT_POINT_COUNT) {
+      return { ok: false, reason: `Work-style statements need exactly ${LIKERT_POINT_COUNT} scale points` };
+    }
+    if (options.some((o) => !o)) return { ok: false, reason: "One of the scale points is empty" };
+    if (correct.length > 0) {
+      return { ok: false, reason: "Work-style statements must not have a correct answer" };
+    }
+    if ((q.rubric ?? "").trim()) {
+      return { ok: false, reason: "Work-style statements are not marked, so they must not carry a rubric" };
+    }
+    // Zero, not POINTS_PER_ITEM. A trait item carrying marks is exactly the
+    // bug this whole separation exists to prevent, and the one place it
+    // could be introduced is a hand-written row.
+    const points = q.points ?? 0;
+    if (points !== 0) {
+      return { ok: false, reason: "Work-style statements must be worth 0 marks" };
+    }
+    return { ok: true };
+  }
+
+  if (q.traitKey) {
+    return { ok: false, reason: "Only work-style statements may carry a trait key" };
+  }
 
   if (itemTypeUsesOptions(q.type)) {
     if (options.length !== MCQ_OPTION_COUNT) {

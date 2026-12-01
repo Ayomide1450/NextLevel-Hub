@@ -11,6 +11,13 @@ import {
   inferRoleFamily,
   isRoleFamily,
 } from "@/lib/assessment-roles";
+import {
+  DEFAULT_SECTIONS,
+  normalizeSections,
+  planTotalItems,
+  planTotalSeconds,
+} from "@/lib/assessment-sections";
+import { planForTemplate } from "@/lib/assessment-attempt";
 
 // An AI generation with one retry, each writing a full question set. Well
 // inside the platform default but set explicitly, because the default is the
@@ -45,6 +52,8 @@ export async function GET() {
       roleTitle: true,
       roleFamily: true,
       durationSeconds: true,
+      sections: true,
+      sectionDurationsJson: true,
       reviewedAt: true,
       createdAt: true,
       _count: { select: { questions: true, assessments: true, publicLinks: true } },
@@ -52,13 +61,23 @@ export async function GET() {
   });
 
   return NextResponse.json({
-    templates: templates.map((t) => ({
-      ...t,
-      roleFamilyLabel: getRoleFamily(t.roleFamily).label,
-      questionCount: t._count.questions,
-      sentCount: t._count.assessments,
-      publicLinkCount: t._count.publicLinks,
-    })),
+    templates: templates.map((t) => {
+      const plan = planForTemplate(t);
+      return {
+        ...t,
+        roleFamilyLabel: getRoleFamily(t.roleFamily).label,
+        // The ROLE question count, which is all a template stores. The
+        // other three sections are drawn from banks at send time, so a
+        // template's own row count is not what a candidate will sit —
+        // hence batteryItemCount alongside it.
+        questionCount: t._count.questions,
+        batteryItemCount: planTotalItems(plan),
+        batterySeconds: planTotalSeconds(plan),
+        sectionCount: plan.length,
+        sentCount: t._count.assessments,
+        publicLinkCount: t._count.publicLinks,
+      };
+    }),
   });
 }
 
@@ -119,6 +138,7 @@ export async function POST(request: Request) {
     experienceLevel?: unknown;
     difficulty?: unknown;
     durationSeconds?: unknown;
+    sections?: unknown;
   };
   try {
     body = await request.json();
@@ -149,6 +169,27 @@ export async function POST(request: Request) {
       ? clampDurationSeconds(body.durationSeconds)
       : family.defaultDurationSeconds;
 
+  // Which sections of the battery to include. normalizeSections imposes the
+  // sitting order and drops anything unrecognised; an empty or absent list
+  // means the full four-section battery, which is the default a recruiter
+  // gets if they never touch the checkboxes.
+  const requestedSections = Array.isArray(body.sections) ? normalizeSections(body.sections) : [];
+  const sections = requestedSections.length > 0 ? requestedSections : [...DEFAULT_SECTIONS];
+
+  // Refused rather than silently corrected. A battery with no ROLE section
+  // is a generic aptitude test with the company's name on it, and a
+  // recruiter who unticked it by accident needs to hear so — the role
+  // section is the only part that is actually about the job.
+  if (!sections.includes("ROLE")) {
+    return NextResponse.json(
+      {
+        error:
+          "The role-specific section can't be switched off — it's the only part of the assessment that's about this job.",
+      },
+      { status: 400 }
+    );
+  }
+
   const experienceLevel =
     typeof body.experienceLevel === "string" ? body.experienceLevel.trim().slice(0, 60) : null;
   const difficulty = typeof body.difficulty === "string" ? body.difficulty.trim().toUpperCase() : null;
@@ -178,6 +219,7 @@ export async function POST(request: Request) {
           difficulty,
           roleFamily,
           durationSeconds,
+          sections,
         },
         select: { id: true },
       });
@@ -186,6 +228,10 @@ export async function POST(request: Request) {
         data: generated.questions.map((q) => ({
           templateId: created.id,
           order: q.order,
+          // Explicit rather than relying on the column default: a template
+          // only ever holds ROLE questions, because the other three
+          // sections are drawn from fixed banks at send time.
+          section: "ROLE",
           type: q.type,
           prompt: q.prompt,
           codeSnippet: q.codeSnippet,

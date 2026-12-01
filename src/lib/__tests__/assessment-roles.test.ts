@@ -10,7 +10,9 @@ import {
   getRoleFamily,
   inferRoleFamily,
   isObjectiveItemType,
+  isTraitItemType,
   itemTypeNeedsRubric,
+  itemTypeScoring,
   itemTypeUsesOptions,
   maxScoreFor,
   questionCountFor,
@@ -21,7 +23,10 @@ describe("role family catalogue", () => {
   it("every family declares a usable item mix and competency list", () => {
     for (const family of ASSESSMENT_ROLE_FAMILIES) {
       expect(family.itemMix.length, family.value).toBeGreaterThan(0);
-      expect(questionCountFor(family), family.value).toBeGreaterThanOrEqual(5);
+      // Ten per family. The role section used to be six or seven items,
+      // which is too thin to say much about anyone — and it is only one of
+      // four sections now, so the battery as a whole runs past sixty.
+      expect(questionCountFor(family), family.value).toBe(10);
       // A family with one competency can't produce a per-skill breakdown
       // worth reading, which is the thing that makes a score explainable.
       expect(family.skills.length, family.value).toBeGreaterThanOrEqual(4);
@@ -69,11 +74,39 @@ describe("role family catalogue", () => {
 });
 
 describe("item type properties", () => {
-  it("splits objective from rubric-scored with no overlap and no gaps", () => {
+  it("puts every item type in exactly one of the three scoring modes", () => {
+    // Three, not two. An earlier version of this test asserted
+    // `isObjectiveItemType === !itemTypeNeedsRubric`, which was true while
+    // there were only AUTO and RUBRIC items — and which a TRAIT item has to
+    // break, because it is neither auto-marked nor rubric-marked. It is not
+    // marked at all.
     for (const type of ASSESSMENT_ITEM_TYPES) {
-      // Exactly one of the two scoring paths, never both, never neither.
-      expect(isObjectiveItemType(type.value)).toBe(!itemTypeNeedsRubric(type.value));
+      const modes = [
+        isObjectiveItemType(type.value),
+        itemTypeNeedsRubric(type.value),
+        isTraitItemType(type.value),
+      ];
+      expect(modes.filter(Boolean).length, type.value).toBe(1);
     }
+  });
+
+  it("makes the work-style statement the only unmarked type", () => {
+    expect(ASSESSMENT_ITEM_TYPES.filter((t) => t.scoring === "TRAIT").map((t) => t.value)).toEqual([
+      "LIKERT_5",
+    ]);
+    // Neither an answer key nor a rubric — there is nothing to be right
+    // about. Collapsing TRAIT into "not objective" is what would make a
+    // questionnaire demand a rubric and then quietly acquire a score.
+    expect(itemTypeNeedsRubric("LIKERT_5")).toBe(false);
+    expect(isObjectiveItemType("LIKERT_5")).toBe(false);
+  });
+
+  it("falls back to RUBRIC for an unrecognised type", () => {
+    // A human looking at something unrecognised is the safe outcome;
+    // auto-marking it would invent a result.
+    expect(itemTypeScoring("SOMETHING_NEW")).toBe("RUBRIC");
+    expect(isObjectiveItemType("SOMETHING_NEW")).toBe(false);
+    expect(isTraitItemType("SOMETHING_NEW")).toBe(false);
   });
 
   it("marks spot-the-bug as objective — it is scored from a key, not a rubric", () => {

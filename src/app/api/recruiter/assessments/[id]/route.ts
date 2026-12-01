@@ -11,8 +11,10 @@ import {
   type ScorableAnswer,
   type ScorableQuestion,
 } from "@/lib/assessment-scoring";
-import { getRoleFamily, itemTypeLabel, totalAllowedSeconds } from "@/lib/assessment-roles";
-import { hasTimedOut } from "@/lib/assessment-timer";
+import { getRoleFamily, isTraitItemType, itemTypeLabel } from "@/lib/assessment-roles";
+import { hasTimedOut, sectionAllowances, sectionTimedOut } from "@/lib/assessment-timer";
+import { getSection, parseSectionPlan, planTotalItems } from "@/lib/assessment-sections";
+import { buildTraitProfile, detectUninformativeResponses } from "@/lib/assessment-personality";
 
 /**
  * The reviewer's full view of one candidate's assessment.
@@ -54,6 +56,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   });
   if (!assessment) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
+  const plan = parseSectionPlan(assessment.sectionsJson);
+  const allowances = sectionAllowances(plan, assessment.extraTimeSeconds);
+
   const questions: ScorableQuestion[] = assessment.questions.map((q) => ({
     id: q.id,
     order: q.order,
@@ -79,15 +84,32 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     overrideScore: a.overrideScore,
   }));
 
-  const timedOut = hasTimedOut({
-    startedAt: assessment.startedAt,
-    attemptEndsAt: assessment.attemptEndsAt,
-    durationSeconds: assessment.durationSeconds,
-    extraTimeSeconds: assessment.extraTimeSeconds,
-  });
+  // Either clock, same as finalizeAttempt derives it — a candidate whose
+  // final section expired ran out of time in the sense the report cares
+  // about, even though the battery backstop never fired.
+  const timedOut =
+    sectionTimedOut({
+      plan,
+      sectionIndex: assessment.sectionIndex,
+      sectionEndsAt: assessment.sectionEndsAt,
+    }) ||
+    hasTimedOut({
+      startedAt: assessment.startedAt,
+      attemptEndsAt: assessment.attemptEndsAt,
+      durationSeconds: assessment.durationSeconds,
+      extraTimeSeconds: assessment.extraTimeSeconds,
+    });
 
+  // Personality items are EXCLUDED from the integrity signals, and this is
+  // not a nicety. The fast-answer signal fires at five seconds, and three
+  // seconds is a perfectly normal, honest time to tick "I check my work
+  // carefully" on a five-point scale — so including the thirty work-style
+  // items would flag essentially every candidate for answering suspiciously
+  // fast. It would also compare their Likert picks against a correctness
+  // column that is null by design, which the "fast AND correct" signal reads
+  // as a non-answer rather than as inapplicable.
   const integrity = summarizeAssessmentIntegrity(
-    assessment.questions.map((q) => {
+    assessment.questions.filter((q) => !isTraitItemType(q.type)).map((q) => {
       const a = answersById.get(q.id);
       return {
         questionNumber: q.order,
@@ -106,6 +128,22 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
 
   const family = getRoleFamily(assessment.roleFamily);
 
+  const traitQuestions = assessment.questions.filter((q) => isTraitItemType(q.type) && q.traitKey);
+  const traitResponses = traitQuestions.map((q) => ({
+    questionId: q.id,
+    selectedOptions: answersById.get(q.id)?.selectedOptions ?? [],
+  }));
+  const traitProfile =
+    traitQuestions.length === 0
+      ? null
+      : {
+          ...buildTraitProfile(
+            traitQuestions.map((q) => ({ questionId: q.id, traitKey: q.traitKey! })),
+            traitResponses
+          ),
+          responseQuality: detectUninformativeResponses(traitResponses),
+        };
+
   return NextResponse.json({
     assessment: {
       id: assessment.id,
@@ -116,7 +154,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       roleFamilyLabel: family.label,
       durationSeconds: assessment.durationSeconds,
       extraTimeSeconds: assessment.extraTimeSeconds,
-      totalSeconds: totalAllowedSeconds(assessment),
+      // The battery total, summed from the snapshotted section plan — NOT
+      // totalAllowedSeconds(assessment), which reads durationSeconds and so
+      // would report only the role section's allowance as the whole test.
+      totalSeconds: allowances.reduce((sum, n) => sum + n, 0),
       startedAt: assessment.startedAt,
       attemptEndsAt: assessment.attemptEndsAt,
       submittedAt: assessment.submittedAt,
@@ -137,6 +178,31 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     candidate: assessment.invite,
     summary: summarizeAssessmentScore(questions, scorable),
     integrity,
+    // The battery as this candidate actually sat it, with each section's own
+    // allowance. Shown so a reviewer can see "they ran out of time on the
+    // quantitative section but finished the role questions", which is a
+    // different fact about a person than a single overall timeout.
+    plan: plan.map((entry, i) => {
+      const def = getSection(entry.section);
+      const sectionQuestions = assessment.questions.filter((q) => q.section === entry.section);
+      const answeredCount = sectionQuestions.filter((q) => {
+        const a = answersById.get(q.id);
+        return Boolean(a && ((a.selectedOptions ?? []).length > 0 || (a.responseText ?? "").trim()));
+      }).length;
+      return {
+        section: entry.section,
+        label: def.label,
+        scored: entry.scored,
+        itemCount: sectionQuestions.length,
+        answeredCount,
+        durationSeconds: allowances[i] ?? entry.durationSeconds,
+      };
+    }),
+    batteryItemCount: planTotalItems(plan),
+    // Recomputed rather than read from traitProfileJson — see
+    // loadAssessmentForReview for why that is safe here and deliberately
+    // not safe for the marks.
+    personality: traitProfile,
     questions: assessment.questions.map((q) => {
       const a = answersById.get(q.id) ?? null;
       const resolved = resolveAnswerPoints(
@@ -156,9 +222,18 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       return {
         id: q.id,
         order: q.order,
+        section: q.section,
+        sectionLabel: getSection(q.section).label,
+        // Carried so the report can render a work-style item as a profile
+        // contribution rather than as an unmarked question the reviewer
+        // still has to deal with.
+        scored: !isTraitItemType(q.type),
+        traitKey: q.traitKey,
+        bankItemId: q.bankItemId,
         type: q.type,
         typeLabel: itemTypeLabel(q.type),
         prompt: q.prompt,
+        passage: q.passage,
         codeSnippet: q.codeSnippet,
         language: q.language,
         options: q.options,
@@ -221,7 +296,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       status: true,
       maxScore: true,
       invite: { select: { id: true, candidateName: true } },
-      questions: { select: { id: true, points: true } },
+      questions: { select: { id: true, points: true, type: true } },
     },
   });
   if (!assessment) return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -240,7 +315,14 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   }
 
-  const pointsByQuestion = new Map(assessment.questions.map((q) => [q.id, q.points]));
+  // Scored questions only. A work-style statement is stored with points: 0,
+  // so an override against one would be clamped to zero and written anyway —
+  // giving a personality item an overrideScore, which is the one value that
+  // would make it start counting as a mark. Leaving them out of this map
+  // makes the membership check below reject them outright.
+  const pointsByQuestion = new Map(
+    assessment.questions.filter((q) => !isTraitItemType(q.type)).map((q) => [q.id, q.points])
+  );
 
   const overrides = Array.isArray(body.overrides)
     ? body.overrides

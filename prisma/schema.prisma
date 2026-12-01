@@ -2174,8 +2174,42 @@ model CandidateAssessment {
   // display only; this column is what rejects a late answer.
   attemptEndsAt DateTime?
 
+  // --- The four-section battery -----------------------------------------
+  // See src/lib/assessment-sections.ts. The candidate sits English,
+  // quantitative, personality and role-specific sections in that order, each
+  // with its own clock.
+
+  // Snapshot of the section plan (which sections, how many items, how long
+  // each) taken at send time, for the same reason the questions themselves
+  // are copied rather than referenced: a recruiter editing the template must
+  // not change the shape of a test somebody is already sitting. Everything
+  // downstream reads this, never the template.
+  sectionsJson Json?
+
+  // Which section the candidate is currently in, as an index into
+  // sectionsJson. Sections are strictly sequential and there is no going
+  // back — a completed section's clock has already been spent.
+  sectionIndex Int @default(0)
+
+  // Server-authoritative deadline for the CURRENT section, stamped when the
+  // candidate enters it. attemptEndsAt above remains the whole-battery
+  // backstop; this is what actually rejects a late answer, because a single
+  // battery-wide clock would let a candidate spend forty of forty-five
+  // minutes on the English section and never reach the role questions.
+  sectionEndsAt DateTime?
+
+  // Big Five trait profile from the personality section, computed at submit.
+  // Deliberately NOT folded into autoScore/score/maxScore: a personality
+  // profile is not a measure of ability and must never behave like one. See
+  // src/lib/assessment-personality.ts for why that separation is enforced
+  // rather than merely intended.
+  traitProfileJson Json?
+
   // The deterministic part of the score (MCQ, spot-the-bug) and the total
-  // available. Kept separate from `score` because `score` is the final
+  // available. Excludes every personality item — counting 30 unscored
+  // work-style statements into a maximum would make every candidate's
+  // percentage look like a catastrophe. Kept separate from `score` because
+  // `score` is the final
   // number a human stands behind, and the two must stay distinguishable:
   // "the machine scored 40/60 and the reviewer settled on 48" is auditable,
   // one overwritten column is not.
@@ -2252,7 +2286,21 @@ model AssessmentTemplate {
   // AssessmentRoleFamily value as a string (src/lib/assessment-roles.ts).
   roleFamily      String
 
+  // Time allowed for the ROLE section alone. The other three sections carry
+  // their own durations from src/lib/assessment-sections.ts, overridable via
+  // sectionDurationsJson below.
   durationSeconds Int
+
+  // Which sections of the battery this template includes, as
+  // AssessmentSectionValue strings. All four by default. A recruiter can
+  // switch sections off (a 60-minute battery is a lot to ask of an
+  // applicant), but the order they are sat in is fixed by
+  // assessment-sections.ts and is not stored here.
+  sections String[] @default(["ENGLISH", "QUANTITATIVE", "PERSONALITY", "ROLE"])
+
+  // Per-section duration overrides in seconds, keyed by section value.
+  // Null/absent means "use the default for that section".
+  sectionDurationsJson Json?
 
   // True once a recruiter has actually looked at the generated questions.
   // Generation is a draft, never a send: the whole authoring model is "AI
@@ -2296,10 +2344,36 @@ model AssessmentQuestion {
   // candidate — see the AssessmentTemplate header on identical conditions.
   order Int
 
+  // Which section of the battery this question belongs to:
+  // "ENGLISH" | "QUANTITATIVE" | "PERSONALITY" | "ROLE". See
+  // src/lib/assessment-sections.ts. Defaults to ROLE so every question row
+  // written before the battery existed stays in the section it was always
+  // in. Questions are served and timed per section, and only scored
+  // sections count toward the total.
+  section String @default("ROLE")
+
   // "MCQ_SINGLE" | "MCQ_MULTI" | "CODE_SPOT_BUG" | "CODE_WRITE"
-  // | "SHORT_TEXT" | "SCENARIO". See ASSESSMENT_ITEM_TYPES.
+  // | "SHORT_TEXT" | "SCENARIO" | "LIKERT_5". See ASSESSMENT_ITEM_TYPES.
   type   String
   prompt String
+
+  // Shared stimulus rendered as PROSE above the prompt: a reading passage, a
+  // data table, a scenario. Deliberately not reusing codeSnippet, which is
+  // rendered as monospace code — a reading passage in a code block reads as
+  // a configuration file.
+  passage String?
+
+  // Personality items only: which Big Five trait this loads on and in which
+  // direction. "C+" is keyed forward on Conscientiousness, "C-" is
+  // reverse-keyed and reflected before aggregation. Null for every other
+  // item type. See src/lib/assessment-personality.ts.
+  traitKey String?
+
+  // Stable id of the banked item this row was copied from (e.g. "EN-RC-007")
+  // for the three fixed-bank sections; null for AI-generated role questions.
+  // The audit handle: "which English question was this?" has to stay
+  // answerable months later, including after the bank is edited.
+  bankItemId String?
 
   // Read-only snippet the question is about (CODE_SPOT_BUG), or starter
   // code (CODE_WRITE). `language` drives syntax highlighting only — nothing

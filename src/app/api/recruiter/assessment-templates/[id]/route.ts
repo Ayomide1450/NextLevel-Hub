@@ -5,6 +5,8 @@ import { getTeamContext } from "@/lib/recruiter-team";
 import { logError } from "@/lib/error-log";
 import { clampDurationSeconds, getRoleFamily, questionCountFor } from "@/lib/assessment-roles";
 import { validateQuestion, validateQuestionSet } from "@/lib/assessment-questions";
+import { getSection, planTotalItems, planTotalSeconds } from "@/lib/assessment-sections";
+import { planForTemplate } from "@/lib/assessment-attempt";
 
 const MAX_TITLE_CHARS = 160;
 
@@ -31,6 +33,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   if (!template) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const family = getRoleFamily(template.roleFamily);
+  const plan = planForTemplate(template);
 
   return NextResponse.json({
     template: {
@@ -44,6 +47,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       roleFamily: template.roleFamily,
       roleFamilyLabel: family.label,
       durationSeconds: template.durationSeconds,
+      sections: template.sections,
       reviewedAt: template.reviewedAt,
       createdAt: template.createdAt,
       questions: template.questions,
@@ -52,6 +56,26 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     // they're drifting from the mix this role family defines.
     expectedQuestionCount: questionCountFor(family),
     competencies: family.skills,
+    // The whole battery, so the review page can be honest that the
+    // questions below are only the ROLE section. A recruiter who approves a
+    // template believing it is the entire test will be surprised by the
+    // candidate's experience and by the length of it.
+    plan: plan.map((entry) => {
+      const def = getSection(entry.section);
+      return {
+        section: entry.section,
+        label: def.label,
+        hint: def.hint,
+        itemCount: entry.itemCount,
+        durationSeconds: entry.durationSeconds,
+        scored: entry.scored,
+        // Only the role section is reviewable here — the rest are fixed
+        // banks in the repo, which is also why they need no approval.
+        aiGenerated: def.aiGenerated,
+      };
+    }),
+    batteryItemCount: planTotalItems(plan),
+    batterySeconds: planTotalSeconds(plan),
     canEdit: team.canInviteCandidates,
   });
 }
@@ -210,7 +234,10 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       if (questions) {
         await tx.assessmentQuestion.deleteMany({ where: { templateId: id } });
         await tx.assessmentQuestion.createMany({
-          data: questions.map((q) => ({ ...q, templateId: id })),
+          // section: "ROLE" explicitly — a template only ever holds role
+          // questions, and relying on the column default here would mean a
+          // future default change silently reclassified every edit.
+          data: questions.map((q) => ({ ...q, templateId: id, section: "ROLE" as const })),
         });
       }
       if (Object.keys(data).length > 0) {

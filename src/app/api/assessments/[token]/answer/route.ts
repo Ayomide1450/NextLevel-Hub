@@ -8,6 +8,10 @@ const MESSAGES: Record<string, string> = {
   EXPIRED: "The time limit has been reached, so this answer wasn't saved.",
   ALREADY_SUBMITTED: "This assessment has already been submitted.",
   BAD_QUESTION: "That question isn't part of this assessment.",
+  // The honest wording for what has actually happened: they moved on, and
+  // the section they left is closed. "Invalid question" would read as a bug
+  // in the test rather than as the rule it is.
+  WRONG_SECTION: "That question belongs to a section you've already finished, so it wasn't saved.",
 };
 
 /**

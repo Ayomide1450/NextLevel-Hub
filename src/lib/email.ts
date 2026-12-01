@@ -1468,6 +1468,14 @@ export async function sendAssessmentInviteEmail(
     dueAt?: Date | null;
     /** What the test covers, in the recruiter's own words. */
     whatItCovers?: string | null;
+    /**
+     * The sections of the battery, in sitting order, with each one's own
+     * allowance. Listed in the email because the candidate is agreeing to
+     * sit all of it: "a 60-minute assessment" with no breakdown reads as one
+     * long test, and discovering a personality questionnaire halfway through
+     * is how somebody abandons a test they would have finished.
+     */
+    sections?: Array<{ label: string; itemCount: number; durationSeconds: number; scored: boolean }>;
     hasExtraTime?: boolean;
     replyToEmail?: string | null;
     companyLogoUrl?: string | null;
@@ -1477,6 +1485,7 @@ export async function sendAssessmentInviteEmail(
     durationSeconds,
     dueAt = null,
     whatItCovers = null,
+    sections = [],
     hasExtraTime = false,
     replyToEmail = null,
     companyLogoUrl = null,
@@ -1494,6 +1503,27 @@ export async function sendAssessmentInviteEmail(
     `<p style="font-size:15px;color:#2E2E2B;line-height:1.75;margin:0 0 16px;">${content}</p>`;
 
   const covers = whatItCovers?.trim() ? para(`It covers ${escapeHtml(whatItCovers.trim())}.`) : "";
+
+  // A plain <ul>, no table layout and no CSS that matters. Email clients
+  // mangle anything cleverer, and this has to stay readable in the worst of
+  // them — it is the one place the candidate can see what they are agreeing
+  // to before they click.
+  const sectionList =
+    sections.length > 1
+      ? `<p style="font-size:15px;color:#2E2E2B;line-height:1.75;margin:0 0 10px;">It has ${sections.length} parts, each timed separately:</p>` +
+        `<ul style="font-size:15px;color:#2E2E2B;line-height:1.7;margin:0 0 18px;padding-left:22px;">` +
+        sections
+          .map(
+            (section) =>
+              `<li style="margin:0 0 6px;"><strong style="color:#1A1A18;">${escapeHtml(
+                section.label
+              )}</strong> &mdash; ${section.itemCount} questions, ${escapeHtml(
+                describeDuration(section.durationSeconds)
+              )}${section.scored ? "" : " (not marked)"}</li>`
+          )
+          .join("") +
+        `</ul>`
+      : "";
 
   // Stated as a deadline for STARTING, which is what the code actually
   // enforces — startAttempt gates on dueAt and then grants the full
@@ -1534,8 +1564,14 @@ export async function sendAssessmentInviteEmail(
       para(
         `It takes <strong style="color:#1A1A18;">${escapeHtml(
           duration
-        )}</strong> and it is timed &mdash; the clock starts when you press the button below, so open it when you have a quiet stretch rather than straight away if now is not a good moment. Your answers save as you go.`
+        )}</strong> in total and it is timed &mdash; the clock starts when you press the button below, so open it when you have a quiet stretch rather than straight away if now is not a good moment. Your answers save as you go.`
       ) +
+      sectionList +
+      (sections.length > 1
+        ? para(
+            `The clock stops between parts, so you can take a breather before starting the next one.`
+          )
+        : "") +
       accommodation +
       deadline +
       letterButton(assessmentUrl, "Start your assessment") +

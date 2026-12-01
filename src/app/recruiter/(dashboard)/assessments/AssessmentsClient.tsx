@@ -22,7 +22,16 @@ import {
   MAX_DURATION_SECONDS,
   MIN_DURATION_SECONDS,
   inferRoleFamily,
+  questionCountFor,
 } from "@/lib/assessment-roles";
+import {
+  ASSESSMENT_SECTIONS,
+  DEFAULT_SECTIONS,
+  buildSectionPlan,
+  planTotalItems,
+  planTotalSeconds,
+  type AssessmentSectionValue,
+} from "@/lib/assessment-sections";
 
 // The recruiter's assessment hub: three tabs, because the three things a
 // recruiter does here are genuinely separate activities rather than steps of
@@ -657,6 +666,10 @@ function BuildTestModal({
   const [experienceLevel, setExperienceLevel] = useState("");
   const [difficulty, setDifficulty] = useState("MEDIUM");
   const [minutes, setMinutes] = useState<number | "">("");
+  // ROLE is in the list and has no checkbox — the server refuses a battery
+  // without it, because the role section is the only part that is about this
+  // job. Everything else is genuinely optional.
+  const [sections, setSections] = useState<AssessmentSectionValue[]>([...DEFAULT_SECTIONS]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -669,6 +682,21 @@ function BuildTestModal({
   );
   const effectiveFamily = roleFamily || suggested;
   const family = ASSESSMENT_ROLE_FAMILIES.find((f) => f.value === effectiveFamily);
+
+  // Computed with the same buildSectionPlan the server will use, so the
+  // number the recruiter is shown is the number the candidate gets rather
+  // than a second estimate that can drift from it.
+  const plan = useMemo(
+    () =>
+      buildSectionPlan({
+        sections,
+        roleItemCount: family ? questionCountFor(family) : null,
+        roleDurationSeconds: minutes !== "" ? Number(minutes) * 60 : family?.defaultDurationSeconds,
+      }),
+    [sections, family, minutes]
+  );
+  const batteryItems = planTotalItems(plan);
+  const batterySeconds = planTotalSeconds(plan);
 
   async function build(e: React.FormEvent) {
     e.preventDefault();
@@ -684,6 +712,7 @@ function BuildTestModal({
           roleFamily: effectiveFamily,
           experienceLevel: experienceLevel || null,
           difficulty,
+          sections,
           ...(minutes !== "" ? { durationSeconds: Number(minutes) * 60 } : {}),
         }),
       });
@@ -767,6 +796,59 @@ function BuildTestModal({
             </p>
           </div>
         ) : null}
+
+        {/* The battery, with its real total. A recruiter choosing to send a
+            one-hour assessment should be choosing it with the number in
+            front of them — the commonest way to lose good applicants at this
+            stage is to send something far longer than they expected. */}
+        <Field
+          label="Sections"
+          hint="Every candidate for this role sits the same sections, in this order."
+        >
+          <div className="border border-line rounded-xl divide-y divide-line overflow-hidden">
+            {ASSESSMENT_SECTIONS.map((section) => {
+              const isRole = section.value === "ROLE";
+              const on = sections.includes(section.value);
+              return (
+                <label
+                  key={section.value}
+                  className={`flex items-start gap-3 p-3 ${
+                    isRole ? "bg-paper cursor-default" : "cursor-pointer hover:bg-paper/60"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={on}
+                    disabled={isRole}
+                    onChange={(e) =>
+                      setSections((prev) =>
+                        e.target.checked
+                          ? [...prev, section.value]
+                          : prev.filter((v) => v !== section.value)
+                      )
+                    }
+                    className="mt-0.5 accent-ink"
+                  />
+                  <span className="min-w-0">
+                    <span className="text-sm text-ink block">
+                      {section.label}
+                      {isRole ? (
+                        <span className="text-xs text-ink/40 font-normal"> &middot; always included</span>
+                      ) : null}
+                    </span>
+                    <span className="text-xs text-ink/50 block leading-relaxed mt-0.5">
+                      {section.hint}
+                    </span>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+          <p className="text-xs text-ink/55 mt-2">
+            {batteryItems} questions, about {Math.round(batterySeconds / 60)} minutes in total &mdash;
+            each section timed separately.
+          </p>
+        </Field>
 
         <div className="grid grid-cols-3 gap-3">
           <Field label="Experience level">

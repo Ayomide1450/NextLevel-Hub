@@ -18,7 +18,12 @@
 // so a recruiter editing the template's duration, or granting someone extra
 // time, cannot retroactively shorten an attempt already in progress.
 
-import { totalAllowedSeconds } from "@/lib/assessment-roles";
+import { clampExtraTimeSeconds, totalAllowedSeconds } from "@/lib/assessment-roles";
+import {
+  clampSectionDuration,
+  planTotalSeconds,
+  type SectionPlanEntry,
+} from "@/lib/assessment-sections";
 
 /**
  * How late an answer may arrive and still be accepted.
@@ -141,4 +146,178 @@ export function describeDuration(totalSeconds: number): string {
   const rest = minutes % 60;
   const hourPart = `${hours} ${hours === 1 ? "hour" : "hours"}`;
   return rest === 0 ? hourPart : `${hourPart} ${rest} minutes`;
+}
+
+// --- The per-section clock ----------------------------------------------
+//
+// The battery has four sections and each is timed separately. One clock
+// across the whole thing is the obvious design and the wrong one: a
+// candidate who spends forty of their forty-five minutes on the English
+// section never reaches the role questions, and the resulting report says
+// nothing about them while reading exactly like a failure. Every real
+// aptitude battery is administered section by section for this reason.
+//
+// `sectionEndsAt` is stamped when the candidate ENTERS a section, not when
+// the battery starts, and is persisted for the same reason `attemptEndsAt`
+// is: so nothing can retroactively shorten a section already running.
+//
+// `attemptEndsAt` is kept as a whole-battery backstop. It is strictly looser
+// than the sum of the section clocks — a candidate who takes a two-minute
+// breather between sections should not lose the time — so in practice the
+// section clock is what ends a section and the backstop only catches an
+// attempt left open for hours.
+
+export type SectionClock = {
+  /** Snapshot from CandidateAssessment.sectionsJson. */
+  plan: readonly SectionPlanEntry[];
+  sectionIndex: number;
+  sectionEndsAt: Date | null;
+};
+
+/**
+ * How much slack the whole-battery backstop gets on top of the sum of the
+ * section clocks.
+ *
+ * Generous on purpose. The backstop exists to stop an abandoned attempt
+ * sitting open forever, not to police the gaps between sections — somebody
+ * who stands up for five minutes between the quantitative and personality
+ * sections is behaving normally, and burning them for it would make the
+ * backstop a second, hidden deadline.
+ */
+export const BATTERY_SLACK_SECONDS = 20 * 60;
+
+/**
+ * Per-section allowances with an accommodation applied.
+ *
+ * Extra time is distributed PROPORTIONALLY across the sections rather than
+ * added to one of them. "+50% time" is what an accommodation actually
+ * grants; adding the whole allowance to the last section would give a
+ * candidate with a documented need no extra time at all on the first three,
+ * which is not the adjustment anyone agreed to.
+ *
+ * The last section absorbs any rounding remainder, so the per-section
+ * allowances always sum to exactly the total the candidate was promised —
+ * otherwise the email says one number and the clocks add up to another.
+ */
+export function sectionAllowances(
+  plan: readonly SectionPlanEntry[],
+  extraTimeSeconds: number | null | undefined
+): number[] {
+  const extra = clampExtraTimeSeconds(extraTimeSeconds ?? 0);
+  const base = planTotalSeconds(plan);
+  if (plan.length === 0) return [];
+  if (extra <= 0 || base <= 0) return plan.map((entry) => entry.durationSeconds);
+
+  const target = base + extra;
+  const scaled = plan.map((entry) =>
+    clampSectionDuration(Math.round((entry.durationSeconds / base) * target))
+  );
+
+  const drift = target - scaled.reduce((sum, n) => sum + n, 0);
+  scaled[scaled.length - 1] = clampSectionDuration(scaled[scaled.length - 1] + drift);
+  return scaled;
+}
+
+/** Seconds allowed for one section, accommodation included. */
+export function sectionAllowanceSeconds(
+  plan: readonly SectionPlanEntry[],
+  sectionIndex: number,
+  extraTimeSeconds: number | null | undefined
+): number {
+  return sectionAllowances(plan, extraTimeSeconds)[sectionIndex] ?? 0;
+}
+
+/** The deadline for a section the candidate is entering right now. */
+export function sectionDeadlineFor(
+  plan: readonly SectionPlanEntry[],
+  sectionIndex: number,
+  extraTimeSeconds: number | null | undefined,
+  enteredAt: Date
+): Date {
+  const seconds = sectionAllowanceSeconds(plan, sectionIndex, extraTimeSeconds);
+  return new Date(enteredAt.getTime() + seconds * 1000);
+}
+
+/**
+ * The whole-battery backstop deadline, stamped once at start.
+ *
+ * Sum of every section plus BATTERY_SLACK_SECONDS. Replaces the old
+ * single-duration `deadlineFor` for battery assessments; `deadlineFor` is
+ * kept for the single-section rows that predate the battery.
+ */
+export function batteryDeadlineFor(
+  plan: readonly SectionPlanEntry[],
+  extraTimeSeconds: number | null | undefined,
+  startedAt: Date
+): Date {
+  const total = sectionAllowances(plan, extraTimeSeconds).reduce((sum, n) => sum + n, 0);
+  return new Date(startedAt.getTime() + (total + BATTERY_SLACK_SECONDS) * 1000);
+}
+
+export function hasEnteredSection(clock: SectionClock): boolean {
+  return clock.sectionEndsAt !== null;
+}
+
+export function sectionRemainingMs(clock: SectionClock, now: Date = new Date()): number {
+  if (!clock.sectionEndsAt) {
+    return sectionAllowanceSeconds(clock.plan, clock.sectionIndex, 0) * 1000;
+  }
+  return Math.max(0, clock.sectionEndsAt.getTime() - now.getTime());
+}
+
+export function sectionRemainingSeconds(clock: SectionClock, now: Date = new Date()): number {
+  return Math.floor(sectionRemainingMs(clock, now) / 1000);
+}
+
+/**
+ * Whether this section's questions may still be served.
+ *
+ * Strict, no grace — the same rule and the same reason as isAttemptOpen:
+ * handing out a question after the deadline would turn the save grace into
+ * an extension of the test.
+ */
+export function isSectionOpen(clock: SectionClock, now: Date = new Date()): boolean {
+  if (!hasEnteredSection(clock)) return false;
+  return clock.sectionEndsAt!.getTime() > now.getTime();
+}
+
+/** Whether an answer in this section may still be WRITTEN. The grace applies here. */
+export function canAcceptSectionAnswer(clock: SectionClock, now: Date = new Date()): boolean {
+  if (!hasEnteredSection(clock)) return false;
+  return clock.sectionEndsAt!.getTime() + ANSWER_GRACE_MS > now.getTime();
+}
+
+/** Whether this section's clock ran out rather than the candidate moving on. */
+export function sectionTimedOut(clock: SectionClock, now: Date = new Date()): boolean {
+  if (!hasEnteredSection(clock)) return false;
+  return clock.sectionEndsAt!.getTime() <= now.getTime();
+}
+
+export function isLastSection(clock: SectionClock): boolean {
+  return clock.sectionIndex >= clock.plan.length - 1;
+}
+
+/**
+ * The section a candidate should be in, given where they are and whether
+ * their current section has expired.
+ *
+ * Returns null once the battery is finished. Advancing on expiry is
+ * deliberate and is the reason a stalled section cannot strand an attempt:
+ * if somebody closes their laptop during the English section and comes back
+ * an hour later, they resume at the quantitative section with its full
+ * clock, rather than finding the whole battery dead.
+ */
+export function resolveCurrentSection(
+  clock: SectionClock,
+  now: Date = new Date()
+): number | null {
+  let index = clock.sectionIndex;
+  if (index >= clock.plan.length) return null;
+
+  // Only the section they are actually in can expire; later sections have
+  // no deadline stamped yet.
+  if (hasEnteredSection(clock) && sectionTimedOut(clock, now)) {
+    index += 1;
+  }
+  return index >= clock.plan.length ? null : index;
 }

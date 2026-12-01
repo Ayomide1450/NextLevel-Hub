@@ -43,6 +43,13 @@ type AnswerDetail = {
 type QuestionDetail = {
   id: string;
   order: number;
+  section: string;
+  sectionLabel: string;
+  /** False for work-style statements, which carry no marks at all. */
+  scored: boolean;
+  traitKey: string | null;
+  bankItemId: string | null;
+  passage: string | null;
   type: string;
   typeLabel: string;
   prompt: string;
@@ -102,6 +109,30 @@ type Detail = {
     faceMonitoringAvailable: boolean;
     clean: boolean;
   };
+  plan: Array<{
+    section: string;
+    label: string;
+    scored: boolean;
+    itemCount: number;
+    answeredCount: number;
+    durationSeconds: number;
+  }>;
+  batteryItemCount: number;
+  personality: {
+    traits: Array<{
+      key: string;
+      label: string;
+      mean: number | null;
+      answered: number;
+      total: number;
+      band: "LOW" | "MODERATE" | "HIGH" | null;
+      description: string | null;
+      probe: string;
+    }>;
+    reportable: boolean;
+    caveat: string;
+    responseQuality: { straightLined: boolean; allMidpoint: boolean; note: string | null };
+  } | null;
   questions: QuestionDetail[];
 };
 
@@ -145,7 +176,10 @@ export default function AssessmentResultClient({ assessmentId }: { assessmentId:
   // their overrides before anything is saved.
   function liveTotal(): number {
     if (!detail) return 0;
-    return detail.questions.reduce((sum, q) => {
+    // Scored questions only. Work-style statements have no marks and are
+    // filtered out of the server's totals too — including them here would
+    // make the reviewer's running total disagree with the saved one.
+    return detail.questions.filter((q) => q.scored).reduce((sum, q) => {
       const override = overrides[q.id];
       if (override !== undefined && override !== null) return sum + override;
       if (override === null) {
@@ -210,7 +244,7 @@ export default function AssessmentResultClient({ assessmentId }: { assessmentId:
     );
   }
 
-  const { assessment, candidate, summary, integrity, questions } = detail;
+  const { assessment, candidate, summary, integrity, questions, plan, personality } = detail;
   const notStarted = !assessment.startedAt;
 
   return (
@@ -276,6 +310,8 @@ export default function AssessmentResultClient({ assessmentId }: { assessmentId:
         <>
           {/* Integrity FIRST — see the file header. */}
           <IntegrityPanel integrity={integrity} timedOut={assessment.timedOut} />
+
+          {plan.length > 1 ? <SectionBreakdown plan={plan} /> : null}
 
           <div className="bg-white border border-line rounded-2xl p-5 mb-5">
             <div className="flex items-start justify-between gap-4 flex-wrap">
@@ -350,9 +386,18 @@ export default function AssessmentResultClient({ assessmentId }: { assessmentId:
             ) : null}
           </div>
 
+          {personality ? <PersonalityPanel personality={personality} /> : null}
+
           <h2 className="font-display text-lg text-ink font-semibold mb-3">Answers</h2>
+          {/* Scored questions only. The work-style statements are summarised
+              in the profile panel above and deliberately not listed here:
+              thirty unmarkable rows with an empty override box would read as
+              thirty answers the reviewer still has to deal with, and reading
+              a candidate's individual personality answers back to a hiring
+              manager invites exactly the item-by-item interpretation the
+              instrument cannot support. */}
           <div className="space-y-4 mb-6">
-            {questions.map((q) => (
+            {questions.filter((q) => q.scored).map((q) => (
               <AnswerCard
                 key={q.id}
                 question={q}
@@ -430,6 +475,141 @@ export default function AssessmentResultClient({ assessmentId }: { assessmentId:
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * Per-section completion, above the marks.
+ *
+ * Exists so "ran out of time" stops being one undifferentiated fact about a
+ * candidate. "Finished the role questions, ran out on the quantitative
+ * section" and "never reached the role questions" produce the same overall
+ * percentage and say completely different things about the person — and only
+ * this panel can tell them apart.
+ */
+function SectionBreakdown({ plan }: { plan: Detail["plan"] }) {
+  return (
+    <div className="bg-white border border-line rounded-2xl p-5 mb-5">
+      <p className="text-xs font-semibold text-ink mb-3">Sections</p>
+      <div className="space-y-2.5">
+        {plan.map((section) => {
+          const complete = section.answeredCount >= section.itemCount;
+          const pct = section.itemCount === 0 ? 0 : (section.answeredCount / section.itemCount) * 100;
+          return (
+            <div key={section.section} className="flex items-center gap-3">
+              <span className="text-xs text-ink/60 w-48 shrink-0 truncate">
+                {section.label}
+                {!section.scored ? <span className="text-ink/35"> &middot; not marked</span> : null}
+              </span>
+              <div className="flex-1 h-1.5 bg-line rounded-full overflow-hidden">
+                <div
+                  className={`h-full rounded-full ${complete ? "bg-sage" : "bg-gold-dark/60"}`}
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+              <span className="text-xs text-ink/45 w-28 text-right tabular-nums shrink-0">
+                {section.answeredCount}/{section.itemCount} &middot;{" "}
+                {Math.round(section.durationSeconds / 60)}m
+              </span>
+            </div>
+          );
+        })}
+      </div>
+      <p className="text-xs text-ink/40 mt-3 leading-relaxed">
+        Each section was timed separately, so running out of time on one did not reduce the time
+        available for the others.
+      </p>
+    </div>
+  );
+}
+
+const BAND_LABELS: Record<string, string> = {
+  LOW: "Lower",
+  MODERATE: "Middle",
+  HIGH: "Higher",
+};
+
+/**
+ * The work-style profile.
+ *
+ * Four rules, and all four are about not letting this read like a score:
+ *
+ *   1. **No number is given prominence.** The trait mean is shown small and
+ *      secondary to the prose. A reviewer who starts comparing candidates on
+ *      "Conscientiousness 4.2 vs 3.8" is doing something this instrument
+ *      cannot support.
+ *   2. **The bar is centred, not filled from the left.** A left-filled bar
+ *      is the universal visual grammar for "more is better", which is false
+ *      for every one of these five scales. Marking the position on a scale
+ *      says "here" rather than "this much".
+ *   3. **The caveat is rendered unconditionally**, from the server payload,
+ *      not as an optional footnote someone can tidy away.
+ *   4. **Each trait carries its interview question.** That is the actual
+ *      product here — a better next conversation, not a verdict.
+ */
+function PersonalityPanel({ personality }: { personality: NonNullable<Detail["personality"]> }) {
+  return (
+    <div className="bg-white border border-line rounded-2xl p-5 mb-5">
+      <div className="flex items-start justify-between gap-3 mb-1">
+        <p className="text-xs font-semibold text-ink">Work-style profile</p>
+        <span className="text-[11px] text-ink/40 shrink-0">Not marked &middot; not a score</span>
+      </div>
+      <p className="text-xs text-ink/50 leading-relaxed mb-4">
+        How this candidate described their own way of working. There is no good or bad result here.
+      </p>
+
+      {personality.responseQuality.note ? (
+        <div className="bg-paper border border-line rounded-xl p-3.5 mb-4 flex gap-2.5">
+          <AlertCircle size={14} className="text-gold-dark shrink-0 mt-0.5" />
+          <p className="text-xs text-ink/65 leading-relaxed">{personality.responseQuality.note}</p>
+        </div>
+      ) : null}
+
+      {!personality.reportable ? (
+        <p className="text-sm text-ink/55">
+          Not enough of this section was answered to show a profile.
+        </p>
+      ) : (
+        <div className="space-y-4">
+          {personality.traits.map((trait) => (
+            <div key={trait.key}>
+              <div className="flex items-baseline justify-between gap-3 mb-1.5">
+                <p className="text-sm font-medium text-ink">{trait.label}</p>
+                <span className="text-xs text-ink/40 tabular-nums shrink-0">
+                  {trait.mean === null
+                    ? `${trait.answered}/${trait.total} answered`
+                    : `${BAND_LABELS[trait.band ?? ""] ?? ""} · ${trait.mean.toFixed(1)}/5`}
+                </span>
+              </div>
+
+              {/* Position on the scale, not a quantity. See rule 2 above. */}
+              <div className="relative h-1.5 bg-line rounded-full mb-1.5">
+                {trait.mean !== null ? (
+                  <span
+                    className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full bg-ink border-2 border-white"
+                    style={{ left: `${((trait.mean - 1) / 4) * 100}%` }}
+                    aria-hidden
+                  />
+                ) : null}
+              </div>
+
+              <p className="text-xs text-ink/60 leading-relaxed">
+                {trait.description ??
+                  `Too few answers in this section to say anything about ${trait.label.toLowerCase()}.`}
+              </p>
+              <p className="text-xs text-ink/45 leading-relaxed mt-1 italic">
+                Ask: &ldquo;{trait.probe}&rdquo;
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Unconditional. The bands above are meaningless without it. */}
+      <p className="text-[11px] text-ink/40 leading-relaxed mt-4 pt-4 border-t border-line">
+        {personality.caveat}
+      </p>
     </div>
   );
 }

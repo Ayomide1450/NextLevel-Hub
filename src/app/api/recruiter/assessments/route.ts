@@ -8,7 +8,10 @@ import { resolveCompanySender } from "@/lib/company-sender";
 import { sendAssessmentInviteEmail } from "@/lib/email";
 import { recordInviteEvent, resolveActorName } from "@/lib/interview-invite-events";
 import { issueAssessmentFromTemplate } from "@/lib/assessment-attempt";
-import { clampExtraTimeSeconds, getRoleFamily, totalAllowedSeconds } from "@/lib/assessment-roles";
+import { clampExtraTimeSeconds, getRoleFamily } from "@/lib/assessment-roles";
+import { getSection, parseSectionPlan, planTotalItems } from "@/lib/assessment-sections";
+import { planForTemplate } from "@/lib/assessment-attempt";
+import { sectionAllowances } from "@/lib/assessment-timer";
 
 // Sequential sends, same as the invite batch — concurrent sends trip the
 // email provider's own rate limit.
@@ -59,6 +62,7 @@ export async function GET(request: Request) {
       score: true,
       durationSeconds: true,
       extraTimeSeconds: true,
+      sectionsJson: true,
       startedAt: true,
       submittedAt: true,
       scoredAt: true,
@@ -79,7 +83,13 @@ export async function GET(request: Request) {
     assessments: assessments.map((a) => ({
       ...a,
       roleFamilyLabel: getRoleFamily(a.roleFamily).label,
-      totalSeconds: totalAllowedSeconds(a),
+      // From the snapshotted section plan, not from durationSeconds — that
+      // column is the ROLE section's allowance alone now, and reporting it
+      // as the whole test would understate a 60-minute battery as 30.
+      totalSeconds: sectionAllowances(parseSectionPlan(a.sectionsJson), a.extraTimeSeconds).reduce(
+        (sum, n) => sum + n,
+        0
+      ),
       // Surfaced on the list, not buried in the detail view: whether this
       // candidate's identity was proven by an emailed code or merely typed
       // into a public form changes how the score should be read.
@@ -132,6 +142,8 @@ export async function POST(request: Request) {
       title: true,
       reviewedAt: true,
       durationSeconds: true,
+      sections: true,
+      sectionDurationsJson: true,
       roleFamily: true,
       _count: { select: { questions: true } },
     },
@@ -193,6 +205,12 @@ export async function POST(request: Request) {
     },
   });
   const inviteById = new Map(invites.map((i) => [i.id, i]));
+
+  // Computed once outside the per-candidate loop: the plan is a property of
+  // the template and the extra time is the same for every candidate in this
+  // batch, so recomputing it 25 times would be pure waste.
+  const emailPlan = planForTemplate(template);
+  const emailAllowances = sectionAllowances(emailPlan, extraTimeSeconds);
 
   const actorName = await resolveActorName(userId);
   const results: AssessmentResult[] = [];
@@ -266,10 +284,13 @@ export async function POST(request: Request) {
         invite.roleTitle,
         `${appUrl()}/assessment/${issued.token}`,
         {
-          durationSeconds: totalAllowedSeconds({
-            durationSeconds: template.durationSeconds,
-            extraTimeSeconds,
-          }),
+          durationSeconds: emailAllowances.reduce((sum, n) => sum + n, 0),
+          sections: emailPlan.map((entry, i) => ({
+            label: getSection(entry.section).label,
+            itemCount: entry.itemCount,
+            durationSeconds: emailAllowances[i] ?? entry.durationSeconds,
+            scored: entry.scored,
+          })),
           dueAt,
           whatItCovers,
           hasExtraTime: extraTimeSeconds > 0,

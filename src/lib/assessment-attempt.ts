@@ -18,24 +18,76 @@ import { logError } from "@/lib/error-log";
 import {
   POINTS_PER_ITEM,
   getRoleFamily,
-  totalAllowedSeconds,
+  isTraitItemType,
+  questionCountFor,
 } from "@/lib/assessment-roles";
 import {
-  canAcceptAnswer,
-  deadlineFor,
+  batteryDeadlineFor,
+  canAcceptSectionAnswer,
   hasTimedOut,
-  isAttemptOpen,
-  remainingSeconds,
+  isSectionOpen,
+  resolveCurrentSection,
+  sectionAllowances,
+  sectionDeadlineFor,
+  sectionRemainingSeconds,
+  sectionTimedOut,
 } from "@/lib/assessment-timer";
 import {
   autoScoreAnswer,
+  scoredQuestionsOnly,
   suggestRubricScores,
   summarizeAssessmentScore,
   type ScorableAnswer,
   type ScorableQuestion,
 } from "@/lib/assessment-scoring";
+import {
+  buildSectionPlan,
+  getSection,
+  parseSectionPlan,
+  planTotalItems,
+  planTotalSeconds,
+  type AssessmentSectionValue,
+  type SectionPlanEntry,
+} from "@/lib/assessment-sections";
+import { buildBatteryQuestions, paperMaxScore } from "@/lib/assessment-paper";
+import { buildTraitProfile, detectUninformativeResponses } from "@/lib/assessment-personality";
+import { PERSONALITY_STEM } from "@/lib/assessment-bank-personality";
 import { toCandidateQuestions, type CandidateSafeQuestion } from "@/lib/assessment-questions";
 import { recordInviteEvent } from "@/lib/interview-invite-events";
+
+/**
+ * Reads a template's per-section duration overrides out of its JSON column.
+ *
+ * Unrecognised keys and non-numeric values are dropped rather than coerced —
+ * a malformed override must fall back to the section's default, never to
+ * zero, which would hand the candidate a section with no time on the clock.
+ */
+function parseDurationOverrides(
+  value: unknown
+): Partial<Record<AssessmentSectionValue, number>> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const out: Partial<Record<AssessmentSectionValue, number>> = {};
+  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof raw !== "number" || !Number.isFinite(raw) || raw <= 0) continue;
+    out[key as AssessmentSectionValue] = raw;
+  }
+  return out;
+}
+
+/** The section plan for a template, as it would be issued right now. */
+export function planForTemplate(template: {
+  sections: string[];
+  roleFamily: string;
+  durationSeconds: number;
+  sectionDurationsJson?: unknown;
+}): SectionPlanEntry[] {
+  return buildSectionPlan({
+    sections: template.sections,
+    roleItemCount: questionCountFor(getRoleFamily(template.roleFamily)),
+    roleDurationSeconds: template.durationSeconds,
+    durationOverrides: parseDurationOverrides(template.sectionDurationsJson),
+  });
+}
 
 /** The unguessable path segment in the emailed assessment link. */
 export function generateAssessmentToken(): string {
@@ -57,7 +109,7 @@ export async function issueAssessmentFromTemplate(args: {
   dueAt?: Date | null;
   extraTimeSeconds?: number;
   publicLinkId?: string | null;
-}): Promise<{ id: string; token: string } | null> {
+}): Promise<{ id: string; token: string; warnings: string[] } | null> {
   const template = await prisma.assessmentTemplate.findFirst({
     where: { id: args.templateId, deletedAt: null },
     include: { questions: { orderBy: { order: "asc" } } },
@@ -65,6 +117,18 @@ export async function issueAssessmentFromTemplate(args: {
   if (!template || template.questions.length === 0) return null;
 
   const token = generateAssessmentToken();
+  const plan = planForTemplate(template);
+
+  // The paper is assembled here, at issue time, rather than being read from
+  // the template: the three fixed-bank sections are not stored on the
+  // template at all, only the role questions are. Seeded on the TEMPLATE id
+  // so every candidate for this role draws the identical bank items — see
+  // the assessment-paper.ts header.
+  const paper = buildBatteryQuestions({
+    plan,
+    roleQuestions: template.questions.filter((q) => q.section === "ROLE"),
+    seed: template.id,
+  });
 
   const assessment = await prisma.$transaction(async (tx) => {
     const created = await tx.candidateAssessment.create({
@@ -79,25 +143,33 @@ export async function issueAssessmentFromTemplate(args: {
         roleFamily: template.roleFamily,
         templateId: template.id,
         publicLinkId: args.publicLinkId ?? null,
+        // Kept as the ROLE section's own duration, which is what the column
+        // has always meant on a template. The battery's total comes from
+        // sectionsJson and must not be derived from this.
         durationSeconds: template.durationSeconds,
         extraTimeSeconds: args.extraTimeSeconds ?? 0,
-        maxScore: template.questions.reduce(
-          (sum, q) => sum + (q.points > 0 ? q.points : POINTS_PER_ITEM),
-          0
-        ),
+        // Snapshot of the whole battery shape. Everything downstream reads
+        // this and never the template, so a recruiter editing the template
+        // tomorrow cannot change a test somebody is sitting today.
+        sectionsJson: plan as unknown as object,
+        // paperMaxScore sums `points`, which is 0 on every personality item,
+        // so the maximum is the scored maximum by construction.
+        maxScore: paperMaxScore(paper.questions),
         sentAt: new Date(),
       },
       select: { id: true, token: true },
     });
 
     await tx.assessmentQuestion.createMany({
-      data: template.questions.map((q) => ({
+      data: paper.questions.map((q) => ({
         // Snapshot: assessmentId set, templateId deliberately NOT — see
         // assertExactlyOneOwner in assessment-questions.ts.
         assessmentId: created.id,
         order: q.order,
+        section: q.section,
         type: q.type,
         prompt: q.prompt,
+        passage: q.passage,
         codeSnippet: q.codeSnippet,
         language: q.language,
         options: q.options,
@@ -106,14 +178,33 @@ export async function issueAssessmentFromTemplate(args: {
         rubric: q.rubric,
         points: q.points,
         skill: q.skill,
+        traitKey: q.traitKey,
+        bankItemId: q.bankItemId,
       })),
     });
 
     return created;
   });
 
-  return assessment;
+  if (paper.warnings.length > 0) {
+    console.warn(`Assessment ${assessment.id} issued with warnings:`, paper.warnings);
+  }
+
+  return { ...assessment, warnings: paper.warnings };
 }
+
+/** What the candidate is told about one section, before and during. */
+export type CandidateSectionView = {
+  section: string;
+  label: string;
+  blurb: string;
+  itemCount: number;
+  durationSeconds: number;
+  /** False for the personality section, and said so in those words. */
+  scored: boolean;
+  /** "DONE" | "CURRENT" | "UPCOMING" */
+  state: "DONE" | "CURRENT" | "UPCOMING";
+};
 
 export type CandidateAssessmentView = {
   id: string;
@@ -123,13 +214,26 @@ export type CandidateAssessmentView = {
   roleTitle: string;
   companyName: string;
   roleFamilyLabel: string;
-  /** Total allowance in seconds, accommodation included. */
+  /** Total allowance across every section, accommodation included. */
   totalSeconds: number;
-  /** Null until the attempt starts. */
+  /**
+   * Seconds left in the CURRENT SECTION, not in the battery. Null before the
+   * attempt starts.
+   *
+   * The section clock is the one that matters to a candidate: it is what
+   * stops them answering, and showing them a battery-wide figure instead
+   * would let them plan around time they cannot actually spend here.
+   */
   remainingSeconds: number | null;
   open: boolean;
   timedOut: boolean;
   dueAt: Date | null;
+  /** The whole battery, so the landing page can show what is coming. */
+  sections: CandidateSectionView[];
+  /** Index into `sections`, or null once every section is done. */
+  currentSectionIndex: number | null;
+  /** Shown above the personality items; null for every other section. */
+  sectionStem: string | null;
   /**
    * How many questions the test has — ALWAYS populated, including before the
    * attempt starts, which is the whole reason it is separate from
@@ -178,12 +282,18 @@ export async function loadAssessmentForCandidate(
   if (assessment.invite.deletedAt) return null;
   if (assessment.status === "WITHDRAWN") return null;
 
-  const clock = {
-    startedAt: assessment.startedAt,
-    attemptEndsAt: assessment.attemptEndsAt,
-    durationSeconds: assessment.durationSeconds,
-    extraTimeSeconds: assessment.extraTimeSeconds,
+  const plan = parseSectionPlan(assessment.sectionsJson);
+  const allowances = sectionAllowances(plan, assessment.extraTimeSeconds);
+
+  const sectionClock = {
+    plan,
+    sectionIndex: assessment.sectionIndex,
+    sectionEndsAt: assessment.sectionEndsAt,
   };
+  // Where they SHOULD be, which is not always where sectionIndex says: a
+  // candidate whose section clock expired while the tab was shut has
+  // advanced, even though nothing has written the new index yet.
+  const currentIndex = assessment.startedAt ? resolveCurrentSection(sectionClock, now) : 0;
 
   const savedAnswers: CandidateAssessmentView["savedAnswers"] = {};
   for (const a of assessment.answers) {
@@ -193,6 +303,37 @@ export async function loadAssessmentForCandidate(
     };
   }
 
+  const currentSection = currentIndex === null ? null : plan[currentIndex] ?? null;
+
+  // The paper is served ONE SECTION AT A TIME, and only while that section's
+  // clock is running. Two separate reasons, both of which a single
+  // battery-wide check would miss:
+  //
+  //   * Serving everything would let a candidate read the role questions
+  //     during the English section — twenty extra minutes of thinking time
+  //     on the part that decides the hire.
+  //   * Serving anything before the clock starts makes fetching the landing
+  //     page a free, untimed preview of the whole paper, which is the
+  //     easiest possible way to defeat the timer.
+  const sectionIsOpen =
+    currentIndex !== null &&
+    assessment.startedAt !== null &&
+    // A section the candidate has not entered yet has no deadline stamped,
+    // so isSectionOpen is false for it. That is correct: they get its
+    // questions when they enter it, not before.
+    isSectionOpen({ ...sectionClock, sectionIndex: currentIndex }, now);
+
+  const visibleQuestions = sectionIsOpen
+    ? assessment.questions.filter((q) => q.section === currentSection?.section)
+    : [];
+
+  const batteryClock = {
+    startedAt: assessment.startedAt,
+    attemptEndsAt: assessment.attemptEndsAt,
+    durationSeconds: assessment.durationSeconds,
+    extraTimeSeconds: assessment.extraTimeSeconds,
+  };
+
   return {
     id: assessment.id,
     title: assessment.title,
@@ -201,19 +342,43 @@ export async function loadAssessmentForCandidate(
     roleTitle: assessment.invite.roleTitle,
     companyName: assessment.invite.companyName,
     roleFamilyLabel: getRoleFamily(assessment.roleFamily).label,
-    totalSeconds: totalAllowedSeconds(clock),
-    remainingSeconds: assessment.startedAt ? remainingSeconds(clock, now) : null,
-    open: isAttemptOpen(clock, now),
-    timedOut: hasTimedOut(clock, now),
+    totalSeconds: allowances.reduce((sum, n) => sum + n, 0),
+    remainingSeconds: assessment.startedAt
+      ? sectionRemainingSeconds({ ...sectionClock, sectionIndex: currentIndex ?? 0 }, now)
+      : null,
+    open: sectionIsOpen,
+    // The battery backstop, not the section clock: a section running out is
+    // an ordinary step forward, and only an attempt that has run past the
+    // whole-battery deadline is actually over.
+    timedOut: hasTimedOut(batteryClock, now) || (assessment.startedAt !== null && currentIndex === null),
     dueAt: assessment.dueAt,
-    // The COUNT is always safe to share and is what the landing page shows.
-    // The questions themselves are not — see the field comment above.
-    questionCount: assessment.questions.length,
-    // Only sent once the attempt is actually running. A candidate must not
-    // be able to read the paper before the clock starts — fetching the
-    // landing page would otherwise be a free, untimed preview of every
-    // question, which is the easiest possible way to defeat the timer.
-    questions: isAttemptOpen(clock, now) ? toCandidateQuestions(assessment.questions) : [],
+    sections: plan.map((entry, index) => {
+      const def = getSection(entry.section);
+      return {
+        section: entry.section,
+        label: def.label,
+        blurb: def.candidateBlurb,
+        itemCount: entry.itemCount,
+        durationSeconds: allowances[index] ?? entry.durationSeconds,
+        scored: entry.scored,
+        state:
+          currentIndex === null
+            ? ("DONE" as const)
+            : index < currentIndex
+              ? ("DONE" as const)
+              : index === currentIndex
+                ? ("CURRENT" as const)
+                : ("UPCOMING" as const),
+      };
+    }),
+    currentSectionIndex: currentIndex,
+    sectionStem: currentSection?.section === "PERSONALITY" ? PERSONALITY_STEM : null,
+    // Always populated, including before the attempt starts, which is the
+    // whole reason it is separate from `questions.length`: the paper is
+    // withheld until the clock runs, but somebody deciding whether to commit
+    // an hour right now is entitled to know how many questions that is.
+    questionCount: planTotalItems(plan),
+    questions: toCandidateQuestions(visibleQuestions),
     savedAnswers,
   };
 }
@@ -245,6 +410,7 @@ export async function startAttempt(token: string, now: Date = new Date()): Promi
       durationSeconds: true,
       extraTimeSeconds: true,
       dueAt: true,
+      sectionsJson: true,
       invite: { select: { deletedAt: true, candidateName: true } },
       _count: { select: { questions: true } },
     },
@@ -278,13 +444,26 @@ export async function startAttempt(token: string, now: Date = new Date()): Promi
     return { ok: false, reason: "PAST_DUE" };
   }
 
-  const attemptEndsAt = deadlineFor(clock, now);
+  const plan = parseSectionPlan(assessment.sectionsJson);
+  if (plan.length === 0) return { ok: false, reason: "NO_QUESTIONS" };
+
+  // Two clocks start together: the whole-battery backstop, and the first
+  // section's own deadline. The section clock is what will actually stop
+  // them answering — see the per-section clock block in assessment-timer.ts.
+  const attemptEndsAt = batteryDeadlineFor(plan, assessment.extraTimeSeconds, now);
+  const sectionEndsAt = sectionDeadlineFor(plan, 0, assessment.extraTimeSeconds, now);
 
   const claimed = await prisma.candidateAssessment.updateMany({
     // startedAt: null in the WHERE is the whole guard — two concurrent
     // starts both pass the read above, and only one can match here.
     where: { id: assessment.id, startedAt: null },
-    data: { startedAt: now, attemptEndsAt, status: "STARTED" },
+    data: {
+      startedAt: now,
+      attemptEndsAt,
+      sectionIndex: 0,
+      sectionEndsAt,
+      status: "STARTED",
+    },
   });
 
   if (claimed.count === 0) {
@@ -308,6 +487,95 @@ export async function startAttempt(token: string, now: Date = new Date()): Promi
   return { ok: true, alreadyRunning: false, attemptEndsAt };
 }
 
+export type AdvanceSectionResult =
+  | { ok: true; done: boolean; sectionIndex: number; sectionEndsAt: Date | null }
+  | { ok: false; reason: "NOT_FOUND" | "NOT_STARTED" | "ALREADY_SUBMITTED" };
+
+/**
+ * Moves the candidate to the next section and stamps its deadline.
+ *
+ * Called when they press "continue" at the end of a section, and also
+ * lazily when a request arrives for a section whose clock already expired —
+ * so an abandoned tab resumes at the right place instead of stranding the
+ * attempt.
+ *
+ * **There is no going back.** A finished section's clock has been spent, and
+ * letting a candidate return to it would mean either giving them time twice
+ * or showing them a section they cannot answer. Stated plainly on the
+ * section intro card so it is never a surprise.
+ *
+ * Idempotent in the same way startAttempt is, and for the same reason: the
+ * conditional `updateMany` on the CURRENT index means a double-click, a
+ * retry, or two tabs cannot skip a section between them. The second write
+ * matches nothing and the caller re-reads.
+ */
+export async function advanceSection(
+  token: string,
+  /**
+   * The index the client believes it is leaving. Guards against a stale tab
+   * advancing twice — without it, a page left open through two sections
+   * would skip one on its next click.
+   */
+  fromIndex: number,
+  now: Date = new Date()
+): Promise<AdvanceSectionResult> {
+  const assessment = await prisma.candidateAssessment.findUnique({
+    where: { token },
+    select: {
+      id: true,
+      status: true,
+      startedAt: true,
+      sectionIndex: true,
+      sectionEndsAt: true,
+      sectionsJson: true,
+      extraTimeSeconds: true,
+      invite: { select: { deletedAt: true } },
+    },
+  });
+
+  if (!assessment || assessment.invite.deletedAt) return { ok: false, reason: "NOT_FOUND" };
+  if (assessment.status === "WITHDRAWN") return { ok: false, reason: "NOT_FOUND" };
+  if (assessment.status === "SUBMITTED" || assessment.status === "SCORED") {
+    return { ok: false, reason: "ALREADY_SUBMITTED" };
+  }
+  if (!assessment.startedAt) return { ok: false, reason: "NOT_STARTED" };
+
+  const plan = parseSectionPlan(assessment.sectionsJson);
+  const nextIndex = assessment.sectionIndex + 1;
+
+  // Past the last section: the battery is over and the caller should
+  // finalize. Reported as success-with-done rather than an error, because
+  // "I have finished the last section" is the normal way to reach here.
+  if (nextIndex >= plan.length) {
+    return { ok: true, done: true, sectionIndex: assessment.sectionIndex, sectionEndsAt: null };
+  }
+
+  const sectionEndsAt = sectionDeadlineFor(plan, nextIndex, assessment.extraTimeSeconds, now);
+
+  const claimed = await prisma.candidateAssessment.updateMany({
+    where: { id: assessment.id, sectionIndex: fromIndex },
+    data: { sectionIndex: nextIndex, sectionEndsAt },
+  });
+
+  if (claimed.count === 0) {
+    // Someone else already advanced — almost always this candidate's other
+    // tab. Report where they actually are rather than failing.
+    const fresh = await prisma.candidateAssessment.findUnique({
+      where: { id: assessment.id },
+      select: { sectionIndex: true, sectionEndsAt: true },
+    });
+    if (!fresh) return { ok: false, reason: "NOT_FOUND" };
+    return {
+      ok: true,
+      done: fresh.sectionIndex >= plan.length,
+      sectionIndex: fresh.sectionIndex,
+      sectionEndsAt: fresh.sectionEndsAt,
+    };
+  }
+
+  return { ok: true, done: false, sectionIndex: nextIndex, sectionEndsAt };
+}
+
 export type SaveAnswerInput = {
   questionId: string;
   responseText?: string | null;
@@ -322,7 +590,17 @@ export type SaveAnswerInput = {
 
 export type SaveAnswerResult =
   | { ok: true; remainingSeconds: number }
-  | { ok: false; reason: "NOT_FOUND" | "NOT_STARTED" | "EXPIRED" | "ALREADY_SUBMITTED" | "BAD_QUESTION" };
+  | {
+      ok: false;
+      reason:
+        | "NOT_FOUND"
+        | "NOT_STARTED"
+        | "EXPIRED"
+        | "ALREADY_SUBMITTED"
+        | "BAD_QUESTION"
+        /** The question is real, but belongs to a section they are no longer in. */
+        | "WRONG_SECTION";
+    };
 
 // A single answer's text ceiling. Generous enough for a long code answer,
 // bounded because this endpoint is reachable with nothing but a token and an
@@ -351,6 +629,9 @@ export async function saveAnswer(
       attemptEndsAt: true,
       durationSeconds: true,
       extraTimeSeconds: true,
+      sectionsJson: true,
+      sectionIndex: true,
+      sectionEndsAt: true,
       invite: { select: { deletedAt: true } },
     },
   });
@@ -359,25 +640,37 @@ export async function saveAnswer(
   if (assessment.status === "SUBMITTED" || assessment.status === "SCORED") {
     return { ok: false, reason: "ALREADY_SUBMITTED" };
   }
+  if (!assessment.startedAt) return { ok: false, reason: "NOT_STARTED" };
 
-  const clock = {
-    startedAt: assessment.startedAt,
-    attemptEndsAt: assessment.attemptEndsAt,
-    durationSeconds: assessment.durationSeconds,
-    extraTimeSeconds: assessment.extraTimeSeconds,
+  const plan = parseSectionPlan(assessment.sectionsJson);
+  const sectionClock = {
+    plan,
+    sectionIndex: assessment.sectionIndex,
+    sectionEndsAt: assessment.sectionEndsAt,
   };
 
-  if (!assessment.startedAt) return { ok: false, reason: "NOT_STARTED" };
-  if (!canAcceptAnswer(clock, now)) return { ok: false, reason: "EXPIRED" };
+  // The SECTION clock gates the write, not the battery clock. The grace
+  // window applies here and only here — see ANSWER_GRACE_MS.
+  if (!canAcceptSectionAnswer(sectionClock, now)) return { ok: false, reason: "EXPIRED" };
 
   // The question must belong to THIS assessment. Without this check a token
   // holder could write an answer row against any question id in the
   // database, including another candidate's.
   const question = await prisma.assessmentQuestion.findFirst({
     where: { id: input.questionId, assessmentId: assessment.id },
-    select: { id: true, options: true },
+    select: { id: true, options: true, section: true },
   });
   if (!question) return { ok: false, reason: "BAD_QUESTION" };
+
+  // ...and to the section they are CURRENTLY in. The assessment-level check
+  // above is not enough: without this, a candidate who kept the English
+  // section's payload could keep answering it from the role section, giving
+  // themselves the English allowance twice over. It also stops them
+  // answering ahead into a section whose clock has not started.
+  const currentSection = plan[assessment.sectionIndex]?.section;
+  if (!currentSection || question.section !== currentSection) {
+    return { ok: false, reason: "WRONG_SECTION" };
+  }
 
   const selected = [...new Set(input.selectedOptions ?? [])].filter(
     (i) => Number.isInteger(i) && i >= 0 && i < question.options.length
@@ -432,7 +725,9 @@ export async function saveAnswer(
     },
   });
 
-  return { ok: true, remainingSeconds: remainingSeconds(clock, now) };
+  // The section's remaining time, which is what the client's countdown
+  // re-syncs against on every autosave.
+  return { ok: true, remainingSeconds: sectionRemainingSeconds(sectionClock, now) };
 }
 
 function nonNegative(value: number | undefined): number {
@@ -478,18 +773,63 @@ export async function finalizeAttempt(
   }
   if (!assessment.startedAt) return { ok: false, reason: "NOT_STARTED" };
 
-  const timedOut = hasTimedOut(
-    {
-      startedAt: assessment.startedAt,
-      attemptEndsAt: assessment.attemptEndsAt,
-      durationSeconds: assessment.durationSeconds,
-      extraTimeSeconds: assessment.extraTimeSeconds,
-    },
-    now
-  );
+  // Either clock running out counts, and the section clock is the one that
+  // normally does. A candidate whose last section expired with the page open
+  // ran out of time in every sense that matters to the report, and deriving
+  // this from the battery backstop alone would miss that — leaving the
+  // RAN_OUT_OF_TIME flag unset on exactly the attempt it exists to protect.
+  const timedOut =
+    sectionTimedOut(
+      {
+        plan: parseSectionPlan(assessment.sectionsJson),
+        sectionIndex: assessment.sectionIndex,
+        sectionEndsAt: assessment.sectionEndsAt,
+      },
+      now
+    ) ||
+    hasTimedOut(
+      {
+        startedAt: assessment.startedAt,
+        attemptEndsAt: assessment.attemptEndsAt,
+        durationSeconds: assessment.durationSeconds,
+        extraTimeSeconds: assessment.extraTimeSeconds,
+      },
+      now
+    );
 
-  const questions: ScorableQuestion[] = assessment.questions.map(toScorableQuestion);
   const answersById = new Map(assessment.answers.map((a) => [a.questionId, a]));
+
+  // --- The personality section, kept entirely out of the score -----------
+  //
+  // Computed first and separately, from the trait items only. It writes to
+  // its own column and contributes nothing to autoScore or maxScore. See
+  // assessment-personality.ts.
+  const traitQuestions = assessment.questions.filter(
+    (q) => isTraitItemType(q.type) && q.traitKey
+  );
+  const traitProfile =
+    traitQuestions.length === 0
+      ? null
+      : {
+          ...buildTraitProfile(
+            traitQuestions.map((q) => ({ questionId: q.id, traitKey: q.traitKey! })),
+            traitQuestions.map((q) => ({
+              questionId: q.id,
+              selectedOptions: answersById.get(q.id)?.selectedOptions ?? [],
+            }))
+          ),
+          responseQuality: detectUninformativeResponses(
+            traitQuestions.map((q) => ({
+              questionId: q.id,
+              selectedOptions: answersById.get(q.id)?.selectedOptions ?? [],
+            }))
+          ),
+        };
+
+  // --- The scored sections ----------------------------------------------
+  const questions: ScorableQuestion[] = scoredQuestionsOnly(
+    assessment.questions.map(toScorableQuestion)
+  );
 
   // Mark the objective items. Written answers are left null — the AI
   // suggestion pass runs after this and a human settles them.
@@ -535,6 +875,25 @@ export async function finalizeAttempt(
       });
     }
 
+    // Trait items get an answer row too, so an untouched work-style
+    // statement renders as "not answered" rather than as a gap. Marks stay
+    // null on both columns — a trait item has nothing to be right about, and
+    // writing a zero here is exactly how the personality section would start
+    // behaving like a scored one.
+    for (const question of traitQuestions) {
+      await tx.assessmentAnswer.upsert({
+        where: { questionId: question.id },
+        create: {
+          assessmentId: assessment.id,
+          questionId: question.id,
+          selectedOptions: [],
+          autoCorrect: null,
+          pointsAwarded: null,
+        },
+        update: {},
+      });
+    }
+
     await tx.candidateAssessment.update({
       where: { id: assessment.id },
       data: {
@@ -542,6 +901,7 @@ export async function finalizeAttempt(
         submittedAt: now,
         autoScore,
         maxScore,
+        traitProfileJson: (traitProfile as unknown as object) ?? undefined,
         ...integrityRollup,
       },
     });
@@ -580,6 +940,10 @@ function toScorableQuestion(q: {
     correctOptions: q.correctOptions,
     expectedAnswer: q.expectedAnswer,
     rubric: q.rubric,
+    // The `points > 0` fallback is only safe because trait items are
+    // filtered out before this runs — they are stored with points: 0, so
+    // passing one through here would quietly make it worth ten marks. See
+    // scoredQuestionsOnly in assessment-scoring.ts.
     points: q.points > 0 ? q.points : POINTS_PER_ITEM,
     skill: q.skill,
   };
@@ -603,7 +967,7 @@ export async function applyRubricSuggestions(assessmentId: string): Promise<void
     });
     if (!assessment) return;
 
-    const questions = assessment.questions.map(toScorableQuestion);
+    const questions = scoredQuestionsOnly(assessment.questions.map(toScorableQuestion));
     const answers: ScorableAnswer[] = assessment.answers.map((a) => ({
       questionId: a.questionId,
       responseText: a.responseText,
@@ -655,7 +1019,6 @@ export async function loadAssessmentForReview(assessmentId: string) {
   });
   if (!assessment) return null;
 
-  const questions = assessment.questions.map(toScorableQuestion);
   const answers: ScorableAnswer[] = assessment.answers.map((a) => ({
     questionId: a.questionId,
     responseText: a.responseText,
@@ -667,8 +1030,31 @@ export async function loadAssessmentForReview(assessmentId: string) {
     overrideScore: a.overrideScore,
   }));
 
+  // Recomputed at read time rather than read from traitProfileJson, so a fix
+  // to the trait maths shows up on existing reports. Safe to recompute here
+  // precisely because it is NOT a score: nobody has acted on a band the way
+  // they may have acted on a mark, which is why the marks are stored and
+  // deliberately not re-derived (see finalizeAttempt).
+  const traitQuestions = assessment.questions.filter((q) => isTraitItemType(q.type) && q.traitKey);
+  const traitResponses = traitQuestions.map((q) => ({
+    questionId: q.id,
+    selectedOptions: assessment.answers.find((a) => a.questionId === q.id)?.selectedOptions ?? [],
+  }));
+
   return {
     assessment,
-    summary: summarizeAssessmentScore(questions, answers),
+    summary: summarizeAssessmentScore(assessment.questions.map(toScorableQuestion), answers),
+    personality:
+      traitQuestions.length === 0
+        ? null
+        : {
+            ...buildTraitProfile(
+              traitQuestions.map((q) => ({ questionId: q.id, traitKey: q.traitKey! })),
+              traitResponses
+            ),
+            responseQuality: detectUninformativeResponses(traitResponses),
+          },
+    /** The battery as it was issued, for the per-section breakdown. */
+    plan: parseSectionPlan(assessment.sectionsJson),
   };
 }

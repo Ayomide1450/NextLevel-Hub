@@ -12,10 +12,14 @@ function fullQuestion(overrides: Partial<FullQuestion> = {}): FullQuestion {
   return {
     id: "q1",
     order: 1,
+    section: "ROLE",
     type: "MCQ_SINGLE",
     prompt: "What does this return?",
+    passage: null,
     codeSnippet: null,
     language: null,
+    traitKey: null,
+    bankItemId: null,
     options: ["a", "b", "c", "d"],
     correctOptions: [2],
     expectedAnswer: "c, because of hoisting",
@@ -35,6 +39,17 @@ describe("toCandidateQuestion — the answer key must not reach the browser", ()
     expect(safe).not.toHaveProperty("rubric");
   });
 
+  it("omits traitKey, which is the personality section's answer key", () => {
+    // A candidate holding traitKey knows which trait each work-style
+    // statement loads on and in which direction, so they could answer every
+    // item to manufacture whatever profile they wanted.
+    const likert = toCandidateQuestion(
+      fullQuestion({ type: "LIKERT_5", traitKey: "C-", correctOptions: [], points: 0 })
+    );
+    expect(likert).not.toHaveProperty("traitKey");
+    expect(JSON.stringify(likert)).not.toContain("C-");
+  });
+
   it("carries exactly the fields the candidate needs and no others", () => {
     // Pinned as an exact key list on purpose. This is the test that fails
     // when someone adds a column and the payload quietly starts shipping
@@ -47,17 +62,28 @@ describe("toCandidateQuestion — the answer key must not reach the browser", ()
         "options",
         // The candidate needs this to be told "Question 3 of 7".
         "order",
-        "points",
+        "passage",
         "prompt",
-        "skill",
+        "section",
         "type",
       ].sort()
     );
   });
 
-  it("does show points and skill — a candidate may know what a question is worth", () => {
-    expect(safe.points).toBe(10);
-    expect(safe.skill).toBe("JavaScript semantics");
+  it("does NOT show points — the candidate never sees a result", () => {
+    // Reverses an earlier decision deliberately. Per-item marks only help a
+    // candidate who will eventually see a score, and this product never
+    // shows them one; all they do is publish the test's weighting and imply
+    // a self-assessment that never arrives. See toCandidateQuestion.
+    expect(safe).not.toHaveProperty("points");
+  });
+
+  it("does not show skill either", () => {
+    // On a work-style item `skill` IS the trait name, and carving out a
+    // per-section exception is the kind of conditional that leaks the first
+    // time somebody adds a section.
+    expect(safe).not.toHaveProperty("skill");
+    expect(JSON.stringify(safe)).not.toContain("JavaScript semantics");
   });
 
   it("leaks nothing through a serialize round-trip", () => {

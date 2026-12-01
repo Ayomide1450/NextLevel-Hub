@@ -3,6 +3,7 @@ import {
   autoScoreAnswer,
   buildRubricPrompt,
   resolveAnswerPoints,
+  scoredQuestionsOnly,
   summarizeAssessmentScore,
   type ScorableAnswer,
   type ScorableQuestion,
@@ -270,5 +271,84 @@ describe("summarizeAssessmentScore", () => {
     const summary = summarizeAssessmentScore([], []);
     expect(summary.percent).toBeNull();
     expect(summary.maxPoints).toBe(0);
+  });
+});
+
+describe("personality items are kept out of the score entirely", () => {
+  // The highest-stakes invariant in the assessment feature. A work-style
+  // statement that leaks into the scorer does not merely get counted — it
+  // gets counted as worth POINTS_PER_ITEM, because `clampPoints` and
+  // `summarizeAssessmentScore` both fall back to it when `points` is 0, and
+  // a trait item is stored with `points: 0`. Thirty of them would be 300
+  // marks of invented maximum.
+
+  function likert(id: string): ScorableQuestion {
+    return {
+      id,
+      order: 1,
+      type: "LIKERT_5",
+      prompt: "I check my work carefully before I hand it over.",
+      options: ["Very inaccurate", "a", "b", "c", "Very accurate"],
+      correctOptions: [],
+      expectedAnswer: null,
+      rubric: null,
+      points: 0,
+      skill: "Conscientiousness",
+    };
+  }
+
+  it("scoredQuestionsOnly strips them", () => {
+    const kept = scoredQuestionsOnly([question(), likert("p1"), likert("p2")]);
+    expect(kept.map((q) => q.id)).toEqual(["q1"]);
+  });
+
+  it("adds nothing to the maximum", () => {
+    const withOnlyScored = summarizeAssessmentScore([question()], []);
+    const withPersonality = summarizeAssessmentScore(
+      [question(), likert("p1"), likert("p2"), likert("p3")],
+      []
+    );
+    expect(withPersonality.maxPoints).toBe(withOnlyScored.maxPoints);
+    expect(withPersonality.maxPoints).toBe(10);
+  });
+
+  it("adds nothing to the unscored count the reviewer has to work through", () => {
+    // Otherwise the reviewer is told thirty answers still need marking, and
+    // thirty of them can never be marked.
+    const summary = summarizeAssessmentScore([question(), likert("p1"), likert("p2")], [
+      { questionId: "q1", responseText: null, selectedOptions: [1], pointsAwarded: 10 },
+    ]);
+    expect(summary.unscoredCount).toBe(0);
+    expect(summary.unansweredCount).toBe(0);
+  });
+
+  it("contributes no competency row", () => {
+    // `skill` on a trait item IS the trait name, so without the filter the
+    // competency breakdown would list "Conscientiousness" alongside "CSS
+    // layout" as though they were scored the same way.
+    const summary = summarizeAssessmentScore([question(), likert("p1")], [
+      { questionId: "q1", responseText: null, selectedOptions: [1], pointsAwarded: 10 },
+      { questionId: "p1", responseText: null, selectedOptions: [4] },
+    ]);
+    expect(summary.skills.map((s) => s.skill)).toEqual(["CSS layout"]);
+  });
+
+  it("is never counted even when an answer row somehow carries marks", () => {
+    // Defence against the one route that could still write a number onto a
+    // trait answer: a stale or hand-written override. The filter is on the
+    // QUESTION, not on the answer, so a marked trait row still cannot land
+    // in a total.
+    const summary = summarizeAssessmentScore([likert("p1")], [
+      { questionId: "p1", responseText: null, selectedOptions: [4], overrideScore: 10, pointsAwarded: 10 },
+    ]);
+    expect(summary.resolvedPoints).toBe(0);
+    expect(summary.maxPoints).toBe(0);
+    expect(summary.percent).toBeNull();
+  });
+
+  it("autoScoreAnswer refuses to mark one", () => {
+    expect(
+      autoScoreAnswer(likert("p1"), { questionId: "p1", responseText: null, selectedOptions: [4] })
+    ).toEqual({ autoCorrect: null, pointsAwarded: null });
   });
 });
