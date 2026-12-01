@@ -2097,21 +2097,40 @@ model NotificationSubscription {
 // Statuses are plain strings for the same reason as everywhere else in this
 // app: the sets will grow.
 
-// A take-home test or written exercise sent to a candidate at the ASSESSMENT
-// stage. The submission is deliberately either text or a file (or both) —
-// forcing an upload excludes a candidate answering from a phone, and forcing
-// text excludes anything that is genuinely a spreadsheet.
+// An assessment sent to a candidate at the ASSESSMENT stage. Two shapes,
+// distinguished by `kind`:
+//
+//   TAKE_HOME  — the original: a `brief` written by the recruiter, answered
+//     in free text and/or a file upload, scored entirely by a human. The
+//     submission is deliberately either text or a file (or both) — forcing
+//     an upload excludes a candidate answering from a phone, and forcing
+//     text excludes anything that is genuinely a spreadsheet.
+//   LIVE_TIMED — a structured, role-specific, timed test taken in the
+//     browser: ordered AssessmentQuestion rows (spot-the-bug, MCQ,
+//     scenario…) answered against a countdown, autosaved per question,
+//     auto-scored where the item type allows it.
+//
+// Both live on one model rather than two because everything around them is
+// shared and would otherwise be duplicated: the invite relation, the token
+// the candidate arrives on, the reminder contract, the score/override
+// columns the recruiter's UI reads, and the stage the artifact proves. The
+// `kind`-specific columns are nullable and documented as such below.
 model CandidateAssessment {
   id       String          @id @default(cuid())
   inviteId String
   invite   InterviewInvite @relation(fields: [inviteId], references: [id], onDelete: Cascade)
   token    String          @unique
 
-  title String
-  brief String // the exercise itself, as written by the recruiter
-  dueAt DateTime?
+  // "TAKE_HOME" | "LIVE_TIMED" — plain string, same reasoning as `status`.
+  kind String @default("TAKE_HOME")
 
-  // "SENT" | "SUBMITTED" | "SCORED" | "EXPIRED" | "WITHDRAWN"
+  title String
+  brief String // the exercise itself (TAKE_HOME), or the candidate-facing instructions (LIVE_TIMED)
+  dueAt DateTime? // when the assessment must be STARTED by; distinct from attemptEndsAt below
+
+  // "SENT" | "STARTED" | "SUBMITTED" | "SCORED" | "EXPIRED" | "WITHDRAWN"
+  // STARTED only occurs for LIVE_TIMED — a take-home has no sitting to be
+  // part-way through.
   status String @default("SENT")
 
   submissionText String?
@@ -2122,9 +2141,67 @@ model CandidateAssessment {
   submissionType String?
   submittedAt    DateTime?
 
-  // Scored by a human, not the AI: an arbitrary take-home has no rubric the
-  // model could be held to, and this is the stage where a company's own
-  // judgement is the whole point.
+  // --- LIVE_TIMED only ---
+
+  // Which role family's item mix produced this test (see
+  // src/lib/assessment-roles.ts). Stored rather than re-inferred from
+  // roleTitle so the report can state what the candidate was actually
+  // assessed on even after the library's inference rules change.
+  roleFamily String?
+  // Where the question set came from. Nullable because a recruiter can
+  // hand-build a one-off, and SetNull because deleting a template must
+  // never destroy a candidate's completed assessment.
+  templateId String?
+  template   AssessmentTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  // Set when the candidate arrived via a shared public link rather than a
+  // recruiter-issued invite, so the report can say so — a self-registered
+  // candidate's identity is self-asserted and the recruiter should know.
+  publicLinkId String?
+  publicLink   AssessmentPublicLink? @relation(fields: [publicLinkId], references: [id], onDelete: SetNull)
+
+  durationSeconds Int? // the time allowed, as offered to every candidate on this role
+  // Disability/accommodation extra time, granted per candidate by the
+  // recruiter BEFORE the attempt starts. A separate column rather than an
+  // adjusted durationSeconds so the report shows both the standard
+  // condition and the adjustment — "everyone got 30 minutes, this candidate
+  // was granted 40" is the defensible record, "this candidate got 40" is not.
+  extraTimeSeconds Int @default(0)
+  startedAt        DateTime?
+  // The server-authoritative deadline, stamped at start from
+  // startedAt + durationSeconds + extraTimeSeconds. Persisted rather than
+  // recomputed on every request so a mid-attempt change to any input can't
+  // retroactively shorten a running attempt. The client countdown is
+  // display only; this column is what rejects a late answer.
+  attemptEndsAt DateTime?
+
+  // The deterministic part of the score (MCQ, spot-the-bug) and the total
+  // available. Kept separate from `score` because `score` is the final
+  // number a human stands behind, and the two must stay distinguishable:
+  // "the machine scored 40/60 and the reviewer settled on 48" is auditable,
+  // one overwritten column is not.
+  autoScore Int?
+  maxScore  Int?
+
+  // Assessment-wide integrity rollup, summed from AssessmentAnswer at
+  // submit time so the recruiter list can sort without loading every
+  // answer. Per-question detail stays on the answer rows. See
+  // src/lib/assessment-integrity.ts — these are observational counters,
+  // never a verdict.
+  tabSwitchCount          Int     @default(0)
+  pasteCount              Int     @default(0)
+  noFaceMs                Int     @default(0)
+  multiFaceMs             Int     @default(0)
+  // False when the candidate's browser had no FaceDetector support at all.
+  // An unmonitored assessment and a clean one must never render identically.
+  faceMonitoringSupported Boolean @default(false)
+
+  // --- scoring ---
+
+  // The final number, always a human's. Objective items are auto-scored and
+  // free text gets an AI suggestion against a stored rubric, but neither
+  // writes here: a candidate must not be rejected by a model with nobody
+  // looking. Set when the recruiter reviews, which is also what moves the
+  // status to SCORED.
   score         Int?
   reviewerNotes String?
   scoredAt      DateTime?
@@ -2136,8 +2213,233 @@ model CandidateAssessment {
   // InterviewInvite.reminderSentAt.
   reminderSentAt DateTime?
 
+  questions AssessmentQuestion[]
+  answers   AssessmentAnswer[]
+
   @@index([inviteId, createdAt])
   @@index([status, dueAt]) // the reminder sweep's lookup
+  @@index([templateId])
+  @@index([publicLinkId])
+}
+
+// A reusable, role-specific question set — what the recruiter generates,
+// reviews, edits, and then sends to many candidates.
+//
+// Exists so that every candidate for one role sits THE SAME test. That is
+// not a convenience: comparing candidates on different questions isn't a
+// comparison, and if a hiring decision is ever challenged, "each applicant
+// was given a different AI-generated test" is indefensible. It also means
+// the AI generation cost is paid once per role rather than once per
+// candidate.
+//
+// Questions are COPIED onto each CandidateAssessment at send time rather
+// than shared by reference, for two reasons: a candidate's test must not
+// change underneath them while they are sitting it, and the recruiter must
+// stay free to edit the template for the next candidate without rewriting
+// history for the last one.
+model AssessmentTemplate {
+  id          String @id @default(cuid())
+  recruiterId String // owning recruiter User.id — the workspace owner, same as InterviewInvite.recruiterId
+  companyName String
+
+  title           String
+  // Candidate-facing instructions shown before the timer starts.
+  instructions    String
+  roleTitle       String
+  jobDescription  String
+  experienceLevel String?
+  difficulty      String?
+  // AssessmentRoleFamily value as a string (src/lib/assessment-roles.ts).
+  roleFamily      String
+
+  durationSeconds Int
+
+  // True once a recruiter has actually looked at the generated questions.
+  // Generation is a draft, never a send: the whole authoring model is "AI
+  // writes, human approves", and an unreviewed test must not reach a
+  // stranger.
+  reviewedAt DateTime?
+  reviewedBy String?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime? // soft delete, same as everywhere else in this app
+
+  questions   AssessmentQuestion[]
+  assessments CandidateAssessment[]
+  publicLinks AssessmentPublicLink[]
+
+  @@index([recruiterId, createdAt])
+  @@index([recruiterId, deletedAt])
+}
+
+// One question, belonging EITHER to a template (the canonical set a
+// recruiter edits) OR to one candidate's assessment (the immutable snapshot
+// they actually sat).
+//
+// Exactly one of `templateId` / `assessmentId` is set. Enforced in
+// src/lib/assessment-questions.ts and pinned by tests, NOT by a database
+// constraint — Prisma cannot express a CHECK. This is the same shape, and
+// the same reasoning, as InterviewSession's userId/externalCandidateId pair:
+// one model with one set of scoring code beats two near-identical models
+// that drift apart.
+model AssessmentQuestion {
+  id String @id @default(cuid())
+
+  templateId String?
+  template   AssessmentTemplate? @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  assessmentId String?
+  assessment   CandidateAssessment? @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+
+  // 1-based position. Fixed at generation time and never shuffled per
+  // candidate — see the AssessmentTemplate header on identical conditions.
+  order Int
+
+  // "MCQ_SINGLE" | "MCQ_MULTI" | "CODE_SPOT_BUG" | "CODE_WRITE"
+  // | "SHORT_TEXT" | "SCENARIO". See ASSESSMENT_ITEM_TYPES.
+  type   String
+  prompt String
+
+  // Read-only snippet the question is about (CODE_SPOT_BUG), or starter
+  // code (CODE_WRITE). `language` drives syntax highlighting only — nothing
+  // in this app executes candidate code, and CODE_WRITE is scored on what
+  // the answer demonstrates, not by running it. There is no sandbox here
+  // and pretending otherwise would be the insecure option.
+  codeSnippet String?
+  language    String?
+
+  // MCQ choices in display order. Empty for every non-MCQ type.
+  options String[]
+
+  // --- answer key: NEVER serialized to a candidate ---
+  // Indexes into `options`. The candidate-facing payload is built by an
+  // explicit allowlist in assessment-questions.ts rather than by deleting
+  // these fields from a spread, so a new key column can't leak by default.
+  correctOptions Int[]
+  // Reference answer for CODE_SPOT_BUG / SHORT_TEXT — what a correct answer
+  // has to contain. Used by the AI rubric scorer, and shown to the reviewer.
+  expectedAnswer String?
+  // How a human (and the AI suggestion) should judge a subjective answer.
+  // Required for CODE_WRITE / SCENARIO: an unrubriced free-text item is
+  // unscoreable and unchallengeable.
+  rubric         String?
+
+  points Int @default(10)
+  // The competency this item tests, in the recruiter's words ("CSS layout",
+  // "handling an objection"). Rendered on the report so every question can
+  // be traced back to the role — the job-relatedness record that makes an
+  // assessment-based rejection defensible.
+  skill  String?
+
+  answers AssessmentAnswer[]
+
+  @@unique([templateId, order])
+  @@unique([assessmentId, order])
+  @@index([assessmentId])
+}
+
+// One candidate's answer to one question, plus the integrity counters
+// observed while they were on it.
+//
+// Written by autosave as the candidate works, not only at submit: a dropped
+// connection or a closed laptop must not destroy a timed attempt that
+// cannot be retaken.
+model AssessmentAnswer {
+  id String @id @default(cuid())
+
+  assessmentId String
+  assessment   CandidateAssessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  questionId   String
+  question     AssessmentQuestion  @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  responseText    String?
+  selectedOptions Int[]
+
+  // --- scoring, in three distinguishable layers ---
+  // Deterministic result, null when the item type has no machine-checkable
+  // answer. Null means "not auto-scorable", never "wrong".
+  autoCorrect   Boolean?
+  pointsAwarded Int?
+  // The AI's suggestion against `rubric`, with its reasoning. A suggestion
+  // only — it is rendered as one and never summed into a total on its own.
+  aiScore       Int?
+  aiNotes       String?
+  // A reviewer disagreeing with either of the above. Wins over both, and
+  // records who, so the final number always has a name against it.
+  overrideScore Int?
+  overrideBy    String?
+  overrideAt    DateTime?
+
+  // Time on this question, from the client. Used for the "answered in 4
+  // seconds" timing signal, which is a hint and nothing more.
+  timeSpentMs Int @default(0)
+
+  // Per-question integrity counters, client-reported and therefore
+  // defeatable by a modified client — accepted, exactly as on InterviewTurn,
+  // because none of it is observable server-side without a native agent.
+  tabSwitchCount          Int     @default(0)
+  pasteCount              Int     @default(0)
+  noFaceMs                Int     @default(0)
+  multiFaceMs             Int     @default(0)
+  faceMonitoringSupported Boolean @default(false)
+
+  answeredAt DateTime?
+  updatedAt  DateTime @updatedAt
+
+  // One answer row per question, which is what makes autosave a plain
+  // upsert instead of a read-modify-write race.
+  @@unique([questionId])
+  @@index([assessmentId])
+}
+
+// A shareable link that lets a candidate the company has never emailed sit
+// an assessment — the recruiter pastes it into a job post or a LinkedIn
+// message and the candidate self-registers with their name and the email
+// they applied with.
+//
+// Why this is separate from InterviewInvite rather than a flag on it: an
+// invite is addressed to one known person and carries a code proving they
+// control that inbox. A public link is addressed to nobody, so the identity
+// it produces is SELF-ASSERTED. Keeping it a different model means every
+// read path has to acknowledge which one it is, and
+// CandidateAssessment.publicLinkId makes it visible on the report instead of
+// quietly equivalent to a verified invite.
+//
+// Registering still creates a normal InterviewInvite row, so a
+// self-registered candidate lands in the same pipeline, list, stage and
+// event trail as everyone else — the link is an entry point, not a parallel
+// system.
+model AssessmentPublicLink {
+  id          String @id @default(cuid())
+  recruiterId String
+  companyName String
+  token       String @unique // 32 random bytes, hex — the URL path segment
+
+  // The question set every candidate on this link sits. Required: a public
+  // link with no template is an open invitation to generate AI load on
+  // demand from an unauthenticated URL.
+  templateId String
+  template   AssessmentTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  // Switched off by the recruiter when the role is filled. Checked on every
+  // registration — the link is public and will outlive the vacancy.
+  enabled Boolean @default(true)
+  // Hard ceiling on registrations, and an expiry. Both nullable, both
+  // enforced: an unbounded public endpoint that creates database rows and
+  // sends email needs a stop condition that doesn't depend on someone
+  // remembering to come back and disable it.
+  maxUses   Int?
+  useCount  Int  @default(0)
+  expiresAt DateTime?
+
+  createdAt DateTime  @default(now())
+  deletedAt DateTime?
+
+  assessments CandidateAssessment[]
+
+  @@index([recruiterId, createdAt])
+  @@index([recruiterId, deletedAt])
 }
 
 // A human interview round, as opposed to the AI one. Exists mainly to hang

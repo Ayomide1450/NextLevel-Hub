@@ -11,7 +11,20 @@ export type InterviewInviteEventType =
   | "REMINDER_SENT"
   // The candidate said something went wrong during their interview. The only
   // event type the candidate authors — see InterviewIssueReport.
-  | "ISSUE_REPORTED";
+  | "ISSUE_REPORTED"
+  // Phase 2, ASSESSMENT stage. SENT/SCORED have a recruiter actor;
+  // STARTED/SUBMITTED are authored by the candidate, and the distinction is
+  // the same one CANDIDATE exists for below — "they never started it" and
+  // "we never sent it" must not look alike in the trail.
+  | "ASSESSMENT_SENT"
+  | "ASSESSMENT_STARTED"
+  | "ASSESSMENT_SUBMITTED"
+  | "ASSESSMENT_SCORED"
+  // A candidate who arrived through a shared public link rather than being
+  // invited by name. Recorded because it is the one case where the
+  // candidate's own identity is self-asserted rather than proven by an
+  // emailed code, and whoever reads the report should see that stated.
+  | "SELF_REGISTERED";
 
 // CANDIDATE is deliberately part of this union rather than being folded into
 // SYSTEM: a trail that cannot distinguish "the platform did this" from "the
