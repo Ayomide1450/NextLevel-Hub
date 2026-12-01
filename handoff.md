@@ -3,10 +3,11 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
-## Round 53: Phase 2 step 1 — live, timed, role-specific assessments (built, NOT merged)
+## Round 53: Phase 2 step 1 — live, timed, role-specific assessments (built + browser-verified, NOT merged)
 
-**START HERE NEXT SESSION.** Three commits on `dev`, **not yet pushed, no PR opened**: `87f4846`
-(schema + libs), `c211e0a` (routes + emails), `f5d27a9` (UI). Nothing is live. Prod migration has NOT
+**START HERE NEXT SESSION.** Five commits on `dev`, **not yet pushed, no PR opened**: `87f4846`
+(schema + libs), `c211e0a` (routes + emails), `f5d27a9` (UI), `ebb8707` (docs), `55570af` (three fixes
+from browser verification). Nothing is live. Prod migration has NOT
 run — `prisma/migrations/20261201120000_add_live_timed_role_assessments/` is purely additive, so the
 destructive-pattern grep in `prod-schema-push.yml` won't block it.
 
@@ -78,14 +79,61 @@ successfully**, then fails prerendering `/sitemap.xml` locally — `.env.product
 11-char placeholder `DATABASE_URL` that Next prioritises over `.env`. **Confirmed identical on a clean
 HEAD build**, so it's pre-existing and environmental. CI (which has real env vars) should be green.
 
-**NOT verified in a browser.** Nothing in this round has been clicked through — the generate→review→
-approve→send flow, the candidate runner, the timer, the camera prompt, autosave, self-registration, and
-the marking page are all tests-and-typecheck only. This now joins the five-round-old list below.
+### BROWSER-VERIFIED (commit `55570af`) — and it found three real bugs
+
+The whole flow was driven end to end in Chrome against the dev DB: generate → review → approve → send
+→ sit the test → submit → mark. **Three defects surfaced that typecheck and 782 unit tests all missed.**
+
+1. **AI rubric suggestions never ran at all.** Groq (the PRIMARY provider) returns HTTP 400 on
+   `response_format: json_object` unless the literal word "json" appears in the messages. The
+   generation prompt happened to say "JSON object"; the rubric prompt didn't. And because
+   `suggestRubricScores` is deliberately fire-and-forget, there was **no visible error anywhere** —
+   written answers just silently came back unscored forever. There is now a test asserting the prompt
+   contains the word, because nothing else can catch this. **If you add another `generateJson` caller,
+   put "JSON" in the prompt.**
+2. **The candidate landing page said "Questions —".** The paper is withheld until the clock starts
+   (correct), but the count was being read off that withheld array. Added `questionCount`, always
+   populated.
+3. **A failed send left no trail entry.** `ASSESSMENT_SENT` was written only on the success path, so
+   the one case that needs chasing had no record of who issued it.
+
+**Confirmed working by direct test, not by inspection:** the server-authoritative deadline (a save 60s
+past `attemptEndsAt` is refused with the right message while the in-time answer survives, and the paper
+stops being served once `open: false`); `timedOut` derived server-side; idempotent start; double-submit
+guard; `ALREADY_SENT` re-send guard; per-answer override saving with attribution; null-vs-zero holding
+all the way to "unmarked" in the competency bars; and the integrity panel rendering clean / flagged /
+unmonitored as three genuinely different states. The timed-out report leads with *"The time limit was
+reached before the candidate submitted — questions 1, 2, 3, 4, 5 and 6 went unanswered"*, which is the
+protective framing working as designed.
+
+**Still NOT browser-verified:** the public self-registration flow (`/assessment/apply/[token]`) and
+shared-link management, and the camera/FaceDetector path (this Chrome reports no `FaceDetector`, so the
+capability gate was exercised but presence monitoring itself was not).
+
+**One observed content-quality issue, not a code bug:** the generator put a `// <-- bug` comment on the
+offending line of the spot-the-bug snippet, and the option it marked correct ("missing dependency
+array") didn't quite describe the actual defect (a self-referential `[data]` dependency). The human
+review gate caught exactly what it exists to catch — but the generation prompt could use a line
+forbidding comments that point at the answer. Worth a cheap prompt tweak.
+
+### Dev-DB fixtures left in place
+
+`verify.recruiter@example.com` (password `VerifyAssess!2026`, company "Verisca", verified) plus three
+`@example.com` candidate invites and their assessments are seeded in the **dev** DB so the next session
+can re-verify without rebuilding fixtures. Delete them if you'd rather not keep a known-password
+account around. The dev DB was also brought up to date — it was **7 migrations behind** (missing all of
+Rounds 51–52 plus this one); `prisma migrate deploy` applied them all.
+
+Note `.env` has `NEXTAUTH_URL` pointing at **production**, so `npm run dev` bounces you to the live site
+on login. Start the dev server with `NEXTAUTH_URL=http://localhost:3000 AUTH_URL=http://localhost:3000
+AUTH_TRUST_HOST=true NEXT_PUBLIC_APP_URL=http://localhost:3000 npx next dev` to work locally. Device
+trust will email a 6-digit code that can't arrive — read it from `LoginVerificationCode.code`, which is
+stored in plaintext by design.
 
 **Next, in order:**
 1. Push `dev`, open the PR, merge, let the prod migration run. (`gh auth switch --user Ayomide1450` first.)
-2. **Browser-verify this round** — at minimum generate a test, approve it, send it to yourself, sit it,
-   and mark it. The timer and autosave especially.
+2. Browser-verify the two remaining gaps above (public link + camera), and consider the generator
+   prompt tweak.
 3. Then Phase 2 step 2 from `INTERVIEW-PHASE-2-PLAN.md`: **Final interview + `/interview/schedule/[token]`**
    (the flagship; candidate picks a slot within 1–2 weeks; venue is Zoom, link pasted into `locationNote`,
    no Zoom API). Then Reference check, then Offer.
