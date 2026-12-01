@@ -24,7 +24,11 @@ export const INTERVIEW_STAGES = [
     hint: "Where every candidate starts — the AI interview itself.",
   },
   { value: "SHORTLISTED", label: "Shortlisted", hint: "Worth a closer look." },
-  { value: "ASSESSMENT", label: "Assessment", hint: "Sent a take-home or test." },
+  // The hint deliberately says "sent", not "completed": the stage can be set
+  // by hand without a CandidateAssessment existing at all, so anything
+  // stronger would be a claim the data doesn't support. See the stage →
+  // artifact map in INTERVIEW-PHASE-2-PLAN.md.
+  { value: "ASSESSMENT", label: "Assessment", hint: "Sent a timed test or a take-home." },
   { value: "FINAL_INTERVIEW", label: "Final interview", hint: "Talking to your team directly." },
   { value: "REFERENCE_CHECK", label: "Reference check", hint: "Checking references." },
   { value: "OFFER", label: "Offer", hint: "Offer extended." },

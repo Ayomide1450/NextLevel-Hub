@@ -3,9 +3,102 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 53: Phase 2 step 1 — live, timed, role-specific assessments (built, NOT merged)
+
+**START HERE NEXT SESSION.** Three commits on `dev`, **not yet pushed, no PR opened**: `87f4846`
+(schema + libs), `c211e0a` (routes + emails), `f5d27a9` (UI). Nothing is live. Prod migration has NOT
+run — `prisma/migrations/20261201120000_add_live_timed_role_assessments/` is purely additive, so the
+destructive-pattern grep in `prod-schema-push.yml` won't block it.
+
+**The key thing to understand first.** The `CandidateAssessment` that landed in Round 52 modelled a
+*take-home brief* (recruiter writes prose → candidate pastes an answer → a human scores it). The user
+asked for something different: a **live, timed, interactive, role-specific test** — "for frontend they
+can be given a code to spot if there is an issue", with a timer, usable by recruiters whose candidates
+have no account. So `kind` now distinguishes `TAKE_HOME` (untouched, still works) from `LIVE_TIMED`
+(the new thing). The take-home path was not replaced.
+
+**Decisions the user explicitly chose** (asked via AskUserQuestion, all four answered):
+1. Questions are **AI-generated from role title + JD, recruiter reviews before anything sends**.
+2. Candidates reach it **both** ways — recruiter-issued invite AND a shareable public link where the
+   candidate self-registers with name + the email they applied with.
+3. Scoring is **auto for objective items + AI rubric suggestion on free text + recruiter override**,
+   with the recruiter's number final. (This deliberately changes the schema comment from Round 52 that
+   said scoring is human-only — the comment is updated in place.)
+4. Integrity = **both** layers: tab-switch/paste/timing AND capability-gated webcam presence.
+
+**16 role families** in `src/lib/assessment-roles.ts`, each with a FIXED item mix drawn from six item
+types (`MCQ_SINGLE`, `MCQ_MULTI`, `CODE_SPOT_BUG`, `CODE_WRITE`, `SHORT_TEXT`, `SCENARIO`) plus a
+competency list. Frontend/Backend/DevOps/Mobile/Data/Product/Design/Sales/Support/Marketing/Finance/
+People/Operations/Writing/Software-general/General. The AI is told which types to produce and cannot
+invent a seventh or give a sales role a coding question.
+
+**Non-obvious things that are load-bearing — read before changing any of them:**
+- **`CODE_SPOT_BUG` is objective, not free text.** Snippet + four candidate diagnoses, one correct. The
+  obvious design (free-text "what's wrong with this?") is unscoreable at scale and rests a real
+  person's job on a model reading their prose. A recruiter wanting the reasoning adds a `SHORT_TEXT`.
+- **The question set is a `AssessmentTemplate`, COPIED onto each candidate's assessment at send time.**
+  Every candidate for a role must sit the same test (comparing people on different questions isn't a
+  comparison, and "each applicant got a different AI-generated test" is indefensible if challenged).
+  The copy is so a candidate's paper can't change under them while the recruiter edits for the next one.
+- **`AssessmentQuestion` is owned by EITHER a template or an assessment, exactly one.** Enforced in
+  `assessment-questions.ts` + tested, not by a DB constraint (Prisma can't express CHECK) — same
+  arrangement as `InterviewSession.userId`/`externalCandidateId`.
+- **The candidate payload is an explicit ALLOWLIST** (`toCandidateQuestion`), not a spread-with-deletes.
+  A new column therefore can't ship the answer key to a live test by default. Pinned by an exact-key test.
+- **Questions are only served while the attempt is RUNNING.** Otherwise fetching the landing page is a
+  free untimed preview of the whole paper — the easiest way to defeat the timer.
+- **The server owns the clock.** `attemptEndsAt` is persisted at start, so granting extra time can't
+  retroactively shorten a running attempt. The 12s grace applies ONLY to *saving* an answer already
+  written, never to serving a new question. `startAttempt` is idempotent via a conditional `updateMany`
+  on `startedAt: null`, so a refresh returns the same deadline rather than a fresh one.
+- **`RAN_OUT_OF_TIME` exists to protect the candidate**, not to accuse them: an unfinished test must not
+  read to a reviewer as a weak one. `timedOut` is derived server-side so a client can't erase it.
+- **Self-registered identities are SELF-ASSERTED and say so everywhere** — `publicLinkId` on the row,
+  a "Self-registered" badge on the list and report, a `SELF_REGISTERED` event. Letting that be
+  indistinguishable from an invited candidate is the one outcome the separate model exists to stop.
+  Registration still creates a normal `InterviewInvite` (stage `ASSESSMENT`), so these candidates land
+  in the same pipeline and trail as everyone else.
+- **A public link must carry a use cap or an expiry** — refused at creation AND on update, or the rule
+  is bypassed by unbounding a bounded link.
+- **MCQ_MULTI partial credit penalises wrong picks** (proportion right minus proportion wrong, floored
+  at 0). Without the penalty "select everything" is a free full mark; without the floor, negative
+  marking measures risk appetite instead of knowledge.
+- **The accommodation column is separate from the standard duration** so the report shows both numbers
+  ("30 min standard + 10 granted"), which is the defensible record.
+
+**Two fixes made while wiring this up, both real:**
+- `proxy.ts` now exempts `/assessment` from maintenance mode, as `/interview` already was. The deadline
+  runs server-side regardless of what the candidate can reach, so a lockout mid-attempt burns the test.
+- `useAssessmentIntegrity` holds FaceDetector support in **state, not a ref** — a ref meant the first
+  render's "unsupported" answer never reached the UI, so every candidate would have been told their
+  browser can't monitor presence and the camera prompt would never have appeared, even in Chromium.
+
+**Verified:** lint 0 errors, tsc clean, **782/782 tests (197 new)**. `npm run build` **compiles
+successfully**, then fails prerendering `/sitemap.xml` locally — `.env.production.local` holds an
+11-char placeholder `DATABASE_URL` that Next prioritises over `.env`. **Confirmed identical on a clean
+HEAD build**, so it's pre-existing and environmental. CI (which has real env vars) should be green.
+
+**NOT verified in a browser.** Nothing in this round has been clicked through — the generate→review→
+approve→send flow, the candidate runner, the timer, the camera prompt, autosave, self-registration, and
+the marking page are all tests-and-typecheck only. This now joins the five-round-old list below.
+
+**Next, in order:**
+1. Push `dev`, open the PR, merge, let the prod migration run. (`gh auth switch --user Ayomide1450` first.)
+2. **Browser-verify this round** — at minimum generate a test, approve it, send it to yourself, sit it,
+   and mark it. The timer and autosave especially.
+3. Then Phase 2 step 2 from `INTERVIEW-PHASE-2-PLAN.md`: **Final interview + `/interview/schedule/[token]`**
+   (the flagship; candidate picks a slot within 1–2 weeks; venue is Zoom, link pasted into `locationNote`,
+   no Zoom API). Then Reference check, then Offer.
+4. The two known gaps are now partly closed: the `ASSESSMENT` stage label is no longer a lie when an
+   artifact exists, but `interview-stage.ts` still says "Sent a take-home or test" — worth updating to
+   follow reality. The by-stage grouping on the recruiter list is still open and now more pressing.
+
+**Apply the Round 52 copy rule to every Phase 2 letter** — the three assessment emails already do: no
+claim that anyone spoke with the candidate, and the completion email says nothing about the score.
+
 ## Round 52: copy-accuracy fix, resume reminders, re-invite guard, logo upload + Phase 2 schema
 
-**START HERE NEXT SESSION.** Two PRs, both merged and live (`f585383`, `db516f4`); prod migration runs
+**Superseded by Round 53 above.** Two PRs, both merged and live (`f585383`, `db516f4`); prod migration runs
 both succeeded.
 
 **PR #127 — fixes the user spotted:**

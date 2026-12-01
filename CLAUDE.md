@@ -316,6 +316,85 @@ Shape Detection API (capability-gated via `faceMonitoringSupported`; tab-switch/
 and the signals are client-reported and therefore defeatable by a modified client — accepted, because
 none of it is observable server-side without a native proctoring agent.
 
+### Role-specific timed assessments
+
+The stage after the AI interview. Two shapes share `CandidateAssessment`, split by `kind`:
+`TAKE_HOME` (a brief the recruiter writes, answered in text/a file, scored by a human) and
+`LIVE_TIMED` (a structured, timed, role-specific test taken in the browser). They share one model
+because the invite relation, the candidate's token, the reminder contract and the score columns are all
+identical — only the `kind`-specific columns differ, and those are nullable.
+
+**The question set is a reusable `AssessmentTemplate`, copied onto each candidate's assessment at send
+time.** Both halves matter. Shared, so every candidate for a role sits the *same* test — comparing
+people on different questions isn't a comparison, and "each applicant got a different AI-generated
+test" is indefensible if a rejection is ever challenged. Copied, so a candidate's paper can't change
+underneath them while the recruiter edits the template for the next one. `AssessmentQuestion` is owned
+by EITHER a template or an assessment, exactly one, enforced in `src/lib/assessment-questions.ts` and
+tested rather than by a DB constraint — the same arrangement, for the same reason, as
+`InterviewSession.userId`/`externalCandidateId`.
+
+**`src/lib/assessment-roles.ts` is the content strategy and the only place it lives.** 16 role families,
+each declaring a FIXED item mix drawn from exactly six item types and a competency list. The AI is told
+which types to produce; it cannot invent a seventh or decide a sales role wants a coding question.
+Zero Next/Prisma imports, so client components and plain-Node tests both import it — same constraint as
+`admin-roles.ts` and `interview-stage.ts`. `CODE_SPOT_BUG` is deliberately **objective** (snippet + four
+candidate diagnoses, one correct) rather than free text: it tests the same thing without resting a real
+person's job on a model's reading of their prose.
+
+**Generation goes through `src/lib/ai.ts`'s `generateJson` like every other AI feature** (this is NOT
+the realtime-socket exception) and produces a **draft**. `AssessmentTemplate.reviewedAt` gates
+everything: both the send route and the public-link route refuse an unreviewed template. That is the
+single enforcement point for the whole "AI writes, human approves" model — without it, generation and
+sending collapse into one step and nobody ever reads what went to a stranger.
+
+**The server owns the clock** (`src/lib/assessment-timer.ts`, framework-free so the rule is testable).
+`attemptEndsAt` is persisted at start rather than recomputed, so granting extra time can't retroactively
+shorten a running attempt. The 12-second grace applies ONLY to *saving* an answer already written, never
+to serving a new question — otherwise the grace becomes an extension of the test. Questions are served
+only while the attempt is running; a `GET` before start returns none, because otherwise fetching the
+landing page is a free untimed preview of the whole paper. `startAttempt` is idempotent via a
+conditional `updateMany` on `startedAt: null`, so a refresh returns the same deadline rather than a
+fresh one (which would be unlimited time). The client countdown is display only and re-syncs from the
+server on every autosave.
+
+**Scoring is three distinguishable layers, never one column**: deterministic `pointsAwarded` (MCQ /
+spot-the-bug), an `aiScore` *suggestion* against the question's stored rubric, and an `overrideScore`
+with the reviewer's id on it. Precedence is override → auto → AI, with the AI last because it is the
+only one nothing has verified. `CandidateAssessment.score` is written **only** by a human — the question
+"how did this candidate end up with 48?" has to stay answerable months later, including when the answer
+is "the model said 6 and the reviewer made it 9". Null from the auto-scorer means "not auto-scorable",
+never "wrong"; collapsing those two would render an unreviewed written answer as a failed one.
+MCQ_MULTI partial credit subtracts a penalty for wrong picks (otherwise "select everything" is a free
+full mark) but floors at zero (negative marking measures risk appetite, not knowledge).
+
+**`src/lib/assessment-integrity.ts` is a deliberate sibling of `interview-integrity.ts`, not a reuse.**
+Same governing rule — every signal has an innocent explanation, so no `cheated` boolean, forgiving
+thresholds, purely observational wording — but a written test is a paste-heavy medium (so the paste
+threshold is 3, not any-paste), it has a clock (so "answered in 4 seconds *and* correctly, repeatedly"
+exists as a signal), and it has correct answers. `RAN_OUT_OF_TIME` is in there to **protect** the
+candidate: without it, the fairest explanation for an unfinished test is indistinguishable from the
+least fair conclusion about them. `clean` is only true when monitoring actually worked, and the
+recruiter's report renders clean / flagged / unmonitored as three distinct states.
+
+**Candidates reach an assessment two ways.** A recruiter-issued invite (emailed token), or a shared
+`AssessmentPublicLink` pasted into a job post, where the candidate self-registers with their name and
+the email they applied with. The public link is its own model rather than a flag precisely because the
+identity it produces is **self-asserted** — nobody proved they control that address. That fact is
+recorded, not hidden: `CandidateAssessment.publicLinkId` is set, the list and report both say
+"self-registered", and a `SELF_REGISTERED` event goes in the trail. Registration still creates an
+ordinary `InterviewInvite` at stage `ASSESSMENT`, so these candidates land in the same pipeline, stages
+and event trail as everyone else — the link is an entry point, not a parallel system. A public link
+**must** carry a use cap or an expiry, refused at creation *and* on update (or the rule is bypassed by
+unbounding a bounded link): unbounded, it is an unauthenticated endpoint that writes rows and sends
+email, left open long after the role is filled.
+
+Accommodation extra time is a **separate column** from the standard duration, so the report shows both
+numbers — "everyone got 30 minutes, this candidate was granted 40" is the defensible record, "this
+candidate got 40" is not. Candidate pages (`/assessment/[token]`, `/assessment/apply/[token]`) live
+outside every gated subtree, and `/assessment` is exempt from maintenance mode in `src/proxy.ts` for the
+same reason `/interview` is, only more so: the deadline runs server-side regardless of what the
+candidate can reach, so a lockout mid-attempt doesn't pause the test, it burns it with no retake.
+
 ### Notifications
 
 Two distinct systems: `Campaign` (targeted/scheduled outreach to matching users, sent as in-app
@@ -418,6 +497,9 @@ haven't uploaded yet.
   applications, coach)
 - `src/app/admin/(dashboard)/*` — admin panel, gated by `AdminRole` rank checks
 - `src/app/recruiter/(dashboard)/*` — recruiter panel (post jobs, review applicants, analytics)
+- `src/app/interview/*`, `src/app/assessment/*` — candidate-facing pages for people with **no account**.
+  Outside every gated subtree on purpose (see `src/proxy.ts`), authenticated by a token in the URL
+  and/or the `nlh_candidate_sid` cookie — never by NextAuth
 - `src/app/api/*` — route handlers, mirrors the three zones above (`api/admin/*`, `api/recruiter/*`,
   plus shared `api/opportunities/*`, `api/ai/*`, `api/payments/*`, `api/cron/*`)
 - `src/lib/*` — all business logic and integrations; routes should stay thin and delegate here

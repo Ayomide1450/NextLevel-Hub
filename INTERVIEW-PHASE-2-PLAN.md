@@ -1,7 +1,8 @@
 # AI Interview Phase 2 — Assessment, Reference check, Final interview, Offer
 
-Status: **schema landed, UI not built.** This document is the contract for the
-remaining work. Read it before touching any of the four models.
+Status: **Assessment built (Round 53, on `dev`, not merged). The other three
+are schema-only.** This document is the contract for the remaining work. Read
+it before touching any of the four models.
 
 ## The constraint that shapes everything
 
@@ -91,7 +92,27 @@ denormalized actor names, soft delete where a record must survive.
 
 ## Remaining work, in dependency order
 
-1. **Assessment**
+1. ~~**Assessment**~~ — **BUILT in Round 53** (commits `87f4846`, `c211e0a`, `f5d27a9` on `dev`; not
+   merged at time of writing). It grew well beyond the bullet below, because the user asked for a
+   **live, timed, role-specific test** rather than a take-home brief. What actually shipped:
+   - `kind: "LIVE_TIMED"` alongside the original `TAKE_HOME` on `CandidateAssessment`. The take-home
+     path described below still exists and is untouched — the file-upload half of it is the one piece
+     of this bullet that was NOT built, because a structured timed test has no submission file.
+   - Four new models: `AssessmentTemplate` (the reusable question set, copied per candidate),
+     `AssessmentQuestion`, `AssessmentAnswer`, `AssessmentPublicLink`.
+   - 16 role families × a fixed item mix of six item types (`src/lib/assessment-roles.ts`), AI
+     generation constrained by that mix (`assessment-generate.ts`), a server-authoritative timer
+     (`assessment-timer.ts`), three-layer scoring (`assessment-scoring.ts`), and an integrity module
+     that is a deliberate sibling of `interview-integrity.ts` rather than a reuse of it
+     (`assessment-integrity.ts` — a written test is paste-heavy, has a clock, and has correct answers,
+     so three of its signals don't exist on the interview side).
+   - Recruiter UI at `/recruiter/assessments`; candidate UI at `/assessment/[token]` and the public
+     self-registration entry point `/assessment/apply/[token]`.
+   - Three company-branded letters (invite, reminder, received) and a reminder sweep added to the
+     EXISTING synthetic-checks tick as instructed — no second cron entry.
+   - See `handoff.md` Round 53 for the dozen non-obvious decisions that are load-bearing.
+
+   Original scope, kept for reference:
    - `POST/GET /api/recruiter/assessments` + `[id]` (create, list, score)
    - Candidate page `/assessment/[token]` — brief, text answer and/or file upload
    - Reuse `uploadTeamChatFile`'s private-bucket + signed-URL shape; do **not**
