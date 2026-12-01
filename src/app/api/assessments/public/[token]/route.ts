@@ -3,6 +3,9 @@ import { prisma } from "@/lib/prisma";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { getRoleFamily } from "@/lib/assessment-roles";
 import { isPublicLinkOpen } from "@/lib/assessment-public-link";
+import { planForTemplate } from "@/lib/assessment-attempt";
+import { planTotalItems } from "@/lib/assessment-sections";
+import { sectionAllowances } from "@/lib/assessment-timer";
 
 /**
  * What a candidate sees before they self-register on a shared link.
@@ -41,6 +44,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ tok
           roleTitle: true,
           roleFamily: true,
           durationSeconds: true,
+          sections: true,
+          sectionDurationsJson: true,
           reviewedAt: true,
           deletedAt: true,
           _count: { select: { questions: true } },
@@ -54,6 +59,16 @@ export async function GET(_request: Request, { params }: { params: Promise<{ tok
   const open = isPublicLinkOpen(link);
   const family = getRoleFamily(link.template.roleFamily);
 
+  // The FULL battery, not the role section alone. `durationSeconds` is the
+  // role section's allowance and `_count.questions` counts only the
+  // template's role questions — the bank sections are added at issuance by
+  // buildBatteryQuestions. The apply page presents these as the total
+  // workload, so reporting the role figures told a candidate a 64-question,
+  // 66-minute assessment was 10 questions and 33 minutes. That is the one
+  // number they use to decide whether they can start right now.
+  const plan = planForTemplate(link.template);
+  const batterySeconds = sectionAllowances(plan, 0).reduce((sum, n) => sum + n, 0);
+
   return NextResponse.json({
     link: {
       companyName: link.companyName,
@@ -62,8 +77,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ tok
       instructions: link.template.instructions,
       roleFamilyLabel: family.label,
       competencies: family.skills,
-      durationSeconds: link.template.durationSeconds,
-      questionCount: link.template._count.questions,
+      durationSeconds: batterySeconds,
+      questionCount: planTotalItems(plan),
+      sectionCount: plan.length,
       open,
       // One message for every closed reason — disabled, filled up, expired,
       // template withdrawn. A candidate can't act on the difference, and

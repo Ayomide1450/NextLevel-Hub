@@ -90,6 +90,15 @@ type AssessmentView = {
   dueAt: string | null;
   sections: SectionView[];
   currentSectionIndex: number | null;
+  /**
+   * The candidate has started, but no section clock is running — they are
+   * sitting between sections. Server-derived so a reload still knows, see
+   * loadAssessmentForCandidate.
+   */
+  awaitingSectionStart: boolean;
+  /** The index `/section` must advance FROM — the stored one, not resolved. */
+  resumeFromIndex: number;
+  previousSectionTimedOut: boolean;
   /** Shared stem above the work-style items; null elsewhere. */
   sectionStem: string | null;
   // Populated even before the attempt starts, unlike `questions` — see
@@ -139,6 +148,26 @@ export default function AssessmentRunner({ token }: { token: string }) {
     ranOutOfTime: boolean;
   } | null>(null);
 
+  /**
+   * Where the candidate actually is between sections, from the server when
+   * this tab did not witness the transition.
+   *
+   * Local state alone was not enough: a section clock that expires while
+   * the tab is shut leaves the candidate reloading into the landing card,
+   * whose Start button is idempotent and does nothing — locked out of the
+   * rest of their own assessment. The server knows where they are, so it
+   * is allowed to say so. Local state still wins while it is set, because
+   * within a live tab it is the more immediate truth.
+   */
+  const serverBetweenSections =
+    assessment && assessment.awaitingSectionStart && !finished
+      ? {
+          fromIndex: assessment.resumeFromIndex,
+          ranOutOfTime: assessment.previousSectionTimedOut,
+        }
+      : null;
+  const pendingSection = betweenSections ?? serverBetweenSections;
+
   const [index, setIndex] = useState(0);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [remaining, setRemaining] = useState<number | null>(null);
@@ -153,7 +182,7 @@ export default function AssessmentRunner({ token }: { token: string }) {
   // Not running while the candidate sits between sections — the clock is
   // genuinely stopped there, and leaving the countdown live would show it
   // ticking down time they are not being charged.
-  const running = Boolean(assessment?.open) && !finished && !betweenSections;
+  const running = Boolean(assessment?.open) && !finished && !pendingSection;
   const integrity = useAssessmentIntegrity(running);
 
   // Per-question time, attributed to whichever question is on screen.
@@ -313,13 +342,13 @@ export default function AssessmentRunner({ token }: { token: string }) {
   // --- moving between sections ---
 
   async function beginNextSection() {
-    if (!betweenSections) return;
+    if (!pendingSection) return;
     setAdvancing(true);
     try {
       const res = await fetch(`/api/assessments/${token}/section`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fromIndex: betweenSections.fromIndex }),
+        body: JSON.stringify({ fromIndex: pendingSection.fromIndex }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -525,16 +554,16 @@ export default function AssessmentRunner({ token }: { token: string }) {
 
   // Between sections: the next section's intro, and the one place the clock
   // is genuinely stopped.
-  if (assessment && betweenSections) {
-    const next = sections[betweenSections.fromIndex + 1];
+  if (assessment && pendingSection) {
+    const next = sections[pendingSection.fromIndex + 1];
     return (
       <Shell>
         <div className="bg-white border border-line rounded-2xl p-7">
           <p className="text-xs font-semibold tracking-wide uppercase text-ink/40 mb-2">
-            Section {betweenSections.fromIndex + 2} of {sections.length}
+            Section {pendingSection.fromIndex + 2} of {sections.length}
           </p>
 
-          {betweenSections.ranOutOfTime ? (
+          {pendingSection.ranOutOfTime ? (
             // Framed as a normal step, not a failure. Each section has its
             // own clock precisely so running out of one does not cost them
             // the rest, and the wording has to say that plainly or the
@@ -609,8 +638,17 @@ export default function AssessmentRunner({ token }: { token: string }) {
     );
   }
 
-  // Already submitted, or never started and the window has closed.
-  if (assessment && !assessment.open && assessment.status === "SENT" && assessment.timedOut) {
+  // The window has closed — whether they never started, or started and ran
+  // past the whole-battery backstop. STARTED is included deliberately: that
+  // is the state of someone who idled between sections past `attemptEndsAt`,
+  // and without it they fall through to the landing card whose Start button
+  // can do nothing for them.
+  if (
+    assessment &&
+    !assessment.open &&
+    (assessment.status === "SENT" || assessment.status === "STARTED") &&
+    assessment.timedOut
+  ) {
     return (
       <Shell>
         <div className="bg-white border border-line rounded-2xl p-7 text-center">

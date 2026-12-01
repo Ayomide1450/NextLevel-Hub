@@ -232,6 +232,27 @@ describe("sectionAllowances — accommodation time", () => {
   });
 });
 
+describe("a section deadline can outrun the battery backstop", () => {
+  it("stamps a section deadline past attemptEndsAt when the candidate idles", () => {
+    // Documents WHY advanceSection and saveAnswer check hasTimedOut
+    // themselves rather than trusting the section clock. sectionDeadlineFor
+    // is relative to when the section is ENTERED and knows nothing about
+    // the battery, so a candidate who sits on the interstitial past the
+    // backstop gets a fresh, fully valid section clock that runs well past
+    // it — and the backstop stops being one. The timer module is right to
+    // allow this (it computes one clock, not policy); the callers are what
+    // must refuse.
+    const started = new Date("2026-12-01T09:00:00Z");
+    const batteryEnd = batteryDeadlineFor(fullPlan, 0, started);
+
+    // They finish section 0, then wander off for three hours.
+    const entersLate = new Date(batteryEnd.getTime() + 60 * 60 * 1000);
+    const sectionEnd = sectionDeadlineFor(fullPlan, 1, 0, entersLate);
+
+    expect(sectionEnd.getTime()).toBeGreaterThan(batteryEnd.getTime());
+  });
+});
+
 describe("totalAllowedSecondsForDisplay — pre-battery rows", () => {
   it("sums the plan when there is one", () => {
     const base = planTotalSeconds(fullPlan);

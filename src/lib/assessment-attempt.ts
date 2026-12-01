@@ -232,6 +232,9 @@ export type CandidateAssessmentView = {
   sections: CandidateSectionView[];
   /** Index into `sections`, or null once every section is done. */
   currentSectionIndex: number | null;
+  awaitingSectionStart: boolean;
+  resumeFromIndex: number;
+  previousSectionTimedOut: boolean;
   /** Shown above the personality items; null for every other section. */
   sectionStem: string | null;
   /**
@@ -315,9 +318,25 @@ export async function loadAssessmentForCandidate(
   //   * Serving anything before the clock starts makes fetching the landing
   //     page a free, untimed preview of the whole paper, which is the
   //     easiest possible way to defeat the timer.
+  const batteryExpired = hasTimedOut(
+    {
+      startedAt: assessment.startedAt,
+      attemptEndsAt: assessment.attemptEndsAt,
+      durationSeconds: assessment.durationSeconds,
+      extraTimeSeconds: assessment.extraTimeSeconds,
+    },
+    now
+  );
+
   const sectionIsOpen =
     currentIndex !== null &&
     assessment.startedAt !== null &&
+    // The whole-battery backstop closes the section too. Without this a
+    // candidate past `attemptEndsAt` with a still-live section clock would
+    // be served questions that `saveAnswer` then refuses — answering into
+    // a form that silently discards the work, which is the worst possible
+    // way to tell someone their time is up.
+    !batteryExpired &&
     // A section the candidate has not entered yet has no deadline stamped,
     // so isSectionOpen is false for it. That is correct: they get its
     // questions when they enter it, not before.
@@ -372,6 +391,32 @@ export async function loadAssessmentForCandidate(
       };
     }),
     currentSectionIndex: currentIndex,
+    // --- Resuming between sections ---------------------------------------
+    //
+    // The interstitial card used to live ONLY in client state, set when a
+    // section ended in that tab. So a candidate whose section clock expired
+    // while the tab was shut reloaded into: `open` false (the expired
+    // section's deadline is still the one stamped), no client state, and
+    // therefore the landing card — whose Start button calls the idempotent
+    // `startAttempt` and changes nothing. They were locked out of the rest
+    // of their own assessment with the battery clock still running, which
+    // is the exact failure the per-section design exists to prevent.
+    //
+    // The server knows perfectly well where they are, so it says so, and
+    // the client renders the interstitial from this rather than from
+    // whether it happened to witness the transition.
+    // Not when the battery itself is over — there is no next section to
+    // offer then, and showing the interstitial would invite the candidate
+    // to press a button that can only refuse them.
+    awaitingSectionStart:
+      assessment.startedAt !== null && currentIndex !== null && !sectionIsOpen && !batteryExpired,
+    // What `/section` must be told to advance FROM: the stored index, not
+    // the resolved one. `advanceSection` claims on `sectionIndex: fromIndex`
+    // and an expiry-driven advance has not written the new index yet.
+    resumeFromIndex: assessment.sectionIndex,
+    // Distinguishes "you finished that section" from "that section's time
+    // ran out" after a reload, so the wording stays honest either way.
+    previousSectionTimedOut: currentIndex !== null && currentIndex > assessment.sectionIndex,
     sectionStem: currentSection?.section === "PERSONALITY" ? PERSONALITY_STEM : null,
     // Always populated, including before the attempt starts, which is the
     // whole reason it is separate from `questions.length`: the paper is
@@ -525,6 +570,8 @@ export async function advanceSection(
       id: true,
       status: true,
       startedAt: true,
+      attemptEndsAt: true,
+      durationSeconds: true,
       sectionIndex: true,
       sectionEndsAt: true,
       sectionsJson: true,
@@ -539,6 +586,27 @@ export async function advanceSection(
     return { ok: false, reason: "ALREADY_SUBMITTED" };
   }
   if (!assessment.startedAt) return { ok: false, reason: "NOT_STARTED" };
+
+  // The battery backstop, checked BEFORE a fresh section deadline is
+  // stamped. `attemptEndsAt` is the sum of every section plus 20 minutes of
+  // slack, and its whole job is to stop an abandoned attempt sitting open
+  // forever — which it cannot do if opening a new section is allowed to
+  // write a deadline beyond it. Treated as the end of the battery rather
+  // than an error: the candidate's saved answers are intact and the caller
+  // finalizes, exactly as it does for the last section.
+  if (
+    hasTimedOut(
+      {
+        startedAt: assessment.startedAt,
+        attemptEndsAt: assessment.attemptEndsAt,
+        durationSeconds: assessment.durationSeconds,
+        extraTimeSeconds: assessment.extraTimeSeconds,
+      },
+      now
+    )
+  ) {
+    return { ok: true, done: true, sectionIndex: assessment.sectionIndex, sectionEndsAt: null };
+  }
 
   const plan = parseSectionPlan(assessment.sectionsJson);
   const nextIndex = assessment.sectionIndex + 1;
@@ -649,9 +717,27 @@ export async function saveAnswer(
     sectionEndsAt: assessment.sectionEndsAt,
   };
 
-  // The SECTION clock gates the write, not the battery clock. The grace
-  // window applies here and only here — see ANSWER_GRACE_MS.
+  // The SECTION clock gates the write. The grace window applies here and
+  // only here — see ANSWER_GRACE_MS.
   if (!canAcceptSectionAnswer(sectionClock, now)) return { ok: false, reason: "EXPIRED" };
+
+  // ...but the whole-battery backstop still has to hold, or it is not a
+  // backstop. A candidate who idles between sections past `attemptEndsAt`
+  // and is then handed a fresh section deadline would keep answering
+  // indefinitely on a section clock that knows nothing about the battery.
+  if (
+    hasTimedOut(
+      {
+        startedAt: assessment.startedAt,
+        attemptEndsAt: assessment.attemptEndsAt,
+        durationSeconds: assessment.durationSeconds,
+        extraTimeSeconds: assessment.extraTimeSeconds,
+      },
+      now
+    )
+  ) {
+    return { ok: false, reason: "EXPIRED" };
+  }
 
   // The question must belong to THIS assessment. Without this check a token
   // holder could write an answer row against any question id in the

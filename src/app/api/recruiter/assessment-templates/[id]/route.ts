@@ -227,6 +227,16 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     }
     data.reviewedAt = new Date();
     data.reviewedBy = userId;
+  } else if (questions) {
+    // Replacing the questions REVOKES approval. `reviewedAt` is the single
+    // gate the send and public-link routes check, so leaving it set here
+    // meant an approved template could have its entire question set swapped
+    // out and then sent to a stranger with nobody having read the new one —
+    // which is precisely the thing that gate exists to prevent. Approving
+    // and editing in one request still works: pass markReviewed with the
+    // questions, and the branch above runs instead.
+    data.reviewedAt = null;
+    data.reviewedBy = null;
   }
 
   try {
