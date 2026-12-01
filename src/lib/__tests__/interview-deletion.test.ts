@@ -43,13 +43,38 @@ describe("deleteInterviewSession", () => {
     mockDeleteVideos.mockResolvedValue(undefined);
   });
 
-  it("does nothing for a missing or already deleted session", async () => {
-    mockFindUnique.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: "s1", status: "DELETED", turns: [] });
+  it("does nothing for a missing or already purged session", async () => {
+    // Already purged = status DELETED, report cleared, turns dropped — the
+    // state the purge itself leaves behind. NOT merely "status is DELETED",
+    // which the archive step also sets.
+    mockFindUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: "s1", status: "DELETED", report: null, turns: [] });
 
     expect(await deleteInterviewSession("s1")).toBe(false);
     expect(await deleteInterviewSession("s1")).toBe(false);
     expect(mockDeleteVideos).not.toHaveBeenCalled();
     expect(mockTransaction).not.toHaveBeenCalled();
+  });
+
+  it("purges an archived interview whose status is already DELETED", async () => {
+    // Regression: "Delete permanently" lives in the Deleted view, so the
+    // earlier "Delete" has already set status to DELETED. That must not be
+    // read as "already purged", or the irreversible delete never runs.
+    mockFindUnique.mockResolvedValue({
+      id: "s1",
+      status: "DELETED",
+      report: { subScores: {} },
+      recordingPath: null,
+      turns: [{ videoPath: "s1/turn-0.webm" }],
+    });
+
+    expect(await deleteInterviewSession("s1")).toBe(true);
+    expect(mockDeleteVideos).toHaveBeenCalledWith(["s1/turn-0.webm"]);
+    expect(mockTurnDeleteMany).toHaveBeenCalledWith({ where: { sessionId: "s1" } });
+    expect(mockSessionUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: "s1" } })
+    );
   });
 
   it("deletes storage before clearing turns, report, and video pointers", async () => {

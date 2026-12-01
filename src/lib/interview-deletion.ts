@@ -71,7 +71,18 @@ export async function deleteInterviewSession(sessionId: string): Promise<boolean
     where: { id: sessionId },
     include: { turns: { select: { videoPath: true } } },
   });
-  if (!session || session.status === "DELETED") return false;
+  if (!session) return false;
+
+  // "Delete permanently" is only reachable from the Deleted view, which means
+  // archiveInterviewSession has ALREADY set status to "DELETED". Treating that
+  // status as "already purged" — as this guard used to — rejected the one call
+  // the function exists for, so the purge silently never ran. Purged is
+  // signalled by the report being gone (the same marker restoreInterviewSession
+  // relies on) plus the turns having been dropped; judge on that, not on the
+  // status the archive and the purge share.
+  const alreadyPurged =
+    session.status === "DELETED" && session.report === null && session.turns.length === 0;
+  if (alreadyPurged) return false;
 
   const storagePaths = session.turns
     .map((turn) => turn.videoPath)
