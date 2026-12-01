@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { LayoutGrid, FilePlus, ListChecks, Users, Search, Bookmark, Settings, BarChart3, Bell, LogOut, Video, UserPlus } from "lucide-react";
+import { LayoutGrid, FilePlus, ListChecks, Users, Search, Bookmark, Settings, BarChart3, Bell, LogOut, Video, UserPlus, ClipboardCheck } from "lucide-react";
 
 const items = [
   { href: "/recruiter/dashboard", label: "Dashboard", icon: LayoutGrid, exact: true },
@@ -14,6 +14,10 @@ const items = [
   // have sourced the candidate on LinkedIn), so grouping it with listings
   // would imply a relationship that doesn't exist.
   { href: "/recruiter/interview-invites", label: "AI Interviews", icon: Video },
+  // Directly below AI Interviews because it is the next stage of the same
+  // pipeline — an assessment is sent to a candidate who already sits in that
+  // list, and both hang off InterviewInvite rather than a posting.
+  { href: "/recruiter/assessments", label: "Assessments", icon: ClipboardCheck },
   // Sits next to AI Interviews because sharing candidate results is the
   // reason a recruiter adds a teammate at all.
   { href: "/recruiter/team", label: "Team", icon: UserPlus },
