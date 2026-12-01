@@ -63,6 +63,10 @@ type AssessmentView = {
   open: boolean;
   timedOut: boolean;
   dueAt: string | null;
+  // Populated even before the attempt starts, unlike `questions` — see
+  // loadAssessmentForCandidate. The landing page needs the count to be
+  // honest about what the candidate is committing to.
+  questionCount: number;
   questions: Question[];
   savedAnswers: Record<string, SavedAnswer>;
 };
@@ -440,7 +444,9 @@ export default function AssessmentRunner({ token }: { token: string }) {
             </div>
             <div className="border border-line rounded-xl p-3">
               <dt className="text-ink/45 text-xs mb-0.5">Questions</dt>
-              <dd className="text-ink font-semibold">{assessment.questions.length || "—"}</dd>
+              {/* questionCount, not questions.length — the questions are
+                  withheld until the clock starts, so the array is empty here. */}
+              <dd className="text-ink font-semibold">{assessment.questionCount}</dd>
             </div>
           </dl>
 

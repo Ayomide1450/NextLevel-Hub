@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   autoScoreAnswer,
+  buildRubricPrompt,
   resolveAnswerPoints,
   summarizeAssessmentScore,
   type ScorableAnswer,
@@ -164,6 +165,33 @@ describe("resolveAnswerPoints — precedence", () => {
       points: 0,
       source: "OVERRIDE",
     });
+  });
+});
+
+describe("buildRubricPrompt — the Groq JSON-mode requirement", () => {
+  it("contains the literal word 'json'", () => {
+    // Regression test for a bug found in a real browser run, not by any
+    // unit test: Groq (the primary provider) rejects a request using
+    // response_format: json_object with HTTP 400 unless the word "json"
+    // appears somewhere in the messages. Because suggestRubricScores is
+    // deliberately fire-and-forget, the only symptom was that every written
+    // answer silently came back with no AI suggestion at all.
+    expect(buildRubricPrompt().toLowerCase()).toContain("json");
+  });
+
+  it("still tells the model its score is a suggestion for a human", () => {
+    // The other property worth pinning: the prompt must never present the
+    // model as the decision-maker.
+    const prompt = buildRubricPrompt().toLowerCase();
+    expect(prompt).toContain("suggestion");
+    expect(prompt).toContain("human reviewer");
+  });
+
+  it("forbids scoring on polish rather than substance", () => {
+    // Guards the fairness rule — a non-native English speaker must not lose
+    // marks for phrasing on a question that isn't testing writing.
+    const prompt = buildRubricPrompt().toLowerCase();
+    expect(prompt).toContain("non-native");
   });
 });
 

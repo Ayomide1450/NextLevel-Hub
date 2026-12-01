@@ -260,8 +260,21 @@ type RawSuggestion = { questionId?: unknown; score?: unknown; notes?: unknown };
 // quality while cutting the failure surface to a single call.
 const MAX_ANSWER_CHARS = 4_000;
 
-function buildRubricPrompt(): string {
-  return `You are marking a candidate's written answers on a hiring assessment, against the rubric the hiring team wrote for each question.
+/**
+ * Exported for tests. The one hard requirement on this string is covered by
+ * assessment-scoring.test.ts: it MUST contain the literal word "json".
+ *
+ * Groq — the primary provider in the fallback chain — rejects a request with
+ * `response_format: json_object` outright (HTTP 400) unless the word appears
+ * somewhere in the messages. This was caught in a real browser run, where
+ * every rubric suggestion silently came back empty: the failure is a 400 on
+ * the provider, suggestRubricScores is deliberately fire-and-forget, so the
+ * only visible symptom was an assessment where the written answers never got
+ * an AI suggestion. Nothing in the type system or the unit tests would have
+ * caught it, hence the explicit test.
+ */
+export function buildRubricPrompt(): string {
+  return `You are marking a candidate's written answers on a hiring assessment, against the rubric the hiring team wrote for each question. Respond with JSON only.
 
 Your output is a SUGGESTION shown to a human reviewer who makes the real decision. Be useful to them: a number, and a short reason naming what the answer did and did not contain.
 
@@ -273,7 +286,7 @@ RULES
 - Never infer anything about the candidate beyond what the answer shows. No guesses about their background, seniority, or whether they wrote it themselves.
 - Keep notes under 50 words, factual, and addressed to the reviewer.
 
-Return ONLY: {"suggestions":[{"questionId":"<id>","score":<integer>,"notes":"<short reason>"}]}
+Return ONLY this JSON object: {"suggestions":[{"questionId":"<id>","score":<integer>,"notes":"<short reason>"}]}
 Include one entry for every question you were given, and never exceed that question's maximum marks.`;
 }
 

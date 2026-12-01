@@ -130,6 +130,19 @@ export type CandidateAssessmentView = {
   open: boolean;
   timedOut: boolean;
   dueAt: Date | null;
+  /**
+   * How many questions the test has — ALWAYS populated, including before the
+   * attempt starts, which is the whole reason it is separate from
+   * `questions.length`.
+   *
+   * The questions themselves are withheld until the clock is running (a
+   * pre-start fetch would otherwise be a free untimed preview of the paper),
+   * but a candidate deciding whether to commit 30 minutes right now is
+   * entitled to know whether that is 7 questions or 40. Reading the count
+   * off the withheld array showed them a dash, which is strictly worse than
+   * telling them.
+   */
+  questionCount: number;
   questions: CandidateSafeQuestion[];
   /** questionId → what they've saved so far, for a resumed attempt. */
   savedAnswers: Record<string, { responseText: string | null; selectedOptions: number[] }>;
@@ -193,6 +206,9 @@ export async function loadAssessmentForCandidate(
     open: isAttemptOpen(clock, now),
     timedOut: hasTimedOut(clock, now),
     dueAt: assessment.dueAt,
+    // The COUNT is always safe to share and is what the landing page shows.
+    // The questions themselves are not — see the field comment above.
+    questionCount: assessment.questions.length,
     // Only sent once the attempt is actually running. A candidate must not
     // be able to read the paper before the clock starts — fetching the
     // landing page would otherwise be a free, untimed preview of every

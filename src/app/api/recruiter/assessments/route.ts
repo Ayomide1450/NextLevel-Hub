@@ -278,6 +278,26 @@ export async function POST(request: Request) {
         }
       );
 
+      // Recorded whether or not the email landed, and saying which.
+      //
+      // A failed send is the case that most needs a trail entry, not least:
+      // somebody has to chase it, and "who issued this and when?" has to
+      // stay answerable. An earlier version wrote the event only on the
+      // success path, so an assessment that existed but never reached the
+      // candidate had no record of ever being created — found in a real
+      // browser run, where the trail jumped straight from the invite to the
+      // candidate starting a test nobody could see had been sent.
+      await recordInviteEvent({
+        inviteId,
+        type: "ASSESSMENT_SENT",
+        actorType: "RECRUITER",
+        actorId: userId,
+        actorName,
+        message: email.success
+          ? `${actorName} sent the "${template.title}" assessment to ${invite.candidateName}.`
+          : `${actorName} issued the "${template.title}" assessment to ${invite.candidateName}, but the email failed to send.`,
+      }).catch(() => {});
+
       if (!email.success) {
         // The assessment row stays. The candidate can still be reached with
         // Resend, and deleting it would lose the snapshot that was already
@@ -292,15 +312,6 @@ export async function POST(request: Request) {
         });
         continue;
       }
-
-      await recordInviteEvent({
-        inviteId,
-        type: "ASSESSMENT_SENT",
-        actorType: "RECRUITER",
-        actorId: userId,
-        actorName,
-        message: `${actorName} sent the "${template.title}" assessment to ${invite.candidateName}.`,
-      }).catch(() => {});
 
       results.push({
         inviteId,
