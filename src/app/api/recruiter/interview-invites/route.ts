@@ -123,7 +123,16 @@ export async function GET(request: Request) {
     where: {
       recruiterId: { in: team.visibleRecruiterIds },
       ...(wantsDeleted
-        ? { OR: [{ deletedAt: { not: null } }, { session: { status: "DELETED" } }] }
+        ? {
+            OR: [{ deletedAt: { not: null } }, { session: { status: "DELETED" } }],
+            // A permanently-deleted interview keeps a tombstone row (status
+            // REVOKED + deletedAt) so the PURGED audit event survives — but
+            // "Delete permanently" promised the recruiter it was gone, so it
+            // must not reappear in the Deleted list. That exact combination is
+            // only ever produced by the purge; a plain revoke never sets
+            // deletedAt, and archiving never flips status to REVOKED.
+            NOT: { AND: [{ status: "REVOKED" }, { deletedAt: { not: null } }] },
+          }
         : { deletedAt: null, NOT: { session: { status: "DELETED" } } }),
     },
     orderBy: wantsDeleted ? { deletedAt: "desc" } : { createdAt: "desc" },

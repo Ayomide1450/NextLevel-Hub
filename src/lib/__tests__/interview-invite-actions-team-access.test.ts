@@ -364,6 +364,21 @@ describe("POST /api/recruiter/interview-invites/[id] team access", () => {
     expect(mockDeleteInterviewSession).toHaveBeenCalledWith("sess-1");
   });
 
+  it("purges an interview archived before invites carried deletedAt", async () => {
+    // Legacy rows: the session is already DELETED but the invite's deletedAt
+    // was never set, so they still show in the Deleted view. Refusing them
+    // here is what made "Delete permanently" look broken.
+    mockGetTeamContext.mockResolvedValue(fullAccessTeam);
+    mockFindUnique.mockResolvedValue({ ...invite(), sessionId: "sess-1", status: "COMPLETED", deletedAt: null });
+    mockSessionFindUnique.mockResolvedValue({ status: "DELETED" });
+
+    const res = await POST(actionRequest("delete-permanently"), makeContext("invite-1"));
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ purged: true });
+    expect(mockDeleteInterviewSession).toHaveBeenCalledWith("sess-1");
+  });
+
   it("blocks a view-only teammate from every new action too", async () => {
     mockGetTeamContext.mockResolvedValue({ ...fullAccessTeam, canInviteCandidates: false });
     mockFindUnique.mockResolvedValue({ ...invite(), sessionId: "sess-1", status: "COMPLETED" });
