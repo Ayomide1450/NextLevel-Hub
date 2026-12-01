@@ -1,0 +1,319 @@
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { getVerifiedUserId } from "@/lib/auth-helpers";
+import { checkRateLimit } from "@/lib/rate-limit";
+import { logError } from "@/lib/error-log";
+import { getTeamContext } from "@/lib/recruiter-team";
+import { resolveCompanySender } from "@/lib/company-sender";
+import { sendAssessmentInviteEmail } from "@/lib/email";
+import { recordInviteEvent, resolveActorName } from "@/lib/interview-invite-events";
+import { issueAssessmentFromTemplate } from "@/lib/assessment-attempt";
+import { clampExtraTimeSeconds, getRoleFamily, totalAllowedSeconds } from "@/lib/assessment-roles";
+
+// Sequential sends, same as the invite batch — concurrent sends trip the
+// email provider's own rate limit.
+export const maxDuration = 60;
+
+// One request = one template, up to this many candidates. The cap is a
+// runtime budget rather than a policy: each candidate costs a transaction
+// plus an external send inside one invocation. Mirrors
+// MAX_CANDIDATES_PER_REQUEST in the interview-invites route.
+const MAX_CANDIDATES_PER_REQUEST = 25;
+
+/** Per-candidate outcome, so one bad row never sinks the rest of the batch. */
+type AssessmentResult = {
+  inviteId: string;
+  candidateName: string;
+  status: "SENT" | "ALREADY_SENT" | "NOT_FOUND" | "EMAIL_FAILED" | "RATE_LIMITED" | "FAILED";
+  message?: string;
+  assessmentId?: string;
+};
+
+function appUrl(): string {
+  return process.env.NEXT_PUBLIC_APP_URL ?? "https://www.nextlevelhub.xyz";
+}
+
+/** The workspace's assessments, newest first — the recruiter's results list. */
+export async function GET(request: Request) {
+  const userId = await getVerifiedUserId();
+  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const team = await getTeamContext(userId);
+  const status = new URL(request.url).searchParams.get("status");
+
+  const assessments = await prisma.candidateAssessment.findMany({
+    where: {
+      kind: "LIVE_TIMED",
+      invite: { recruiterId: { in: team.visibleRecruiterIds }, deletedAt: null },
+      ...(status ? { status } : {}),
+    },
+    orderBy: { createdAt: "desc" },
+    take: 200,
+    select: {
+      id: true,
+      title: true,
+      status: true,
+      roleFamily: true,
+      autoScore: true,
+      maxScore: true,
+      score: true,
+      durationSeconds: true,
+      extraTimeSeconds: true,
+      startedAt: true,
+      submittedAt: true,
+      scoredAt: true,
+      dueAt: true,
+      createdAt: true,
+      publicLinkId: true,
+      tabSwitchCount: true,
+      pasteCount: true,
+      faceMonitoringSupported: true,
+      invite: {
+        select: { id: true, candidateName: true, candidateEmail: true, roleTitle: true, stage: true },
+      },
+      _count: { select: { questions: true } },
+    },
+  });
+
+  return NextResponse.json({
+    assessments: assessments.map((a) => ({
+      ...a,
+      roleFamilyLabel: getRoleFamily(a.roleFamily).label,
+      totalSeconds: totalAllowedSeconds(a),
+      // Surfaced on the list, not buried in the detail view: whether this
+      // candidate's identity was proven by an emailed code or merely typed
+      // into a public form changes how the score should be read.
+      selfRegistered: a.publicLinkId !== null,
+      questionCount: a._count.questions,
+    })),
+  });
+}
+
+/**
+ * Issues a reviewed template to one or more candidates already in the
+ * pipeline, and emails each of them.
+ *
+ * Refuses an unreviewed template outright. That is the enforcement point for
+ * the whole "AI writes, human approves" model — without it, generation and
+ * sending collapse into one step and nobody ever reads what went out.
+ */
+export async function POST(request: Request) {
+  const userId = await getVerifiedUserId();
+  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const team = await getTeamContext(userId);
+  if (!team.canInviteCandidates) {
+    return NextResponse.json(
+      { error: "Your access level is read-only, so you cannot send assessments." },
+      { status: 403 }
+    );
+  }
+
+  let body: {
+    templateId?: unknown;
+    inviteIds?: unknown;
+    dueAt?: unknown;
+    extraTimeSeconds?: unknown;
+    whatItCovers?: unknown;
+  };
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
+  }
+
+  const templateId = typeof body.templateId === "string" ? body.templateId : "";
+  if (!templateId) return NextResponse.json({ error: "Pick an assessment to send." }, { status: 400 });
+
+  const template = await prisma.assessmentTemplate.findFirst({
+    where: { id: templateId, recruiterId: { in: team.visibleRecruiterIds }, deletedAt: null },
+    select: {
+      id: true,
+      title: true,
+      reviewedAt: true,
+      durationSeconds: true,
+      roleFamily: true,
+      _count: { select: { questions: true } },
+    },
+  });
+  if (!template) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+  if (!template.reviewedAt) {
+    return NextResponse.json(
+      {
+        error:
+          "Review and approve this assessment before sending it. The questions are AI-generated and nobody has checked them yet.",
+      },
+      { status: 400 }
+    );
+  }
+  if (template._count.questions === 0) {
+    return NextResponse.json({ error: "This assessment has no questions." }, { status: 400 });
+  }
+
+  const inviteIds = Array.isArray(body.inviteIds)
+    ? [...new Set(body.inviteIds.filter((i): i is string => typeof i === "string" && i.length > 0))]
+    : [];
+  if (inviteIds.length === 0) {
+    return NextResponse.json({ error: "Pick at least one candidate." }, { status: 400 });
+  }
+  if (inviteIds.length > MAX_CANDIDATES_PER_REQUEST) {
+    return NextResponse.json(
+      { error: `You can send to at most ${MAX_CANDIDATES_PER_REQUEST} candidates at a time.` },
+      { status: 400 }
+    );
+  }
+
+  const dueAt =
+    typeof body.dueAt === "string" && body.dueAt ? new Date(body.dueAt) : null;
+  if (dueAt && (Number.isNaN(dueAt.getTime()) || dueAt.getTime() <= Date.now())) {
+    return NextResponse.json({ error: "That start-by date is in the past." }, { status: 400 });
+  }
+
+  const extraTimeSeconds =
+    typeof body.extraTimeSeconds === "number" ? clampExtraTimeSeconds(body.extraTimeSeconds) : 0;
+  const whatItCovers =
+    typeof body.whatItCovers === "string" && body.whatItCovers.trim()
+      ? body.whatItCovers.trim().slice(0, 300)
+      : null;
+
+  const invites = await prisma.interviewInvite.findMany({
+    where: {
+      id: { in: inviteIds },
+      recruiterId: { in: team.visibleRecruiterIds },
+      deletedAt: null,
+    },
+    select: {
+      id: true,
+      recruiterId: true,
+      candidateName: true,
+      candidateEmail: true,
+      companyName: true,
+      roleTitle: true,
+    },
+  });
+  const inviteById = new Map(invites.map((i) => [i.id, i]));
+
+  const actorName = await resolveActorName(userId);
+  const results: AssessmentResult[] = [];
+
+  for (const inviteId of inviteIds) {
+    const invite = inviteById.get(inviteId);
+    if (!invite) {
+      results.push({ inviteId, candidateName: "", status: "NOT_FOUND" });
+      continue;
+    }
+
+    // Charged PER CANDIDATE inside the loop, not once per request.
+    // checkRateLimit writes one row per call, so a batched request would
+    // otherwise cost a single unit no matter how many emails it sent — the
+    // exact reasoning recorded for the invite batch, and the reason a `cost`
+    // param was deliberately not added to that shared primitive.
+    const limit = await checkRateLimit(`assessment-send:${userId}`, 100, 60 * 60 * 1000);
+    if (!limit.allowed) {
+      results.push({
+        inviteId,
+        candidateName: invite.candidateName,
+        status: "RATE_LIMITED",
+        message: "Hourly send limit reached — send the rest shortly.",
+      });
+      continue;
+    }
+
+    // One live assessment per candidate per template. Re-sending the same
+    // test to someone already sitting it would hand them a second attempt
+    // at different questions, which is both unfair to everyone else and
+    // impossible to report on coherently.
+    const existing = await prisma.candidateAssessment.findFirst({
+      where: {
+        inviteId,
+        templateId: template.id,
+        status: { in: ["SENT", "STARTED", "SUBMITTED", "SCORED"] },
+      },
+      select: { id: true, status: true },
+    });
+    if (existing) {
+      results.push({
+        inviteId,
+        candidateName: invite.candidateName,
+        status: "ALREADY_SENT",
+        message:
+          existing.status === "SENT"
+            ? "Already sent — use Resend if they didn't get it."
+            : "They have already started or finished this assessment.",
+        assessmentId: existing.id,
+      });
+      continue;
+    }
+
+    try {
+      const issued = await issueAssessmentFromTemplate({
+        inviteId,
+        templateId: template.id,
+        dueAt,
+        extraTimeSeconds,
+      });
+      if (!issued) {
+        results.push({ inviteId, candidateName: invite.candidateName, status: "FAILED" });
+        continue;
+      }
+
+      const sender = await resolveCompanySender(invite.recruiterId);
+      const email = await sendAssessmentInviteEmail(
+        invite.candidateEmail,
+        invite.candidateName,
+        invite.companyName,
+        invite.roleTitle,
+        `${appUrl()}/assessment/${issued.token}`,
+        {
+          durationSeconds: totalAllowedSeconds({
+            durationSeconds: template.durationSeconds,
+            extraTimeSeconds,
+          }),
+          dueAt,
+          whatItCovers,
+          hasExtraTime: extraTimeSeconds > 0,
+          replyToEmail: sender.replyTo,
+          companyLogoUrl: sender.logoUrl,
+        }
+      );
+
+      if (!email.success) {
+        // The assessment row stays. The candidate can still be reached with
+        // Resend, and deleting it would lose the snapshot that was already
+        // taken — a failed send is a delivery problem, not a reason to
+        // discard the test that was issued.
+        results.push({
+          inviteId,
+          candidateName: invite.candidateName,
+          status: "EMAIL_FAILED",
+          assessmentId: issued.id,
+          message: "Created, but the email didn't go out. Try Resend.",
+        });
+        continue;
+      }
+
+      await recordInviteEvent({
+        inviteId,
+        type: "ASSESSMENT_SENT",
+        actorType: "RECRUITER",
+        actorId: userId,
+        actorName,
+        message: `${actorName} sent the "${template.title}" assessment to ${invite.candidateName}.`,
+      }).catch(() => {});
+
+      results.push({
+        inviteId,
+        candidateName: invite.candidateName,
+        status: "SENT",
+        assessmentId: issued.id,
+      });
+    } catch (err) {
+      console.error(`Issuing assessment for invite ${inviteId} failed:`, err);
+      logError("api/recruiter/assessments:issue", err);
+      results.push({ inviteId, candidateName: invite.candidateName, status: "FAILED" });
+    }
+  }
+
+  return NextResponse.json({ results }, { status: 201 });
+}

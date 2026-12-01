@@ -1,8 +1,9 @@
 import { prisma } from "@/lib/prisma";
-import { sendInterviewInviteReminderEmail } from "@/lib/email";
+import { sendInterviewInviteReminderEmail, sendAssessmentReminderEmail } from "@/lib/email";
 import { recordInviteEvent } from "@/lib/interview-invite-events";
 import { logError } from "@/lib/error-log";
 import { resolveCompanySender } from "@/lib/company-sender";
+import { totalAllowedSeconds } from "@/lib/assessment-roles";
 
 // An invite dies 48 hours after it's issued (INVITE_TTL_MS in
 // interview-invite.ts). A candidate who archived the first email meaning to
@@ -133,6 +134,146 @@ export async function sendDueInviteReminders(now: Date = new Date()): Promise<In
       failed++;
       console.error(`Invite reminder failed for ${invite.id}:`, err);
       logError("interview-invite-reminders", err);
+    }
+  }
+
+  return { considered: due.length, sent, failed };
+}
+
+// --- Assessment reminders ---
+//
+// Lives in this file rather than a module of its own, and is called from the
+// same synthetic-checks tick as the invite sweep above, because Vercel Hobby
+// caps the project at 2 cron jobs and both slots are taken (see CLAUDE.md).
+// One more sweep function on the existing tick costs nothing; a second cron
+// entry is not available to spend.
+
+// How long after sending before a nudge goes out, when the assessment has no
+// explicit start-by date. A reminder the same day competes with the original
+// email and reads as pestering; a day later reads as a reminder.
+const ASSESSMENT_QUIET_PERIOD_MS = 24 * 60 * 60 * 1000;
+
+// When there IS a start-by date, the nudge lands inside its last stretch, so
+// it arrives as "today is your last chance" rather than being forgotten
+// alongside the original. Wider than the invite's 12 hours because an
+// assessment deadline is typically days out, not hours.
+const ASSESSMENT_REMIND_WHEN_REMAINING_MS = 36 * 60 * 60 * 1000;
+
+const MAX_ASSESSMENTS_PER_RUN = 10;
+
+export type AssessmentReminderResult = {
+  considered: number;
+  sent: number;
+  failed: number;
+};
+
+/**
+ * Nudges candidates who were sent a live timed assessment and never opened
+ * it.
+ *
+ * Only `status: "SENT"` qualifies. The exclusions are deliberate and each
+ * one matters:
+ *
+ *   STARTED — they are mid-attempt, or their clock already ran out. Either
+ *     way the attempt cannot be restarted, so "you haven't started it" is
+ *     false and "you haven't finished" is cruel. Nothing we send helps.
+ *   SUBMITTED / SCORED — done.
+ *   WITHDRAWN — the company switched it off; reminding someone about a
+ *     withdrawn assessment is worse than silence.
+ *   Deleted invites — same reasoning as the invite sweep.
+ */
+export async function sendDueAssessmentReminders(
+  now: Date = new Date()
+): Promise<AssessmentReminderResult> {
+  const quietPeriodCutoff = new Date(now.getTime() - ASSESSMENT_QUIET_PERIOD_MS);
+  const deadlineWindowEnd = new Date(now.getTime() + ASSESSMENT_REMIND_WHEN_REMAINING_MS);
+
+  const due = await prisma.candidateAssessment.findMany({
+    where: {
+      kind: "LIVE_TIMED",
+      status: "SENT",
+      startedAt: null,
+      reminderSentAt: null,
+      sentAt: { not: null },
+      invite: { deletedAt: null },
+      OR: [
+        // Has a start-by date: remind inside its final stretch, but only
+        // while it is still takeable — a reminder about a dead link just
+        // advertises a broken one.
+        { dueAt: { gt: now, lte: deadlineWindowEnd } },
+        // No start-by date: remind once the quiet period has passed.
+        { dueAt: null, sentAt: { lte: quietPeriodCutoff } },
+      ],
+    },
+    // Anything with a real deadline goes first — those candidates have the
+    // least time left. Nulls sort last on `asc` in Postgres.
+    orderBy: [{ dueAt: "asc" }, { sentAt: "asc" }],
+    take: MAX_ASSESSMENTS_PER_RUN,
+    select: {
+      id: true,
+      token: true,
+      dueAt: true,
+      durationSeconds: true,
+      extraTimeSeconds: true,
+      invite: {
+        select: {
+          id: true,
+          recruiterId: true,
+          candidateName: true,
+          candidateEmail: true,
+          companyName: true,
+          roleTitle: true,
+        },
+      },
+    },
+  });
+
+  let sent = 0;
+  let failed = 0;
+
+  for (const assessment of due) {
+    // Stamped BEFORE the send, same contract as the invite sweep: if the
+    // send throws or the function is killed mid-run, the worst case is one
+    // candidate who misses a reminder, rather than a row that stays due
+    // forever and re-sends on every hourly tick.
+    await prisma.candidateAssessment.update({
+      where: { id: assessment.id },
+      data: { reminderSentAt: now },
+    });
+
+    try {
+      const sender = await resolveCompanySender(assessment.invite.recruiterId);
+      const result = await sendAssessmentReminderEmail(
+        assessment.invite.candidateEmail,
+        assessment.invite.candidateName,
+        assessment.invite.companyName,
+        assessment.invite.roleTitle,
+        `${process.env.NEXT_PUBLIC_APP_URL ?? "https://www.nextlevelhub.xyz"}/assessment/${assessment.token}`,
+        {
+          // The accommodation is included, because the candidate is being
+          // told how long they personally get — not what the standard is.
+          durationSeconds: totalAllowedSeconds(assessment),
+          dueAt: assessment.dueAt,
+          replyToEmail: sender.replyTo,
+          companyLogoUrl: sender.logoUrl,
+        }
+      );
+
+      if (result.success) {
+        sent++;
+        await recordInviteEvent({
+          inviteId: assessment.invite.id,
+          type: "REMINDER_SENT",
+          actorType: "SYSTEM",
+          message: `Assessment reminder sent to ${assessment.invite.candidateName} — not started yet`,
+        });
+      } else {
+        failed++;
+      }
+    } catch (err) {
+      failed++;
+      console.error(`Assessment reminder failed for ${assessment.id}:`, err);
+      logError("assessment-reminders", err);
     }
   }
 
