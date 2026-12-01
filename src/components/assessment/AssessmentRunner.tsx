@@ -560,6 +560,21 @@ export default function AssessmentRunner({ token }: { token: string }) {
           <h1 className="font-display text-2xl text-ink font-semibold mb-1">{next?.label}</h1>
           <p className="text-sm text-ink/65 leading-relaxed mb-5">{next?.blurb}</p>
 
+          {/*
+            The recruiter's own instructions belong HERE, on the role
+            section, and nowhere else. They are written by the generator
+            against the role questions alone, so on the battery landing page
+            they read as a description of the whole test — telling a
+            candidate "you will answer role-specific questions" immediately
+            before handing them twelve comprehension items. Seen in a
+            browser on the first real battery.
+          */}
+          {next?.section === "ROLE" && assessment.instructions ? (
+            <div className="bg-paper border border-line rounded-xl p-4 mb-5">
+              <p className="text-sm text-ink/75 leading-relaxed">{assessment.instructions}</p>
+            </div>
+          ) : null}
+
           <dl className="grid grid-cols-2 gap-3 mb-5 text-sm">
             <div className="border border-line rounded-xl p-3">
               <dt className="text-ink/45 text-xs mb-0.5">Time for this section</dt>
@@ -626,8 +641,19 @@ export default function AssessmentRunner({ token }: { token: string }) {
             {assessment.roleFamilyLabel}
           </p>
 
+          {/*
+            A multi-section battery describes itself with the section list
+            below, not with the template's instructions — those are written
+            about the role questions alone and would promise the wrong test.
+            They move to the role section's own intro card. A role-only
+            battery has no such mismatch, so it still shows them here.
+          */}
           <div className="bg-paper border border-line rounded-xl p-4 mb-5">
-            <p className="text-sm text-ink/75 leading-relaxed">{assessment.instructions}</p>
+            <p className="text-sm text-ink/75 leading-relaxed">
+              {sections.length > 1
+                ? `This assessment has ${sections.length} parts, taken in the order below. Each part is timed on its own, and your answers save as you go.`
+                : assessment.instructions}
+            </p>
           </div>
 
           <dl className="grid grid-cols-2 gap-3 mb-5 text-sm">

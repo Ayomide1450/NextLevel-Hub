@@ -124,7 +124,7 @@ RULES FOR EVERY QUESTION TYPE
 - CODE_WRITE: ask the candidate to write or correct code in an editor. NOTHING EXECUTES THEIR CODE, so never say "make the tests pass", never reference a test runner, and never depend on exact output. Ask for an approach that can be judged by reading it. Put any starter code in "codeSnippet".
 - SHORT_TEXT: a few sentences. Put a model answer in "expectedAnswer".
 - SCENARIO: a concrete, realistic situation from this role, with enough detail to be answerable. Ask what they would do and why.
-- For SHORT_TEXT, CODE_WRITE and SCENARIO you MUST write a "rubric": what a full-marks answer contains, what a half-marks answer is missing, and what scores zero. Be specific enough that two different reviewers would land on a similar number.
+- For SHORT_TEXT, CODE_WRITE and SCENARIO you MUST write a "rubric": what a full-marks answer contains, what a half-marks answer is missing, and what scores zero. Be specific enough that two different reviewers would land on a similar number. Every question in this section is worth exactly ${POINTS_PER_ITEM} marks, so write the rubric on a 0-${POINTS_PER_ITEM} scale and state those numbers. Do NOT invent your own scale: a rubric that says "full marks (3)" against a ${POINTS_PER_ITEM}-mark question misleads the reviewer and the AI marker both.
 
 CONTEXT YOU NEED
 This is ONE SECTION of a four-part assessment. The candidate also sits a general English section, a quantitative reasoning section, and a work-style questionnaire, all of which are fixed and are NOT your job. Yours is the role-specific part, and it is the only part that is about this job.

@@ -254,6 +254,33 @@ export function batteryDeadlineFor(
   return new Date(startedAt.getTime() + (total + BATTERY_SLACK_SECONDS) * 1000);
 }
 
+/**
+ * Total time a candidate is allowed, for DISPLAY and for the reminder email.
+ *
+ * Falls back to the single `durationSeconds` column when the section plan is
+ * empty, which is exactly the shape of every assessment issued before the
+ * battery existed: `sectionsJson` is null on those rows, `parseSectionPlan`
+ * correctly returns [], and summing that gives 0. Without this fallback a
+ * recruiter's list renders every historical assessment as "0 min" — a
+ * finished 30-minute test reads as one that was never configured. Found in a
+ * browser against real pre-battery rows, not by any test.
+ *
+ * Display only. The clocks that actually govern a running attempt come from
+ * `sectionAllowances`/`batteryDeadlineFor` and must NOT use this — a legacy
+ * row has no sections to run.
+ */
+export function totalAllowedSecondsForDisplay(
+  plan: readonly SectionPlanEntry[],
+  durationSeconds: number | null | undefined,
+  extraTimeSeconds: number | null | undefined
+): number {
+  if (plan.length > 0) {
+    return sectionAllowances(plan, extraTimeSeconds).reduce((sum, n) => sum + n, 0);
+  }
+  const base = Math.max(0, durationSeconds ?? 0);
+  return base > 0 ? base + clampExtraTimeSeconds(extraTimeSeconds ?? 0) : 0;
+}
+
 export function hasEnteredSection(clock: SectionClock): boolean {
   return clock.sectionEndsAt !== null;
 }

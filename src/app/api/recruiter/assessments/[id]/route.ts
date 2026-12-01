@@ -12,7 +12,12 @@ import {
   type ScorableQuestion,
 } from "@/lib/assessment-scoring";
 import { getRoleFamily, isTraitItemType, itemTypeLabel } from "@/lib/assessment-roles";
-import { hasTimedOut, sectionAllowances, sectionTimedOut } from "@/lib/assessment-timer";
+import {
+  hasTimedOut,
+  sectionAllowances,
+  sectionTimedOut,
+  totalAllowedSecondsForDisplay,
+} from "@/lib/assessment-timer";
 import { getSection, parseSectionPlan, planTotalItems } from "@/lib/assessment-sections";
 import { buildTraitProfile, detectUninformativeResponses } from "@/lib/assessment-personality";
 
@@ -157,7 +162,13 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       // The battery total, summed from the snapshotted section plan — NOT
       // totalAllowedSeconds(assessment), which reads durationSeconds and so
       // would report only the role section's allowance as the whole test.
-      totalSeconds: allowances.reduce((sum, n) => sum + n, 0),
+      // Pre-battery rows have no plan, and fall back to durationSeconds
+      // rather than reporting a finished 30-minute test as "0 min".
+      totalSeconds: totalAllowedSecondsForDisplay(
+        plan,
+        assessment.durationSeconds,
+        assessment.extraTimeSeconds
+      ),
       startedAt: assessment.startedAt,
       attemptEndsAt: assessment.attemptEndsAt,
       submittedAt: assessment.submittedAt,

@@ -22,6 +22,7 @@ import {
   isSectionOpen,
   resolveCurrentSection,
   sectionAllowances,
+  totalAllowedSecondsForDisplay,
   sectionDeadlineFor,
   sectionRemainingSeconds,
   sectionTimedOut,
@@ -228,6 +229,29 @@ describe("sectionAllowances — accommodation time", () => {
 
   it("handles an empty plan without dividing by zero", () => {
     expect(sectionAllowances([], 600)).toEqual([]);
+  });
+});
+
+describe("totalAllowedSecondsForDisplay — pre-battery rows", () => {
+  it("sums the plan when there is one", () => {
+    const base = planTotalSeconds(fullPlan);
+    expect(totalAllowedSecondsForDisplay(fullPlan, 1, 0)).toBe(base);
+    // The plan wins over durationSeconds, which is the ROLE allowance alone.
+    expect(totalAllowedSecondsForDisplay(fullPlan, 999, 600)).toBe(base + 600);
+  });
+
+  it("falls back to durationSeconds for an assessment issued before the battery", () => {
+    // Every row predating this feature has sectionsJson null, so the plan
+    // parses to []. Summing that renders a finished 30-minute test as
+    // "0 min" in the recruiter's list — and told the candidate their test
+    // was 0 minutes long in the reminder email. Found in a browser.
+    expect(totalAllowedSecondsForDisplay([], 30 * 60, 0)).toBe(30 * 60);
+    expect(totalAllowedSecondsForDisplay([], 30 * 60, 600)).toBe(30 * 60 + 600);
+  });
+
+  it("reports zero only when there is genuinely nothing to report", () => {
+    expect(totalAllowedSecondsForDisplay([], 0, 600)).toBe(0);
+    expect(totalAllowedSecondsForDisplay([], null, 600)).toBe(0);
   });
 });
 

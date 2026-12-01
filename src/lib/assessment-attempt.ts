@@ -853,44 +853,75 @@ export async function finalizeAttempt(
     { tabSwitchCount: 0, pasteCount: 0, noFaceMs: 0, multiFaceMs: 0, faceMonitoringSupported: false }
   );
 
-  await prisma.$transaction(async (tx) => {
-    for (const mark of marks) {
-      // An answer row may not exist at all for a question the candidate
-      // never touched. One is created here so the report can render "not
-      // answered" with a mark of zero, rather than a gap the reviewer has
-      // to interpret.
-      await tx.assessmentAnswer.upsert({
-        where: { questionId: mark.question.id },
-        create: {
-          assessmentId: assessment.id,
-          questionId: mark.question.id,
-          selectedOptions: [],
-          autoCorrect: mark.scored.autoCorrect,
-          pointsAwarded: mark.scored.pointsAwarded,
-        },
-        update: {
-          autoCorrect: mark.scored.autoCorrect,
-          pointsAwarded: mark.scored.pointsAwarded,
-        },
+  // Set-based rather than one upsert per question, and NOT a micro-
+  // optimisation: a battery is ~64 questions, so the previous per-question
+  // loop made 64 sequential round-trips to a pooled remote database inside
+  // one interactive transaction and blew Prisma's 5s transaction timeout
+  // (P2028) — every candidate who finished a full battery got a 500 and
+  // could not submit at all. It survived the 7-question tests that preceded
+  // the battery purely because 7 round-trips fit in the budget. Found by
+  // submitting a real battery in a browser.
+  const existingAnswerIds = new Set(assessment.answers.map((a) => a.questionId));
+
+  // An answer row may not exist at all for a question the candidate never
+  // touched. One is created so the report renders "not answered" with a
+  // mark of zero, rather than a gap the reviewer has to interpret.
+  //
+  // Trait items get a row too, but with marks left NULL on both columns —
+  // a trait item has nothing to be right about, and writing a zero here is
+  // exactly how the personality section would start behaving like a scored
+  // one.
+  const rowsToCreate = [
+    ...marks
+      .filter((m) => !existingAnswerIds.has(m.question.id))
+      .map((m) => ({
+        assessmentId: assessment.id,
+        questionId: m.question.id,
+        selectedOptions: [],
+        autoCorrect: m.scored.autoCorrect,
+        pointsAwarded: m.scored.pointsAwarded,
+      })),
+    ...traitQuestions
+      .filter((q) => !existingAnswerIds.has(q.id))
+      .map((q) => ({
+        assessmentId: assessment.id,
+        questionId: q.id,
+        selectedOptions: [],
+        autoCorrect: null,
+        pointsAwarded: null,
+      })),
+  ];
+
+  // Existing rows are updated in groups keyed by the mark itself, so the
+  // number of statements is bounded by the number of DISTINCT marks (in
+  // practice a handful: full, zero, and any partial credit) rather than by
+  // the number of questions.
+  const markGroups = new Map<
+    string,
+    { autoCorrect: boolean | null; pointsAwarded: number | null; questionIds: string[] }
+  >();
+  for (const mark of marks) {
+    if (!existingAnswerIds.has(mark.question.id)) continue;
+    const key = `${mark.scored.autoCorrect}|${mark.scored.pointsAwarded}`;
+    const group = markGroups.get(key);
+    if (group) group.questionIds.push(mark.question.id);
+    else
+      markGroups.set(key, {
+        autoCorrect: mark.scored.autoCorrect,
+        pointsAwarded: mark.scored.pointsAwarded,
+        questionIds: [mark.question.id],
       });
+  }
+
+  await prisma.$transaction(async (tx) => {
+    if (rowsToCreate.length > 0) {
+      await tx.assessmentAnswer.createMany({ data: rowsToCreate, skipDuplicates: true });
     }
 
-    // Trait items get an answer row too, so an untouched work-style
-    // statement renders as "not answered" rather than as a gap. Marks stay
-    // null on both columns — a trait item has nothing to be right about, and
-    // writing a zero here is exactly how the personality section would start
-    // behaving like a scored one.
-    for (const question of traitQuestions) {
-      await tx.assessmentAnswer.upsert({
-        where: { questionId: question.id },
-        create: {
-          assessmentId: assessment.id,
-          questionId: question.id,
-          selectedOptions: [],
-          autoCorrect: null,
-          pointsAwarded: null,
-        },
-        update: {},
+    for (const group of markGroups.values()) {
+      await tx.assessmentAnswer.updateMany({
+        where: { questionId: { in: group.questionIds } },
+        data: { autoCorrect: group.autoCorrect, pointsAwarded: group.pointsAwarded },
       });
     }
 
@@ -905,6 +936,15 @@ export async function finalizeAttempt(
         ...integrityRollup,
       },
     });
+  },
+  {
+    // Headroom over Prisma's 5s default. The set-based writes above are
+    // what actually fixed the timeout, but this is the last write of a
+    // test a candidate has already sat: if it fails they cannot submit,
+    // and there is no retake. A slow pooled connection should not be the
+    // thing that loses someone's completed assessment.
+    timeout: 20_000,
+    maxWait: 10_000,
   });
 
   await recordInviteEvent({

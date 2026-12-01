@@ -4,7 +4,7 @@ import { recordInviteEvent } from "@/lib/interview-invite-events";
 import { logError } from "@/lib/error-log";
 import { resolveCompanySender } from "@/lib/company-sender";
 import { parseSectionPlan } from "@/lib/assessment-sections";
-import { sectionAllowances } from "@/lib/assessment-timer";
+import { totalAllowedSecondsForDisplay } from "@/lib/assessment-timer";
 
 // An invite dies 48 hours after it's issued (INVITE_TTL_MS in
 // interview-invite.ts). A candidate who archived the first email meaning to
@@ -257,10 +257,13 @@ export async function sendDueAssessmentReminders(
           // The battery total from the snapshotted plan. durationSeconds
           // alone is the role section's allowance, so using it here would
           // tell a candidate the test is half as long as it is.
-          durationSeconds: sectionAllowances(
+          // A pre-battery row has no plan, and would otherwise tell a real
+          // candidate their test is 0 minutes long.
+          durationSeconds: totalAllowedSecondsForDisplay(
             parseSectionPlan(assessment.sectionsJson),
+            assessment.durationSeconds,
             assessment.extraTimeSeconds
-          ).reduce((sum, n) => sum + n, 0),
+          ),
           dueAt: assessment.dueAt,
           replyToEmail: sender.replyTo,
           companyLogoUrl: sender.logoUrl,

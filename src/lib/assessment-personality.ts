@@ -132,7 +132,10 @@ export type TraitProfile = {
 };
 
 export const PERSONALITY_CAVEAT =
-  "This questionnaire is a structured conversation starter, not a validated psychometric test. The bands below describe where an answer sat against the midpoint of the scale — they are not percentiles, and there is no normative sample behind them. No band is better or worse than another, and none of it should be used as a reason to accept or reject a candidate on its own.";
+  // Deliberately says neither "above" nor "below": the caveat travels with
+  // the data and renders wherever the consuming UI puts it, so positional
+  // wording goes stale the moment a panel is rearranged — as it already had.
+  "This questionnaire is a structured conversation starter, not a validated psychometric test. Each band describes where an answer sat against the midpoint of the scale — they are not percentiles, and there is no normative sample behind them. No band is better or worse than another, and none of it should be used as a reason to accept or reject a candidate on its own.";
 
 /**
  * Turns a 0-based option index into a 1-5 scale value, applying reverse

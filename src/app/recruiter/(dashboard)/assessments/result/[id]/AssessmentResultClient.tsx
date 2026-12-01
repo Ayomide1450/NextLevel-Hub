@@ -397,14 +397,18 @@ export default function AssessmentResultClient({ assessmentId }: { assessmentId:
               manager invites exactly the item-by-item interpretation the
               instrument cannot support. */}
           <div className="space-y-4 mb-6">
-            {questions.filter((q) => q.scored).map((q) => (
-              <AnswerCard
-                key={q.id}
-                question={q}
-                override={overrides[q.id]}
-                onOverride={(score) => setOverrides((prev) => ({ ...prev, [q.id]: score }))}
-              />
-            ))}
+            {questions
+              .filter((q) => q.scored)
+              .map((q, i, shown) => (
+                <AnswerCard
+                  key={q.id}
+                  question={q}
+                  position={i + 1}
+                  total={shown.length}
+                  override={overrides[q.id]}
+                  onOverride={(score) => setOverrides((prev) => ({ ...prev, [q.id]: score }))}
+                />
+              ))}
           </div>
 
           <div className="bg-white border border-line rounded-2xl p-5">
@@ -682,10 +686,14 @@ function IntegrityPanel({
 
 function AnswerCard({
   question,
+  position,
+  total,
   override,
   onOverride,
 }: {
   question: QuestionDetail;
+  position: number;
+  total: number;
   override: number | null | undefined;
   onOverride: (score: number | null) => void;
 }) {
@@ -697,8 +705,17 @@ function AnswerCard({
     <div className="bg-white border border-line rounded-2xl p-5">
       <div className="flex items-start justify-between gap-3 mb-3">
         <div className="min-w-0">
+          {/*
+            Numbered by POSITION IN THIS LIST, not by question.order. The
+            work-style items are deliberately not listed here, and they sit
+            in the middle of the paper — so the raw order ran "Question 24"
+            straight to "Question 55" and left a reviewer looking for thirty
+            questions that were never missing. The section label is what
+            actually locates a question now.
+          */}
           <p className="text-xs text-ink/45">
-            Question {question.order} &middot; {question.typeLabel}
+            Question {position} of {total} &middot; {question.sectionLabel} &middot;{" "}
+            {question.typeLabel}
             {question.skill ? <> &middot; {question.skill}</> : null}
           </p>
         </div>

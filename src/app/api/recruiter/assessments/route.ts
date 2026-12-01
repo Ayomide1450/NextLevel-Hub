@@ -11,7 +11,7 @@ import { issueAssessmentFromTemplate } from "@/lib/assessment-attempt";
 import { clampExtraTimeSeconds, getRoleFamily } from "@/lib/assessment-roles";
 import { getSection, parseSectionPlan, planTotalItems } from "@/lib/assessment-sections";
 import { planForTemplate } from "@/lib/assessment-attempt";
-import { sectionAllowances } from "@/lib/assessment-timer";
+import { sectionAllowances, totalAllowedSecondsForDisplay } from "@/lib/assessment-timer";
 
 // Sequential sends, same as the invite batch — concurrent sends trip the
 // email provider's own rate limit.
@@ -85,10 +85,13 @@ export async function GET(request: Request) {
       roleFamilyLabel: getRoleFamily(a.roleFamily).label,
       // From the snapshotted section plan, not from durationSeconds — that
       // column is the ROLE section's allowance alone now, and reporting it
-      // as the whole test would understate a 60-minute battery as 30.
-      totalSeconds: sectionAllowances(parseSectionPlan(a.sectionsJson), a.extraTimeSeconds).reduce(
-        (sum, n) => sum + n,
-        0
+      // as the whole test would understate a 60-minute battery as 30. The
+      // helper falls back to durationSeconds for pre-battery rows, which
+      // have no plan and would otherwise render as "0 min".
+      totalSeconds: totalAllowedSecondsForDisplay(
+        parseSectionPlan(a.sectionsJson),
+        a.durationSeconds,
+        a.extraTimeSeconds
       ),
       // Surfaced on the list, not buried in the detail view: whether this
       // candidate's identity was proven by an emailed code or merely typed
