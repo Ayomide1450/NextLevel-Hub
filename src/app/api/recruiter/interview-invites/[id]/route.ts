@@ -311,7 +311,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!invite.sessionId) {
       return NextResponse.json({ error: "This invite has no interview to delete." }, { status: 400 });
     }
-    if (!invite.deletedAt) {
+    // The two-step contract is "archive first, then purge", so this can't be
+    // one misclick from the active list. But an interview archived before
+    // invites carried deletedAt only has the session's DELETED status — those
+    // still appear in the Deleted view, so judging on invite.deletedAt alone
+    // made "Delete permanently" look broken for them.
+    const purgeTarget = await prisma.interviewSession.findUnique({
+      where: { id: invite.sessionId },
+      select: { status: true },
+    });
+    const alreadyArchived = Boolean(invite.deletedAt) || purgeTarget?.status === "DELETED";
+    if (!alreadyArchived) {
       return NextResponse.json({ error: "Delete this interview first, then delete it permanently." }, { status: 400 });
     }
     const purged = await deleteInterviewSession(invite.sessionId);
