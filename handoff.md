@@ -88,9 +88,42 @@ as a final polish step.
   site on login. Run the dev server as:
   `NEXTAUTH_URL=http://localhost:3000 AUTH_URL=http://localhost:3000 AUTH_TRUST_HOST=true NEXT_PUBLIC_APP_URL=http://localhost:3000 npx next dev --port 3000`
 
+### Round 55b: the Codex review on PR #133 found four more, one a P1
+
+PR #133 is open (`dev` → `main`). All CI green. **CodeRabbit is on the Free plan — its "pass" is a
+summary, NOT a line-by-line review**, so do not read that check as code having been reviewed. Codex
+is the one that actually reviews, and it found four real defects on a diff that had already survived
+two browser passes:
+
+1. **P1, a mid-battery lockout.** A section clock expiring while the tab was shut left the candidate
+   on the landing card with an idempotent Start button — unable to continue their own assessment
+   while the battery clock ran. The interstitial had existed only in client state. The server now
+   reports `awaitingSectionStart` / `resumeFromIndex` / `previousSectionTimedOut`. Note
+   `resumeFromIndex` is the STORED section index, not the resolved one, because `advanceSection`
+   claims on it.
+2. **The battery backstop enforced nothing.** Neither `saveAnswer` nor `advanceSection` checked
+   `attemptEndsAt`, so idling between sections past it earned a fresh valid section clock beyond it.
+   Both refuse now, and the read side closes too — serving questions that `saveAnswer` will reject
+   is the worst way to tell someone their time is up.
+3. **Editing an approved template kept the approval.** `reviewedAt` is the single gate the send and
+   public-link routes check; replacing questions without `markReviewed` bypassed the entire
+   "AI writes, human approves" model. Replacing questions now revokes approval.
+4. **Public links understated the workload** — role-section duration and role-question count shown
+   as the total, so a 64-question/66-minute battery advertised itself as 10 questions/33 minutes.
+
+Gates after the fixes: **905 tests**, tsc clean, lint 0 errors. The P1 was reproduced in a browser
+before the fix and verified after.
+
+**Lesson worth keeping:** three independent passes (unit tests, browser, Codex) each caught defects
+the others could not. The browser caught what tests structurally cannot (a transaction timeout that
+only appears at 64 questions); Codex caught what a browser pass does not naturally exercise (tab
+closed through an expiry, idling past a backstop, editing after approval).
+
 ### Next
 
-Push `dev` and open the PR — not done, and not yet approved by the user.
+PR #133 is open and green. Remaining: the public self-registration flow and the
+camera/FaceDetector path are still unverified in a browser. **Merging applies the migration to
+prod** via `prod-schema-push.yml`.
 
 ## Round 54: the four-section battery, no candidate-visible marks, AI-outage immunity (built; browser-verified in Round 55, NOT merged)
 
