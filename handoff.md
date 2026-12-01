@@ -3,9 +3,98 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
-## Round 54: the four-section battery, no candidate-visible marks, AI-outage immunity (built, NOT browser-verified, NOT merged)
+## Round 55: browser-verified the battery — six defects, one of them fatal (verified, NOT merged)
 
-**START HERE NEXT SESSION.** Round 53's six commits plus this round's work all sit on `dev`, **not
+**START HERE NEXT SESSION.** Everything from Rounds 53-55 sits on `dev`, **not pushed, no PR**.
+Gates: **904 tests pass**, tsc clean, lint 0 errors. The migration
+(`20261201180000_add_four_section_assessment_battery`) **has been applied to the dev database** —
+the user confirmed the target. It has NOT reached prod; it will on merge, via
+`prod-schema-push.yml`.
+
+### Why this round exists
+
+Round 54 shipped with 901 unit tests green and a clean typecheck, and was still broken in a way
+that would have reached candidates. Driving ONE real battery end to end in a browser found six
+defects. This is now the second round running where browser verification caught things the test
+suite structurally could not — treat it as required before any assessment work is called done, not
+as a final polish step.
+
+### The six, in order of how bad they were
+
+1. **Submit was broken for every completed battery.** `finalizeAttempt` upserted one answer row per
+   question, sequentially, inside one interactive transaction. 7 questions fit inside Prisma's 5s
+   default; 64 did not. Every candidate who finished got a 500 (`P2028`) at the final step, with no
+   way to submit and no retake. Now set-based: one `createMany` for missing rows, then `updateMany`
+   grouped by distinct mark, so **the statement count no longer scales with the question count**.
+   Plus a 20s transaction timeout as headroom — this is the last write of a test a real person has
+   already sat, and a slow pooled connection must not be what loses it. If you add per-question work
+   to that transaction later, this is the thing you are about to re-break.
+2. **Every pre-battery assessment rendered as "0 min"**, and the reminder email told a real
+   candidate their test was 0 minutes long. Those rows have `sectionsJson: null`,
+   `parseSectionPlan` correctly returns `[]`, and summing that is zero. Fixed with
+   `totalAllowedSecondsForDisplay` (legacy `durationSeconds` fallback) at all three display sites,
+   pinned by tests. It is DISPLAY ONLY — the clocks that govern a running attempt must keep using
+   `sectionAllowances`, because a legacy row has no sections to run.
+3. **The recruiter's answer list jumped from "Question 24" to "Question 55".** The 30 work-style
+   items are deliberately not listed, but the numbers were the global `order`, so a reviewer saw
+   thirty questions vanish. Numbered by position in the list now, with the section label doing the
+   locating.
+4. **The template's instructions were rendered as the whole-battery intro.** The generator writes
+   them about the role questions alone, so the landing page told a candidate "you will answer
+   role-specific questions" immediately before handing them twelve comprehension items. They moved
+   to the role section's intro card. A role-only battery still shows them on the landing page,
+   where they are accurate.
+5. **The generator invented its own rubric scale** — "Full marks (3)" against a 10-mark question,
+   misleading the reviewer and the AI marker both. The prompt now states the actual point value.
+   Templates generated before this still carry the old scale.
+6. **The profile caveat said "the bands below" while rendering beneath them.** Reworded to carry no
+   positional claim at all, since the caveat travels inside the payload and renders wherever the
+   consuming UI puts it.
+
+### What was confirmed working, so nobody re-verifies it
+
+- All four sections in order, each with its own clock (10/15/8/33 min), 64 questions, 66 minutes.
+- **A section's clock expiring ADVANCES rather than submitting**, and the wording reads as a normal
+  step: "That section's time ran out... this doesn't affect the time you get for the rest."
+- The between-sections card with "the clock is stopped", and the footer link correctly changing
+  from "Finish this section early" to "Submit now and finish early" on the last section only.
+- The cross-section guard: answering a finished section's question returns 409, "That question
+  belongs to a section you've already finished, so it wasn't saved." This is what stops a candidate
+  taking one section's allowance twice.
+- **The candidate payload carries no `points`, no `skill`, no `traitKey`** — checked on the wire,
+  not just in the UI.
+- Option shuffling works: the English bank's correct answer was not at index 0.
+- **`maxScore` came out 340** = 34 scored items x 10. The 30 work-style items contributed nothing,
+  which is the 300-mark inflation the `scoredQuestionsOnly` guard exists to prevent.
+- Both new recruiter panels: the section breakdown, and the work-style profile with its caveat,
+  centre-marked trait bars (visibly different from the left-filled competency bars directly above,
+  which ARE scores) and the per-trait interview probes.
+- The recruiter build modal's live total, with ROLE disabled and always included.
+- The generated role section honoured its declared mix exactly: 3 scenario + 3 short + 4 MCQ.
+
+### Known gaps and judgement calls
+
+- **The submit fix has no unit test.** The real invariant is "the number of statements must not
+  scale with the question count", which needs a Prisma mock to assert and would then be testing the
+  mock. Said plainly rather than papered over with a test that proves nothing. The guard is the
+  comment on the transaction.
+- Round 53's leftovers are still unverified: the public self-registration flow
+  (`/assessment/apply/[token]`) and the camera/FaceDetector path (dev Chrome reports no
+  `FaceDetector`, so the capability gate was exercised but presence monitoring was not).
+- Dev-DB fixtures remain: `verify.recruiter@example.com` / `VerifyAssess!2026`, three
+  `@example.com` candidates, and now one submitted 64-question battery plus a Customer Support
+  Specialist template. Remove if unwanted.
+- `.env` has `NEXTAUTH_URL` pointing at PRODUCTION, so a plain `npm run dev` bounces you to the live
+  site on login. Run the dev server as:
+  `NEXTAUTH_URL=http://localhost:3000 AUTH_URL=http://localhost:3000 AUTH_TRUST_HOST=true NEXT_PUBLIC_APP_URL=http://localhost:3000 npx next dev --port 3000`
+
+### Next
+
+Push `dev` and open the PR — not done, and not yet approved by the user.
+
+## Round 54: the four-section battery, no candidate-visible marks, AI-outage immunity (built; browser-verified in Round 55, NOT merged)
+
+(Superseded as the entry point by Round 55 above; its "not browser-verified" status is now resolved — see Round 55 for what that verification found.) Round 53's six commits plus this round's work all sit on `dev`, **not
 pushed, no PR**. Gates: **901 tests pass** (up from 785), tsc clean, lint 0 errors / 39 warnings (all
 pre-existing). **Not yet browser-verified** — that is the first job next session, and the list of what
 to drive is at the bottom of this section.

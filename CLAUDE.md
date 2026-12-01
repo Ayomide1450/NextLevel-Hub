@@ -456,6 +456,18 @@ conditional `updateMany` on `startedAt: null`, so a refresh returns the same dea
 fresh one (which would be unlimited time). The client countdown is display only and re-syncs from the
 server on every autosave.
 
+**`finalizeAttempt`'s write must stay set-based — nothing inside that transaction may be per-question.**
+It originally upserted one answer row per question in a sequential loop, which fit inside Prisma's 5s
+default transaction timeout at 7 questions and blew it at 64: every candidate who finished a full
+battery got a 500 (`P2028`) at submit, with no way through and no retake. It is now one `createMany`
+for missing rows plus `updateMany` grouped by distinct mark, so the statement count is bounded by the
+number of distinct marks rather than by the paper's length, with a 20s timeout as headroom. This is
+the last write of a test a real person has already sat, so it is also the worst place in the app for a
+slow connection to lose. Two things follow: a growing battery must not make this slower, and the same
+hazard applies to any future per-answer work (re-scoring, re-flagging) tempted into the same
+transaction. A unit test can't pin this without mocking Prisma and then testing the mock — the rule
+lives in a comment on the transaction and here.
+
 **Scoring is three distinguishable layers, never one column**: deterministic `pointsAwarded` (MCQ /
 spot-the-bug), an `aiScore` *suggestion* against the question's stored rubric, and an `overrideScore`
 with the reviewer's id on it. Precedence is override → auto → AI, with the AI last because it is the
