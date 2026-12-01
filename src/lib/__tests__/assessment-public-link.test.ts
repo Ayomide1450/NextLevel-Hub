@@ -1,0 +1,140 @@
+import { describe, it, expect } from "vitest";
+import {
+  MAX_SELF_REGISTERED_NAME_CHARS,
+  isPublicLinkOpen,
+  looksLikeEmail,
+  normalizeSelfRegisteredName,
+  type PublicLinkState,
+} from "@/lib/assessment-public-link";
+
+const NOW = new Date("2026-12-01T12:00:00.000Z");
+
+function link(overrides: Partial<PublicLinkState> = {}): PublicLinkState {
+  return {
+    enabled: true,
+    maxUses: null,
+    useCount: 0,
+    expiresAt: new Date("2026-12-31T00:00:00.000Z"),
+    deletedAt: null,
+    template: { reviewedAt: new Date("2026-11-30T00:00:00.000Z"), deletedAt: null },
+    ...overrides,
+  };
+}
+
+describe("isPublicLinkOpen — the gate on an unauthenticated write endpoint", () => {
+  it("is open for an enabled, unexpired link on an approved template", () => {
+    expect(isPublicLinkOpen(link(), NOW)).toBe(true);
+  });
+
+  it("is closed when the recruiter switched it off", () => {
+    expect(isPublicLinkOpen(link({ enabled: false }), NOW)).toBe(false);
+  });
+
+  it("is closed when soft-deleted", () => {
+    expect(isPublicLinkOpen(link({ deletedAt: NOW }), NOW)).toBe(false);
+  });
+
+  it("is closed once expired, computed against the clock", () => {
+    // Nothing sweeps these rows on a schedule — there is no free cron slot —
+    // so expiry has to be a computed property, not a stored status.
+    expect(isPublicLinkOpen(link({ expiresAt: new Date("2026-11-30T00:00:00.000Z") }), NOW)).toBe(false);
+  });
+
+  it("is closed exactly on the expiry instant", () => {
+    expect(isPublicLinkOpen(link({ expiresAt: NOW }), NOW)).toBe(false);
+  });
+
+  it("is closed once the use cap is reached", () => {
+    expect(isPublicLinkOpen(link({ maxUses: 10, useCount: 10 }), NOW)).toBe(false);
+    expect(isPublicLinkOpen(link({ maxUses: 10, useCount: 11 }), NOW)).toBe(false);
+    expect(isPublicLinkOpen(link({ maxUses: 10, useCount: 9 }), NOW)).toBe(true);
+  });
+
+  it("is closed when the template has not been approved", () => {
+    // The worst version of this feature: a public URL serving AI-generated
+    // questions nobody read, to a stranger whose job depends on them.
+    expect(isPublicLinkOpen(link({ template: { reviewedAt: null, deletedAt: null } }), NOW)).toBe(false);
+  });
+
+  it("is closed when the template has been withdrawn", () => {
+    expect(
+      isPublicLinkOpen(
+        link({ template: { reviewedAt: new Date("2026-11-01"), deletedAt: NOW } }),
+        NOW
+      )
+    ).toBe(false);
+  });
+
+  it("allows an unexpired link with no use cap, and a capped link with no expiry", () => {
+    // The route requires at least ONE stop condition at creation time; this
+    // function's job is only to honour whichever was set.
+    expect(isPublicLinkOpen(link({ maxUses: null }), NOW)).toBe(true);
+    expect(isPublicLinkOpen(link({ expiresAt: null, maxUses: 5 }), NOW)).toBe(true);
+  });
+});
+
+describe("normalizeSelfRegisteredName", () => {
+  it("keeps an ordinary name", () => {
+    expect(normalizeSelfRegisteredName("Ada Lovelace")).toBe("Ada Lovelace");
+  });
+
+  it("collapses whitespace and trims", () => {
+    expect(normalizeSelfRegisteredName("  Ada   Lovelace \t")).toBe("Ada Lovelace");
+  });
+
+  it("strips newlines — a newline in a name is header injection, not a typo", () => {
+    const result = normalizeSelfRegisteredName("Ada\r\nBcc: someone@example.com");
+    expect(result).not.toContain("\n");
+    expect(result).not.toContain("\r");
+    expect(result).toBe("Ada Bcc: someone@example.com");
+  });
+
+  it("strips other control characters", () => {
+    // Built from char codes rather than typed literally, so the control
+    // bytes survive a copy-paste of this file intact.
+    const withControls = `Ada${String.fromCharCode(0x07)}Love${String.fromCharCode(0x1f)}lace`;
+    const result = normalizeSelfRegisteredName(withControls);
+    expect(result).toBe("Ada Love lace");
+    expect([...(result ?? "")].every((c) => c.charCodeAt(0) >= 0x20 && c.charCodeAt(0) !== 0x7f)).toBe(
+      true
+    );
+  });
+
+  it("caps the length", () => {
+    const result = normalizeSelfRegisteredName("A".repeat(500));
+    expect(result?.length).toBe(MAX_SELF_REGISTERED_NAME_CHARS);
+  });
+
+  it("rejects nothing usable rather than creating a candidate called empty", () => {
+    expect(normalizeSelfRegisteredName("")).toBeNull();
+    expect(normalizeSelfRegisteredName("   ")).toBeNull();
+    expect(normalizeSelfRegisteredName("\r\n\t")).toBeNull();
+    expect(normalizeSelfRegisteredName("x")).toBeNull();
+    expect(normalizeSelfRegisteredName(null)).toBeNull();
+    expect(normalizeSelfRegisteredName(42)).toBeNull();
+  });
+
+  it("keeps non-ASCII names intact", () => {
+    // A name filter that mangles real names is worse than no filter.
+    expect(normalizeSelfRegisteredName("Chinedu Okonkwo-Àjàyí")).toBe("Chinedu Okonkwo-Àjàyí");
+    expect(normalizeSelfRegisteredName("李 明")).toBe("李 明");
+  });
+});
+
+describe("looksLikeEmail", () => {
+  it("accepts ordinary addresses", () => {
+    expect(looksLikeEmail("ada@example.com")).toBe(true);
+    expect(looksLikeEmail("ada.lovelace+jobs@sub.example.co.uk")).toBe(true);
+  });
+
+  it("rejects malformed ones", () => {
+    // Email is the identity for an ExternalCandidate (unique column), so a
+    // malformed one permanently claims a bad row rather than just bouncing.
+    expect(looksLikeEmail("")).toBe(false);
+    expect(looksLikeEmail("ada")).toBe(false);
+    expect(looksLikeEmail("ada@")).toBe(false);
+    expect(looksLikeEmail("ada@example")).toBe(false);
+    expect(looksLikeEmail("ada example@test.com")).toBe(false);
+    expect(looksLikeEmail("ada@@example.com")).toBe(false);
+  });
+});

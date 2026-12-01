@@ -244,6 +244,12 @@ export default auth(async (req) => {
     pathname !== "/support" &&
     !pathname.startsWith("/admin") &&
     !pathname.startsWith("/interview") &&
+    // /assessment is excluded for the same reason /interview is, and the
+    // stakes are slightly higher: an assessment's deadline is stored
+    // server-side and keeps running regardless of what the candidate can
+    // reach, so locking them out mid-attempt doesn't pause their test — it
+    // silently burns it, with no retake available.
+    !pathname.startsWith("/assessment") &&
     !pathname.startsWith("/_next") &&
     !pathname.startsWith("/api/health") &&
     (await getMaintenanceStateForMiddleware())

@@ -3,9 +3,396 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 55: browser-verified the battery — six defects, one of them fatal (verified, NOT merged)
+
+**START HERE NEXT SESSION.** Everything from Rounds 53-55 sits on `dev`, **not pushed, no PR**.
+Gates: **904 tests pass**, tsc clean, lint 0 errors. The migration
+(`20261201180000_add_four_section_assessment_battery`) **has been applied to the dev database** —
+the user confirmed the target. It has NOT reached prod; it will on merge, via
+`prod-schema-push.yml`.
+
+### Why this round exists
+
+Round 54 shipped with 901 unit tests green and a clean typecheck, and was still broken in a way
+that would have reached candidates. Driving ONE real battery end to end in a browser found six
+defects. This is now the second round running where browser verification caught things the test
+suite structurally could not — treat it as required before any assessment work is called done, not
+as a final polish step.
+
+### The six, in order of how bad they were
+
+1. **Submit was broken for every completed battery.** `finalizeAttempt` upserted one answer row per
+   question, sequentially, inside one interactive transaction. 7 questions fit inside Prisma's 5s
+   default; 64 did not. Every candidate who finished got a 500 (`P2028`) at the final step, with no
+   way to submit and no retake. Now set-based: one `createMany` for missing rows, then `updateMany`
+   grouped by distinct mark, so **the statement count no longer scales with the question count**.
+   Plus a 20s transaction timeout as headroom — this is the last write of a test a real person has
+   already sat, and a slow pooled connection must not be what loses it. If you add per-question work
+   to that transaction later, this is the thing you are about to re-break.
+2. **Every pre-battery assessment rendered as "0 min"**, and the reminder email told a real
+   candidate their test was 0 minutes long. Those rows have `sectionsJson: null`,
+   `parseSectionPlan` correctly returns `[]`, and summing that is zero. Fixed with
+   `totalAllowedSecondsForDisplay` (legacy `durationSeconds` fallback) at all three display sites,
+   pinned by tests. It is DISPLAY ONLY — the clocks that govern a running attempt must keep using
+   `sectionAllowances`, because a legacy row has no sections to run.
+3. **The recruiter's answer list jumped from "Question 24" to "Question 55".** The 30 work-style
+   items are deliberately not listed, but the numbers were the global `order`, so a reviewer saw
+   thirty questions vanish. Numbered by position in the list now, with the section label doing the
+   locating.
+4. **The template's instructions were rendered as the whole-battery intro.** The generator writes
+   them about the role questions alone, so the landing page told a candidate "you will answer
+   role-specific questions" immediately before handing them twelve comprehension items. They moved
+   to the role section's intro card. A role-only battery still shows them on the landing page,
+   where they are accurate.
+5. **The generator invented its own rubric scale** — "Full marks (3)" against a 10-mark question,
+   misleading the reviewer and the AI marker both. The prompt now states the actual point value.
+   Templates generated before this still carry the old scale.
+6. **The profile caveat said "the bands below" while rendering beneath them.** Reworded to carry no
+   positional claim at all, since the caveat travels inside the payload and renders wherever the
+   consuming UI puts it.
+
+### What was confirmed working, so nobody re-verifies it
+
+- All four sections in order, each with its own clock (10/15/8/33 min), 64 questions, 66 minutes.
+- **A section's clock expiring ADVANCES rather than submitting**, and the wording reads as a normal
+  step: "That section's time ran out... this doesn't affect the time you get for the rest."
+- The between-sections card with "the clock is stopped", and the footer link correctly changing
+  from "Finish this section early" to "Submit now and finish early" on the last section only.
+- The cross-section guard: answering a finished section's question returns 409, "That question
+  belongs to a section you've already finished, so it wasn't saved." This is what stops a candidate
+  taking one section's allowance twice.
+- **The candidate payload carries no `points`, no `skill`, no `traitKey`** — checked on the wire,
+  not just in the UI.
+- Option shuffling works: the English bank's correct answer was not at index 0.
+- **`maxScore` came out 340** = 34 scored items x 10. The 30 work-style items contributed nothing,
+  which is the 300-mark inflation the `scoredQuestionsOnly` guard exists to prevent.
+- Both new recruiter panels: the section breakdown, and the work-style profile with its caveat,
+  centre-marked trait bars (visibly different from the left-filled competency bars directly above,
+  which ARE scores) and the per-trait interview probes.
+- The recruiter build modal's live total, with ROLE disabled and always included.
+- The generated role section honoured its declared mix exactly: 3 scenario + 3 short + 4 MCQ.
+
+### Known gaps and judgement calls
+
+- **The submit fix has no unit test.** The real invariant is "the number of statements must not
+  scale with the question count", which needs a Prisma mock to assert and would then be testing the
+  mock. Said plainly rather than papered over with a test that proves nothing. The guard is the
+  comment on the transaction.
+- Round 53's leftovers are still unverified: the public self-registration flow
+  (`/assessment/apply/[token]`) and the camera/FaceDetector path (dev Chrome reports no
+  `FaceDetector`, so the capability gate was exercised but presence monitoring was not).
+- Dev-DB fixtures remain: `verify.recruiter@example.com` / `VerifyAssess!2026`, three
+  `@example.com` candidates, and now one submitted 64-question battery plus a Customer Support
+  Specialist template. Remove if unwanted.
+- `.env` has `NEXTAUTH_URL` pointing at PRODUCTION, so a plain `npm run dev` bounces you to the live
+  site on login. Run the dev server as:
+  `NEXTAUTH_URL=http://localhost:3000 AUTH_URL=http://localhost:3000 AUTH_TRUST_HOST=true NEXT_PUBLIC_APP_URL=http://localhost:3000 npx next dev --port 3000`
+
+### Round 55b: the Codex review on PR #133 found four more, one a P1
+
+PR #133 is open (`dev` → `main`). All CI green. **CodeRabbit is on the Free plan — its "pass" is a
+summary, NOT a line-by-line review**, so do not read that check as code having been reviewed. Codex
+is the one that actually reviews, and it found four real defects on a diff that had already survived
+two browser passes:
+
+1. **P1, a mid-battery lockout.** A section clock expiring while the tab was shut left the candidate
+   on the landing card with an idempotent Start button — unable to continue their own assessment
+   while the battery clock ran. The interstitial had existed only in client state. The server now
+   reports `awaitingSectionStart` / `resumeFromIndex` / `previousSectionTimedOut`. Note
+   `resumeFromIndex` is the STORED section index, not the resolved one, because `advanceSection`
+   claims on it.
+2. **The battery backstop enforced nothing.** Neither `saveAnswer` nor `advanceSection` checked
+   `attemptEndsAt`, so idling between sections past it earned a fresh valid section clock beyond it.
+   Both refuse now, and the read side closes too — serving questions that `saveAnswer` will reject
+   is the worst way to tell someone their time is up.
+3. **Editing an approved template kept the approval.** `reviewedAt` is the single gate the send and
+   public-link routes check; replacing questions without `markReviewed` bypassed the entire
+   "AI writes, human approves" model. Replacing questions now revokes approval.
+4. **Public links understated the workload** — role-section duration and role-question count shown
+   as the total, so a 64-question/66-minute battery advertised itself as 10 questions/33 minutes.
+
+Gates after the fixes: **905 tests**, tsc clean, lint 0 errors. The P1 was reproduced in a browser
+before the fix and verified after.
+
+**Lesson worth keeping:** three independent passes (unit tests, browser, Codex) each caught defects
+the others could not. The browser caught what tests structurally cannot (a transaction timeout that
+only appears at 64 questions); Codex caught what a browser pass does not naturally exercise (tab
+closed through an expiry, idling past a backstop, editing after approval).
+
+### Next
+
+PR #133 is open and green. Remaining: the public self-registration flow and the
+camera/FaceDetector path are still unverified in a browser. **Merging applies the migration to
+prod** via `prod-schema-push.yml`.
+
+## Round 54: the four-section battery, no candidate-visible marks, AI-outage immunity (built; browser-verified in Round 55, NOT merged)
+
+(Superseded as the entry point by Round 55 above; its "not browser-verified" status is now resolved — see Round 55 for what that verification found.) Round 53's six commits plus this round's work all sit on `dev`, **not
+pushed, no PR**. Gates: **901 tests pass** (up from 785), tsc clean, lint 0 errors / 39 warnings (all
+pre-existing). **Not yet browser-verified** — that is the first job next session, and the list of what
+to drive is at the bottom of this section.
+
+**The migration has NOT been applied to any database.**
+`prisma/migrations/20261201180000_add_four_section_assessment_battery/` is purely additive (four
+columns on `CandidateAssessment`, two on `AssessmentTemplate`, four on `AssessmentQuestion`), so the
+destructive-pattern grep in `prod-schema-push.yml` will not block it. I deliberately did **not** run
+`prisma migrate deploy` this round: I could not verify which database `.env` points at (reading it was
+denied by a permission prompt), and dev/prod are separate databases. Verify the target before running
+it locally.
+
+### What the user asked for, and what each ask became
+
+1. **"candidate should be faced with English test, quantitative test, personality test (very
+   important) and finally the test relating to the role they are applying for."** → new module
+   `src/lib/assessment-sections.ts`. Four sections in a fixed order (English → quantitative →
+   work-style → role), each with its own clock.
+2. **"No need of putting marks because they are not seeing their result."** → `points` and `skill`
+   removed from the candidate payload in `toCandidateQuestion`. This REVERSES a Round 53 decision
+   whose comment argued the opposite; that comment is rewritten in place with the new reasoning rather
+   than deleted, so the history of the decision survives.
+3. **"the minute is too much for 7 question at least a test should have 15 question do a research and
+   fix that."** → researched published aptitude-battery timing norms, then rebalanced. The role
+   section went 6-7 items → **10** for all 16 families, and the battery as a whole is **~64 items in
+   ~60 minutes**. Per-item pacing is pinned by tests so it cannot quietly drift back.
+4. **"i dont want to have failure due to groq, gemini, mistral downtime or token finished. provide
+   free or better Ai that can be used that users wont be affected."** → two more free-tier providers
+   (Cerebras, Cloudflare Workers AI), retry-with-backoff, runtime reordering via `AI_PROVIDER_ORDER`.
+   But the **real** answer is architectural, not a longer provider list: three of the four sections
+   come from fixed banks committed in this repo, so **nothing on the candidate's critical path calls
+   an AI provider at all**.
+
+### The things that are load-bearing — read before changing any of them
+
+- **Only the ROLE section is AI-generated.** English/quantitative/personality are role-independent by
+  definition ("which sentence is grammatically correct" is the same question for a nurse and a Node
+  developer), so they are curated banks: `assessment-bank-english.ts` (22 items, 12 drawn),
+  `-quantitative.ts` (21, 12), `-personality.ts` (40, 30). This is NOT a cost-saving — it is the
+  reason a provider outage can no longer reach somebody sitting a test. Generation is recruiter-side,
+  once, before anything sends, where a failure is a retry button rather than a broken exam.
+- **Papers are drawn deterministically, seeded on the TEMPLATE id.** Same template = identical paper
+  for every candidate (which is what makes comparing their scores legitimate at all); different
+  templates = materially different papers (so one leaked paper is not every company's). A recruiter
+  previewing a template is therefore looking at exactly what gets sent, and a candidate refreshing
+  cannot reroll their questions.
+- **Options are shuffled at draw time and the answer key remapped.** Not cosmetic. I authored the
+  entire English bank with every correct answer at index 0 and only caught it on re-read — that bank
+  would have been a free 100% for any candidate who noticed. The shuffle makes the stored position
+  carry no information, so the mistake is structurally impossible instead of being something to be
+  careful about. `validateBank` additionally rejects positional options ("all of the above"), which
+  shuffling would corrupt, and is run by a test rather than at runtime since banks are static content.
+- **Per-section clocks.** `sectionIndex` + `sectionEndsAt` + a `sectionsJson` snapshot on
+  `CandidateAssessment`. One clock across the whole battery lets a candidate spend 40 of 45 minutes on
+  English and never reach the role questions — producing a report that says nothing about them while
+  reading exactly like a failure. A section's deadline is stamped when the candidate ENTERS it, via an
+  explicit `POST /api/assessments/[token]/section`, so reading the next section's intro card is free.
+  `attemptEndsAt` survives as a deliberately loose +20min whole-battery backstop whose only job is to
+  stop an abandoned attempt sitting open forever. A section running out **advances**; only the last
+  one submits. Accommodation time is spread **proportionally** across sections (last one absorbs the
+  rounding remainder) so the clocks sum to exactly the total the invite email promised.
+- **`saveAnswer` checks the section too, not just the assessment.** Without that second check a
+  candidate holding the English section's payload could keep answering it from the role section and
+  take the English allowance twice over. New failure reason: `WRONG_SECTION`.
+- **The personality section is NEVER scored, and this is enforced rather than merely intended.**
+  `scoredQuestionsOnly` is called at the TOP of `summarizeAssessmentScore` and `suggestRubricScores`
+  rather than trusted from callers, because `question.points > 0 ? points : POINTS_PER_ITEM` appears
+  in two places and a trait item is stored with `points: 0` — so one that leaked in would not merely
+  be counted, it would be counted as worth ten marks and inflate every maximum by 300. The recruiter's
+  override route excludes them for the same reason. `toCandidateQuestion` withholds `traitKey`,
+  because that field IS the answer key to the profile: a candidate holding it could manufacture any
+  profile they wanted.
+- **Reverse keying is balanced by the blueprint, not by luck of the draw.** Three forward + three
+  reverse items per trait, guaranteed by using separate POS/NEG blueprint categories. The headline
+  test in `assessment-personality.test.ts`: a yes-to-everything response set lands at the scale
+  midpoint on all five traits instead of scoring maximally on every one. Without balanced keying,
+  acquiescence bias alone would make the entire profile worthless.
+- **No personality item may function as a health inquiry.** Published neuroticism scales routinely ask
+  about low mood, panic and mood swings; attached to a job application those are, in substance,
+  disability-related questions. Every stability item here is framed as a reaction to a WORK situation
+  instead, and the scale is named Emotional Stability keyed so higher is calmer, rather than
+  Neuroticism keyed so higher is worse. If you add items, read authoring rule 2 at the top of
+  `assessment-bank-personality.ts` first.
+- **Personality items are excluded from the integrity signals.** The fast-answer signal fires at five
+  seconds, and three seconds is a perfectly honest time to tick "I check my work carefully" on a
+  five-point scale — including the 30 work-style items would have flagged essentially every candidate
+  for answering suspiciously fast. Caught while wiring the report route, not by any test.
+- **The profile carries its own caveat inside the payload.** These items have no normative sample, so
+  a band is a position against the scale's own midpoint and emphatically NOT a percentile. The caveat
+  travels with the data so a report cannot render bands without it, and the panel renders it
+  unconditionally. Band descriptions are deliberately written to be unreadable as good-or-bad (low
+  agreeableness is "direct, holds a position", not "difficult"), and each trait ships the interview
+  question it earns you — that is the actual product here: a better next conversation, not a verdict.
+  The trait bar is centre-marked rather than filled from the left, because a left-filled bar is the
+  universal visual grammar for "more is better", which is false for all five scales.
+- **Timings come from published norms and are pinned by tests.** `assessment-sections.test.ts` asserts
+  verbal reasoning at 30-75s/item and numerical at 45-90s (slower because each item means reading a
+  table first). If someone retimes a section, one of those assertions should fail and make them
+  justify it.
+- **The generator prompt now forbids comments that point at the bug** (`// <-- bug`) and tells the
+  model it is writing one section of four, so it stops producing comprehension/arithmetic items that
+  the banks already cover. Both were real defects observed in Round 53's browser run.
+
+### Not yet verified in a browser — do this first
+
+1. The whole four-section run end to end: landing page listing all four sections with their individual
+   clocks → English → section intro card ("the clock is stopped") → quantitative → work-style → role →
+   submit.
+2. That a section's clock running out **advances** rather than submitting, and that the wording reads
+   as a normal step rather than as a failure.
+3. The recruiter report's two new panels: the section breakdown, and the work-style profile with its
+   caveat rendered.
+4. Still outstanding from Round 53: the public self-registration flow (`/assessment/apply/[token]`)
+   and the camera/FaceDetector path (the dev Chrome reports no `FaceDetector`, so the capability gate
+   was exercised but presence monitoring was not).
+5. Dev-DB fixtures from Round 53 are still in place: `verify.recruiter@example.com` /
+   `VerifyAssess!2026` plus three `@example.com` candidates. Remove if unwanted.
+6. `.env` has `NEXTAUTH_URL` pointing at PRODUCTION, so a plain `npm run dev` bounces you to the live
+   site on login. Run the dev server as:
+   `NEXTAUTH_URL=http://localhost:3000 AUTH_URL=http://localhost:3000 AUTH_TRUST_HOST=true NEXT_PUBLIC_APP_URL=http://localhost:3000 npx next dev --port 3000`
+
+## Round 53: Phase 2 step 1 — live, timed, role-specific assessments (built + browser-verified, NOT merged)
+
+(Superseded as the entry point by Round 54 above.) Five commits on `dev`, **not yet pushed, no PR opened**: `87f4846`
+(schema + libs), `c211e0a` (routes + emails), `f5d27a9` (UI), `ebb8707` (docs), `55570af` (three fixes
+from browser verification). Nothing is live. Prod migration has NOT
+run — `prisma/migrations/20261201120000_add_live_timed_role_assessments/` is purely additive, so the
+destructive-pattern grep in `prod-schema-push.yml` won't block it.
+
+**The key thing to understand first.** The `CandidateAssessment` that landed in Round 52 modelled a
+*take-home brief* (recruiter writes prose → candidate pastes an answer → a human scores it). The user
+asked for something different: a **live, timed, interactive, role-specific test** — "for frontend they
+can be given a code to spot if there is an issue", with a timer, usable by recruiters whose candidates
+have no account. So `kind` now distinguishes `TAKE_HOME` (untouched, still works) from `LIVE_TIMED`
+(the new thing). The take-home path was not replaced.
+
+**Decisions the user explicitly chose** (asked via AskUserQuestion, all four answered):
+1. Questions are **AI-generated from role title + JD, recruiter reviews before anything sends**.
+2. Candidates reach it **both** ways — recruiter-issued invite AND a shareable public link where the
+   candidate self-registers with name + the email they applied with.
+3. Scoring is **auto for objective items + AI rubric suggestion on free text + recruiter override**,
+   with the recruiter's number final. (This deliberately changes the schema comment from Round 52 that
+   said scoring is human-only — the comment is updated in place.)
+4. Integrity = **both** layers: tab-switch/paste/timing AND capability-gated webcam presence.
+
+**16 role families** in `src/lib/assessment-roles.ts`, each with a FIXED item mix drawn from six item
+types (`MCQ_SINGLE`, `MCQ_MULTI`, `CODE_SPOT_BUG`, `CODE_WRITE`, `SHORT_TEXT`, `SCENARIO`) plus a
+competency list. Frontend/Backend/DevOps/Mobile/Data/Product/Design/Sales/Support/Marketing/Finance/
+People/Operations/Writing/Software-general/General. The AI is told which types to produce and cannot
+invent a seventh or give a sales role a coding question.
+
+**Non-obvious things that are load-bearing — read before changing any of them:**
+- **`CODE_SPOT_BUG` is objective, not free text.** Snippet + four candidate diagnoses, one correct. The
+  obvious design (free-text "what's wrong with this?") is unscoreable at scale and rests a real
+  person's job on a model reading their prose. A recruiter wanting the reasoning adds a `SHORT_TEXT`.
+- **The question set is a `AssessmentTemplate`, COPIED onto each candidate's assessment at send time.**
+  Every candidate for a role must sit the same test (comparing people on different questions isn't a
+  comparison, and "each applicant got a different AI-generated test" is indefensible if challenged).
+  The copy is so a candidate's paper can't change under them while the recruiter edits for the next one.
+- **`AssessmentQuestion` is owned by EITHER a template or an assessment, exactly one.** Enforced in
+  `assessment-questions.ts` + tested, not by a DB constraint (Prisma can't express CHECK) — same
+  arrangement as `InterviewSession.userId`/`externalCandidateId`.
+- **The candidate payload is an explicit ALLOWLIST** (`toCandidateQuestion`), not a spread-with-deletes.
+  A new column therefore can't ship the answer key to a live test by default. Pinned by an exact-key test.
+- **Questions are only served while the attempt is RUNNING.** Otherwise fetching the landing page is a
+  free untimed preview of the whole paper — the easiest way to defeat the timer.
+- **The server owns the clock.** `attemptEndsAt` is persisted at start, so granting extra time can't
+  retroactively shorten a running attempt. The 12s grace applies ONLY to *saving* an answer already
+  written, never to serving a new question. `startAttempt` is idempotent via a conditional `updateMany`
+  on `startedAt: null`, so a refresh returns the same deadline rather than a fresh one.
+- **`RAN_OUT_OF_TIME` exists to protect the candidate**, not to accuse them: an unfinished test must not
+  read to a reviewer as a weak one. `timedOut` is derived server-side so a client can't erase it.
+- **Self-registered identities are SELF-ASSERTED and say so everywhere** — `publicLinkId` on the row,
+  a "Self-registered" badge on the list and report, a `SELF_REGISTERED` event. Letting that be
+  indistinguishable from an invited candidate is the one outcome the separate model exists to stop.
+  Registration still creates a normal `InterviewInvite` (stage `ASSESSMENT`), so these candidates land
+  in the same pipeline and trail as everyone else.
+- **A public link must carry a use cap or an expiry** — refused at creation AND on update, or the rule
+  is bypassed by unbounding a bounded link.
+- **MCQ_MULTI partial credit penalises wrong picks** (proportion right minus proportion wrong, floored
+  at 0). Without the penalty "select everything" is a free full mark; without the floor, negative
+  marking measures risk appetite instead of knowledge.
+- **The accommodation column is separate from the standard duration** so the report shows both numbers
+  ("30 min standard + 10 granted"), which is the defensible record.
+
+**Two fixes made while wiring this up, both real:**
+- `proxy.ts` now exempts `/assessment` from maintenance mode, as `/interview` already was. The deadline
+  runs server-side regardless of what the candidate can reach, so a lockout mid-attempt burns the test.
+- `useAssessmentIntegrity` holds FaceDetector support in **state, not a ref** — a ref meant the first
+  render's "unsupported" answer never reached the UI, so every candidate would have been told their
+  browser can't monitor presence and the camera prompt would never have appeared, even in Chromium.
+
+**Verified:** lint 0 errors, tsc clean, **782/782 tests (197 new)**. `npm run build` **compiles
+successfully**, then fails prerendering `/sitemap.xml` locally — `.env.production.local` holds an
+11-char placeholder `DATABASE_URL` that Next prioritises over `.env`. **Confirmed identical on a clean
+HEAD build**, so it's pre-existing and environmental. CI (which has real env vars) should be green.
+
+### BROWSER-VERIFIED (commit `55570af`) — and it found three real bugs
+
+The whole flow was driven end to end in Chrome against the dev DB: generate → review → approve → send
+→ sit the test → submit → mark. **Three defects surfaced that typecheck and 782 unit tests all missed.**
+
+1. **AI rubric suggestions never ran at all.** Groq (the PRIMARY provider) returns HTTP 400 on
+   `response_format: json_object` unless the literal word "json" appears in the messages. The
+   generation prompt happened to say "JSON object"; the rubric prompt didn't. And because
+   `suggestRubricScores` is deliberately fire-and-forget, there was **no visible error anywhere** —
+   written answers just silently came back unscored forever. There is now a test asserting the prompt
+   contains the word, because nothing else can catch this. **If you add another `generateJson` caller,
+   put "JSON" in the prompt.**
+2. **The candidate landing page said "Questions —".** The paper is withheld until the clock starts
+   (correct), but the count was being read off that withheld array. Added `questionCount`, always
+   populated.
+3. **A failed send left no trail entry.** `ASSESSMENT_SENT` was written only on the success path, so
+   the one case that needs chasing had no record of who issued it.
+
+**Confirmed working by direct test, not by inspection:** the server-authoritative deadline (a save 60s
+past `attemptEndsAt` is refused with the right message while the in-time answer survives, and the paper
+stops being served once `open: false`); `timedOut` derived server-side; idempotent start; double-submit
+guard; `ALREADY_SENT` re-send guard; per-answer override saving with attribution; null-vs-zero holding
+all the way to "unmarked" in the competency bars; and the integrity panel rendering clean / flagged /
+unmonitored as three genuinely different states. The timed-out report leads with *"The time limit was
+reached before the candidate submitted — questions 1, 2, 3, 4, 5 and 6 went unanswered"*, which is the
+protective framing working as designed.
+
+**Still NOT browser-verified:** the public self-registration flow (`/assessment/apply/[token]`) and
+shared-link management, and the camera/FaceDetector path (this Chrome reports no `FaceDetector`, so the
+capability gate was exercised but presence monitoring itself was not).
+
+**One observed content-quality issue, not a code bug:** the generator put a `// <-- bug` comment on the
+offending line of the spot-the-bug snippet, and the option it marked correct ("missing dependency
+array") didn't quite describe the actual defect (a self-referential `[data]` dependency). The human
+review gate caught exactly what it exists to catch — but the generation prompt could use a line
+forbidding comments that point at the answer. Worth a cheap prompt tweak.
+
+### Dev-DB fixtures left in place
+
+`verify.recruiter@example.com` (password `VerifyAssess!2026`, company "Verisca", verified) plus three
+`@example.com` candidate invites and their assessments are seeded in the **dev** DB so the next session
+can re-verify without rebuilding fixtures. Delete them if you'd rather not keep a known-password
+account around. The dev DB was also brought up to date — it was **7 migrations behind** (missing all of
+Rounds 51–52 plus this one); `prisma migrate deploy` applied them all.
+
+Note `.env` has `NEXTAUTH_URL` pointing at **production**, so `npm run dev` bounces you to the live site
+on login. Start the dev server with `NEXTAUTH_URL=http://localhost:3000 AUTH_URL=http://localhost:3000
+AUTH_TRUST_HOST=true NEXT_PUBLIC_APP_URL=http://localhost:3000 npx next dev` to work locally. Device
+trust will email a 6-digit code that can't arrive — read it from `LoginVerificationCode.code`, which is
+stored in plaintext by design.
+
+**Next, in order:**
+1. Push `dev`, open the PR, merge, let the prod migration run. (`gh auth switch --user Ayomide1450` first.)
+2. Browser-verify the two remaining gaps above (public link + camera), and consider the generator
+   prompt tweak.
+3. Then Phase 2 step 2 from `INTERVIEW-PHASE-2-PLAN.md`: **Final interview + `/interview/schedule/[token]`**
+   (the flagship; candidate picks a slot within 1–2 weeks; venue is Zoom, link pasted into `locationNote`,
+   no Zoom API). Then Reference check, then Offer.
+4. The two known gaps are now partly closed: the `ASSESSMENT` stage label is no longer a lie when an
+   artifact exists, but `interview-stage.ts` still says "Sent a take-home or test" — worth updating to
+   follow reality. The by-stage grouping on the recruiter list is still open and now more pressing.
+
+**Apply the Round 52 copy rule to every Phase 2 letter** — the three assessment emails already do: no
+claim that anyone spoke with the candidate, and the completion email says nothing about the score.
+
 ## Round 52: copy-accuracy fix, resume reminders, re-invite guard, logo upload + Phase 2 schema
 
-**START HERE NEXT SESSION.** Two PRs, both merged and live (`f585383`, `db516f4`); prod migration runs
+**Superseded by Round 53 above.** Two PRs, both merged and live (`f585383`, `db516f4`); prod migration runs
 both succeeded.
 
 **PR #127 — fixes the user spotted:**

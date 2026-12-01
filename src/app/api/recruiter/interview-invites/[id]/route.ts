@@ -484,6 +484,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   const interviewUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? "https://www.nextlevelhub.xyz"}/interview/invite/${invite.token}?c=${code}`;
 
+  // Company inbox, resolved from the invite's workspace owner — a resend by a
+  // teammate must still route replies to the company, not that teammate.
+  const resendSender = await resolveCompanySender(invite.recruiterId);
+
   try {
     const emailed = await sendCompanyInterviewInviteEmail(
       invite.candidateEmail,
@@ -492,7 +496,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       invite.roleTitle,
       interviewUrl,
       code,
-      expiresAt.toLocaleString("en-GB", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })
+      expiresAt.toLocaleString("en-GB", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }),
+      { replyToEmail: resendSender.replyTo }
     );
     if (!emailed.success) throw new Error("Email provider reported a failed send");
   } catch (err) {

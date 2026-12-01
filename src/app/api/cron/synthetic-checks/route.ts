@@ -9,7 +9,7 @@ import { deleteSessionReplay, rehostExternalOpportunityImage } from "@/lib/supab
 import { computeApplicationMatchScore } from "@/lib/match-score";
 import { pruneEventTables } from "@/lib/prune-events";
 import { sweepExpiredInterviewVideos } from "@/lib/interview-video-retention";
-import { sendDueInviteReminders } from "@/lib/interview-invite-reminders";
+import { sendDueInviteReminders, sendDueAssessmentReminders } from "@/lib/interview-invite-reminders";
 
 const ERROR_AUTO_RESOLVE_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -214,6 +214,18 @@ export async function GET(request: Request) {
     logError("cron/synthetic-checks:invite-reminders", err);
   }
 
+  // The same nudge for a candidate sent a timed assessment who never opened
+  // it. A separate try/catch rather than a shared one with the invite sweep
+  // above: these are independent sends, and a provider failure on one must
+  // not silently cost the other its whole run.
+  let assessmentReminders = null;
+  try {
+    assessmentReminders = await sendDueAssessmentReminders();
+  } catch (err) {
+    console.error("Assessment reminders failed:", err);
+    logError("cron/synthetic-checks:assessment-reminders", err);
+  }
+
   // Auto-resolves an ErrorLog row once its specific `source` hasn't recurred
   // in 7 days — "hasn't happened again recently" is the practical, honest
   // definition of "fixed" that's actually automatable; there's no way to
@@ -279,5 +291,5 @@ export async function GET(request: Request) {
     logError("cron/synthetic-checks:event-pruning", err);
   }
 
-  return NextResponse.json({ checkedAt: new Date().toISOString(), results, embeddingBackfill, paymentReconciliation, replayCleanup, interviewVideoCleanup, inviteReminders, errorAutoResolve, imageBackfill, eventPruning });
+  return NextResponse.json({ checkedAt: new Date().toISOString(), results, embeddingBackfill, paymentReconciliation, replayCleanup, interviewVideoCleanup, inviteReminders, assessmentReminders, errorAutoResolve, imageBackfill, eventPruning });
 }

@@ -5,6 +5,7 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { isSpeechToTextConfigured } from "@/lib/speech-to-text";
 import { isValidVoice, DEFAULT_VOICE } from "@/lib/tts-voices";
 import { sendCompanyInterviewInviteEmail } from "@/lib/email";
+import { resolveCompanySender } from "@/lib/company-sender";
 import { logError } from "@/lib/error-log";
 import { getTeamContext, resolveVerifiedCompany } from "@/lib/recruiter-team";
 import {
@@ -306,6 +307,11 @@ export async function POST(request: Request) {
   const expiresLabel = (d: Date) => d.toLocaleString("en-GB", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://www.nextlevelhub.xyz";
 
+  // Where candidate replies land. Resolved once per request, from the
+  // workspace owner (not this member), so the invite speaks for the company
+  // and a reply reaches the company inbox no matter who sent it.
+  const sender = await resolveCompanySender(recruiterId);
+
   // Sequential, not Promise.all: these are N external email sends sharing
   // one serverless invocation, and firing them concurrently is the fastest
   // way to trip the provider's own rate limit and have half the batch fail
@@ -431,7 +437,8 @@ export async function POST(request: Request) {
           roleTitle,
           interviewUrl,
           code,
-          expiresLabel(expiresAt)
+          expiresLabel(expiresAt),
+          { replyToEmail: sender.replyTo }
         );
         await prisma.interviewInvite.update({ where: { id: invite.id }, data: { emailSentAt: new Date() } });
         results.push({ email: candidate.email, name: candidate.name, status: "SENT", inviteId: invite.id });

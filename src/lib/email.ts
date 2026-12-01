@@ -5,6 +5,10 @@ import { wrapEmailTemplate, wrapCompanyEmailTemplate, toPlainText, ctaButton, le
 import { FROM_NOREPLY, FROM_SUPPORT, NOTIFY_ADMIN, noreplyAddress } from "@/lib/email-addresses";
 import { escapeHtml } from "@/lib/html-escape";
 import { buildInterviewIcs, buildGoogleCalendarUrl, DEFAULT_INTERVIEW_DURATION_MINUTES } from "@/lib/ics";
+// An email client runs no JavaScript, so a timed assessment's duration has to
+// be rendered as a sentence rather than left to a countdown — the same
+// constraint the scheduling plan records about spelling out timezone offsets.
+import { describeDuration } from "@/lib/assessment-timer";
 
 // Amazon SES is the primary provider. Resend stays wired as a single
 // fallback (kept, not removed) — a brand-new SES setup starts in AWS's
@@ -656,8 +660,14 @@ export async function sendCompanyInterviewInviteEmail(
   roleTitle: string,
   interviewUrl: string,
   code: string,
-  expiresLabel: string
+  expiresLabel: string,
+  // Reply-To is the hiring company's own inbox (resolveCompanySender, resolved
+  // from the workspace owner) so a candidate replying to their first invite
+  // reaches the company, not the individual recruiter who sent it — and not
+  // our no-reply From address. Same rule every later stage email follows.
+  options: { replyToEmail?: string | null } = {}
 ): Promise<{ success: boolean }> {
+  const { replyToEmail = null } = options;
   const firstName = escapeHtml(candidateName?.split(" ")[0] || "there");
   const safeCompany = escapeHtml(companyName);
   const safeRole = escapeHtml(roleTitle);
@@ -723,7 +733,9 @@ export async function sendCompanyInterviewInviteEmail(
      </p>`,
     FROM_NOREPLY,
     undefined,
-    "COMPANY_INTERVIEW_INVITE"
+    "COMPANY_INTERVIEW_INVITE",
+    undefined,
+    replyToEmail ?? undefined
   );
 }
 
@@ -742,8 +754,12 @@ export async function sendInterviewCompletedEmail(
   to: string,
   candidateName: string,
   companyName: string,
-  roleTitle: string
+  roleTitle: string,
+  // Company inbox, same as the invite — a candidate with a follow-up question
+  // after finishing must reach the hiring company, not a no-reply address.
+  options: { replyToEmail?: string | null } = {}
 ): Promise<{ success: boolean }> {
+  const { replyToEmail = null } = options;
   const safeName = escapeHtml(candidateName?.trim() || "there");
   const safeCompany = escapeHtml(companyName);
   const safeRole = escapeHtml(roleTitle);
@@ -776,7 +792,9 @@ export async function sendInterviewCompletedEmail(
      </p>`,
     FROM_NOREPLY,
     undefined,
-    "INTERVIEW_COMPLETED"
+    "INTERVIEW_COMPLETED",
+    undefined,
+    replyToEmail ?? undefined
   );
 }
 
@@ -1432,6 +1450,309 @@ export async function sendInterviewInviteReminderEmail(
     // One reminder per invite per window is enforced by reminderSentAt, but an
     // idempotency key makes a double-tick of the hourly cron harmless too.
     `interview-reminder:${to}:${expiresAt.toISOString()}`,
+    replyToEmail ?? undefined
+  );
+}
+
+/**
+ * Tells a candidate an assessment is waiting for them.
+ *
+ * Company-branded like every candidate-facing letter: the candidate has no
+ * account here and is corresponding with the employer, not with this
+ * platform. See wrapCompanyEmailTemplate.
+ *
+ * Says plainly that the test is timed and how long it runs, because an email
+ * client executes no JavaScript — there is no countdown to look at, so the
+ * duration has to be a sentence (describeDuration). It also states that the
+ * clock starts when they press the button, which is the one fact a candidate
+ * most needs before opening it on a phone on a bus.
+ *
+ * Copy rule, carried over from the rejection letter fixed in Round 52:
+ * nothing in here may claim anyone at the company has spoken with the
+ * candidate, because nobody has.
+ */
+export async function sendAssessmentInviteEmail(
+  to: string,
+  candidateName: string,
+  companyName: string,
+  roleTitle: string,
+  assessmentUrl: string,
+  args: {
+    durationSeconds: number;
+    dueAt?: Date | null;
+    /** What the test covers, in the recruiter's own words. */
+    whatItCovers?: string | null;
+    /**
+     * The sections of the battery, in sitting order, with each one's own
+     * allowance. Listed in the email because the candidate is agreeing to
+     * sit all of it: "a 60-minute assessment" with no breakdown reads as one
+     * long test, and discovering a personality questionnaire halfway through
+     * is how somebody abandons a test they would have finished.
+     */
+    sections?: Array<{ label: string; itemCount: number; durationSeconds: number; scored: boolean }>;
+    hasExtraTime?: boolean;
+    replyToEmail?: string | null;
+    companyLogoUrl?: string | null;
+  }
+): Promise<{ success: boolean }> {
+  const {
+    durationSeconds,
+    dueAt = null,
+    whatItCovers = null,
+    sections = [],
+    hasExtraTime = false,
+    replyToEmail = null,
+    companyLogoUrl = null,
+  } = args;
+
+  const firstName = candidateName?.trim().split(/\s+/)[0] || "there";
+  const safeName = escapeHtml(firstName);
+  const safeCompany = escapeHtml(companyName);
+  const safeRole = escapeHtml(roleTitle);
+  const duration = describeDuration(durationSeconds);
+
+  const greeting = (content: string) =>
+    `<p style="font-size:15px;color:#2E2E2B;line-height:1.75;margin:0 0 18px;">${content}</p>`;
+  const para = (content: string) =>
+    `<p style="font-size:15px;color:#2E2E2B;line-height:1.75;margin:0 0 16px;">${content}</p>`;
+
+  const covers = whatItCovers?.trim() ? para(`It covers ${escapeHtml(whatItCovers.trim())}.`) : "";
+
+  // A plain <ul>, no table layout and no CSS that matters. Email clients
+  // mangle anything cleverer, and this has to stay readable in the worst of
+  // them — it is the one place the candidate can see what they are agreeing
+  // to before they click.
+  const sectionList =
+    sections.length > 1
+      ? `<p style="font-size:15px;color:#2E2E2B;line-height:1.75;margin:0 0 10px;">It has ${sections.length} parts, each timed separately:</p>` +
+        `<ul style="font-size:15px;color:#2E2E2B;line-height:1.7;margin:0 0 18px;padding-left:22px;">` +
+        sections
+          .map(
+            (section) =>
+              `<li style="margin:0 0 6px;"><strong style="color:#1A1A18;">${escapeHtml(
+                section.label
+              )}</strong> &mdash; ${section.itemCount} questions, ${escapeHtml(
+                describeDuration(section.durationSeconds)
+              )}${section.scored ? "" : " (not marked)"}</li>`
+          )
+          .join("") +
+        `</ul>`
+      : "";
+
+  // Stated as a deadline for STARTING, which is what the code actually
+  // enforces — startAttempt gates on dueAt and then grants the full
+  // allowance. Telling a candidate "finish by" while enforcing "start by"
+  // would be a lie in the direction that costs them time.
+  const deadline = dueAt
+    ? para(
+        `Please start it by <strong style="color:#1A1A18;">${escapeHtml(
+          dueAt.toUTCString()
+        )}</strong>. Once you begin you get the full ${escapeHtml(
+          duration
+        )}, even if you start close to that time.`
+      )
+    : para(
+        `There is no deadline to start it &mdash; take it whenever you have a clear ${escapeHtml(duration)}.`
+      );
+
+  const accommodation = hasExtraTime
+    ? para(
+        `Your assessment is set up with the additional time that was arranged for you, which is already included in the ${escapeHtml(
+          duration
+        )} above.`
+      )
+    : "";
+
+  const html = wrapCompanyEmailTemplate({
+    preheader: `A ${duration} assessment for the ${roleTitle} role.`,
+    companyName,
+    companyLogoUrl,
+    replyToEmail,
+    bodyHtml:
+      `<h1 style="font-size:19px;color:#1A1A18;margin:0 0 22px;font-weight:600;letter-spacing:-0.01em;">The next step for your ${safeRole} application</h1>` +
+      greeting(`Dear ${safeName},`) +
+      para(
+        `Thank you for your interest in the <strong style="color:#1A1A18;">${safeRole}</strong> position at ${safeCompany}. The next step is a short assessment.`
+      ) +
+      covers +
+      para(
+        `It takes <strong style="color:#1A1A18;">${escapeHtml(
+          duration
+        )}</strong> in total and it is timed &mdash; the clock starts when you press the button below, so open it when you have a quiet stretch rather than straight away if now is not a good moment. Your answers save as you go.`
+      ) +
+      sectionList +
+      (sections.length > 1
+        ? para(
+            `The clock stops between parts, so you can take a breather before starting the next one.`
+          )
+        : "") +
+      accommodation +
+      deadline +
+      letterButton(assessmentUrl, "Start your assessment") +
+      para(
+        `If you need an adjustment to take part &mdash; extra time, or anything else &mdash; reply to this email and we will arrange it before you begin.`
+      ) +
+      `<p style="font-size:15px;color:#2E2E2B;line-height:1.75;margin:26px 0 0;">With best regards,<br /><strong style="color:#1A1A18;">The ${safeCompany} Hiring Team</strong></p>`,
+  });
+
+  return send(
+    to,
+    `Your assessment for ${roleTitle} at ${companyName}`,
+    html,
+    `${sanitizeHeaderValue(companyName)} <${noreplyAddress()}>`,
+    undefined,
+    "ASSESSMENT_INVITE",
+    // Keyed on the assessment's own URL, not on the address: a candidate
+    // legitimately sits more than one assessment for the same company over
+    // time, and keying on the email alone would silently swallow the second.
+    `assessment-invite:${assessmentUrl}`,
+    replyToEmail ?? undefined
+  );
+}
+
+/**
+ * One nudge for an assessment that was sent and never started.
+ *
+ * Deliberately never sent to someone who started and ran out of time: that
+ * attempt is over and cannot be retaken, so "you have not finished" would be
+ * both wrong and cruel. The reminder sweep's filter is what enforces it —
+ * this function only writes the letter.
+ */
+export async function sendAssessmentReminderEmail(
+  to: string,
+  candidateName: string,
+  companyName: string,
+  roleTitle: string,
+  assessmentUrl: string,
+  args: {
+    durationSeconds: number;
+    dueAt?: Date | null;
+    replyToEmail?: string | null;
+    companyLogoUrl?: string | null;
+  }
+): Promise<{ success: boolean }> {
+  const { durationSeconds, dueAt = null, replyToEmail = null, companyLogoUrl = null } = args;
+
+  const firstName = candidateName?.trim().split(/\s+/)[0] || "there";
+  const safeName = escapeHtml(firstName);
+  const safeCompany = escapeHtml(companyName);
+  const safeRole = escapeHtml(roleTitle);
+  const duration = describeDuration(durationSeconds);
+
+  const greeting = (content: string) =>
+    `<p style="font-size:15px;color:#2E2E2B;line-height:1.75;margin:0 0 18px;">${content}</p>`;
+  const para = (content: string) =>
+    `<p style="font-size:15px;color:#2E2E2B;line-height:1.75;margin:0 0 16px;">${content}</p>`;
+
+  // States the deadline plainly rather than manufacturing urgency — the
+  // constraint is real, so it needs no exclamation marks, and those are a
+  // spam signal besides. Same reasoning as the interview reminder.
+  const timing = dueAt
+    ? para(
+        `The link stays open until <strong style="color:#1A1A18;">${escapeHtml(
+          dueAt.toUTCString()
+        )}</strong>, and you get the full ${escapeHtml(duration)} from whenever you begin.`
+      )
+    : para(`It takes ${escapeHtml(duration)} from whenever you begin.`);
+
+  const html = wrapCompanyEmailTemplate({
+    preheader: `Your ${roleTitle} assessment is still open.`,
+    companyName,
+    companyLogoUrl,
+    replyToEmail,
+    bodyHtml:
+      `<h1 style="font-size:19px;color:#1A1A18;margin:0 0 22px;font-weight:600;letter-spacing:-0.01em;">A reminder about your assessment</h1>` +
+      greeting(`Dear ${safeName},`) +
+      para(
+        `We sent you a short assessment for the <strong style="color:#1A1A18;">${safeRole}</strong> position at ${safeCompany} and noticed you have not started it yet.`
+      ) +
+      timing +
+      letterButton(assessmentUrl, "Start your assessment") +
+      para(
+        `If the timing does not work, or you need an adjustment to take part, just reply to this email.`
+      ) +
+      `<p style="font-size:15px;color:#2E2E2B;line-height:1.75;margin:26px 0 0;">With best regards,<br /><strong style="color:#1A1A18;">The ${safeCompany} Hiring Team</strong></p>`,
+  });
+
+  return send(
+    to,
+    `Reminder: your assessment for ${roleTitle} at ${companyName}`,
+    html,
+    `${sanitizeHeaderValue(companyName)} <${noreplyAddress()}>`,
+    undefined,
+    "ASSESSMENT_REMINDER",
+    `assessment-reminder:${assessmentUrl}`,
+    replyToEmail ?? undefined
+  );
+}
+
+/**
+ * Confirms to a candidate that their assessment arrived.
+ *
+ * Deliberately says NOTHING about their score, their marks, or how they
+ * compared — exactly like the interview completion email. They finished
+ * something they were asked to do and deserve to know it landed; the result
+ * is the company's to communicate, in the company's own time, and a hint
+ * either way here would pre-empt a decision nobody has made yet.
+ */
+export async function sendAssessmentReceivedEmail(
+  to: string,
+  candidateName: string,
+  companyName: string,
+  roleTitle: string,
+  args: {
+    /** True when the clock ran out rather than them pressing submit. */
+    timedOut?: boolean;
+    replyToEmail?: string | null;
+    companyLogoUrl?: string | null;
+  } = {}
+): Promise<{ success: boolean }> {
+  const { timedOut = false, replyToEmail = null, companyLogoUrl = null } = args;
+
+  const firstName = candidateName?.trim().split(/\s+/)[0] || "there";
+  const safeName = escapeHtml(firstName);
+  const safeCompany = escapeHtml(companyName);
+  const safeRole = escapeHtml(roleTitle);
+
+  const para = (content: string) =>
+    `<p style="font-size:15px;color:#2E2E2B;line-height:1.75;margin:0 0 16px;">${content}</p>`;
+
+  // A candidate whose time ran out is told their work was still saved and
+  // still counts, because the alternative is someone spending the evening
+  // assuming it was all discarded. It is also true: finalizeAttempt marks
+  // everything that was answered.
+  const body = timedOut
+    ? para(
+        `The time limit was reached before you pressed submit. <strong style="color:#1A1A18;">Everything you had answered was saved and has been sent to us</strong> &mdash; nothing was lost.`
+      )
+    : para(`Your answers have been received in full.`);
+
+  const html = wrapCompanyEmailTemplate({
+    preheader: `We have your ${roleTitle} assessment.`,
+    companyName,
+    companyLogoUrl,
+    replyToEmail,
+    bodyHtml:
+      `<h1 style="font-size:19px;color:#1A1A18;margin:0 0 22px;font-weight:600;letter-spacing:-0.01em;">We have your assessment</h1>` +
+      `<p style="font-size:15px;color:#2E2E2B;line-height:1.75;margin:0 0 18px;">Dear ${safeName},</p>` +
+      para(
+        `Thank you for completing the assessment for the <strong style="color:#1A1A18;">${safeRole}</strong> position at ${safeCompany}.`
+      ) +
+      body +
+      para(
+        `Our team will review it alongside the other applications we received and be in touch about the next step. If anything went wrong while you were taking it, reply to this email and tell us &mdash; we would rather know.`
+      ) +
+      `<p style="font-size:15px;color:#2E2E2B;line-height:1.75;margin:26px 0 0;">With best regards,<br /><strong style="color:#1A1A18;">The ${safeCompany} Hiring Team</strong></p>`,
+  });
+
+  return send(
+    to,
+    `We have your assessment for ${roleTitle}`,
+    html,
+    `${sanitizeHeaderValue(companyName)} <${noreplyAddress()}>`,
+    undefined,
+    "ASSESSMENT_RECEIVED",
+    undefined,
     replyToEmail ?? undefined
   );
 }
