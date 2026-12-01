@@ -7,6 +7,7 @@ import { logError } from "@/lib/error-log";
 import { notifyScreeningCompleted } from "@/lib/application-notify";
 import { notifyInviteInterviewCompleted } from "@/lib/interview-invite-notify";
 import { sendInterviewCompletedEmail } from "@/lib/email";
+import { resolveCompanySender } from "@/lib/company-sender";
 
 export const maxDuration = 60;
 
@@ -87,9 +88,10 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     // signal the inviting company gets that a report is ready — they're
     // not watching this app, they sent an email and walked away.
     if (session.invite) {
+      const invite = session.invite;
       try {
         await prisma.interviewInvite.update({
-          where: { id: session.invite.id },
+          where: { id: invite.id },
           data: { status: "COMPLETED" },
         });
       } catch (err) {
@@ -98,22 +100,26 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
       }
 
       notifyInviteInterviewCompleted({
-        recruiterId: session.invite.recruiterId,
-        inviteId: session.invite.id,
-        candidateName: session.externalCandidate?.name ?? session.invite.candidateName,
-        roleTitle: session.invite.roleTitle,
+        recruiterId: invite.recruiterId,
+        inviteId: invite.id,
+        candidateName: session.externalCandidate?.name ?? invite.candidateName,
+        roleTitle: invite.roleTitle,
         overallScore: report.overallScore,
       }).catch(() => {});
 
       // And the candidate's side of the loop. Fire-and-forget: a failed
       // confirmation email must never undo a completed interview or lose
       // the report that was just generated.
-      sendInterviewCompletedEmail(
-        session.externalCandidate?.email ?? session.invite.candidateEmail,
-        session.externalCandidate?.name ?? session.invite.candidateName,
-        session.invite.companyName,
-        session.invite.roleTitle
-      ).catch(() => {});
+      void (async () => {
+        const sender = await resolveCompanySender(invite.recruiterId).catch(() => null);
+        await sendInterviewCompletedEmail(
+          session.externalCandidate?.email ?? invite.candidateEmail,
+          session.externalCandidate?.name ?? invite.candidateName,
+          invite.companyName,
+          invite.roleTitle,
+          { replyToEmail: sender?.replyTo ?? null }
+        );
+      })().catch(() => {});
     }
 
     return NextResponse.json({ status: "COMPLETED", overallScore: report.overallScore });

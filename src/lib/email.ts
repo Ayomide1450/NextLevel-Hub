@@ -660,8 +660,14 @@ export async function sendCompanyInterviewInviteEmail(
   roleTitle: string,
   interviewUrl: string,
   code: string,
-  expiresLabel: string
+  expiresLabel: string,
+  // Reply-To is the hiring company's own inbox (resolveCompanySender, resolved
+  // from the workspace owner) so a candidate replying to their first invite
+  // reaches the company, not the individual recruiter who sent it — and not
+  // our no-reply From address. Same rule every later stage email follows.
+  options: { replyToEmail?: string | null } = {}
 ): Promise<{ success: boolean }> {
+  const { replyToEmail = null } = options;
   const firstName = escapeHtml(candidateName?.split(" ")[0] || "there");
   const safeCompany = escapeHtml(companyName);
   const safeRole = escapeHtml(roleTitle);
@@ -727,7 +733,9 @@ export async function sendCompanyInterviewInviteEmail(
      </p>`,
     FROM_NOREPLY,
     undefined,
-    "COMPANY_INTERVIEW_INVITE"
+    "COMPANY_INTERVIEW_INVITE",
+    undefined,
+    replyToEmail ?? undefined
   );
 }
 
@@ -746,8 +754,12 @@ export async function sendInterviewCompletedEmail(
   to: string,
   candidateName: string,
   companyName: string,
-  roleTitle: string
+  roleTitle: string,
+  // Company inbox, same as the invite — a candidate with a follow-up question
+  // after finishing must reach the hiring company, not a no-reply address.
+  options: { replyToEmail?: string | null } = {}
 ): Promise<{ success: boolean }> {
+  const { replyToEmail = null } = options;
   const safeName = escapeHtml(candidateName?.trim() || "there");
   const safeCompany = escapeHtml(companyName);
   const safeRole = escapeHtml(roleTitle);
@@ -780,7 +792,9 @@ export async function sendInterviewCompletedEmail(
      </p>`,
     FROM_NOREPLY,
     undefined,
-    "INTERVIEW_COMPLETED"
+    "INTERVIEW_COMPLETED",
+    undefined,
+    replyToEmail ?? undefined
   );
 }
 
