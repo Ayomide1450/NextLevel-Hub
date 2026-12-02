@@ -17,6 +17,7 @@ import {
   normalizeEmail,
 } from "@/lib/interview-invite";
 import { allowedStageTransitions } from "@/lib/interview-stage";
+import { LIVE_INVITE_SCOPE } from "@/lib/interview-invite-scope";
 import {
   getDeliveryForRecipients,
   pickLatestDelivery,
@@ -133,7 +134,7 @@ export async function GET(request: Request) {
             // deletedAt, and archiving never flips status to REVOKED.
             NOT: { AND: [{ status: "REVOKED" }, { deletedAt: { not: null } }] },
           }
-        : { deletedAt: null, NOT: { session: { status: "DELETED" } } }),
+        : LIVE_INVITE_SCOPE),
     },
     orderBy: wantsDeleted ? { deletedAt: "desc" } : { createdAt: "desc" },
     take: 200,
@@ -369,13 +370,16 @@ export async function POST(request: Request) {
       // Deleted invites are deliberately NOT matched: deleting an interview
       // and inviting that person again is a coherent thing to want, and
       // blocking it would mean the only way to re-interview someone is to
-      // restore a record you chose to remove.
+      // restore a record you chose to remove. That intent needs the SHARED
+      // scope to actually hold — a bare `deletedAt: null` here still matched
+      // an invite whose session had been deleted, so deleting an interview
+      // left the candidate permanently un-reinvitable.
       const existing = await prisma.interviewInvite.findFirst({
         where: {
           recruiterId: { in: teamIds },
           candidateEmail: candidate.email,
           roleTitle,
-          deletedAt: null,
+          ...LIVE_INVITE_SCOPE,
           status: { in: ["PENDING", "STARTED", "COMPLETED"] },
         },
         orderBy: { createdAt: "desc" },

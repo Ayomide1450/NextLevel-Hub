@@ -197,6 +197,60 @@ Verified: typecheck clean, 934 tests / 79 files, lint 0 errors / 40 warnings (un
 `Compiled successfully in 2.4min`. No new tests — this is a client component, and this repo's suite is
 plain-Node `src/lib/__tests__` with no component-test setup.
 
+### Round 56d: browser-verified in production — the reminder fix works, and it exposed a worse bug underneath
+
+First time any of Round 56 was clicked rather than only CI-checked. Two outcomes, and the second
+matters more than the first.
+
+**1. The reminder fix is confirmed working.** A live `NOT_STARTED` run returned
+`{sent: 0, skippedRecent: 11, alreadyDelivered: 0, failed: 0}` and an `IN_PROGRESS` run returned
+`{considered: 2, sent: 2, failed: 0}`. Under the old code those 2 would have been reported as
+failures — their idempotency key was already claimed. Fresh reminders send, and nothing is called a
+failure that isn't one.
+
+**2. "Remind all to start" was emailing candidates the recruiter had DELETED.** The page showed
+**1** candidate under NOT STARTED; the reminder acted on **11**. Cause: two queries that both looked
+right and had drifted.
+
+| | list query | reminder query |
+|---|---|---|
+| `deletedAt: null` | yes | yes |
+| excludes `session: { status: "DELETED" }` | **yes** | **no** |
+
+A session deleted before invite soft-deletion existed leaves the invite row untouched and pointing at
+a dead session. Those invites appear in **neither** the Interviews tab nor the Deleted tab — so 13
+candidates were invisible in the UI and still reachable by the button, with no way to see or stop it.
+**This predates Round 56 entirely and is the real explanation of the original "11"** — it was never
+11 legitimate candidates. The idempotency fix made the reporting honest; the scope was wrong beneath
+it, and only a production click surfaced that.
+
+`src/lib/interview-invite-scope.ts` now holds `LIVE_INVITE_SCOPE` as the one definition, used by the
+manual reminder, the automatic sweep (same gap — its comment claimed deleted invites were excluded
+while only checking `deletedAt`), and the list route. The governing rule is written at the top of
+that file: **if a candidate is not visible in the recruiter's list, nothing may email them.**
+
+A fourth copy turned up when the new test grepped for it: the batch-invite **dedup** check. Its own
+comment said deleted invites deliberately must not block a re-invite, but a bare `deletedAt: null`
+still matched an invite with a deleted session — so deleting someone's interview left them
+permanently un-reinvitable. Fixed by the same constant.
+
+`interview-invite-scope.test.ts` pins the shape, asserts the manual reminder's actual `where`, and
+greps all four files for a reintroduced bare `deletedAt: null`. That grep is the point: the failure
+mode here was never a wrong filter, it was a second correct-looking copy that quietly stopped
+matching.
+
+Verified: typecheck clean, **942 tests / 80 files** (up from 934/79), lint 0 errors / 40 warnings,
+`Compiled successfully in 2.0min`.
+
+**Emails actually sent during this testing: ~13 real reminders** — roughly 11 on a double-click
+(the first click scrolled the button into view with no visible response, and was clicked again), and
+2 more from a POST fired against the remind endpoint to inspect its scope, which sent rather than
+probed. All went to candidates in the hidden/deleted set. Recipients not yet identified; needs
+`/admin/email-log`, which requires the admin login.
+
+**Still untested in the browser:** `/admin/email-log` (both the MANAGER view and the STAFF refusal),
+the single send-assessment flow, and bulk send.
+
 ### Still open (not done — needs a decision)
 
 - `EmailLog.status`'s comment mentions a `SKIPPED_DUPLICATE` value that the code never writes (the
