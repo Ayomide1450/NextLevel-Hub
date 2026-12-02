@@ -271,8 +271,19 @@ export default function InterviewInvitesClient() {
             `${data.skippedRecent} ${data.skippedRecent === 1 ? "was" : "were"} already reminded in the last few hours, so ${data.skippedRecent === 1 ? "it was" : "they were"} skipped.`
           );
         }
+        // "Already had it" is NOT a failure and must not be worded as one.
+        // This line used to read "N didn't send — let them know another way"
+        // for candidates the automatic sweep had already emailed, which sent
+        // recruiters chasing people who had in fact been contacted.
+        if (data.alreadyDelivered > 0) {
+          parts.push(
+            `${data.alreadyDelivered} ${data.alreadyDelivered === 1 ? "had" : "had"} already been sent this exact reminder, so ${data.alreadyDelivered === 1 ? "it wasn't" : "they weren't"} sent twice.`
+          );
+        }
         if (data.failed > 0) {
-          parts.push(`${data.failed} didn't send — let them know another way.`);
+          parts.push(
+            `${data.failed} genuinely didn't send — let them know another way. The reason is on each candidate's timeline.`
+          );
         }
         setRemindNotice(parts.join(" "));
         load();

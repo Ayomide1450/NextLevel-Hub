@@ -53,6 +53,28 @@ export function isEmailConfigured() {
 type EmailAttachment = { filename: string; content: string; contentType?: string };
 type ProviderResult = { success: boolean; messageId?: string; error?: string };
 
+/**
+ * Why three states and not a boolean.
+ *
+ * `send()` used to return `{ success: false }` for a duplicate
+ * idempotency-key claim as well as for a real provider failure, and every
+ * caller read that as "this email did not go out". It is the opposite:
+ * DUPLICATE means an identical email was already accepted by a provider.
+ *
+ * That conflation shipped as a user-visible bug. The recruiter's "remind all"
+ * button reported "Reminded 0 candidates. 11 didn't send." for eleven people
+ * who had each already been emailed by the automatic sweep — and told the
+ * recruiter to chase them by hand. See sendInterviewInviteReminderEmail for
+ * the constant-key half of the same bug.
+ *
+ * `success` is therefore "the candidate has this email" (SENT or DUPLICATE),
+ * so no caller reports an already-delivered message as a failure. Callers
+ * that need to tell the two apart — anything reporting a per-candidate
+ * outcome back to a human — branch on `outcome`.
+ */
+export type EmailSendOutcome = "SENT" | "DUPLICATE" | "FAILED";
+export type EmailSendResult = { success: boolean; outcome: EmailSendOutcome };
+
 /** Sends a plain (unbranded) email — used for admin alerts where the raw content matters more than design. */
 export async function sendEmail(to: string, subject: string, html: string) {
   await send(to, subject, html, FROM_NOREPLY, undefined, "GENERIC");
@@ -236,7 +258,7 @@ async function send(
   // is the only way a true custom From would work (SES and Resend both
   // refuse an unverified From identity outright rather than degrading).
   replyTo?: string
-): Promise<{ success: boolean }> {
+): Promise<EmailSendResult> {
   let logId: string | null = null;
   if (idempotencyKey) {
     try {
@@ -248,8 +270,12 @@ async function send(
       // Unique-constraint violation — another call already claimed this
       // exact key, in flight or already sent. Expected for a retried
       // request, not an error worth logging as one.
+      //
+      // Reported as DUPLICATE rather than a failure: the recipient already
+      // has this email, and saying otherwise sends a human chasing something
+      // that already happened. See EmailSendOutcome.
       console.warn(`[email] Skipping duplicate send for idempotency key "${idempotencyKey}" ("${subject}" to ${to}).`);
-      return { success: false };
+      return { success: true, outcome: "DUPLICATE" };
     }
   }
 
@@ -284,7 +310,7 @@ async function send(
     console.error("[email] Failed to write EmailLog:", err);
   }
 
-  return { success: result.success };
+  return { success: result.success, outcome: result.success ? "SENT" : "FAILED" };
 }
 
 /** Sends a branded, templated email — used for every user-facing message (verification, reset, welcome, etc.). */
@@ -298,7 +324,7 @@ async function sendBranded(
   emailType: string,
   idempotencyKey?: string,
   replyTo?: string
-): Promise<{ success: boolean }> {
+): Promise<EmailSendResult> {
   return send(to, subject, wrapEmailTemplate({ preheader, bodyHtml }), from, attachments, emailType, idempotencyKey, replyTo);
 }
 
@@ -1388,9 +1414,25 @@ export async function sendInterviewInviteReminderEmail(
   roleTitle: string,
   interviewUrl: string,
   expiresAt: Date,
-  options: { resuming?: boolean; replyToEmail?: string | null; companyLogoUrl?: string | null } = {}
-): Promise<{ success: boolean }> {
-  const { resuming = false, replyToEmail = null, companyLogoUrl = null } = options;
+  options: {
+    resuming?: boolean;
+    replyToEmail?: string | null;
+    companyLogoUrl?: string | null;
+    /**
+     * Distinguishes THIS reminder from the last one sent to the same
+     * candidate — normally the timestamp of the send being attempted.
+     *
+     * Without it the key below was `interview-reminder:<to>:<expiresAt>`,
+     * which is constant for the life of an invite: the first reminder (in
+     * practice the automatic sweep) claimed it and every later one collided
+     * forever, so the recruiter's manual reminder was permanently dead for
+     * any invite the cron had already touched. A nonce still collapses a
+     * double-tick of one cron run, which is all the key was ever for.
+     */
+    reminderNonce?: string | null;
+  } = {}
+): Promise<EmailSendResult> {
+  const { resuming = false, replyToEmail = null, companyLogoUrl = null, reminderNonce = null } = options;
   const firstName = candidateName?.trim().split(/\s+/)[0] || "there";
   const safeName = escapeHtml(firstName);
   const safeCompany = escapeHtml(companyName);
@@ -1447,9 +1489,11 @@ export async function sendInterviewInviteReminderEmail(
     `${sanitizeHeaderValue(companyName)} <${noreplyAddress()}>`,
     undefined,
     resuming ? "INTERVIEW_RESUME_REMINDER" : "INTERVIEW_INVITE_REMINDER",
-    // One reminder per invite per window is enforced by reminderSentAt, but an
-    // idempotency key makes a double-tick of the hourly cron harmless too.
-    `interview-reminder:${to}:${expiresAt.toISOString()}`,
+    // One reminder per invite per window is enforced by reminderSentAt (and,
+    // for manual sends, MANUAL_REMINDER_COOLDOWN_MS). This key only has to
+    // make a double-tick of one cron run harmless, so it is scoped to the
+    // individual send via reminderNonce rather than to the invite's expiry.
+    `interview-reminder:${to}:${reminderNonce ?? expiresAt.toISOString()}`,
     replyToEmail ?? undefined
   );
 }
@@ -1629,9 +1673,17 @@ export async function sendAssessmentReminderEmail(
     dueAt?: Date | null;
     replyToEmail?: string | null;
     companyLogoUrl?: string | null;
+    /** Scopes the idempotency key to this send — see reminderNonce on the interview reminder. */
+    reminderNonce?: string | null;
   }
-): Promise<{ success: boolean }> {
-  const { durationSeconds, dueAt = null, replyToEmail = null, companyLogoUrl = null } = args;
+): Promise<EmailSendResult> {
+  const {
+    durationSeconds,
+    dueAt = null,
+    replyToEmail = null,
+    companyLogoUrl = null,
+    reminderNonce = null,
+  } = args;
 
   const firstName = candidateName?.trim().split(/\s+/)[0] || "there";
   const safeName = escapeHtml(firstName);
@@ -1681,7 +1733,10 @@ export async function sendAssessmentReminderEmail(
     `${sanitizeHeaderValue(companyName)} <${noreplyAddress()}>`,
     undefined,
     "ASSESSMENT_REMINDER",
-    `assessment-reminder:${assessmentUrl}`,
+    // Scoped to the individual send, not to the assessment: keyed on the URL
+    // alone this allowed exactly one reminder per assessment ever, which is
+    // the same defect the interview reminder had.
+    `assessment-reminder:${assessmentUrl}:${reminderNonce ?? "initial"}`,
     replyToEmail ?? undefined
   );
 }

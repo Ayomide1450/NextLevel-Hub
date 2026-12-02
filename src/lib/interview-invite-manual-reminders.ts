@@ -49,8 +49,40 @@ export type ManualReminderResult = {
   sent: number;
   /** Reminded too recently — see MANUAL_REMINDER_COOLDOWN_MS. */
   skippedRecent: number;
+  /**
+   * The provider already had an identical email for this candidate. Counted
+   * apart from `failed` because it is not a failure and must never be
+   * reported as one — that conflation is exactly what made this feature
+   * report "Reminded 0 candidates. 11 didn't send." for eleven candidates who
+   * had all already been emailed. See EmailSendOutcome in lib/email.ts.
+   */
+  alreadyDelivered: number;
   failed: number;
 };
+
+/**
+ * Puts a failed reminder on the candidate's own timeline.
+ *
+ * Fire-and-forget like every other trail write — a failed log must never be
+ * why the rest of the batch stops.
+ */
+async function recordReminderFailure(
+  invite: { id: string; candidateName: string; candidateEmail: string },
+  actor: { id: string; name: string },
+  resuming: boolean,
+  cause: string
+): Promise<void> {
+  await recordInviteEvent({
+    inviteId: invite.id,
+    type: "REMINDER_FAILED",
+    actorType: "RECRUITER",
+    actorId: actor.id,
+    actorName: actor.name,
+    message: `${actor.name} tried to remind ${invite.candidateName}${
+      resuming ? " to finish their interview" : " to start their interview"
+    }, but the email did not send — ${cause}. ${invite.candidateEmail} has not been contacted.`,
+  }).catch(() => {});
+}
 
 /**
  * Sends one reminder to every candidate in `group` across the recruiter's
@@ -99,6 +131,7 @@ export async function sendManualInviteReminders(
 
   let sent = 0;
   let skippedRecent = 0;
+  let alreadyDelivered = 0;
   let failed = 0;
 
   // Resolved once per owning recruiter rather than per candidate: a batch is
@@ -113,8 +146,22 @@ export async function sendManualInviteReminders(
 
     // Stamped before the send for the same reason the automatic sweep does
     // it: a crash mid-run should cost one missed reminder, not a row that
-    // re-sends on every subsequent click.
+    // re-sends on every subsequent click. Rolled back below if the send
+    // actually failed — otherwise a send that never happened still burns the
+    // 6-hour cooldown, and the recruiter cannot get a reminder out at all.
+    const previousReminderSentAt = invite.reminderSentAt;
     await prisma.interviewInvite.update({ where: { id: invite.id }, data: { reminderSentAt: now } });
+
+    const restoreCooldown = async () => {
+      try {
+        await prisma.interviewInvite.update({
+          where: { id: invite.id },
+          data: { reminderSentAt: previousReminderSentAt },
+        });
+      } catch (rollbackErr) {
+        logError("interview-invite-manual-reminders rollback", rollbackErr);
+      }
+    };
 
     try {
       let sender = senderCache.get(invite.recruiterId);
@@ -131,10 +178,24 @@ export async function sendManualInviteReminders(
         invite.roleTitle,
         `${process.env.NEXT_PUBLIC_APP_URL ?? "https://www.nextlevelhub.xyz"}/interview/invite/${invite.token}`,
         invite.expiresAt,
-        { resuming, replyToEmail: sender.replyTo, companyLogoUrl: sender.logoUrl }
+        {
+          resuming,
+          replyToEmail: sender.replyTo,
+          companyLogoUrl: sender.logoUrl,
+          // Scopes the idempotency key to THIS reminder. Without it the key
+          // was constant per invite, so the automatic sweep's single send
+          // claimed it and every manual reminder afterwards collided and was
+          // reported as a failed send, permanently.
+          reminderNonce: now.toISOString(),
+        }
       );
 
-      if (result.success) {
+      if (result.outcome === "DUPLICATE") {
+        // Not a failure and not a fresh send: the candidate already has an
+        // identical email. Reported separately so nobody is told to chase
+        // someone who was already contacted.
+        alreadyDelivered++;
+      } else if (result.success) {
         sent++;
         // actorType RECRUITER, not SYSTEM: the accountability trail has to
         // distinguish "the cron chased them" from "Sarah chased them", which
@@ -151,13 +212,27 @@ export async function sendManualInviteReminders(
         });
       } else {
         failed++;
+        await restoreCooldown();
+        // The failure is the case that most needs a trail entry, not least:
+        // somebody has to chase it by hand, and the recruiter is being told
+        // to do exactly that. Written to the candidate's own timeline (which
+        // the recruiter can see) as well as ErrorLog (which only admins can),
+        // because an unexplained "didn't send" with nothing behind it is the
+        // whole reason this was unretraceable.
+        await recordReminderFailure(invite, actor, resuming, "the email provider rejected the send");
+        logError(
+          "interview-invite-manual-reminders",
+          new Error(`Reminder to ${invite.candidateEmail} (invite ${invite.id}) was not accepted by any provider`)
+        );
       }
     } catch (err) {
       failed++;
+      await restoreCooldown();
       console.error(`Manual invite reminder failed for ${invite.id}:`, err);
+      await recordReminderFailure(invite, actor, invite.status === "STARTED", "an unexpected error");
       logError("interview-invite-manual-reminders", err);
     }
   }
 
-  return { group, considered: candidates.length, sent, skippedRecent, failed };
+  return { group, considered: candidates.length, sent, skippedRecent, alreadyDelivered, failed };
 }

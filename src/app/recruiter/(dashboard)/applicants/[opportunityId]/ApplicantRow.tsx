@@ -2,7 +2,7 @@
 import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ChevronDown, CalendarClock, Sparkles, Check } from "lucide-react";
+import { ChevronDown, CalendarClock, Sparkles, Check, ClipboardList } from "lucide-react";
 import ApplicationMessageThread from "@/components/ui/ApplicationMessageThread";
 import ApplicationTimeline from "@/components/ui/ApplicationTimeline";
 import SendOfferForm from "@/components/ui/SendOfferForm";
@@ -14,6 +14,7 @@ import { titleCase } from "@/lib/format-enum";
 import type { InterviewReport } from "@/lib/voice-interview-ai";
 import { useNonce } from "@/components/NonceProvider";
 import ScreeningInterviewVideo from "./ScreeningInterviewVideo";
+import SendAssessmentForm from "./SendAssessmentForm";
 
 const STATUSES = ["APPLIED", "UNDER_REVIEW", "SHORTLISTED", "SCREENING", "ASSESSMENT", "INTERVIEW", "FINAL_INTERVIEW", "REFERENCE_CHECK", "OFFER", "ACCEPTED", "REJECTED"];
 const NOTIFIABLE = ["INTERVIEW", "FINAL_INTERVIEW", "OFFER", "REJECTED"];
@@ -99,8 +100,74 @@ function ScreeningReportCard({ overallScore, report }: { overallScore: number | 
   );
 }
 
+/**
+ * Where an applicant's timed assessment currently stands.
+ *
+ * Deliberately shows the three scoring layers as three distinguishable
+ * states rather than one number. A null score with a non-null autoScore is
+ * "the machine scored it, nobody has signed it off" — and `score` is the
+ * only one a human wrote, which is what has to stay answerable months later
+ * if a rejection is ever challenged. See the scoring note in CLAUDE.md.
+ *
+ * "Submitted, not yet reviewed" is therefore never rendered as a result.
+ */
+function AssessmentStateCard({
+  assessment,
+}: {
+  assessment: {
+    id: string; status: string;
+    score: number | null; autoScore: number | null; maxScore: number | null;
+    submittedAt: string | null; dueAt: string | null;
+  };
+}) {
+  const { status, score, autoScore, maxScore } = assessment;
+  const out = maxScore ? ` / ${maxScore}` : "";
+
+  return (
+    <div className="bg-white border border-line rounded-xl p-3.5">
+      <div className="flex items-center justify-between mb-1.5">
+        <span className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wide text-ink/40">
+          <ClipboardList size={12} className="text-teal" /> Timed assessment
+        </span>
+        {score !== null ? (
+          <span className={`font-display text-lg font-semibold ${scoreTone(maxScore ? (score / maxScore) * 100 : score)}`}>
+            {score}
+            <span className="text-xs text-ink/40 font-normal">{out}</span>
+          </span>
+        ) : null}
+      </div>
+
+      {status === "SENT" ? (
+        <p className="text-[11px] text-gold-deep font-semibold">
+          Sent — not started yet
+          {assessment.dueAt ? ` (start by ${new Date(assessment.dueAt).toLocaleDateString()})` : ""}
+        </p>
+      ) : status === "STARTED" ? (
+        <p className="text-[11px] text-gold-deep font-semibold">In progress</p>
+      ) : status === "EXPIRED" ? (
+        <p className="text-[11px] text-ink/50">The window closed before they started it.</p>
+      ) : score !== null ? (
+        <p className="text-[11px] text-ink/50">Reviewed and scored.</p>
+      ) : (
+        <p className="text-[11px] text-ink/60">
+          Submitted{assessment.submittedAt ? ` ${new Date(assessment.submittedAt).toLocaleDateString()}` : ""} —{" "}
+          <strong className="text-ink">not reviewed yet</strong>
+          {autoScore !== null ? `. Auto-scored ${autoScore}${out}, pending sign-off.` : "."}
+        </p>
+      )}
+
+      <Link
+        href={`/recruiter/assessments/result/${assessment.id}`}
+        className="inline-block mt-2 text-[11px] font-semibold text-teal hover:text-teal-light"
+      >
+        Open the full report →
+      </Link>
+    </div>
+  );
+}
+
 export default function ApplicantRow({
-  id, name, email, gender, status, recruiterNotes, interviewRound, interviewScheduledAt, interviewConfirmedAt, interviewScore, screeningAnswers, skillMatch, matchScore, aiFitSummary, tags, viewedAt, withdrawnAt, currentOffer, screening, selected, onToggleSelect,
+  id, name, email, gender, status, recruiterNotes, interviewRound, interviewScheduledAt, interviewConfirmedAt, interviewScore, screeningAnswers, skillMatch, matchScore, aiFitSummary, tags, viewedAt, withdrawnAt, currentOffer, screening, assessment, selected, onToggleSelect,
 }: {
   id: string; name: string; email: string; gender?: string | null; status: string; recruiterNotes: string | null;
   interviewRound: number; interviewScheduledAt: string | null; interviewConfirmedAt?: string | null; interviewScore: number | null;
@@ -113,6 +180,11 @@ export default function ApplicantRow({
   withdrawnAt?: string | null;
   currentOffer?: { status: string; amount: number | null; currency: string | null; period: string | null } | null;
   screening?: { id: string; status: string; overallScore: number | null; report: InterviewReport | null } | null;
+  assessment?: {
+    id: string; status: string;
+    score: number | null; autoScore: number | null; maxScore: number | null;
+    submittedAt: string | null; dueAt: string | null;
+  } | null;
   // Multi-select for the list view's bulk-action bar — omitted entirely on
   // Kanban cards, where drag-and-drop already covers single-card movement.
   selected?: boolean;
@@ -313,6 +385,18 @@ export default function ApplicantRow({
             )}
             {screening && screening.status !== "IN_PROGRESS" && screening.status !== "DELETED" && (
               <ScreeningInterviewVideo sessionId={screening.id} />
+            )}
+          </div>
+
+          {/* The assessment stage, for applicants. Rendered as a sibling of
+              the screening block rather than inside it: the two are
+              independent steps and an applicant can legitimately be assessed
+              without ever sitting an AI screening. */}
+          <div className="mb-3">
+            {!assessment ? (
+              <SendAssessmentForm applicationId={id} candidateName={name} />
+            ) : (
+              <AssessmentStateCard assessment={assessment} />
             )}
           </div>
 

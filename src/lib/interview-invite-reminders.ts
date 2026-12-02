@@ -130,6 +130,19 @@ export async function sendDueInviteReminders(now: Date = new Date()): Promise<In
         });
       } else {
         failed++;
+        // Same reasoning as the manual path: a reminder nobody received is
+        // the entry the timeline most needs, and without it the recruiter
+        // sees a candidate who "was never chased" with no way to tell that
+        // we tried. No nonce is passed above, so the key stays stable per
+        // invite window — which is all this sweep needs, since it runs at
+        // most once per invite (reminderSentAt: null) and the key's only job
+        // is to make two concurrent ticks harmless.
+        await recordInviteEvent({
+          inviteId: invite.id,
+          type: "REMINDER_FAILED",
+          actorType: "SYSTEM",
+          message: `An automatic reminder to ${invite.candidateName} did not send — ${invite.candidateEmail} has not been contacted.`,
+        }).catch(() => {});
       }
     } catch (err) {
       failed++;

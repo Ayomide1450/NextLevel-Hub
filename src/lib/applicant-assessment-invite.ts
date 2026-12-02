@@ -1,0 +1,120 @@
+import { prisma } from "@/lib/prisma";
+import {
+  generateInviteCode,
+  hashInviteCode,
+  inviteExpiryFromNow,
+  generateInviteToken,
+} from "@/lib/interview-invite";
+
+// Bridges an on-platform applicant into the invite-keyed assessment surface.
+//
+// The gap this closes: a recruiter posts a job, applicants arrive as
+// Application rows, the recruiter advances one to the Assessment stage — and
+// nothing could happen, because issueAssessmentFromTemplate takes an
+// `inviteId` and CandidateAssessment is keyed on InterviewInvite. Only
+// off-platform candidates (who are created invite-first) and public-link
+// self-registrants (for whom the register route already manufactures an
+// invite) could be assessed. An applicant's only route was for the recruiter
+// to re-type them by hand as an off-platform candidate, which duplicated the
+// same person in the pipeline and split their history across two rows.
+//
+// The fix follows the public-link precedent rather than widening the data
+// model: give the applicant an invite too. That keeps team visibility, the
+// event trail, dedup, and the reminder sweeps working untouched, because all
+// of them already filter through InterviewInvite.
+//
+// What this invite is NOT: an invitation to an AI interview. No email is sent
+// from here, no code is given to the candidate, and nothing links to
+// /interview/invite/<token>. It exists so the assessment has an owner. The
+// codeHash and token are still populated with real random values rather than
+// placeholders — they are NOT NULL columns, and a predictable value in a
+// column whose whole purpose is to authenticate a candidate is a liability
+// even when nothing currently reads it.
+
+/** Starts at ASSESSMENT, not INTERVIEW: this candidate reached us by applying, not by being invited to interview. */
+const SHIM_STAGE = "ASSESSMENT";
+
+export type ApplicantInviteResult =
+  | { ok: true; inviteId: string; created: boolean }
+  | { ok: false; reason: "NOT_FOUND" | "FORBIDDEN" };
+
+/**
+ * Returns the InterviewInvite that represents `applicationId` for this
+ * recruiter, creating it if this is the first time the applicant is being
+ * assessed.
+ *
+ * Idempotent: the `(recruiterId, applicationId)` unique index is the real
+ * guard, so two concurrent sends cannot produce two invites for one person.
+ * The pre-read is the fast path, and the create is wrapped to fall back to a
+ * re-read if it loses that race.
+ */
+export async function ensureInviteForApplication(
+  applicationId: string,
+  recruiterId: string
+): Promise<ApplicantInviteResult> {
+  const existing = await prisma.interviewInvite.findFirst({
+    where: { applicationId, recruiterId },
+    select: { id: true },
+  });
+  if (existing) return { ok: true, inviteId: existing.id, created: false };
+
+  const application = await prisma.application.findUnique({
+    where: { id: applicationId },
+    select: {
+      id: true,
+      user: { select: { name: true, email: true } },
+      opportunity: {
+        select: { id: true, title: true, organization: true, description: true, submittedBy: true },
+      },
+    },
+  });
+  if (!application) return { ok: false, reason: "NOT_FOUND" };
+
+  // Ownership checked against the POSTING, matching every other applicant
+  // route. A recruiter must not be able to mint an invite — and with it an
+  // assessment and an email to a stranger — against somebody else's
+  // applicants.
+  if (application.opportunity.submittedBy !== recruiterId) {
+    return { ok: false, reason: "FORBIDDEN" };
+  }
+  if (!application.user.email) return { ok: false, reason: "NOT_FOUND" };
+
+  try {
+    const created = await prisma.interviewInvite.create({
+      data: {
+        token: generateInviteToken(),
+        codeHash: hashInviteCode(generateInviteCode()),
+        recruiterId,
+        applicationId,
+        opportunityId: application.opportunity.id,
+        companyName: application.opportunity.organization,
+        candidateName: application.user.name ?? application.user.email,
+        candidateEmail: application.user.email,
+        roleTitle: application.opportunity.title.slice(0, 200),
+        jobDescription: application.opportunity.description ?? "",
+        stage: SHIM_STAGE,
+        stageUpdatedAt: new Date(),
+        stageUpdatedBy: recruiterId,
+        // Expiry is required by the schema. It governs the interview link,
+        // which is never sent for a shim invite — the assessment carries its
+        // own deadline (dueAt) and its own clock. Set to the standard window
+        // rather than something far future so a shim invite can never be
+        // mistaken for a live interview invitation.
+        expiresAt: inviteExpiryFromNow(),
+        // Deliberately NOT set: emailSentAt. Nothing was emailed from here,
+        // and a timestamp would make the invite list claim otherwise.
+      },
+      select: { id: true },
+    });
+    return { ok: true, inviteId: created.id, created: true };
+  } catch {
+    // Lost the unique-index race with a concurrent send — re-read rather
+    // than fail, since the other writer produced exactly what we wanted.
+    const raced = await prisma.interviewInvite.findFirst({
+      where: { applicationId, recruiterId },
+      select: { id: true },
+    });
+    if (raced) return { ok: true, inviteId: raced.id, created: false };
+    return { ok: false, reason: "NOT_FOUND" };
+  }
+}

@@ -131,6 +131,7 @@ export default function ApplicantListView({ applications }: { applications: Appl
             withdrawnAt={a.withdrawnAt}
             currentOffer={a.currentOffer}
             screening={a.screening}
+            assessment={a.assessment}
             selected={selected.has(a.id)}
             onToggleSelect={() => toggle(a.id)}
           />

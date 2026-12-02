@@ -46,7 +46,7 @@ function invite(overrides: Record<string, unknown> = {}) {
 describe("sendManualInviteReminders", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockSendReminder.mockResolvedValue({ success: true });
+    mockSendReminder.mockResolvedValue({ success: true, outcome: "SENT" });
     mockUpdate.mockResolvedValue({});
     mockRecordEvent.mockResolvedValue(undefined);
     mockResolveSender.mockResolvedValue({ replyTo: "hello@verisca.org", logoUrl: null });
@@ -108,7 +108,7 @@ describe("sendManualInviteReminders", () => {
     expect(mockSendReminder.mock.calls[0][6]).toMatchObject({ resuming: true });
 
     vi.clearAllMocks();
-    mockSendReminder.mockResolvedValue({ success: true });
+    mockSendReminder.mockResolvedValue({ success: true, outcome: "SENT" });
     mockUpdate.mockResolvedValue({});
     mockResolveSender.mockResolvedValue({ replyTo: "hello@verisca.org", logoUrl: null });
     mockFindMany.mockResolvedValue([invite({ status: "PENDING" })]);
@@ -154,7 +154,7 @@ describe("sendManualInviteReminders", () => {
     });
     mockSendReminder.mockImplementation(async () => {
       order.push("send");
-      return { success: true };
+      return { success: true, outcome: "SENT" };
     });
 
     await sendManualInviteReminders("NOT_STARTED", ["owner-1"], ACTOR, NOW);
@@ -166,13 +166,68 @@ describe("sendManualInviteReminders", () => {
     mockFindMany.mockResolvedValue([invite({ id: "a" }), invite({ id: "b", candidateEmail: "b@x.com" })]);
     mockSendReminder
       .mockRejectedValueOnce(new Error("provider down"))
-      .mockResolvedValueOnce({ success: true });
+      .mockResolvedValueOnce({ success: true, outcome: "SENT" });
 
     const result = await sendManualInviteReminders("NOT_STARTED", ["owner-1"], ACTOR, NOW);
 
     expect(result.considered).toBe(2);
     expect(result.sent).toBe(1);
     expect(result.failed).toBe(1);
+  });
+
+  // THE bug this feature shipped with. The reminder email's idempotency key
+  // was constant per invite, so the automatic sweep's single send claimed it
+  // and every manual reminder afterwards collided — reported to the recruiter
+  // as "Reminded 0 candidates. 11 didn't send." for eleven people who had all
+  // already been emailed, with "let them know another way" next to it.
+  it("reports an already-delivered reminder as delivered, never as a failure", async () => {
+    mockFindMany.mockResolvedValue([invite({ id: "a" }), invite({ id: "b", candidateEmail: "b@x.com" })]);
+    mockSendReminder.mockResolvedValue({ success: true, outcome: "DUPLICATE" });
+
+    const result = await sendManualInviteReminders("NOT_STARTED", ["owner-1"], ACTOR, NOW);
+
+    expect(result.alreadyDelivered).toBe(2);
+    expect(result.failed).toBe(0);
+    expect(result.sent).toBe(0);
+  });
+
+  // The nonce is what stops the collision above from recurring: each send
+  // gets its own key, so a legitimate second reminder is a second email.
+  it("scopes the idempotency key to this send so a second reminder can go out", async () => {
+    mockFindMany.mockResolvedValue([invite()]);
+
+    await sendManualInviteReminders("NOT_STARTED", ["owner-1"], ACTOR, NOW);
+
+    expect(mockSendReminder.mock.calls[0][6].reminderNonce).toBe(NOW.toISOString());
+  });
+
+  // Without this, a send that never happened still burns the 6-hour cooldown,
+  // so the recruiter gets "didn't send" and then "already reminded" and can
+  // never actually get a reminder out.
+  it("restores the cooldown when the send fails, so a retry is possible", async () => {
+    const earlier = new Date("2026-11-20T08:00:00.000Z");
+    mockFindMany.mockResolvedValue([invite({ reminderSentAt: earlier })]);
+    mockSendReminder.mockResolvedValue({ success: false, outcome: "FAILED" });
+
+    await sendManualInviteReminders("NOT_STARTED", ["owner-1"], ACTOR, NOW);
+
+    const stamps = mockUpdate.mock.calls.map((c) => c[0].data.reminderSentAt);
+    expect(stamps[0]).toBe(NOW);
+    expect(stamps[stamps.length - 1]).toBe(earlier);
+  });
+
+  // A failure the recruiter is told to act on has to be retraceable by that
+  // same recruiter — ErrorLog is admin-only.
+  it("puts a failed reminder on the candidate's own timeline", async () => {
+    mockFindMany.mockResolvedValue([invite()]);
+    mockSendReminder.mockResolvedValue({ success: false, outcome: "FAILED" });
+
+    await sendManualInviteReminders("NOT_STARTED", ["owner-1"], ACTOR, NOW);
+
+    const failure = mockRecordEvent.mock.calls.find((c) => c[0].type === "REMINDER_FAILED");
+    expect(failure).toBeDefined();
+    expect(failure?.[0].message).toContain("ada@example.com");
+    expect(mockRecordEvent.mock.calls.some((c) => c[0].type === "REMINDER_SENT")).toBe(false);
   });
 
   it("resolves the company sender once per owning recruiter, not per candidate", async () => {

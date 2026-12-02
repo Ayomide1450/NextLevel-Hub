@@ -137,9 +137,50 @@ export default async function RecruiterApplicantsPage({
     if (!offerByApplication.has(o.applicationId)) offerByApplication.set(o.applicationId, o);
   }
 
+  // Any timed assessment this applicant has been sent. Reached through the
+  // shim InterviewInvite rather than from Application directly — the whole
+  // assessment surface is keyed on InterviewInvite, and
+  // ensureInviteForApplication is what gives an applicant one. Same
+  // first-hit-wins ordering as screenings and offers above.
+  //
+  // Scoped to this recruiter as well as this application: applicationId is a
+  // plain string, so without the recruiterId the index would happily match a
+  // shim invite minted by somebody else for the same row.
+  const assessments = applications.length
+    ? await prisma.candidateAssessment.findMany({
+        where: {
+          kind: "LIVE_TIMED",
+          invite: {
+            applicationId: { in: applications.map((a) => a.id) },
+            recruiterId: session.user.id,
+            deletedAt: null,
+          },
+        },
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          status: true,
+          score: true,
+          autoScore: true,
+          maxScore: true,
+          submittedAt: true,
+          dueAt: true,
+          invite: { select: { applicationId: true } },
+        },
+      })
+    : [];
+  const assessmentByApplication = new Map<string, (typeof assessments)[number]>();
+  for (const a of assessments) {
+    const applicationId = a.invite?.applicationId;
+    if (applicationId && !assessmentByApplication.has(applicationId)) {
+      assessmentByApplication.set(applicationId, a);
+    }
+  }
+
   const serialized = applications.map((a) => {
     const screening = screeningByApplication.get(a.id);
     const currentOffer = offerByApplication.get(a.id);
+    const assessment = assessmentByApplication.get(a.id);
     const skillMatch = computeSkillMatch(a.user.profile?.skills || [], opportunityText);
     return {
       id: a.id,
@@ -164,6 +205,21 @@ export default async function RecruiterApplicantsPage({
         : null,
       screening: screening
         ? { id: screening.id, status: screening.status, overallScore: screening.overallScore, report: screening.report as unknown as InterviewReport | null }
+        : null,
+      assessment: assessment
+        ? {
+            id: assessment.id,
+            status: assessment.status,
+            // All three kept separate, never collapsed into one number: a
+            // human override, an auto-score and "not scored yet" are
+            // different facts, and `score` is the only one a person wrote.
+            // See the scoring layers note in CLAUDE.md.
+            score: assessment.score,
+            autoScore: assessment.autoScore,
+            maxScore: assessment.maxScore,
+            submittedAt: assessment.submittedAt?.toISOString() ?? null,
+            dueAt: assessment.dueAt?.toISOString() ?? null,
+          }
         : null,
     };
   });
