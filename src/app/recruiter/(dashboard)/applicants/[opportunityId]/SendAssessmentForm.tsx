@@ -1,8 +1,9 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ClipboardList, Clock } from "lucide-react";
+import { useReviewedTemplates, describeMinutes } from "./useReviewedTemplates";
 
 // Sends a timed assessment to somebody who applied to one of the recruiter's
 // own postings.
@@ -17,24 +18,7 @@ import { ClipboardList, Clock } from "lucide-react";
 // (ensureInviteForApplication); this is the control that drives it.
 //
 // Templates are fetched when the form is first opened rather than with the
-// page: an applicants list of 50 would otherwise pay for this request 50
-// times over to render a dropdown almost nobody expands.
-
-type Template = {
-  id: string;
-  title: string;
-  roleTitle: string | null;
-  roleFamilyLabel: string;
-  reviewedAt: string | null;
-  batteryItemCount: number;
-  batterySeconds: number;
-  sectionCount: number;
-};
-
-function describeMinutes(seconds: number): string {
-  const mins = Math.round(seconds / 60);
-  return `${mins} min`;
-}
+// page — see useReviewedTemplates, shared with the bulk send panel.
 
 export default function SendAssessmentForm({
   applicationId,
@@ -44,8 +28,8 @@ export default function SendAssessmentForm({
   candidateName: string;
 }) {
   const router = useRouter();
+  const { templates, error: loadError, load } = useReviewedTemplates();
   const [open, setOpen] = useState(false);
-  const [templates, setTemplates] = useState<Template[] | null>(null);
   const [templateId, setTemplateId] = useState("");
   const [dueAt, setDueAt] = useState("");
   const [extraMinutes, setExtraMinutes] = useState("");
@@ -53,24 +37,9 @@ export default function SendAssessmentForm({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  const loadTemplates = useCallback(() => {
-    fetch("/api/recruiter/assessment-templates")
-      .then(async (res) => {
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Couldn't load your assessments.");
-        return data.templates as Template[];
-      })
-      // Only reviewed templates are offered. The send route refuses an
-      // unreviewed one anyway (it is the single enforcement point for "AI
-      // writes, human approves"), so listing them here would only produce a
-      // dropdown entry that always errors.
-      .then((all) => setTemplates(all.filter((t) => t.reviewedAt)))
-      .catch((err) => setError(err instanceof Error ? err.message : "Something went wrong."));
-  }, []);
-
   useEffect(() => {
-    if (open && templates === null) loadTemplates();
-  }, [open, templates, loadTemplates]);
+    if (open) load();
+  }, [open, load]);
 
   async function handleSend() {
     if (!templateId) {
@@ -115,6 +84,14 @@ export default function SendAssessmentForm({
         router.refresh();
         return;
       }
+      // Not a failure: somebody in the workspace already sent this one. Said
+      // as a notice rather than an error, and refreshed so the card stops
+      // offering to send it again.
+      if (result.status === "ALREADY_SENT") {
+        setNotice(`${candidateName} has already been sent this assessment.`);
+        router.refresh();
+        return;
+      }
       setError(result.message || `Couldn't send that assessment (${result.status}).`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
@@ -147,7 +124,9 @@ export default function SendAssessmentForm({
         </button>
       </div>
 
-      {templates === null ? (
+      {loadError ? (
+        <p className="text-[11px] text-coral">{loadError}</p>
+      ) : templates === null ? (
         <p className="text-[11px] text-ink/50">Loading your assessments…</p>
       ) : templates.length === 0 ? (
         // Distinguishes "none built" from "none approved" would be nicer, but
