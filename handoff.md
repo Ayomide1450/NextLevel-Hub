@@ -155,6 +155,10 @@ should have failed. Both test files now route the stub by its `where`.
 
 ### Round 56c: bulk send
 
+**All of Round 56 is now on `main`.** PR #136 (reminder fix + email log + applicant→assessment, plus
+the `add_invite_application_link` migration, applied to prod successfully), #137 (team-awareness, no
+schema change), #138 (this). CI green on each.
+
 The route already took an array of `applicationIds` and answered with a per-candidate result array;
 the only thing missing was a control. `BulkSendAssessment.tsx` sits in the list view's existing
 bulk-action bar.
