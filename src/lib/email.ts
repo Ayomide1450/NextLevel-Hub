@@ -825,6 +825,76 @@ export async function sendInterviewCompletedEmail(
 }
 
 /**
+ * Closes out a candidate whose interview or assessment window passed without
+ * them finishing it.
+ *
+ * Deliberately NOT the ordinary rejection email, and the difference is not
+ * cosmetic. A rejection says a hiring decision was made about this person; it
+ * wasn't. Nobody assessed them, because there was nothing to assess. Sending
+ * the standard "we have decided to move forward with other candidates" would
+ * state something untrue about them, and that is the kind of untruth a
+ * candidate remembers and repeats.
+ *
+ * The wording is bounded by one more thing: **we do not know whose fault it
+ * was.** This app has a whole feature (InterviewIssueReport) that exists
+ * because candidates told us our own TTS had failed mid-interview. So this
+ * email records a fact — the window closed, the interview wasn't completed —
+ * and attributes nothing. No "you failed to", no "unfortunately you did not
+ * take the opportunity", no implication of disinterest. It also leaves the
+ * door open via the company's reply-to, because the one person who knows
+ * whether something broke is the recipient.
+ */
+export async function sendInterviewNotCompletedEmail(
+  to: string,
+  candidateName: string,
+  companyName: string,
+  roleTitle: string,
+  options: { replyToEmail?: string | null; companyLogoUrl?: string | null; isAssessment?: boolean } = {}
+): Promise<EmailSendResult> {
+  const { replyToEmail = null, isAssessment = false } = options;
+  const safeName = escapeHtml(candidateName?.trim() || "there");
+  const safeCompany = escapeHtml(companyName);
+  const safeRole = escapeHtml(roleTitle);
+  const what = isAssessment ? "assessment" : "interview";
+
+  return sendBranded(
+    to,
+    `Update on your application | ${roleTitle}, ${companyName}`,
+    `Your ${what} for ${roleTitle} at ${companyName} was not completed before the deadline.`,
+    `<h1 style="font-size:20px;color:#12203B;margin:0 0 16px;">Update on your application</h1>
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">Dear ${safeName},</p>
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">
+       Thank you for your interest in the <strong style="color:#12203B;">${safeRole}</strong> position at
+       <strong style="color:#12203B;">${safeCompany}</strong>.
+     </p>
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">
+       The window for your ${what} has now closed, and we did not receive a completed submission. As a
+       result, we are unable to take your application further on this occasion, and we have closed it.
+     </p>
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">
+       We appreciate this may be for reasons outside your control. If you experienced a technical problem,
+       or if your circumstances changed, you are welcome to reply to this email and let us know.
+     </p>
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 20px;">
+       We wish you every success with your search, and we would be glad to hear from you about future
+       openings at ${safeCompany}.
+     </p>
+     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0;">
+       Kind regards,<br />
+       Hiring Team<br />
+       <strong style="color:#12203B;">${safeCompany}</strong>
+     </p>`,
+    FROM_NOREPLY,
+    undefined,
+    "INTERVIEW_NOT_COMPLETED",
+    // One per invite, forever. This is a closing message; a duplicate would
+    // tell somebody twice that they missed something.
+    `interview-not-completed:${to}:${roleTitle}:${companyName}`,
+    replyToEmail ?? undefined
+  );
+}
+
+/**
  * Invites a colleague into a recruiter's hiring workspace, so they can see
  * candidate AI interview reports.
  *

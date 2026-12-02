@@ -58,6 +58,13 @@ export type ManualReminderResult = {
    * had all already been emailed. See EmailSendOutcome in lib/email.ts.
    */
   alreadyDelivered: number;
+  /**
+   * NOT_STARTED invites whose window has closed. Not emailed, because the
+   * link in that email cannot be used — reminding them is advertising a
+   * broken link. Reported so the recruiter is told to Resend instead, which
+   * is the action that actually helps.
+   */
+  expiredNeedsResend: number;
   failed: number;
 };
 
@@ -110,14 +117,26 @@ export async function sendManualInviteReminders(
       // candidates the recruiter had deleted were invisible in the UI and
       // still being emailed by this button, with no way to see or stop it.
       ...LIVE_INVITE_SCOPE,
-      // No expiresAt filter, unlike the automatic sweep. A recruiter chasing
-      // in-progress candidates specifically wants the ones whose window has
-      // closed — a STARTED session stays resumable past expiry
-      // (authorizeInterviewSession allows it), so the link still works. For
-      // NOT_STARTED the status filter already excludes anyone who finished,
-      // and an expired PENDING invite is the exact case where the recruiter
-      // should be prompted to resend rather than silently skipped, so it's
-      // surfaced as a send and the email tells the truth about the deadline.
+      // Expiry is filtered PER GROUP, because the two groups genuinely
+      // differ on whether an expired link still works.
+      //
+      // IN_PROGRESS keeps no upper bound: the verify route has an explicit
+      // `resumingInProgress` escape hatch, so a STARTED candidate really can
+      // resume after the window closes, and chasing them is the whole point.
+      //
+      // NOT_STARTED must exclude expired invites. There is no such escape
+      // hatch for PENDING — isInviteUsable fails on expiry and the candidate
+      // is turned away — so the reminder would send somebody a link that is
+      // guaranteed to reject them, asking them to do something they cannot
+      // do. An earlier version here reasoned that an expired PENDING invite
+      // is "the case where the recruiter should be prompted to resend, so
+      // surface it as a send and let the email tell the truth about the
+      // deadline". That is backwards: it tells the CANDIDATE about a dead
+      // link, when the person who needs telling is the recruiter, and the
+      // action that helps is Resend (a fresh 48h link and code), not another
+      // copy of the dead one. The automatic sweep already bounded this for
+      // exactly this reason.
+      ...(group === "NOT_STARTED" ? { expiresAt: { gt: now } } : {}),
     },
     orderBy: { createdAt: "asc" }, // longest-waiting chased first
     take: MAX_PER_REQUEST,
@@ -134,6 +153,22 @@ export async function sendManualInviteReminders(
       reminderSentAt: true,
     },
   });
+
+  // Counted, not silently dropped. "Reminded 0 candidates" with eleven
+  // people visibly waiting is the kind of silence that reads as a broken
+  // button — which is the failure this whole feature has already had once.
+  // The recruiter needs the reason AND the action: these need Resend.
+  const expiredNeedsResend =
+    group === "NOT_STARTED"
+      ? await prisma.interviewInvite.count({
+          where: {
+            recruiterId: { in: visibleRecruiterIds },
+            status: { in: GROUP_STATUS[group] },
+            ...LIVE_INVITE_SCOPE,
+            expiresAt: { lte: now },
+          },
+        })
+      : 0;
 
   let sent = 0;
   let skippedRecent = 0;
@@ -240,5 +275,13 @@ export async function sendManualInviteReminders(
     }
   }
 
-  return { group, considered: candidates.length, sent, skippedRecent, alreadyDelivered, failed };
+  return {
+    group,
+    considered: candidates.length,
+    sent,
+    skippedRecent,
+    alreadyDelivered,
+    expiredNeedsResend,
+    failed,
+  };
 }

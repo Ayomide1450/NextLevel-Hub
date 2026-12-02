@@ -1,17 +1,20 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 
-const { mockFindMany, mockUpdate, mockSendReminder, mockRecordEvent, mockResolveSender } = vi.hoisted(
+const { mockFindMany, mockUpdate, mockSendReminder, mockRecordEvent, mockResolveSender, mockCount } = vi.hoisted(
   () => ({
     mockFindMany: vi.fn(),
     mockUpdate: vi.fn(),
     mockSendReminder: vi.fn(),
     mockRecordEvent: vi.fn(),
     mockResolveSender: vi.fn(async () => ({ replyTo: "hello@verisca.org", logoUrl: null })),
+    // Counts the expired NOT_STARTED invites that are excluded from the
+    // send and reported as needing a Resend instead.
+    mockCount: vi.fn(async () => 0),
   })
 );
 
 vi.mock("@/lib/prisma", () => ({
-  prisma: { interviewInvite: { findMany: mockFindMany, update: mockUpdate } },
+  prisma: { interviewInvite: { findMany: mockFindMany, update: mockUpdate, count: mockCount } },
 }));
 vi.mock("@/lib/email", () => ({ sendInterviewInviteReminderEmail: mockSendReminder }));
 vi.mock("@/lib/interview-invite-events", () => ({ recordInviteEvent: mockRecordEvent }));
@@ -242,12 +245,40 @@ describe("sendManualInviteReminders", () => {
     expect(mockResolveSender).toHaveBeenCalledTimes(2);
   });
 
-  // An unopened invite that already expired is deliberately NOT filtered out:
-  // that's precisely the candidate a recruiter needs to notice, and a
-  // silently-skipped row reads as a broken button.
-  it("does not filter on expiresAt", async () => {
+  // REVERSED, and the old test is left described here because its reasoning
+  // was half right and that is the trap.
+  //
+  // It said: an expired unopened invite is "precisely the candidate a
+  // recruiter needs to notice, and a silently-skipped row reads as a broken
+  // button". The second half holds — silence does read as broken. The first
+  // half does not follow from it. Noticing is the RECRUITER's need, and the
+  // old behaviour met it by emailing the CANDIDATE a link that cannot work:
+  // isInviteUsable fails once expiresAt passes, and unlike the STARTED case
+  // the verify route has no `resumingInProgress` escape hatch, so a PENDING
+  // candidate following that link is simply turned away.
+  //
+  // So the row is still not silently skipped — it is counted and reported as
+  // expiredNeedsResend, which tells the recruiter the thing they needed to
+  // notice AND the action that helps (Resend issues a fresh 48h link). What
+  // changed is that nobody is emailed a dead link to achieve it.
+  it("excludes expired invites from the not-started group", async () => {
     mockFindMany.mockResolvedValue([]);
     await sendManualInviteReminders("NOT_STARTED", ["owner-1"], ACTOR, NOW);
+    expect(mockFindMany.mock.calls[0][0].where.expiresAt).toEqual({ gt: NOW });
+  });
+
+  // A STARTED candidate really can resume past expiry, so this group keeps
+  // no upper bound — chasing them is the entire point of it.
+  it("still chases in-progress candidates past expiry", async () => {
+    mockFindMany.mockResolvedValue([]);
+    await sendManualInviteReminders("IN_PROGRESS", ["owner-1"], ACTOR, NOW);
     expect(mockFindMany.mock.calls[0][0].where.expiresAt).toBeUndefined();
+  });
+
+  it("reports the expired ones as needing a resend", async () => {
+    mockFindMany.mockResolvedValue([]);
+    mockCount.mockResolvedValue(11);
+    const result = await sendManualInviteReminders("NOT_STARTED", ["owner-1"], ACTOR, NOW);
+    expect(result.expiredNeedsResend).toBe(11);
   });
 });

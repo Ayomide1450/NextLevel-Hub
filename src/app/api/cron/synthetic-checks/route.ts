@@ -9,6 +9,7 @@ import { deleteSessionReplay, rehostExternalOpportunityImage } from "@/lib/supab
 import { computeApplicationMatchScore } from "@/lib/match-score";
 import { pruneEventTables } from "@/lib/prune-events";
 import { sweepExpiredInterviewVideos } from "@/lib/interview-video-retention";
+import { autoCloseUnfinishedInterviews } from "@/lib/interview-auto-close";
 import { sendDueInviteReminders, sendDueAssessmentReminders } from "@/lib/interview-invite-reminders";
 
 const ERROR_AUTO_RESOLVE_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
@@ -214,6 +215,20 @@ export async function GET(request: Request) {
     logError("cron/synthetic-checks:invite-reminders", err);
   }
 
+  // Closes out candidates whose window passed without them finishing, and
+  // tells them. Runs AFTER the reminder sweep on purpose: a candidate still
+  // inside their window should be nudged, not closed, and ordering it this
+  // way means a single run can never both chase and reject the same person.
+  // The 48-hour grace period is what keeps this from racing the recruiter's
+  // own Resend.
+  let autoClosed = null;
+  try {
+    autoClosed = await autoCloseUnfinishedInterviews();
+  } catch (err) {
+    console.error("Interview auto-close failed:", err);
+    logError("cron/synthetic-checks:interview-auto-close", err);
+  }
+
   // The same nudge for a candidate sent a timed assessment who never opened
   // it. A separate try/catch rather than a shared one with the invite sweep
   // above: these are independent sends, and a provider failure on one must
@@ -291,5 +306,5 @@ export async function GET(request: Request) {
     logError("cron/synthetic-checks:event-pruning", err);
   }
 
-  return NextResponse.json({ checkedAt: new Date().toISOString(), results, embeddingBackfill, paymentReconciliation, replayCleanup, interviewVideoCleanup, inviteReminders, assessmentReminders, errorAutoResolve, imageBackfill, eventPruning });
+  return NextResponse.json({ checkedAt: new Date().toISOString(), results, embeddingBackfill, paymentReconciliation, replayCleanup, interviewVideoCleanup, inviteReminders, autoClosed, assessmentReminders, errorAutoResolve, imageBackfill, eventPruning });
 }
