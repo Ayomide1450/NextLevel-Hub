@@ -3,6 +3,7 @@ import { sendInterviewInviteReminderEmail } from "@/lib/email";
 import { recordInviteEvent } from "@/lib/interview-invite-events";
 import { logError } from "@/lib/error-log";
 import { resolveCompanySender } from "@/lib/company-sender";
+import { LIVE_INVITE_SCOPE } from "@/lib/interview-invite-scope";
 
 // Recruiter-triggered nudges, as opposed to the automatic last-12-hours
 // sweep in interview-invite-reminders.ts. Both send the same email; they
@@ -103,7 +104,12 @@ export async function sendManualInviteReminders(
     where: {
       recruiterId: { in: visibleRecruiterIds },
       status: { in: GROUP_STATUS[group] },
-      deletedAt: null,
+      // The SAME scope the recruiter's list renders — see
+      // interview-invite-scope.ts. This used to be a bare `deletedAt: null`,
+      // which missed invites whose session had been deleted: thirteen
+      // candidates the recruiter had deleted were invisible in the UI and
+      // still being emailed by this button, with no way to see or stop it.
+      ...LIVE_INVITE_SCOPE,
       // No expiresAt filter, unlike the automatic sweep. A recruiter chasing
       // in-progress candidates specifically wants the ones whose window has
       // closed — a STARTED session stays resumable past expiry

@@ -155,6 +155,10 @@ should have failed. Both test files now route the stub by its `where`.
 
 ### Round 56c: bulk send
 
+**All of Round 56 is now on `main`.** PR #136 (reminder fix + email log + applicant→assessment, plus
+the `add_invite_application_link` migration, applied to prod successfully), #137 (team-awareness, no
+schema change), #138 (this). CI green on each.
+
 The route already took an array of `applicationIds` and answered with a per-candidate result array;
 the only thing missing was a control. `BulkSendAssessment.tsx` sits in the list view's existing
 bulk-action bar.
@@ -192,6 +196,151 @@ means the workspace.
 Verified: typecheck clean, 934 tests / 79 files, lint 0 errors / 40 warnings (unchanged),
 `Compiled successfully in 2.4min`. No new tests — this is a client component, and this repo's suite is
 plain-Node `src/lib/__tests__` with no component-test setup.
+
+### Round 56d: browser-verified in production — the reminder fix works, and it exposed a worse bug underneath
+
+First time any of Round 56 was clicked rather than only CI-checked. Two outcomes, and the second
+matters more than the first.
+
+**1. The reminder fix is confirmed working.** A live `NOT_STARTED` run returned
+`{sent: 0, skippedRecent: 11, alreadyDelivered: 0, failed: 0}` and an `IN_PROGRESS` run returned
+`{considered: 2, sent: 2, failed: 0}`. Under the old code those 2 would have been reported as
+failures — their idempotency key was already claimed. Fresh reminders send, and nothing is called a
+failure that isn't one.
+
+**2. "Remind all to start" was emailing candidates the recruiter had DELETED.** The page showed
+**1** candidate under NOT STARTED; the reminder acted on **11**. Cause: two queries that both looked
+right and had drifted.
+
+| | list query | reminder query |
+|---|---|---|
+| `deletedAt: null` | yes | yes |
+| excludes `session: { status: "DELETED" }` | **yes** | **no** |
+
+A session deleted before invite soft-deletion existed leaves the invite row untouched and pointing at
+a dead session. Those invites appear in **neither** the Interviews tab nor the Deleted tab — so 13
+candidates were invisible in the UI and still reachable by the button, with no way to see or stop it.
+**This predates Round 56 entirely and is the real explanation of the original "11"** — it was never
+11 legitimate candidates. The idempotency fix made the reporting honest; the scope was wrong beneath
+it, and only a production click surfaced that.
+
+`src/lib/interview-invite-scope.ts` now holds `LIVE_INVITE_SCOPE` as the one definition, used by the
+manual reminder, the automatic sweep (same gap — its comment claimed deleted invites were excluded
+while only checking `deletedAt`), and the list route. The governing rule is written at the top of
+that file: **if a candidate is not visible in the recruiter's list, nothing may email them.**
+
+A fourth copy turned up when the new test grepped for it: the batch-invite **dedup** check. Its own
+comment said deleted invites deliberately must not block a re-invite, but a bare `deletedAt: null`
+still matched an invite with a deleted session — so deleting someone's interview left them
+permanently un-reinvitable. Fixed by the same constant.
+
+`interview-invite-scope.test.ts` pins the shape, asserts the manual reminder's actual `where`, and
+greps all four files for a reintroduced bare `deletedAt: null`. That grep is the point: the failure
+mode here was never a wrong filter, it was a second correct-looking copy that quietly stopped
+matching.
+
+**3. Audited outward instead of assuming it was the only instance — it wasn't.** Five queries read
+invites in order to act on them. Three were separate copies of the same half-correct filter, and two
+of those send email:
+
+- **Assessment reminder sweep** (`invite: { deletedAt: null }`) — a deleted candidate's unstarted
+  assessment kept emailing them. Same class, same consequence. Fixed.
+- **Assessment send route** — same bare filter on the invites it resolves before emailing. Fixed.
+- **Batch-invite dedup** — described above; contradicted its own comment. Fixed.
+
+The fifth, `applicant-assessment-invite.ts`, is a **deliberate exception and must stay one.**
+`(recruiterId, applicationId)` is unique, so a soft-deleted row holds the key: filtering it out would
+find nothing, fail to create, then re-read nothing — a permanent "that applicant could not be found"
+for anyone whose interview was ever deleted. Silently reusing it is no better, because the applicants
+page only renders assessments whose invite is live, so the test would be created, emailed, and
+invisible, and the card would offer to send another on every click. It now **revives** the row
+instead (`reviveIfDeleted`), clearing `deletedAt` and un-REVOKING a purged one — the recruiter's
+explicit "assess this person" is a clear statement that the candidate is back in play. The scope test
+asserts this file does NOT import the constant, so nobody tidies it into consistency and reintroduces
+the trap.
+
+Verified: typecheck clean, **947 tests / 80 files** (up from 934/79), lint 0 errors / 40 warnings,
+`Compiled successfully in 2.3min`.
+
+**Emails actually sent during this testing: ~13 real reminders** — roughly 11 on a double-click
+(the first click scrolled the button into view with no visible response, and was clicked again), and
+2 more from a POST fired against the remind endpoint to inspect its scope, which sent rather than
+probed. All went to candidates in the hidden/deleted set. Recipients not yet identified; needs
+`/admin/email-log`, which requires the admin login.
+
+**Still untested in the browser:** `/admin/email-log` (both the MANAGER view and the STAFF refusal),
+the single send-assessment flow, and bulk send.
+
+### Round 56e: same audit applied to opportunities and applications — mostly clean
+
+Asked whether the invite bug's shape (a "show" query and an "act" query that disagree) existed
+elsewhere. Checked both other soft-deleted surfaces. **Opportunities are clean**, and for a
+structural reason worth recording: deletion flips `status` to `DELETED` **and** sets `deletedAt`, so
+the `status: "PUBLISHED"` filters that already exist everywhere exclude deleted rows naturally — the
+schema comment claims this and it holds. Verified the two paths that would matter: the digest /
+notification sweep (`status: "PUBLISHED"`, correct) and `apply-internal` (refuses anything not
+PUBLISHED, so a deleted listing's URL can't still take applications). Deleted listings also stay
+visible in "My listings" with a DELETED badge, so there is no invisible-but-reachable gap at all.
+
+**Applications have no soft delete**, so the exact bug can't occur. One related gap found and closed:
+`POST /api/applications` creates a self-tracked `INTERESTED` row and accepted **any** opportunityId,
+including INTERNAL ones. The UI never does that (`startExternalApply` is only reachable when
+`!isInternal`), so the invariant held **by convention, not enforcement** — precisely the shape of the
+reminder bug. It matters because `PIPELINE_COLUMNS` folds `INTERESTED`/`PREPARING` into the
+recruiter's "Applied" column, so such a row renders as a real applicant the recruiter could advance
+and email, for somebody who never applied. Now refused at the route.
+
+Two judgment calls deliberately NOT changed, both visible rather than hidden, so they are product
+decisions rather than bugs:
+- A **withdrawn** applicant (`withdrawnAt`) still receives pipeline emails from the update and
+  bulk-update routes. The recruiter can see they withdrew, and sending a rejection to someone who
+  withdrew is defensible.
+- The **applicants page of a deleted posting** is still reachable and still emails. Deleting a
+  listing doesn't delete the people who applied to it, and you may still owe them an answer.
+
+Verified: typecheck clean, 947 tests / 80 files, lint 0 errors / 40 warnings, `Compiled successfully`.
+
+### Round 56f: deleting an applicant completely
+
+There was no way to remove a candidate. "Delete permanently" on an *interview* purges the interview
+CONTENT and keeps a tombstone — by design, since its job is preserving the audit fact. But the
+candidate's name, email and phone stay on the invite row forever, and on the applicant side there was
+no delete at all.
+
+**A plain `prisma.application.delete()` would have been worse than nothing.** Only three of the seven
+things attached to an Application cascade:
+
+| Attached | On delete |
+|---|---|
+| ApplicationEvent, Offer, DocumentRequest | cascade |
+| `InterviewSession` | `SetNull` — survives, detached, **with its video** |
+| `InterviewInvite` (shim) | plain string, no FK — survives |
+| `ScreeningAnswer` | plain string, no FK — survives |
+| `ApplicationMessage` | plain string, no FK — survives |
+
+The leftovers keep the candidate's recording and answers while destroying the row that said who they
+belonged to — data still present and no longer attributable, so nobody can find it later to remove
+it.
+
+`src/lib/application-deletion.ts` handles all seven plus the files in both Supabase buckets. It is a
+**hard** delete, deliberately against this app's soft-delete convention: the point is that nothing
+carrying the person's name survives. Sessions are looked up BEFORE the delete nulls `applicationId`
+(afterwards they're unfindable). Storage is emptied before the rows, same reasoning as the video
+retention sweep — a failure then means "deleted late", not orphaned blobs. A bucket failure does NOT
+abort the row deletion: refusing would leave the candidate's name in the pipeline, which is the thing
+being removed.
+
+Audit-logged **before** it runs, via `AdminAuditLog` with the actor's name — afterwards there is
+nothing left to describe. The UI (`DeleteApplicantButton`) sits last on the card below a divider,
+away from the pipeline controls, and requires **typing the candidate's name**: an "are you sure?" is
+answered yes by reflex, and typing forces the recruiter to look at which candidate they are erasing.
+The dialog lists what goes, including the recording, since consent to deleting something you didn't
+know existed isn't consent.
+
+Verified: typecheck clean, 954 tests / 81 files, lint 0 errors / 40 warnings, `Compiled successfully`.
+
+The 13 orphaned invites stay hidden, per the product decision — they are already excluded from every
+emailing query after 56d, so they are inert.
 
 ### Still open (not done — needs a decision)
 

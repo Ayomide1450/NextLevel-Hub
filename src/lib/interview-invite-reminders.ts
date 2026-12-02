@@ -3,6 +3,7 @@ import { sendInterviewInviteReminderEmail, sendAssessmentReminderEmail } from "@
 import { recordInviteEvent } from "@/lib/interview-invite-events";
 import { logError } from "@/lib/error-log";
 import { resolveCompanySender } from "@/lib/company-sender";
+import { LIVE_INVITE_SCOPE } from "@/lib/interview-invite-scope";
 import { parseSectionPlan } from "@/lib/assessment-sections";
 import { totalAllowedSecondsForDisplay } from "@/lib/assessment-timer";
 
@@ -61,10 +62,15 @@ export async function sendDueInviteReminders(now: Date = new Date()): Promise<In
       // Anything else is excluded on purpose: COMPLETED needs nothing, and
       // REVOKED was deliberately switched off by the company — reminding
       // someone about a revoked invite is worse than silence. Deleted
-      // invites are out for the same reason.
+      // invites — by either shape, see LIVE_INVITE_SCOPE — are out for the
+      // same reason.
       status: { in: ["PENDING", "STARTED"] },
       reminderSentAt: null,
-      deletedAt: null,
+      // Same visibility scope as the recruiter's list and the manual
+      // reminder — the comment above used to claim deleted invites were out
+      // while only checking `deletedAt`, which let an invite with a deleted
+      // session through. See interview-invite-scope.ts.
+      ...LIVE_INVITE_SCOPE,
       // Inside the last stretch of the window, but not already dead: a
       // reminder about an expired invite just advertises a broken link.
       //
@@ -209,7 +215,11 @@ export async function sendDueAssessmentReminders(
       startedAt: null,
       reminderSentAt: null,
       sentAt: { not: null },
-      invite: { deletedAt: null },
+      // Same visibility rule as the interview reminder above: an assessment
+      // belonging to a candidate the recruiter deleted must not keep emailing
+      // them. `deletedAt: null` alone missed the legacy shape where the
+      // session was deleted and the invite row left untouched.
+      invite: LIVE_INVITE_SCOPE,
       OR: [
         // Has a start-by date: remind inside its final stretch, but only
         // while it is still takeable — a reminder about a dead link just

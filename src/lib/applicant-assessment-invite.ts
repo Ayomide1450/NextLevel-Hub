@@ -35,6 +35,44 @@ import { getApplicantAccess, canManageApplicantsOf } from "@/lib/recruiter-appli
 /** Starts at ASSESSMENT, not INTERVIEW: this candidate reached us by applying, not by being invited to interview. */
 const SHIM_STAGE = "ASSESSMENT";
 
+/**
+ * Brings a soft-deleted shim invite back, because the recruiter just asked
+ * to assess this applicant.
+ *
+ * This lookup deliberately does NOT use LIVE_INVITE_SCOPE the way every other
+ * acting query now does, and the reason is the unique index. `(recruiterId,
+ * applicationId)` is occupied by the deleted row, so filtering it out would
+ * find nothing, then fail to create, then re-read nothing — a permanent
+ * "that applicant could not be found" for anyone whose interview was ever
+ * deleted.
+ *
+ * Reusing it silently is no better: the applicants page only renders
+ * assessments whose invite is live, so the assessment would be created,
+ * emailed, and then be invisible — and the card would still offer to send
+ * one, making a fresh invisible assessment on every click.
+ *
+ * So: revive it. The recruiter's explicit "send this person an assessment"
+ * is a clear statement that this candidate is back in play, which is exactly
+ * what restoring the row expresses. A purge leaves status REVOKED, which
+ * would otherwise keep the revived invite switched off.
+ */
+async function reviveIfDeleted(invite: {
+  id: string;
+  deletedAt: Date | null;
+  status: string;
+}): Promise<string> {
+  if (!invite.deletedAt) return invite.id;
+  await prisma.interviewInvite.update({
+    where: { id: invite.id },
+    data: {
+      deletedAt: null,
+      deletedBy: null,
+      ...(invite.status === "REVOKED" ? { status: "PENDING" } : {}),
+    },
+  });
+  return invite.id;
+}
+
 export type ApplicantInviteResult =
   | { ok: true; inviteId: string; created: boolean }
   | { ok: false; reason: "NOT_FOUND" | "FORBIDDEN" };
@@ -65,9 +103,9 @@ export async function ensureInviteForApplication(
 
   const existing = await prisma.interviewInvite.findFirst({
     where: { applicationId, recruiterId: { in: access.manageableRecruiterIds } },
-    select: { id: true },
+    select: { id: true, deletedAt: true, status: true },
   });
-  if (existing) return { ok: true, inviteId: existing.id, created: false };
+  if (existing) return { ok: true, inviteId: await reviveIfDeleted(existing), created: false };
 
   const application = await prisma.application.findUnique({
     where: { id: applicationId },
@@ -123,9 +161,9 @@ export async function ensureInviteForApplication(
     // than fail, since the other writer produced exactly what we wanted.
     const raced = await prisma.interviewInvite.findFirst({
       where: { applicationId, recruiterId },
-      select: { id: true },
+      select: { id: true, deletedAt: true, status: true },
     });
-    if (raced) return { ok: true, inviteId: raced.id, created: false };
+    if (raced) return { ok: true, inviteId: await reviveIfDeleted(raced), created: false };
     return { ok: false, reason: "NOT_FOUND" };
   }
 }
