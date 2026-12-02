@@ -9,7 +9,7 @@ import { deleteSessionReplay, rehostExternalOpportunityImage } from "@/lib/supab
 import { computeApplicationMatchScore } from "@/lib/match-score";
 import { pruneEventTables } from "@/lib/prune-events";
 import { sweepExpiredInterviewVideos } from "@/lib/interview-video-retention";
-import { autoCloseUnfinishedInterviews } from "@/lib/interview-auto-close";
+import { autoCloseUnfinishedInterviews, autoCloseUnfinishedAssessments } from "@/lib/interview-auto-close";
 import { sendDueInviteReminders, sendDueAssessmentReminders } from "@/lib/interview-invite-reminders";
 
 const ERROR_AUTO_RESOLVE_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
@@ -241,6 +241,18 @@ export async function GET(request: Request) {
     logError("cron/synthetic-checks:assessment-reminders", err);
   }
 
+  // And the close-out for the ones the reminder above could not save. After
+  // the assessment reminder sweep for the same reason the interview close-out
+  // follows the invite reminder: nudge first, close later, never both in one
+  // run.
+  let assessmentsAutoClosed = null;
+  try {
+    assessmentsAutoClosed = await autoCloseUnfinishedAssessments();
+  } catch (err) {
+    console.error("Assessment auto-close failed:", err);
+    logError("cron/synthetic-checks:assessment-auto-close", err);
+  }
+
   // Auto-resolves an ErrorLog row once its specific `source` hasn't recurred
   // in 7 days — "hasn't happened again recently" is the practical, honest
   // definition of "fixed" that's actually automatable; there's no way to
@@ -306,5 +318,5 @@ export async function GET(request: Request) {
     logError("cron/synthetic-checks:event-pruning", err);
   }
 
-  return NextResponse.json({ checkedAt: new Date().toISOString(), results, embeddingBackfill, paymentReconciliation, replayCleanup, interviewVideoCleanup, inviteReminders, autoClosed, assessmentReminders, errorAutoResolve, imageBackfill, eventPruning });
+  return NextResponse.json({ checkedAt: new Date().toISOString(), results, embeddingBackfill, paymentReconciliation, replayCleanup, interviewVideoCleanup, inviteReminders, autoClosed, assessmentReminders, assessmentsAutoClosed, errorAutoResolve, imageBackfill, eventPruning });
 }

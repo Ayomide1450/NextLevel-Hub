@@ -849,9 +849,14 @@ export async function sendInterviewNotCompletedEmail(
   candidateName: string,
   companyName: string,
   roleTitle: string,
-  options: { replyToEmail?: string | null; companyLogoUrl?: string | null; isAssessment?: boolean } = {}
+  options: {
+    replyToEmail?: string | null;
+    companyLogoUrl?: string | null;
+    isAssessment?: boolean;
+    inviteId?: string | null;
+  } = {}
 ): Promise<EmailSendResult> {
-  const { replyToEmail = null, isAssessment = false } = options;
+  const { replyToEmail = null, isAssessment = false, inviteId = null } = options;
   const safeName = escapeHtml(candidateName?.trim() || "there");
   const safeCompany = escapeHtml(companyName);
   const safeRole = escapeHtml(roleTitle);
@@ -888,8 +893,13 @@ export async function sendInterviewNotCompletedEmail(
     undefined,
     "INTERVIEW_NOT_COMPLETED",
     // One per invite, forever. This is a closing message; a duplicate would
-    // tell somebody twice that they missed something.
-    `interview-not-completed:${to}:${roleTitle}:${companyName}`,
+    // tell somebody twice that they missed something. Keyed on the invite
+    // when the caller has one, because the recipient/role/company triple
+    // repeats when a recruiter re-invites the same person to the same role —
+    // and the second close-out is a different event they are owed.
+    inviteId
+      ? `interview-not-completed:${inviteId}`
+      : `interview-not-completed:${to}:${roleTitle}:${companyName}`,
     replyToEmail ?? undefined
   );
 }
