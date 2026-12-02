@@ -280,6 +280,14 @@ export default function InterviewInvitesClient() {
             `${data.alreadyDelivered} ${data.alreadyDelivered === 1 ? "had" : "had"} already been sent this exact reminder, so ${data.alreadyDelivered === 1 ? "it wasn't" : "they weren't"} sent twice.`
           );
         }
+        // Not a failure and not a skip — the link in that email would be
+        // dead, so the only thing that helps is a fresh one. Says the action,
+        // not just the reason.
+        if (data.expiredNeedsResend > 0) {
+          parts.push(
+            `${data.expiredNeedsResend} ${data.expiredNeedsResend === 1 ? "invite has" : "invites have"} expired, so a reminder would link to a dead page — use Resend on ${data.expiredNeedsResend === 1 ? "that one" : "those"} to issue a fresh 48-hour link.`
+          );
+        }
         if (data.failed > 0) {
           parts.push(
             `${data.failed} genuinely didn't send — let them know another way. The reason is on each candidate's timeline.`

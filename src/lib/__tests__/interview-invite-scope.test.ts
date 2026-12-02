@@ -90,7 +90,9 @@ describe("sendManualInviteReminders query", () => {
 
   it("asks only for invites that are visible in the recruiter's list", async () => {
     vi.doMock("@/lib/prisma", () => ({
-      prisma: { interviewInvite: { findMany: mockFindMany, update: vi.fn() } },
+      prisma: {
+        interviewInvite: { findMany: mockFindMany, update: vi.fn(), count: vi.fn().mockResolvedValue(0) },
+      },
     }));
     vi.doMock("@/lib/email", () => ({ sendInterviewInviteReminderEmail: vi.fn() }));
     vi.doMock("@/lib/interview-invite-events", () => ({ recordInviteEvent: vi.fn() }));
@@ -103,5 +105,57 @@ describe("sendManualInviteReminders query", () => {
     const where = mockFindMany.mock.calls[0][0].where;
     expect(where.deletedAt).toBeNull();
     expect(where.NOT).toEqual({ session: { status: "DELETED" } });
+  });
+});
+
+// Reminding an expired PENDING invite emails somebody a link that is
+// guaranteed to reject them: isInviteUsable fails on expiry, and unlike the
+// STARTED case the verify route has no `resumingInProgress` escape hatch.
+// The action that helps is Resend, which issues a fresh 48h link.
+describe("manual reminders and expiry", () => {
+  const { findMany, count } = vi.hoisted(() => ({ findMany: vi.fn(), count: vi.fn() }));
+
+  async function run(group: "NOT_STARTED" | "IN_PROGRESS") {
+    vi.resetModules();
+    findMany.mockReset();
+    count.mockReset();
+    findMany.mockResolvedValue([]);
+    count.mockResolvedValue(11);
+    vi.doMock("@/lib/prisma", () => ({
+      prisma: { interviewInvite: { findMany, update: vi.fn(), count } },
+    }));
+    vi.doMock("@/lib/email", () => ({ sendInterviewInviteReminderEmail: vi.fn() }));
+    vi.doMock("@/lib/interview-invite-events", () => ({ recordInviteEvent: vi.fn() }));
+    vi.doMock("@/lib/error-log", () => ({ logError: vi.fn() }));
+    vi.doMock("@/lib/company-sender", () => ({ resolveCompanySender: vi.fn() }));
+    const mod = await import("@/lib/interview-invite-manual-reminders");
+    const result = await mod.sendManualInviteReminders(group, ["rec-1"], { id: "rec-1", name: "Sam" });
+    return { where: findMany.mock.calls[0][0].where, result };
+  }
+
+  it("excludes expired invites from the not-started group", async () => {
+    const { where } = await run("NOT_STARTED");
+    expect(where.expiresAt).toEqual({ gt: expect.any(Date) });
+  });
+
+  // A STARTED candidate really can resume after the window closes, so
+  // chasing them past expiry is the entire point of this group.
+  it("keeps chasing in-progress candidates past expiry", async () => {
+    const { where } = await run("IN_PROGRESS");
+    expect(where.expiresAt).toBeUndefined();
+  });
+
+  // Counted rather than silently dropped: "Reminded 0" with people visibly
+  // waiting reads as a broken button, which this feature has already been
+  // once.
+  it("reports how many need a resend instead", async () => {
+    const { result } = await run("NOT_STARTED");
+    expect(result.expiredNeedsResend).toBe(11);
+  });
+
+  it("does not count expired for the in-progress group", async () => {
+    const { result } = await run("IN_PROGRESS");
+    expect(result.expiredNeedsResend).toBe(0);
+    expect(count).not.toHaveBeenCalled();
   });
 });

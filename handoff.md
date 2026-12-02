@@ -342,8 +342,55 @@ Verified: typecheck clean, 954 tests / 81 files, lint 0 errors / 40 warnings, `C
 The 13 orphaned invites stay hidden, per the product decision — they are already excluded from every
 emailing query after 56d, so they are inert.
 
+### Round 56g: reminders stop at expiry, and unfinished interviews close themselves
+
+**Why we were reminding 11 expired candidates.** The manual reminder had NO expiry filter, justified
+by a comment saying an expired unopened invite is "precisely the candidate a recruiter needs to
+notice, so surface it as a send and let the email tell the truth about the deadline." Half right,
+which is why it survived: silence DOES read as a broken button. But it met the recruiter's need by
+emailing the *candidate* a link that cannot work — `isInviteUsable` fails once `expiresAt` passes,
+and unlike STARTED (which has a `resumingInProgress` escape hatch in the verify route) a PENDING
+candidate following that link is simply turned away. The automatic sweep already bounded this, with
+the comment "a reminder about an expired invite just advertises a broken link."
+
+Now filtered **per group**: `NOT_STARTED` excludes expired, `IN_PROGRESS` does not (those candidates
+really can resume). Expired ones are still not silently dropped — counted as `expiredNeedsResend` and
+reported as "N invites have expired, so a reminder would link to a dead page — use Resend to issue a
+fresh 48-hour link." The recruiter gets the thing they needed to notice AND the action that helps.
+One existing test had pinned the old behaviour; it is reversed, with the original argument written
+out above it and which half was wrong, because that argument is persuasive enough to be re-made.
+
+**`src/lib/interview-auto-close.ts`** then closes out candidates whose window passed without them
+finishing, moves them to `REJECTED`, and tells them. Previously an unfinished interview just sat
+there: the candidate waited on a reply that was never coming, and the pipeline filled with rows that
+looked live. Piggybacked on the daily `synthetic-checks` cron, ordered AFTER the reminder sweep so a
+single run can never both chase and reject the same person.
+
+Three rules govern it:
+- **48-hour grace after expiry, not expiry+0.** A recruiter who notices the next morning and hits
+  Resend must win that race — especially now that the reminder flow explicitly tells them to.
+- **Only rows still at the default `INTERVIEW` stage.** If anyone shortlisted them, sent an
+  assessment or made an offer, that judgment outranks a deadline. The stage move is a conditional
+  `updateMany`, which is both the idempotency guard and the race guard.
+- **"Rejected" here means not completed, not assessed-and-declined.** `sendInterviewNotCompletedEmail`
+  is a separate template for that reason: an ordinary rejection claims a decision was made about the
+  person, and nobody assessed them. It also attributes nothing — this app has a whole feature
+  (`InterviewIssueReport`) that exists because candidates told us our own TTS had failed mid-interview
+  — so it states the window closed, invites a reply if something broke, and never implies disinterest.
+  The SYSTEM event records WHY, so the recruiter's trail never reads as though they personally
+  rejected somebody whose interview they never saw.
+
+A failed closing email does NOT revert the stage (that would put a dead row back in the live
+pipeline) but is recorded on the trail, because an unsent closing message is exactly what strands a
+real person.
+
+Verified: typecheck clean, **969 tests / 83 files**, lint 0 errors / 40 warnings, `Compiled successfully`.
+
 ### Still open (not done — needs a decision)
 
+- **Assessments are not auto-closed yet**, only interviews. `sendInterviewNotCompletedEmail` already
+  takes an `isAssessment` flag for it; the sweep over unstarted/unsubmitted `CandidateAssessment`
+  rows past `dueAt` is not written.
 - `EmailLog.status`'s comment mentions a `SKIPPED_DUPLICATE` value that the code never writes (the
   duplicate path returns before logging, and the original row already exists). Harmless, but the
   comment is now the only trace of it.
