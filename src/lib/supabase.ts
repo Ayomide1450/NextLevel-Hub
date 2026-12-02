@@ -438,6 +438,21 @@ export async function deleteInterviewAnswerVideos(storagePaths: string[]): Promi
   await supabase.storage.from(INTERVIEW_VIDEO_BUCKET).remove(storagePaths);
 }
 
+/**
+ * Removes a candidate's uploaded documents for one application.
+ *
+ * Takes paths rather than listing the prefix, same shape as
+ * deleteInterviewAnswerVideos — the caller already holds the rows. Used by
+ * the complete-deletion path: the DocumentRequest rows cascade away with the
+ * Application, which would otherwise leave the files themselves in the
+ * bucket with nothing pointing at them.
+ */
+export async function deleteApplicationDocuments(storagePaths: string[]): Promise<void> {
+  if (!isStorageConfigured() || storagePaths.length === 0) return;
+  const supabase = getAdminClient();
+  await supabase.storage.from(APPLICATION_DOCUMENT_BUCKET).remove(storagePaths);
+}
+
 const SESSION_REPLAY_BUCKET = "session-replays";
 
 // The rrweb event-stream JSON for one captured session (see

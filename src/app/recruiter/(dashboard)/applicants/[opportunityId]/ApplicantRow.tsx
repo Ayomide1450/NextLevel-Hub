@@ -15,6 +15,7 @@ import type { InterviewReport } from "@/lib/voice-interview-ai";
 import { useNonce } from "@/components/NonceProvider";
 import ScreeningInterviewVideo from "./ScreeningInterviewVideo";
 import SendAssessmentForm from "./SendAssessmentForm";
+import DeleteApplicantButton from "./DeleteApplicantButton";
 
 const STATUSES = ["APPLIED", "UNDER_REVIEW", "SHORTLISTED", "SCREENING", "ASSESSMENT", "INTERVIEW", "FINAL_INTERVIEW", "REFERENCE_CHECK", "OFFER", "ACCEPTED", "REJECTED"];
 const NOTIFIABLE = ["INTERVIEW", "FINAL_INTERVIEW", "OFFER", "REJECTED"];
@@ -583,6 +584,13 @@ export default function ApplicantRow({
             placeholder="Your notes on this candidate"
             className="w-full border border-line-2 rounded-lg px-3 py-2 text-xs"
           />
+
+          {/* Last on the card and visually quiet on purpose. It is the one
+              irreversible action here, so it should never sit next to the
+              pipeline controls a recruiter uses all day. */}
+          <div className="mt-4 pt-3 border-t border-line">
+            <DeleteApplicantButton applicationId={id} candidateName={name} />
+          </div>
         </div>
       )}
     </div>

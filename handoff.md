@@ -300,6 +300,48 @@ decisions rather than bugs:
 
 Verified: typecheck clean, 947 tests / 80 files, lint 0 errors / 40 warnings, `Compiled successfully`.
 
+### Round 56f: deleting an applicant completely
+
+There was no way to remove a candidate. "Delete permanently" on an *interview* purges the interview
+CONTENT and keeps a tombstone — by design, since its job is preserving the audit fact. But the
+candidate's name, email and phone stay on the invite row forever, and on the applicant side there was
+no delete at all.
+
+**A plain `prisma.application.delete()` would have been worse than nothing.** Only three of the seven
+things attached to an Application cascade:
+
+| Attached | On delete |
+|---|---|
+| ApplicationEvent, Offer, DocumentRequest | cascade |
+| `InterviewSession` | `SetNull` — survives, detached, **with its video** |
+| `InterviewInvite` (shim) | plain string, no FK — survives |
+| `ScreeningAnswer` | plain string, no FK — survives |
+| `ApplicationMessage` | plain string, no FK — survives |
+
+The leftovers keep the candidate's recording and answers while destroying the row that said who they
+belonged to — data still present and no longer attributable, so nobody can find it later to remove
+it.
+
+`src/lib/application-deletion.ts` handles all seven plus the files in both Supabase buckets. It is a
+**hard** delete, deliberately against this app's soft-delete convention: the point is that nothing
+carrying the person's name survives. Sessions are looked up BEFORE the delete nulls `applicationId`
+(afterwards they're unfindable). Storage is emptied before the rows, same reasoning as the video
+retention sweep — a failure then means "deleted late", not orphaned blobs. A bucket failure does NOT
+abort the row deletion: refusing would leave the candidate's name in the pipeline, which is the thing
+being removed.
+
+Audit-logged **before** it runs, via `AdminAuditLog` with the actor's name — afterwards there is
+nothing left to describe. The UI (`DeleteApplicantButton`) sits last on the card below a divider,
+away from the pipeline controls, and requires **typing the candidate's name**: an "are you sure?" is
+answered yes by reflex, and typing forces the recruiter to look at which candidate they are erasing.
+The dialog lists what goes, including the recording, since consent to deleting something you didn't
+know existed isn't consent.
+
+Verified: typecheck clean, 954 tests / 81 files, lint 0 errors / 40 warnings, `Compiled successfully`.
+
+The 13 orphaned invites stay hidden, per the product decision — they are already excluded from every
+emailing query after 56d, so they are inert.
+
 ### Still open (not done — needs a decision)
 
 - `EmailLog.status`'s comment mentions a `SKIPPED_DUPLICATE` value that the code never writes (the
