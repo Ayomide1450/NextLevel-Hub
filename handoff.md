@@ -70,11 +70,35 @@ condition, unrelated to this work.
 Also checked and found **clean**: all 12 recruiter sidebar destinations and every `href` in the
 recruiter tree resolve to real pages — no broken pages or dead links.
 
+### Follow-up in the same round: the applicants-page UI for #5 is now built
+
+`SendAssessmentForm.tsx` on the applicant card, plus an `AssessmentStateCard` for an applicant who
+already has one. Four things worth knowing:
+
+- **Templates are fetched on first open, not with the page.** A 50-applicant list would otherwise
+  make the same request 50 times to populate a dropdown almost nobody expands.
+- **Only reviewed templates are listed.** The send route refuses an unreviewed one (that check is the
+  single enforcement point for "AI writes, human approves"), so offering them would just produce a
+  dropdown entry that always errors. Empty state links to `/recruiter/assessments` to go approve one.
+- **The batch-of-one still reads its own per-candidate result** rather than treating HTTP 201 as
+  success, specifically so `EMAIL_FAILED` — the assessment exists and the candidate was NOT told —
+  is surfaced instead of silently looking like a send.
+- **`AssessmentStateCard` keeps the three scoring layers distinct.** "Submitted, not reviewed yet"
+  is never rendered as a result, and an `autoScore` with a null `score` reads as "auto-scored N,
+  pending sign-off" — collapsing those would render an unreviewed test as a finished verdict.
+
+`page.tsx` loads the assessment per applicant through the shim invite (`invite.applicationId`, scoped
+to `recruiterId` as well, since `applicationId` is a plain string), same first-hit-wins map as
+screenings and offers. Prop threaded through both `ApplicantListView` and `KanbanBoard`.
+
+Verified: typecheck clean, 923 tests passing, lint 0 errors (40 pre-existing warnings, unchanged
+count), `Compiled successfully in 2.2min`.
+
+**Not done:** bulk send. `applicationIds` is an array and the route caps at 25, so the list view's
+existing bulk-action bar could drive it, but the control is per-card only right now.
+
 ### Still open (not done — needs a decision)
 
-- **No UI yet for #5.** The route accepts `applicationIds`, but nothing on the applicants page sends
-  them. The recruiter-facing control ("Send assessment" on an applicant card / in bulk-update) is the
-  next step.
 - **The applicant surface is not team-aware.** All 8 `api/recruiter/applications/*` +
   `opportunities/*` routes gate on `opportunity.submittedBy === recruiterId`, while the entire
   interview/assessment surface uses `getTeamContext`. Teammates can read candidate reports but cannot

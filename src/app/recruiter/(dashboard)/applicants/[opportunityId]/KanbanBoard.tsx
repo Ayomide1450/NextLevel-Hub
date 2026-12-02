@@ -162,6 +162,7 @@ export default function KanbanBoard({ applications }: { applications: Applicatio
                     withdrawnAt={a.withdrawnAt}
                     currentOffer={a.currentOffer}
                     screening={a.screening}
+                    assessment={a.assessment}
                   />
                 </div>
               ))}
