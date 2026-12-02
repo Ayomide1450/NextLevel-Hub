@@ -23,6 +23,30 @@ export async function POST(request: Request) {
   const { opportunityId } = await request.json();
   if (!opportunityId) return NextResponse.json({ error: "opportunityId is required" }, { status: 400 });
 
+  // This endpoint creates a SELF-TRACKED row (status INTERESTED) for the
+  // external-apply flow — "I clicked through to the company's site". It must
+  // never run against an INTERNAL listing, which has a real on-platform
+  // application flow of its own.
+  //
+  // Enforced here rather than trusted from the client, which is the lesson
+  // from the deleted-candidate reminder bug: the UI already only calls this
+  // for EXTERNAL listings, so the invariant held by convention. But the
+  // recruiter's applicants page folds INTERESTED/PREPARING into its "Applied"
+  // column, so a row created here against an internal posting would appear
+  // as a genuine applicant the recruiter could move through the pipeline and
+  // email — for somebody who never applied.
+  const opportunity = await prisma.opportunity.findUnique({
+    where: { id: opportunityId },
+    select: { applicationMethod: true },
+  });
+  if (!opportunity) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (opportunity.applicationMethod === "INTERNAL") {
+    return NextResponse.json(
+      { error: "This opportunity is applied to on-platform — use the apply flow instead of tracking it." },
+      { status: 400 }
+    );
+  }
+
   // Idempotent by design: the external-apply flow needs the application's id
   // on EVERY departure from the site (to arm the "Did you apply?" prompt),
   // including when the row already exists from a previous click. The old

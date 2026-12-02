@@ -271,6 +271,35 @@ probed. All went to candidates in the hidden/deleted set. Recipients not yet ide
 **Still untested in the browser:** `/admin/email-log` (both the MANAGER view and the STAFF refusal),
 the single send-assessment flow, and bulk send.
 
+### Round 56e: same audit applied to opportunities and applications — mostly clean
+
+Asked whether the invite bug's shape (a "show" query and an "act" query that disagree) existed
+elsewhere. Checked both other soft-deleted surfaces. **Opportunities are clean**, and for a
+structural reason worth recording: deletion flips `status` to `DELETED` **and** sets `deletedAt`, so
+the `status: "PUBLISHED"` filters that already exist everywhere exclude deleted rows naturally — the
+schema comment claims this and it holds. Verified the two paths that would matter: the digest /
+notification sweep (`status: "PUBLISHED"`, correct) and `apply-internal` (refuses anything not
+PUBLISHED, so a deleted listing's URL can't still take applications). Deleted listings also stay
+visible in "My listings" with a DELETED badge, so there is no invisible-but-reachable gap at all.
+
+**Applications have no soft delete**, so the exact bug can't occur. One related gap found and closed:
+`POST /api/applications` creates a self-tracked `INTERESTED` row and accepted **any** opportunityId,
+including INTERNAL ones. The UI never does that (`startExternalApply` is only reachable when
+`!isInternal`), so the invariant held **by convention, not enforcement** — precisely the shape of the
+reminder bug. It matters because `PIPELINE_COLUMNS` folds `INTERESTED`/`PREPARING` into the
+recruiter's "Applied" column, so such a row renders as a real applicant the recruiter could advance
+and email, for somebody who never applied. Now refused at the route.
+
+Two judgment calls deliberately NOT changed, both visible rather than hidden, so they are product
+decisions rather than bugs:
+- A **withdrawn** applicant (`withdrawnAt`) still receives pipeline emails from the update and
+  bulk-update routes. The recruiter can see they withdrew, and sending a rejection to someone who
+  withdrew is defensible.
+- The **applicants page of a deleted posting** is still reachable and still emails. Deleting a
+  listing doesn't delete the people who applied to it, and you may still owe them an answer.
+
+Verified: typecheck clean, 947 tests / 80 files, lint 0 errors / 40 warnings, `Compiled successfully`.
+
 ### Still open (not done — needs a decision)
 
 - `EmailLog.status`'s comment mentions a `SKIPPED_DUPLICATE` value that the code never writes (the
