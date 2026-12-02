@@ -8,6 +8,7 @@ import { resolveCompanySender } from "@/lib/company-sender";
 import { sendAssessmentInviteEmail } from "@/lib/email";
 import { recordInviteEvent, resolveActorName } from "@/lib/interview-invite-events";
 import { issueAssessmentFromTemplate } from "@/lib/assessment-attempt";
+import { ensureInviteForApplication } from "@/lib/applicant-assessment-invite";
 import { clampExtraTimeSeconds, getRoleFamily } from "@/lib/assessment-roles";
 import { getSection, parseSectionPlan, planTotalItems } from "@/lib/assessment-sections";
 import { planForTemplate } from "@/lib/assessment-attempt";
@@ -125,6 +126,16 @@ export async function POST(request: Request) {
   let body: {
     templateId?: unknown;
     inviteIds?: unknown;
+    /**
+     * Applicants to one of this recruiter's own postings.
+     *
+     * Resolved to invite ids before the send loop, because the whole
+     * assessment surface is keyed on InterviewInvite — see
+     * ensureInviteForApplication for why an applicant needs one at all and
+     * why that is better than a second nullable owner on
+     * CandidateAssessment.
+     */
+    applicationIds?: unknown;
     dueAt?: unknown;
     extraTimeSeconds?: unknown;
     whatItCovers?: unknown;
@@ -166,11 +177,42 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "This assessment has no questions." }, { status: 400 });
   }
 
-  const inviteIds = Array.isArray(body.inviteIds)
+  const requestedInviteIds = Array.isArray(body.inviteIds)
     ? [...new Set(body.inviteIds.filter((i): i is string => typeof i === "string" && i.length > 0))]
     : [];
+  const applicationIds = Array.isArray(body.applicationIds)
+    ? [...new Set(body.applicationIds.filter((i): i is string => typeof i === "string" && i.length > 0))]
+    : [];
+
+  // Applicants are turned into invites BEFORE the cap and the send loop, so
+  // the rest of this route stays a single uniform path over invite ids and
+  // the cap counts real people rather than whichever shape they arrived in.
+  const resolvedResults: AssessmentResult[] = [];
+  const inviteIds = [...requestedInviteIds];
+  for (const applicationId of applicationIds) {
+    const shim = await ensureInviteForApplication(applicationId, userId);
+    if (!shim.ok) {
+      resolvedResults.push({
+        inviteId: applicationId,
+        candidateName: "",
+        status: "NOT_FOUND",
+        message:
+          shim.reason === "FORBIDDEN"
+            ? "You can only assess applicants to your own postings."
+            : "That applicant could not be found.",
+      });
+      continue;
+    }
+    if (!inviteIds.includes(shim.inviteId)) inviteIds.push(shim.inviteId);
+  }
+
   if (inviteIds.length === 0) {
-    return NextResponse.json({ error: "Pick at least one candidate." }, { status: 400 });
+    return NextResponse.json(
+      resolvedResults.length > 0
+        ? { results: resolvedResults }
+        : { error: "Pick at least one candidate." },
+      { status: resolvedResults.length > 0 ? 201 : 400 }
+    );
   }
   if (inviteIds.length > MAX_CANDIDATES_PER_REQUEST) {
     return NextResponse.json(
@@ -216,7 +258,9 @@ export async function POST(request: Request) {
   const emailAllowances = sectionAllowances(emailPlan, extraTimeSeconds);
 
   const actorName = await resolveActorName(userId);
-  const results: AssessmentResult[] = [];
+  // Seeded with any applicant that could not be resolved above, so one bad
+  // row is reported alongside the rest instead of sinking the batch.
+  const results: AssessmentResult[] = [...resolvedResults];
 
   for (const inviteId of inviteIds) {
     const invite = inviteById.get(inviteId);

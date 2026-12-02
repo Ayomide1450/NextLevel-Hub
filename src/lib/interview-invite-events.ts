@@ -9,6 +9,12 @@ export type InterviewInviteEventType =
   | "INVITE_RESENT"
   | "INVITE_REVOKED"
   | "REMINDER_SENT"
+  // A reminder we tried to send and could not. Recorded on the candidate's
+  // timeline, not just in ErrorLog, because the recruiter is the one being
+  // asked to chase the candidate by hand and ErrorLog is admin-only — a
+  // "didn't send" with nothing behind it is unretraceable by the person it
+  // was reported to.
+  | "REMINDER_FAILED"
   // The candidate said something went wrong during their interview. The only
   // event type the candidate authors — see InterviewIssueReport.
   | "ISSUE_REPORTED"

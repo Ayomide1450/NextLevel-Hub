@@ -1151,6 +1151,31 @@ model InterviewInvite {
   jobDescription String
   opportunityId  String?
 
+  // Set when this invite stands in for somebody who applied to one of the
+  // recruiter's own postings, rather than being sourced off-platform.
+  //
+  // Needed because the whole assessment surface hangs off InterviewInvite —
+  // issueAssessmentFromTemplate takes an inviteId, CandidateAssessment is
+  // keyed on it, and team visibility, the event trail and the reminder
+  // sweeps all filter through it. An on-platform applicant has an
+  // Application and (once screened) an InterviewSession, but no invite, so
+  // there was NO path to send them an assessment at all: a recruiter who
+  // moved an applicant to the Assessment stage found nothing behind it, and
+  // the only workaround was re-typing them by hand as an off-platform
+  // candidate, duplicating the same person in the pipeline.
+  //
+  // A nullable column rather than making CandidateAssessment.inviteId
+  // nullable: one shim invite per applicant keeps every downstream
+  // invariant (team filtering, dedup, trail, reminders) exactly as it is,
+  // where a second nullable owner would mean auditing all of them. Same
+  // reasoning as the public-link flow, which already manufactures an invite
+  // for a self-registering candidate instead of forking the model.
+  //
+  // Plain string, not a relation, so deleting an Application never cascades
+  // into interview and assessment history — the same reasoning as the
+  // denormalized admin references elsewhere in this schema.
+  applicationId String?
+
   type            InterviewType @default(CUSTOM_FROM_JD)
   experienceLevel String?
   difficulty      String?
@@ -1229,6 +1254,8 @@ model InterviewInvite {
   @@index([recruiterId, createdAt]) // the company's own invite list, newest first
   @@index([candidateEmail])
   @@index([recruiterId, deletedAt]) // the active vs. deleted split the list view does
+  // One shim invite per applicant, looked up before creating another.
+  @@unique([recruiterId, applicationId])
 }
 
 // Append-only accountability trail for one candidate's interview — who moved
@@ -1256,6 +1283,7 @@ model InterviewInviteEvent {
 
   // "STAGE_CHANGED" | "CANDIDATE_EMAILED" | "DELETED" | "RESTORED"
   // | "PURGED" | "INVITE_RESENT" | "INVITE_REVOKED" | "REMINDER_SENT"
+  // | "REMINDER_FAILED"
   // Plain string, not an enum — same "this set will grow" reasoning as
   // InterviewSession.status and ApplicationEvent.type.
   type      String

@@ -3,6 +3,87 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 56: recruiter interview/assessment review — the "11 didn't send" bug was ours, plus email traceability and the applicant→assessment gap
+
+Asked for a review of the recruiter AI-interview and assessment surface, specifically: when something
+breaks, is it us or the candidate, and how do we retrace it. Started from a reported symptom —
+"Remind all" returning **"Reminded 0 candidates. 11 didn't send."**
+
+**Root cause, and it was ours.** `sendInterviewInviteReminderEmail` keyed its idempotency key on
+`interview-reminder:${to}:${expiresAt}`. `expiresAt` is fixed for the life of an invite, so the key was
+**constant across every reminder for that invite, forever**. `send()` claims that key via
+`EmailLog.idempotencyKey`'s unique constraint and, on collision, returned `{ success: false }` — which
+every caller read as "this email did not go out". So:
+
+1. the automatic sweep (`reminderSentAt: null`, fires once ever) claimed the key;
+2. the recruiter's manual reminder then collided forever and was counted as `failed`;
+3. the UI said "11 didn't send — let them know another way" about 11 people who had all already
+   been emailed.
+
+Worse, `reminderSentAt` was stamped *before* the send, so a non-send still burned the 6-hour cooldown:
+there was no sequence of clicks that could get a reminder out. The feature was dead on arrival for any
+invite the cron had touched — the exact workflow its own header says it exists to provide.
+
+**Traceability was the real finding.** The duplicate path only `console.warn`'d: no `ErrorLog` row, no
+new `EmailLog` row, and the manual loop recorded an invite event *only on success*. "11 didn't send"
+therefore produced **zero rows anywhere**. And nothing rendered `EmailLog` at all — its only readers
+were `listDeliveriesForCandidate` (one candidate) and Prisma Studio against prod.
+
+### What changed
+
+1. **`send()` returns three states** — `EmailSendOutcome` = `SENT | DUPLICATE | FAILED`, with
+   `success` now meaning "the recipient has this email" (SENT or DUPLICATE). Fixes the conflation at
+   the root, for all callers. Two other sites had the same constant-key defect:
+   `assessment-reminder:${assessmentUrl}` (one assessment reminder per candidate, ever) and
+   `app-status:${applicationId}:${status}`.
+2. **Reminder keys are scoped per send** via a `reminderNonce` option (the send timestamp). The
+   automatic sweeps deliberately pass no nonce and keep a stable per-window key — they run at most
+   once per invite, and the key's only job there is making two concurrent cron ticks harmless.
+3. **Failures leave a trail.** New `REMINDER_FAILED` invite event (recruiter-visible, on the
+   candidate's own timeline, since `ErrorLog` is admin-only), plus `logError`, plus the cooldown is
+   rolled back so a retry is actually possible. `alreadyDelivered` is reported separately from
+   `failed`, and the UI no longer tells anyone to chase an already-contacted candidate.
+4. **New `/admin/email-log` page** (MANAGER+, read-only): 30-day window, filters for failed /
+   bounced-or-complained / not-confirmed, recipient search. Null `deliveryStatus` renders as
+   "Not confirmed", never as a failure. Deliberately no resend button — resending belongs to the
+   feature that owns the email (the recruiter's Resend rotates the invite code; this page can't).
+5. **Applicants can finally be assessed.** The whole assessment surface is keyed on
+   `InterviewInvite`, but `request-screening` creates an `InterviewSession` with no invite — so an
+   applicant to a posted job could be AI-interviewed and then **never sent an assessment**, with the
+   only workaround being re-typing them as an off-platform candidate and duplicating them in the
+   pipeline. Added `InterviewInvite.applicationId` (nullable, `@@unique([recruiterId, applicationId])`,
+   migration `20261202120000_add_invite_application_link`) and
+   `src/lib/applicant-assessment-invite.ts`'s `ensureInviteForApplication`, following the public-link
+   precedent of manufacturing an invite rather than adding a second nullable owner to
+   `CandidateAssessment`. `POST /api/recruiter/assessments` now accepts `applicationIds` alongside
+   `inviteIds`, resolved before the cap and the send loop.
+
+### Verified
+
+`npm run typecheck` clean. `npm run test` → **923 passing / 78 files** (was 913/77), including 4 new
+regression tests pinning the duplicate-vs-failure distinction, the nonce, the cooldown rollback and
+the failure trail, plus 6 for `ensureInviteForApplication`. `npm run lint` 0 errors (40 pre-existing
+warnings). `npm run build` → "Compiled successfully in 2.4min"; it then fails prerendering
+`/sitemap.xml` because the local `.env` has no real `DATABASE_URL` — pre-existing environment
+condition, unrelated to this work.
+
+Also checked and found **clean**: all 12 recruiter sidebar destinations and every `href` in the
+recruiter tree resolve to real pages — no broken pages or dead links.
+
+### Still open (not done — needs a decision)
+
+- **No UI yet for #5.** The route accepts `applicationIds`, but nothing on the applicants page sends
+  them. The recruiter-facing control ("Send assessment" on an applicant card / in bulk-update) is the
+  next step.
+- **The applicant surface is not team-aware.** All 8 `api/recruiter/applications/*` +
+  `opportunities/*` routes gate on `opportunity.submittedBy === recruiterId`, while the entire
+  interview/assessment surface uses `getTeamContext`. Teammates can read candidate reports but cannot
+  advance applicants on the workspace's own postings, so the post-job pipeline is effectively
+  single-user. Consistent enough to look deliberate — worth confirming it is.
+- `EmailLog.status`'s comment mentions a `SKIPPED_DUPLICATE` value that the code never writes (the
+  duplicate path returns before logging, and the original row already exists). Harmless, but the
+  comment is now the only trace of it.
+
 ## Round 55: browser-verified the battery — six defects, one of them fatal (verified, NOT merged)
 
 **START HERE NEXT SESSION.** Everything from Rounds 53-55 sits on `dev`, **not pushed, no PR**.
