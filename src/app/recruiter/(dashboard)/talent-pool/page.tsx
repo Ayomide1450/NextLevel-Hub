@@ -1,13 +1,20 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { getApplicantAccess, manageableOpportunityFilter } from "@/lib/recruiter-applicant-access";
 import TalentPoolList from "./TalentPoolList";
 
 export default async function TalentPoolPage() {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
 
+  const access = await getApplicantAccess(session.user.id);
+
   const [entries, opportunities] = await Promise.all([
+    // The saved list itself stays personal — a talent pool is a recruiter's
+    // own shortlist and notes, not workspace state. Only the posting picker
+    // below goes workspace-wide, so a saved candidate can be invited to any
+    // listing the invite route will actually accept.
     prisma.talentPoolEntry.findMany({
       where: { recruiterId: session.user.id },
       orderBy: { createdAt: "desc" },
@@ -23,7 +30,7 @@ export default async function TalentPoolPage() {
       },
     }),
     prisma.opportunity.findMany({
-      where: { submittedBy: session.user.id, status: "PUBLISHED", applicationMethod: "INTERNAL" },
+      where: { ...manageableOpportunityFilter(access), status: "PUBLISHED", applicationMethod: "INTERNAL" },
       select: { id: true, title: true },
       orderBy: { createdAt: "desc" },
     }),

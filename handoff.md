@@ -97,13 +97,66 @@ count), `Compiled successfully in 2.2min`.
 **Not done:** bulk send. `applicationIds` is an array and the route caps at 25, so the list view's
 existing bulk-action bar could drive it, but the control is per-card only right now.
 
+### Round 56b: the applicant surface is now team-aware (merged → PR #136 was already in; this is on top)
+
+PR #136 shipped and its migration applied to prod (`Applying migration
+20261202120000_add_invite_application_link`, workflow green). The team-awareness item below was then
+closed out.
+
+**The gap:** every applicant route compared `opportunity.submittedBy` to the caller, while the whole
+interview/assessment surface resolves through `getTeamContext`. So a colleague could read a candidate's
+interview report and then not touch the application that interview was requested from — half a
+pipeline, with the report saying "strong hire" and only the account owner able to act on it.
+
+**`src/lib/recruiter-applicant-access.ts` is the single place that answers "who may manage these
+applicants"**, for the same reason `getTeamContext` returns ids rather than a boolean per check: an
+`isTeammate()` bolted onto each of the ten-odd call sites is how one gets forgotten and leaks another
+company's applicants. Three exports — `getApplicantAccess(userId)`, `canManageApplicantsOf(ownerId,
+access)` (takes the already-loaded owner id, so each route keeps its own `select` shape and pays for
+exactly one extra lookup), and `manageableOpportunityFilter(access)` for the list views.
+
+**A VIEWER gets no team-wide access here — only their own postings.** This is the one place the rule
+deliberately differs from the interview surface. VIEWER exists so a colleague can READ candidate
+reports; the applicant card is almost entirely writes (status moves, screening requests, interview
+scheduling, document requests — each of which emails or notifies the candidate). Shipping that card
+with most of its controls disabled is worse than a clean boundary, so a viewer keeps the reports
+surface they were invited for. Derived from `TeamContext.canInviteCandidates` rather than a parallel
+flag, so there is one definition of what a viewer is.
+
+Changed: `applications/[id]/{update,schedule-interview,offer,document-request,mark-viewed,request-screening}`,
+`applications/bulk-update`, `applicants/[opportunityId]/export`, `candidates/invite`, the applicants
+page, and the candidates page.
+
+**Two non-obvious bits:**
+- **`ensureInviteForApplication`'s pre-read now spans the workspace.** The unique index is
+  `(recruiterId, applicationId)`, so a colleague assessing an applicant their teammate had already
+  assessed would have satisfied the index with a SECOND shim invite — producing the exact duplicate
+  that module exists to prevent. First to assess owns the invite; everyone else reuses it, which is
+  also what keeps the candidate's event trail on one row. Same reason the applicants page's assessment
+  query filters `recruiterId: { in: manageableRecruiterIds }` — narrower, and a colleague would see a
+  "Send timed assessment" button for a test already sat.
+- **"My listings" stays owner-only** — its actions are Edit/Duplicate, which are posting CRUD, not
+  applicant management, and widening it would show teammates an Edit link that 403s. The **Candidates**
+  page is therefore the navigation route into a teammate's pipeline ("Manage this listing →"). The
+  search and talent-pool posting pickers went workspace-wide too, since otherwise the widened
+  `candidates/invite` route is unreachable for a teammate. Talent-pool's saved list stays personal.
+
+Deliberately left owner-only: posting CRUD (`api/recruiter/opportunities*`), and the dashboard /
+analytics counts (own stats).
+
+Verified: typecheck clean, **934 tests passing / 79 files** (up from 923/78 — 9 new in
+`recruiter-applicant-access.test.ts`, 2 in the invite test), lint 0 errors / 40 warnings (unchanged),
+`Compiled successfully in 2.3min`.
+
+**Testing note worth keeping:** `getTeamContext` asks `recruiterTeamMember` three different questions
+(workspaces I own, workspaces I belong to, my siblings in those). A stub answering all three
+identically makes a member indistinguishable from an owner — it silently passed a VIEWER test that
+should have failed. Both test files now route the stub by its `where`.
+
 ### Still open (not done — needs a decision)
 
-- **The applicant surface is not team-aware.** All 8 `api/recruiter/applications/*` +
-  `opportunities/*` routes gate on `opportunity.submittedBy === recruiterId`, while the entire
-  interview/assessment surface uses `getTeamContext`. Teammates can read candidate reports but cannot
-  advance applicants on the workspace's own postings, so the post-job pipeline is effectively
-  single-user. Consistent enough to look deliberate — worth confirming it is.
+- **Bulk send** (from Round 56): `applicationIds` is an array and the route caps at 25, so the list
+  view's existing bulk-action bar could drive it, but the control is per-card only.
 - `EmailLog.status`'s comment mentions a `SKIPPED_DUPLICATE` value that the code never writes (the
   duplicate path returns before logging, and the original row already exists). Harmless, but the
   comment is now the only trace of it.

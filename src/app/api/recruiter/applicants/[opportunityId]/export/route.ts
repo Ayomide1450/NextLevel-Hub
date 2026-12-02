@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { Prisma, ApplicationStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
+import { getApplicantAccess, canManageApplicantsOf } from "@/lib/recruiter-applicant-access";
 import { toCsv, csvResponse } from "@/lib/csv";
 import { PIPELINE_COLUMNS } from "@/app/recruiter/(dashboard)/applicants/[opportunityId]/pipeline";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -17,8 +18,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ oppo
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const opportunity = await prisma.opportunity.findUnique({ where: { id: opportunityId }, select: { title: true, submittedBy: true } });
-  if (!opportunity || opportunity.submittedBy !== userId) {
-    return NextResponse.json({ error: "Forbidden — you can only export applicants for your own postings." }, { status: 403 });
+  const access = await getApplicantAccess(userId);
+  if (!opportunity || !canManageApplicantsOf(opportunity.submittedBy, access)) {
+    return NextResponse.json({ error: "Forbidden — you can only export applicants for postings in your workspace." }, { status: 403 });
   }
 
   const { allowed, retryAfterMs } = await checkRateLimit(`applicants-export:${userId}`, 10, 10 * 60_000);

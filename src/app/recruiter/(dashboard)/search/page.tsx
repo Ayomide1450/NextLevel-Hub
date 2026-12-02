@@ -1,15 +1,20 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { getApplicantAccess, manageableOpportunityFilter } from "@/lib/recruiter-applicant-access";
 import CandidateSearch from "./CandidateSearch";
 
 export default async function RecruiterSearchPage() {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
 
-  // Only listings a candidate could actually be invited to apply for.
+  // Only listings a candidate could actually be invited to apply for —
+  // workspace-wide, matching what api/recruiter/candidates/invite accepts.
+  // A narrower picker here would just make that route unreachable for a
+  // teammate, which is the kind of mismatch that reads as a broken feature.
+  const access = await getApplicantAccess(session.user.id);
   const opportunities = await prisma.opportunity.findMany({
-    where: { submittedBy: session.user.id, status: "PUBLISHED", applicationMethod: "INTERNAL" },
+    where: { ...manageableOpportunityFilter(access), status: "PUBLISHED", applicationMethod: "INTERNAL" },
     select: { id: true, title: true },
     orderBy: { createdAt: "desc" },
   });

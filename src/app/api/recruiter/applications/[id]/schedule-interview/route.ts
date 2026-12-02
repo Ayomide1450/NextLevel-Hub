@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
+import { getApplicantAccess, canManageApplicantsOf } from "@/lib/recruiter-applicant-access";
 import { sendInterviewScheduledEmail } from "@/lib/email";
 import { createInterviewRoom } from "@/lib/daily";
 import { notifyInterviewScheduled } from "@/lib/application-notify";
@@ -17,8 +18,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     include: { opportunity: true, user: { select: { email: true, name: true } } },
   });
   if (!application) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  if (application.opportunity.submittedBy !== userId) {
-    return NextResponse.json({ error: "Forbidden — you can only manage applicants for your own postings." }, { status: 403 });
+  const access = await getApplicantAccess(userId);
+  if (!canManageApplicantsOf(application.opportunity.submittedBy, access)) {
+    return NextResponse.json({ error: "Forbidden — you can only manage applicants for postings in your workspace." }, { status: 403 });
   }
 
   const { allowed, retryAfterMs } = await checkRateLimit(`app-schedule-interview:${userId}`, 20, 10 * 60_000);

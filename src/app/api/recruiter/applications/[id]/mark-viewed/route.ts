@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
+import { getApplicantAccess, canManageApplicantsOf } from "@/lib/recruiter-applicant-access";
 import { notifyApplicationViewed } from "@/lib/application-notify";
 import { checkRateLimit } from "@/lib/rate-limit";
 
@@ -19,8 +20,9 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     include: { opportunity: { select: { title: true, organization: true, submittedBy: true } } },
   });
   if (!application) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  if (application.opportunity.submittedBy !== userId) {
-    return NextResponse.json({ error: "Forbidden — you can only view applicants for your own postings." }, { status: 403 });
+  const access = await getApplicantAccess(userId);
+  if (!canManageApplicantsOf(application.opportunity.submittedBy, access)) {
+    return NextResponse.json({ error: "Forbidden — you can only view applicants for postings in your workspace." }, { status: 403 });
   }
 
   const { allowed, retryAfterMs } = await checkRateLimit(`app-mark-viewed:${userId}`, 60, 10 * 60_000);

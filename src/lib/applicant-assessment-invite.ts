@@ -5,6 +5,7 @@ import {
   inviteExpiryFromNow,
   generateInviteToken,
 } from "@/lib/interview-invite";
+import { getApplicantAccess, canManageApplicantsOf } from "@/lib/recruiter-applicant-access";
 
 // Bridges an on-platform applicant into the invite-keyed assessment surface.
 //
@@ -47,13 +48,23 @@ export type ApplicantInviteResult =
  * guard, so two concurrent sends cannot produce two invites for one person.
  * The pre-read is the fast path, and the create is wrapped to fall back to a
  * re-read if it loses that race.
+ *
+ * The pre-read looks across the whole WORKSPACE, not just this caller. The
+ * unique index is `(recruiterId, applicationId)`, so a colleague assessing an
+ * applicant their teammate had already assessed would otherwise mint a second
+ * shim invite for the same person — satisfying the index while producing the
+ * exact duplicate this module was written to prevent. First to assess owns
+ * the invite; everyone else in the workspace reuses it, which is also what
+ * keeps the candidate's event trail on one row.
  */
 export async function ensureInviteForApplication(
   applicationId: string,
   recruiterId: string
 ): Promise<ApplicantInviteResult> {
+  const access = await getApplicantAccess(recruiterId);
+
   const existing = await prisma.interviewInvite.findFirst({
-    where: { applicationId, recruiterId },
+    where: { applicationId, recruiterId: { in: access.manageableRecruiterIds } },
     select: { id: true },
   });
   if (existing) return { ok: true, inviteId: existing.id, created: false };
@@ -74,7 +85,7 @@ export async function ensureInviteForApplication(
   // route. A recruiter must not be able to mint an invite — and with it an
   // assessment and an email to a stranger — against somebody else's
   // applicants.
-  if (application.opportunity.submittedBy !== recruiterId) {
+  if (!canManageApplicantsOf(application.opportunity.submittedBy, access)) {
     return { ok: false, reason: "FORBIDDEN" };
   }
   if (!application.user.email) return { ok: false, reason: "NOT_FOUND" };

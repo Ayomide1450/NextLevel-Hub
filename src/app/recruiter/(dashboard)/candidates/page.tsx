@@ -1,6 +1,7 @@
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
+import { getApplicantAccess, manageableOpportunityFilter } from "@/lib/recruiter-applicant-access";
 import Pagination from "../applicants/[opportunityId]/Pagination";
 import { pipelineStatusLabel } from "../applicants/[opportunityId]/pipeline";
 
@@ -36,8 +37,14 @@ export default async function RecruiterCandidatesPage({
   const session = await auth();
   const currentCursor = sp.cursor ?? "";
 
-  const where = session?.user?.id
-    ? { opportunity: { submittedBy: session.user.id, applicationMethod: "INTERNAL" } }
+  // Workspace-wide, not just this recruiter's own postings. This page is also
+  // the only navigation route a teammate has into the applicant pipeline:
+  // "My listings" stays owner-only (its actions are Edit/Duplicate, which are
+  // posting CRUD, not applicant management), so a colleague reaches an
+  // applicants page through "Manage this listing" here.
+  const access = session?.user?.id ? await getApplicantAccess(session.user.id) : null;
+  const where = access
+    ? { opportunity: { ...manageableOpportunityFilter(access), applicationMethod: "INTERNAL" } }
     : { id: "__none__" }; // no session — an impossible filter is simpler than branching the whole query away
 
   const [totalCount, page] = await Promise.all([
@@ -69,12 +76,13 @@ export default async function RecruiterCandidatesPage({
     <div>
       <h2 className="font-display text-2xl text-ink font-semibold mb-1">Candidates</h2>
       <p className="text-sm text-ink/65 mb-6">
-        {totalCount} applicant{totalCount === 1 ? "" : "s"} across your listings, most recently updated first.
+        {totalCount} applicant{totalCount === 1 ? "" : "s"} across{" "}
+        {access?.isTeamWide ? "your team's listings" : "your listings"}, most recently updated first.
       </p>
 
       {grouped.size === 0 && (
         <div className="bg-muted rounded-2xl p-10 text-center text-sm text-ink/40">
-          No applicants yet across your Internal listings.
+          No applicants yet across {access?.isTeamWide ? "your team's" : "your"} Internal listings.
         </div>
       )}
 

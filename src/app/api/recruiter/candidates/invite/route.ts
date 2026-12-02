@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
+import { getApplicantAccess, canManageApplicantsOf } from "@/lib/recruiter-applicant-access";
 import { sendCandidateInviteEmail } from "@/lib/email";
 import { notifyCandidateInvite } from "@/lib/application-notify";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -34,8 +35,9 @@ export async function POST(request: Request) {
   }
 
   const opportunity = await prisma.opportunity.findUnique({ where: { id: opportunityId } });
-  if (!opportunity || opportunity.submittedBy !== userId) {
-    return NextResponse.json({ error: "Forbidden — you can only invite candidates to your own postings." }, { status: 403 });
+  const access = await getApplicantAccess(userId);
+  if (!opportunity || !canManageApplicantsOf(opportunity.submittedBy, access)) {
+    return NextResponse.json({ error: "Forbidden — you can only invite candidates to postings in your workspace." }, { status: 403 });
   }
   if (opportunity.applicationMethod !== "INTERNAL" || opportunity.status !== "PUBLISHED") {
     return NextResponse.json({ error: "This listing isn't open for on-platform invites." }, { status: 400 });

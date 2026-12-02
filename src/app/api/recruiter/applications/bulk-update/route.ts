@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
+import { getApplicantAccess, manageableOpportunityFilter } from "@/lib/recruiter-applicant-access";
 import { sendApplicationStatusEmail } from "@/lib/email";
 import { notifyApplicationStatusChanged } from "@/lib/application-notify";
 import { recordApplicationEvent } from "@/lib/application-events";
@@ -45,16 +46,17 @@ export async function POST(request: Request) {
   }
 
   // Ownership check up front, same rule as the single-application route:
-  // a recruiter can only manage applicants for opportunities THEY posted.
-  // Only the applications that actually belong to this recruiter get
-  // updated — an id slipped in for someone else's posting is silently
-  // dropped rather than failing the whole batch.
+  // a recruiter can only manage applicants for postings in their workspace.
+  // Only the applications that actually belong there get updated — an id
+  // slipped in for someone else's posting is silently dropped rather than
+  // failing the whole batch.
+  const access = await getApplicantAccess(userId);
   const applications = await prisma.application.findMany({
-    where: { id: { in: applicationIds }, opportunity: { submittedBy: userId } },
+    where: { id: { in: applicationIds }, opportunity: manageableOpportunityFilter(access) },
     include: { opportunity: { select: { title: true, organization: true } }, user: { select: { name: true, email: true } } },
   });
   if (applications.length === 0) {
-    return NextResponse.json({ error: "None of those applications belong to you" }, { status: 403 });
+    return NextResponse.json({ error: "None of those applications belong to your workspace" }, { status: 403 });
   }
 
   if (status) {
