@@ -153,10 +153,48 @@ Verified: typecheck clean, **934 tests passing / 79 files** (up from 923/78 — 
 identically makes a member indistinguishable from an owner — it silently passed a VIEWER test that
 should have failed. Both test files now route the stub by its `where`.
 
+### Round 56c: bulk send
+
+The route already took an array of `applicationIds` and answered with a per-candidate result array;
+the only thing missing was a control. `BulkSendAssessment.tsx` sits in the list view's existing
+bulk-action bar.
+
+**One request, not N.** The route sends emails sequentially inside its loop on purpose (concurrent
+sends trip the email provider's own rate limit) and charges the rate limit *per candidate*, so a
+browser firing 20 parallel single-send requests would be rate-limited into a half-sent batch with no
+record of where it stopped.
+
+**The result is always rendered as a per-candidate breakdown, never a count.** "20 sent" is the wrong
+summary when three were already sent and one email bounced, and a bulk action is exactly where a
+single stranded candidate is easiest to lose. All six statuses get their own line with names attached,
+and the wording separates what needs acting on (`EMAIL_FAILED` — the test exists and the candidate was
+never told) from what merely happened (`ALREADY_SENT` is not a failure). The selection only clears
+when nothing needs attention.
+
+**The 25 cap is stated before sending, not after.** The server refuses the whole batch over the cap,
+and meeting that as an error after selecting 40 people means doing the selection twice. The constant
+is duplicated client-side on purpose — the server stays the enforcement point, and a stale copy
+degrades to a server error rather than an over-sized send.
+
+`useReviewedTemplates.ts` extracts the template fetch now that two callers share it. The
+reviewed-only filter is a rule, not a detail: a caller that forgot it would offer templates the send
+route refuses, so the recruiter would meet "AI writes, human approves" as an error instead of as an
+absent option. The per-card form also now reports `ALREADY_SENT` as a notice rather than a raw error
+string.
+
+**Only the list view has it.** The Kanban board's bulk action is per-column, and "send an assessment
+to everyone in this stage" is a different, riskier gesture than picking people deliberately — which is
+what a batch of emails to real candidates should require.
+
+Also fixed a message left stale by 56b: the assessments route said "your own postings" where it now
+means the workspace.
+
+Verified: typecheck clean, 934 tests / 79 files, lint 0 errors / 40 warnings (unchanged),
+`Compiled successfully in 2.4min`. No new tests — this is a client component, and this repo's suite is
+plain-Node `src/lib/__tests__` with no component-test setup.
+
 ### Still open (not done — needs a decision)
 
-- **Bulk send** (from Round 56): `applicationIds` is an array and the route caps at 25, so the list
-  view's existing bulk-action bar could drive it, but the control is per-card only.
 - `EmailLog.status`'s comment mentions a `SKIPPED_DUPLICATE` value that the code never writes (the
   duplicate path returns before logging, and the original row already exists). Harmless, but the
   comment is now the only trace of it.

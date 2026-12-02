@@ -198,7 +198,7 @@ export async function POST(request: Request) {
         status: "NOT_FOUND",
         message:
           shim.reason === "FORBIDDEN"
-            ? "You can only assess applicants to your own postings."
+            ? "You can only assess applicants to postings in your workspace."
             : "That applicant could not be found.",
       });
       continue;

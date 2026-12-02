@@ -2,13 +2,19 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import ApplicantRow from "./ApplicantRow";
+import BulkSendAssessment from "./BulkSendAssessment";
 import { PIPELINE_COLUMNS } from "./pipeline";
 import type { Application } from "./types";
 
 // The list view's bulk-action counterpart to KanbanBoard's per-column
 // "Move all to..." — a recruiter here selects an arbitrary subset (not
-// necessarily one whole pipeline stage) and moves or tags them in one call
-// to the same bulk-update endpoint.
+// necessarily one whole pipeline stage) and moves, tags, or sends an
+// assessment to them in one call.
+//
+// Only the list view has this. The Kanban board's bulk action is per-column
+// ("move this whole stage"), and "send an assessment to everyone in a stage"
+// is a different, riskier gesture than picking people deliberately — which
+// is what a batch of emails to real candidates should require.
 export default function ApplicantListView({ applications }: { applications: Application[] }) {
   const router = useRouter();
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -102,6 +108,8 @@ export default function ApplicantListView({ applications }: { applications: Appl
           <button onClick={handleTag} disabled={bulkPending || !bulkTag.trim()} className="text-xs font-semibold text-gold disabled:opacity-40">
             Apply
           </button>
+          <span className="w-px h-4 bg-white/20" />
+          <BulkSendAssessment applicationIds={Array.from(selected)} onSent={clearSelection} />
           <button onClick={clearSelection} className="text-xs text-white/60 hover:text-white ml-auto">
             Clear selection
           </button>
