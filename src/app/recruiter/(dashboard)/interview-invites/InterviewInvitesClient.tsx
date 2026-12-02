@@ -16,6 +16,7 @@ import {
   RotateCcw,
   BellRing,
   LifeBuoy,
+  UserX,
 } from "lucide-react";
 import { INTERVIEW_STAGES, interviewStageLabel } from "@/lib/interview-stage";
 
@@ -187,6 +188,11 @@ export default function InterviewInvitesClient() {
   const [actionError, setActionError] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [remindBusy, setRemindBusy] = useState<string | null>(null);
+  // The batch close-out is two steps on purpose — see closeOutAll below.
+  // `null` means the confirmation isn't open; a number is the count the
+  // recruiter is being asked to approve.
+  const [closeOutPreview, setCloseOutPreview] = useState<number | null>(null);
+  const [closeOutBusy, setCloseOutBusy] = useState(false);
   // Kept separate from actionError: the result of a batch send is normally
   // good news ("4 reminded") and shouldn't render in the red error strip.
   const [remindNotice, setRemindNotice] = useState("");
@@ -299,6 +305,110 @@ export default function InterviewInvitesClient() {
         setActionError(err instanceof Error ? err.message : "Something went wrong.");
       } finally {
         setRemindBusy(null);
+      }
+    },
+    [load]
+  );
+
+  // Asks the server how many people this would email, and shows that number
+  // before anything is sent. Deliberately NOT one click: unlike a reminder,
+  // this closes real applications and tells real people they're out, and a
+  // recruiter cannot undo an email. The count comes from the same query that
+  // then acts, so what they approve is what happens.
+  const openCloseOutConfirm = useCallback(async () => {
+    setCloseOutBusy(true);
+    setActionError("");
+    setRemindNotice("");
+    try {
+      const res = await fetch("/api/recruiter/interview-invites/close-out");
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Couldn't check expired candidates.");
+      if (!data.count) {
+        setRemindNotice(
+          "No expired candidates to close out — everyone who missed their window has already been closed, or has been moved somewhere else in your pipeline."
+        );
+        return;
+      }
+      setCloseOutPreview(data.count);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Something went wrong.");
+    } finally {
+      setCloseOutBusy(false);
+    }
+  }, []);
+
+  const closeOutAll = useCallback(async () => {
+    setCloseOutBusy(true);
+    setActionError("");
+    setCloseOutPreview(null);
+    try {
+      const res = await fetch("/api/recruiter/interview-invites/close-out", { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Couldn't close those candidates out.");
+
+      const parts: string[] = [];
+      parts.push(
+        data.closed === 1
+          ? "Closed out 1 candidate and emailed them."
+          : `Closed out ${data.closed} candidates and emailed them.`
+      );
+      // Not a failure: somebody moved them in the meantime, and that decision
+      // outranks this button.
+      if (data.alreadyMoved > 0) {
+        parts.push(
+          `${data.alreadyMoved} ${data.alreadyMoved === 1 ? "had" : "had"} already been decided on, so ${data.alreadyMoved === 1 ? "it was" : "they were"} left alone.`
+        );
+      }
+      // The one case that strands a real person, so it is said plainly and
+      // names the action.
+      if (data.emailFailed > 0) {
+        parts.push(
+          `${data.emailFailed} ${data.emailFailed === 1 ? "was" : "were"} closed but the email didn't send — let ${data.emailFailed === 1 ? "them" : "those candidates"} know another way. The reason is on each candidate's timeline.`
+        );
+      }
+      if (data.failed > 0) {
+        parts.push(`${data.failed} couldn't be closed at all — try again shortly.`);
+      }
+      // 25 per click, so a bigger backlog needs another press rather than
+      // silently stopping short.
+      if (data.considered === 25) {
+        parts.push("That's the maximum per click — press it again if more are waiting.");
+      }
+      setRemindNotice(parts.join(" "));
+      load();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Something went wrong.");
+    } finally {
+      setCloseOutBusy(false);
+    }
+  }, [load]);
+
+  // One named candidate. Allowed from any stage but a final one, because
+  // clicking a specific person's button IS a decision about that person —
+  // the batch above is the one that has to stay cautious.
+  const closeOutOne = useCallback(
+    async (inviteId: string) => {
+      setBusyId(inviteId);
+      setActionError("");
+      setRemindNotice("");
+      try {
+        const res = await fetch("/api/recruiter/interview-invites/close-out", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ inviteId }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "Couldn't close that candidate out.");
+        setRemindNotice(
+          data.outcome === "EMAIL_FAILED"
+            ? `${data.candidateName} was closed out, but the email didn't send — let them know another way.`
+            : `${data.candidateName} was closed out and emailed.`
+        );
+        load();
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : "Something went wrong.");
+      } finally {
+        setBusyId(null);
       }
     },
     [load]
@@ -451,7 +561,63 @@ export default function InterviewInvitesClient() {
                       {section.remindLabel}
                     </button>
                   )}
+                  {/* Lives on the expired section because that is where the
+                      candidates actually are: "EXPIRED" is computed from the
+                      deadline, so a PENDING invite past its window renders
+                      here, not under Not started. */}
+                  {section.key === "CLOSED" && canInviteCandidates && (
+                    <button
+                      onClick={openCloseOutConfirm}
+                      disabled={closeOutBusy || closeOutPreview !== null}
+                      className="ml-auto flex items-center gap-1.5 text-xs font-semibold text-ink/70 hover:text-ink border border-line hover:border-ink/25 rounded-lg px-2.5 py-1.5 disabled:opacity-50 transition-colors"
+                    >
+                      {closeOutBusy ? (
+                        <Loader2 size={13} className="animate-spin" />
+                      ) : (
+                        <UserX size={13} />
+                      )}
+                      Close out expired
+                    </button>
+                  )}
                 </div>
+
+                {/* The confirmation names the number and spells out what the
+                    candidates will be told, because an email cannot be taken
+                    back once it's sent. */}
+                {section.key === "CLOSED" && closeOutPreview !== null && (
+                  <div className="bg-muted border border-line rounded-xl px-4 py-3.5 mb-2">
+                    <p className="text-sm text-ink/80 mb-1">
+                      Close out{" "}
+                      <strong className="text-ink">
+                        {closeOutPreview} {closeOutPreview === 1 ? "candidate" : "candidates"}
+                      </strong>{" "}
+                      who never completed their interview?
+                    </p>
+                    <p className="text-xs text-ink/55 mb-3">
+                      {closeOutPreview === 1 ? "They move" : "They each move"} to Rejected and{" "}
+                      {closeOutPreview === 1 ? "gets" : "get"} an email saying the window closed without a
+                      completed submission, inviting a reply if something went wrong technically. It never
+                      mentions a score. Anyone you&apos;ve already moved elsewhere in your pipeline is left
+                      alone, and this can&apos;t be undone.
+                    </p>
+                    <div className="flex items-center gap-3 flex-wrap">
+                      <button
+                        onClick={closeOutAll}
+                        disabled={closeOutBusy}
+                        className="bg-coral text-white font-semibold text-sm px-4 py-2 rounded-lg disabled:opacity-50"
+                      >
+                        Yes, close out {closeOutPreview === 1 ? "them" : `all ${closeOutPreview}`}
+                      </button>
+                      <button
+                        onClick={() => setCloseOutPreview(null)}
+                        className="text-sm font-semibold text-ink/50 hover:text-ink"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <div className="bg-white border border-line rounded-2xl divide-y divide-line">
                   {rows.map((invite) => (
                     <InviteRow
@@ -461,6 +627,7 @@ export default function InterviewInvitesClient() {
                       canAct={canInviteCandidates === true}
                       busy={busyId === invite.id}
                       onAction={runAction}
+                      onCloseOut={closeOutOne}
                     />
                   ))}
                 </div>
@@ -479,14 +646,17 @@ function InviteRow({
   canAct,
   busy,
   onAction,
+  onCloseOut,
 }: {
   invite: Invite;
   view: "active" | "deleted";
   canAct: boolean;
   busy: boolean;
   onAction: (inviteId: string, body: Record<string, unknown>) => void;
+  /** Absent in the Deleted tab, where there is nothing to close out. */
+  onCloseOut?: (inviteId: string) => void;
 }) {
-  const [confirming, setConfirming] = useState<"delete" | "purge" | null>(null);
+  const [confirming, setConfirming] = useState<"delete" | "purge" | "close-out" | null>(null);
   const [pendingStage, setPendingStage] = useState<string | null>(null);
   const [notifyCandidate, setNotifyCandidate] = useState(false);
   const [candidateMessage, setCandidateMessage] = useState("");
@@ -632,6 +802,51 @@ function InviteRow({
           {busy && <Loader2 size={13} className="animate-spin text-ink/40" />}
         </div>
       )}
+
+      {/* One expired candidate, closed out by name. Only on EXPIRED rows:
+          a revoked invite was switched off by the recruiter, so telling that
+          candidate their window closed without a submission would blame them
+          for our own withdrawal — the route refuses it too. Already-rejected
+          rows are skipped, since there is nothing left to close. */}
+      {view === "active" &&
+        !isComplete &&
+        canAct &&
+        onCloseOut &&
+        invite.status === "EXPIRED" &&
+        invite.stage !== "REJECTED" && (
+          <div className="flex items-center gap-2 flex-wrap mt-3">
+            {confirming === "close-out" ? (
+              <span className="flex items-center gap-2 text-xs">
+                <span className="text-ink/60">
+                  Email {invite.candidateName.split(" ")[0] || "them"} to say their interview wasn&apos;t
+                  completed, and move them to Rejected?
+                </span>
+                <button
+                  onClick={() => {
+                    setConfirming(null);
+                    onCloseOut(invite.id);
+                  }}
+                  disabled={busy}
+                  className="font-semibold text-coral disabled:opacity-50"
+                >
+                  Yes, close out
+                </button>
+                <button onClick={() => setConfirming(null)} className="text-ink/50">
+                  Cancel
+                </button>
+              </span>
+            ) : (
+              <button
+                onClick={() => setConfirming("close-out")}
+                disabled={busy}
+                className="flex items-center gap-1.5 text-xs font-semibold text-ink/50 hover:text-coral disabled:opacity-50"
+              >
+                <UserX size={13} /> Close out
+              </button>
+            )}
+            {busy && <Loader2 size={13} className="animate-spin text-ink/40" />}
+          </div>
+        )}
 
       {/* Compose step for the stages a candidate can be told about. The
           stage is saved either way — the only question here is whether the

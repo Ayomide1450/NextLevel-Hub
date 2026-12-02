@@ -408,6 +408,42 @@ they are owed.
 
 Verified: typecheck clean, **976 tests / 82 files**.
 
+### Manual close-out: "Close out expired" + per-candidate (done)
+
+The automatic sweep is a safety net, not a workflow — it waits 48h past expiry and clears 25 per run,
+which is useless to a recruiter closing a role today looking at nine people who never turned up. So
+there is now a recruiter-triggered version, standing to the sweep exactly as
+`interview-invite-manual-reminders.ts` stands to the automatic reminder.
+
+`src/lib/interview-close-out.ts` is the single act of closing ONE candidate out, now shared by all
+three callers (both sweeps and the button). Extracted rather than copied because its three invariants
+are the whole correctness of the feature and a fourth caller written from memory would get one wrong:
+the conditional stage move is both idempotency and race guard and a zero count means *do not email*;
+nothing is reverted because an email failed (a dead row in a live pipeline is worse) but the failure
+goes on the trail; and the trail records SYSTEM vs RECRUITER-with-a-name.
+
+`src/lib/interview-manual-close-out.ts` holds the three rules that differ, all because a person is
+choosing. **No grace period** — the 48h exists to stop the cron racing the recruiter's own Resend, and
+the recruiter clicking IS the recruiter. **Batch stays cautious, individual does not** — "Close out
+expired" only touches stage `INTERVIEW`, because a bulk action must never silently reject somebody who
+was shortlisted and the recruiter has not read nine names; one named candidate is allowed from any
+stage but a final one. **Never completed, in both** — `COMPLETED` and `REVOKED` are refused with their
+own distinct messages naming the right next action, because this email says "we did not receive a
+completed submission" and sending that to somebody who completed theirs, or whose invite *we* revoked,
+is a lie told to a real person with no recovery.
+
+`GET /api/recruiter/interview-invites/close-out` returns the count the confirmation shows, produced by
+the same query that then acts so the preview cannot disagree with the outcome. `POST` with no body is
+the batch, `POST { inviteId }` is the one candidate.
+
+UI: the batch button sits on the **Expired & revoked** section header — that is where these candidates
+actually render, since `EXPIRED` is computed from the deadline, so a `PENDING` invite past its window
+appears there and not under "Not started". It opens a confirmation naming the number and what the
+candidates will be told. The per-row "Close out" appears only on `EXPIRED` rows that aren't already
+Rejected, with its own inline confirm.
+
+Verified: typecheck clean, **994 tests / 83 files**, lint 0 errors / 40 pre-existing warnings.
+
 ### Still open (not done — needs a decision)
 
 - `EmailLog.status`'s comment mentions a `SKIPPED_DUPLICATE` value that the code never writes (the

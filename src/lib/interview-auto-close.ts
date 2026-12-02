@@ -1,9 +1,7 @@
 import { prisma } from "@/lib/prisma";
-import { sendInterviewNotCompletedEmail } from "@/lib/email";
-import { recordInviteEvent } from "@/lib/interview-invite-events";
 import { logError } from "@/lib/error-log";
-import { resolveCompanySender } from "@/lib/company-sender";
 import { LIVE_INVITE_SCOPE } from "@/lib/interview-invite-scope";
+import { closeOutInvite, type SenderCache } from "@/lib/interview-close-out";
 
 // Closes out candidates whose interview — or assessment, see
 // autoCloseUnfinishedAssessments at the bottom — window passed without them
@@ -80,64 +78,28 @@ export async function autoCloseUnfinishedInterviews(
   let emailFailed = 0;
   let failed = 0;
 
-  const senderCache = new Map<string, Awaited<ReturnType<typeof resolveCompanySender>>>();
+  const senderCache: SenderCache = new Map();
 
   for (const invite of stale) {
     try {
-      // The stage move happens FIRST and is the idempotency guard: the query
-      // above only matches stage INTERVIEW, so a row already closed cannot be
-      // picked up again even if the email below fails and we retry next run.
-      // Conditional on the stage still being INTERVIEW, so a recruiter who
-      // moved this candidate in the same minute wins the race rather than
-      // being overwritten.
-      const moved = await prisma.interviewInvite.updateMany({
-        where: { id: invite.id, stage: "INTERVIEW" },
-        data: { stage: "REJECTED", stageUpdatedAt: now, stageUpdatedBy: null },
-      });
-      if (moved.count === 0) continue; // somebody got there first
-
-      closed++;
-
-      // actorType SYSTEM, and the message says WHY. The recruiter's trail
-      // must never read as though they personally rejected a candidate whose
-      // interview they never saw.
-      await recordInviteEvent({
-        inviteId: invite.id,
-        type: "STAGE_CHANGED",
-        actorType: "SYSTEM",
-        message:
+      // The stage move, trail entry and email all live in closeOutInvite —
+      // including the conditional-update guard that makes a recruiter who
+      // moved this candidate in the same minute win the race.
+      const outcome = await closeOutInvite({
+        invite,
+        stageGuard: { stage: "INTERVIEW" },
+        actor: { type: "SYSTEM" },
+        reason:
           invite.status === "STARTED"
             ? `Closed automatically — ${invite.candidateName} started the interview but did not finish it before the window closed`
             : `Closed automatically — ${invite.candidateName} did not start the interview before the window closed`,
-      }).catch(() => {});
+        now,
+        senderCache,
+      });
 
-      let sender = senderCache.get(invite.recruiterId);
-      if (!sender) {
-        sender = await resolveCompanySender(invite.recruiterId);
-        senderCache.set(invite.recruiterId, sender);
-      }
-
-      const result = await sendInterviewNotCompletedEmail(
-        invite.candidateEmail,
-        invite.candidateName,
-        invite.companyName,
-        invite.roleTitle,
-        { replyToEmail: sender.replyTo, companyLogoUrl: sender.logoUrl, inviteId: invite.id }
-      );
-
-      // The stage move stands either way — the candidate IS closed, and
-      // reverting it because an email bounced would put a dead row back in
-      // the recruiter's live pipeline. But an unsent closing message is
-      // exactly the thing that strands somebody, so it goes on the trail.
-      if (!result.success) {
-        emailFailed++;
-        await recordInviteEvent({
-          inviteId: invite.id,
-          type: "REMINDER_FAILED",
-          actorType: "SYSTEM",
-          message: `Closed automatically, but the "not completed" email to ${invite.candidateEmail} did not send — they have not been told.`,
-        }).catch(() => {});
-      }
+      if (outcome === "ALREADY_MOVED") continue; // somebody got there first
+      closed++;
+      if (outcome === "EMAIL_FAILED") emailFailed++;
     } catch (err) {
       failed++;
       logError("interview-auto-close", err);
@@ -215,56 +177,26 @@ export async function autoCloseUnfinishedAssessments(
   let emailFailed = 0;
   let failed = 0;
 
-  const senderCache = new Map<string, Awaited<ReturnType<typeof resolveCompanySender>>>();
+  const senderCache: SenderCache = new Map();
 
   for (const assessment of stale) {
     const invite = assessment.invite;
     try {
-      const moved = await prisma.interviewInvite.updateMany({
-        where: { id: invite.id, stage: "ASSESSMENT" },
-        data: { stage: "REJECTED", stageUpdatedAt: now, stageUpdatedBy: null },
-      });
-      if (moved.count === 0) continue; // somebody got there first
-
-      closed++;
-
-      await recordInviteEvent({
-        inviteId: invite.id,
-        type: "STAGE_CHANGED",
-        actorType: "SYSTEM",
-        message: assessment.startedAt
+      const outcome = await closeOutInvite({
+        invite,
+        stageGuard: { stage: "ASSESSMENT" },
+        actor: { type: "SYSTEM" },
+        reason: assessment.startedAt
           ? `Closed automatically — ${invite.candidateName} started the assessment but did not submit it before the time ran out`
           : `Closed automatically — ${invite.candidateName} did not start the assessment before the deadline`,
-      }).catch(() => {});
+        isAssessment: true,
+        now,
+        senderCache,
+      });
 
-      let sender = senderCache.get(invite.recruiterId);
-      if (!sender) {
-        sender = await resolveCompanySender(invite.recruiterId);
-        senderCache.set(invite.recruiterId, sender);
-      }
-
-      const result = await sendInterviewNotCompletedEmail(
-        invite.candidateEmail,
-        invite.candidateName,
-        invite.companyName,
-        invite.roleTitle,
-        {
-          replyToEmail: sender.replyTo,
-          companyLogoUrl: sender.logoUrl,
-          isAssessment: true,
-          inviteId: invite.id,
-        }
-      );
-
-      if (!result.success) {
-        emailFailed++;
-        await recordInviteEvent({
-          inviteId: invite.id,
-          type: "REMINDER_FAILED",
-          actorType: "SYSTEM",
-          message: `Closed automatically, but the "not completed" email to ${invite.candidateEmail} did not send — they have not been told.`,
-        }).catch(() => {});
-      }
+      if (outcome === "ALREADY_MOVED") continue; // somebody got there first
+      closed++;
+      if (outcome === "EMAIL_FAILED") emailFailed++;
     } catch (err) {
       failed++;
       logError("assessment-auto-close", err);
