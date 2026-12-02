@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
+import { getApplicantAccess, canManageApplicantsOf } from "@/lib/recruiter-applicant-access";
 import { isSpeechToTextConfigured } from "@/lib/speech-to-text";
 import { startInterview } from "@/lib/voice-interview-ai";
 import { sendScreeningInterviewInviteEmail } from "@/lib/email";
@@ -34,8 +35,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     },
   });
   if (!application) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  if (application.opportunity.submittedBy !== recruiterId) {
-    return NextResponse.json({ error: "Forbidden — you can only manage applicants for your own postings." }, { status: 403 });
+  const access = await getApplicantAccess(recruiterId);
+  if (!canManageApplicantsOf(application.opportunity.submittedBy, access)) {
+    return NextResponse.json({ error: "Forbidden — you can only manage applicants for postings in your workspace." }, { status: 403 });
   }
   if (application.screeningSessions.length > 0) {
     return NextResponse.json({ error: "A screening interview is already pending for this candidate." }, { status: 400 });

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
+import { getApplicantAccess, canManageApplicantsOf } from "@/lib/recruiter-applicant-access";
 import { sendApplicationStatusEmail } from "@/lib/email";
 import { notifyApplicationStatusChanged } from "@/lib/application-notify";
 import { recordApplicationEvent } from "@/lib/application-events";
@@ -10,8 +11,10 @@ const VALID_STATUSES = ["INTERESTED", "PREPARING", "APPLIED", "UNDER_REVIEW", "S
 const NOTIFIABLE_STATUSES = ["INTERVIEW", "FINAL_INTERVIEW", "OFFER", "REJECTED"] as const;
 
 // POST /api/recruiter/applications/[id]/update — { status?, recruiterNotes?, candidateMessage?, interviewScore? }
-// Only the recruiter who actually posted the opportunity this application is
-// for can manage it — checked via opportunity.submittedBy, not just "any recruiter."
+// Only someone in the posting owner's workspace can manage it — resolved
+// through getApplicantAccess, not just "any recruiter." That's the posting's
+// own recruiter plus their full-access teammates; see
+// recruiter-applicant-access.ts for why a VIEWER is excluded here.
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const userId = await getVerifiedUserId();
@@ -19,8 +22,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   const application = await prisma.application.findUnique({ where: { id }, include: { opportunity: true, user: { select: { name: true, email: true } } } });
   if (!application) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  if (application.opportunity.submittedBy !== userId) {
-    return NextResponse.json({ error: "Forbidden — you can only manage applicants for your own postings." }, { status: 403 });
+  const access = await getApplicantAccess(userId);
+  if (!canManageApplicantsOf(application.opportunity.submittedBy, access)) {
+    return NextResponse.json({ error: "Forbidden — you can only manage applicants for postings in your workspace." }, { status: 403 });
   }
 
   const { allowed, retryAfterMs } = await checkRateLimit(`app-update:${userId}`, 60, 10 * 60_000);

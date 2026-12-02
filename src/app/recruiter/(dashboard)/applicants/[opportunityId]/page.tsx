@@ -3,6 +3,7 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { Prisma, ApplicationStatus } from "@prisma/client";
 import { computeSkillMatch } from "@/lib/skill-match";
+import { getApplicantAccess, canManageApplicantsOf } from "@/lib/recruiter-applicant-access";
 import type { InterviewReport } from "@/lib/voice-interview-ai";
 import { PIPELINE_COLUMNS } from "./pipeline";
 import ApplicantFilters from "./ApplicantFilters";
@@ -29,7 +30,8 @@ export default async function RecruiterApplicantsPage({
   if (!session?.user?.id) redirect("/login");
 
   const opportunity = await prisma.opportunity.findUnique({ where: { id: opportunityId } });
-  if (!opportunity || opportunity.submittedBy !== session.user.id) notFound();
+  const access = await getApplicantAccess(session.user.id);
+  if (!opportunity || !canManageApplicantsOf(opportunity.submittedBy, access)) notFound();
   if (opportunity.applicationMethod !== "INTERNAL") redirect("/recruiter/listings");
 
   const statusGroup = sp.status ? PIPELINE_COLUMNS.find((c) => c.key === sp.status) : undefined;
@@ -143,16 +145,19 @@ export default async function RecruiterApplicantsPage({
   // ensureInviteForApplication is what gives an applicant one. Same
   // first-hit-wins ordering as screenings and offers above.
   //
-  // Scoped to this recruiter as well as this application: applicationId is a
-  // plain string, so without the recruiterId the index would happily match a
-  // shim invite minted by somebody else for the same row.
+  // Scoped to the workspace as well as this application: applicationId is a
+  // plain string, so without the recruiterId filter the index would happily
+  // match a shim invite minted by somebody else for the same row. It is the
+  // whole workspace rather than just the caller because whoever sends the
+  // assessment owns the shim invite — narrowing this to the caller would show
+  // a colleague a "Send timed assessment" button for a test already sat.
   const assessments = applications.length
     ? await prisma.candidateAssessment.findMany({
         where: {
           kind: "LIVE_TIMED",
           invite: {
             applicationId: { in: applications.map((a) => a.id) },
-            recruiterId: session.user.id,
+            recruiterId: { in: access.manageableRecruiterIds },
             deletedAt: null,
           },
         },

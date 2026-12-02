@@ -1,19 +1,40 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 
-const { mockInviteFindFirst, mockInviteCreate, mockAppFindUnique } = vi.hoisted(() => ({
+const { mockInviteFindFirst, mockInviteCreate, mockAppFindUnique, mockTeamFindMany } = vi.hoisted(() => ({
   mockInviteFindFirst: vi.fn(),
   mockInviteCreate: vi.fn(),
   mockAppFindUnique: vi.fn(),
+  mockTeamFindMany: vi.fn(),
 }));
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     interviewInvite: { findFirst: mockInviteFindFirst, create: mockInviteCreate },
     application: { findUnique: mockAppFindUnique },
+    recruiterTeamMember: { findMany: mockTeamFindMany },
   },
 }));
 
 import { ensureInviteForApplication } from "@/lib/applicant-assessment-invite";
+
+/**
+ * getTeamContext asks the same model three different questions (workspaces I
+ * own, workspaces I belong to, my siblings in those), so a stub answering all
+ * three identically makes a member indistinguishable from an owner. Route by
+ * `where` instead — the member/owner distinction is what these tests are for.
+ */
+function withTeam(rows: { ownerRecruiterId: string; memberUserId: string; accessLevel: string }[]) {
+  mockTeamFindMany.mockImplementation(async ({ where }: { where: Record<string, unknown> }) => {
+    if (typeof where.ownerRecruiterId === "string") {
+      return rows.filter((r) => r.ownerRecruiterId === where.ownerRecruiterId);
+    }
+    if (typeof where.memberUserId === "string") {
+      return rows.filter((r) => r.memberUserId === where.memberUserId);
+    }
+    const owners = (where.ownerRecruiterId as { in?: string[] } | undefined)?.in ?? [];
+    return rows.filter((r) => owners.includes(r.ownerRecruiterId));
+  });
+}
 
 function application(overrides: Record<string, unknown> = {}) {
   return {
@@ -35,6 +56,7 @@ describe("ensureInviteForApplication", () => {
     vi.clearAllMocks();
     mockInviteCreate.mockImplementation(async () => ({ id: "invite-new" }));
     mockAppFindUnique.mockResolvedValue(application());
+    withTeam([]); // solo recruiter unless a test says otherwise
   });
 
   // The gap this closes: without an invite there is no way to send an
@@ -97,6 +119,36 @@ describe("ensureInviteForApplication", () => {
     const result = await ensureInviteForApplication("app-1", "rec-1");
 
     expect(result).toEqual({ ok: true, inviteId: "invite-winner", created: false });
+  });
+
+  // The unique index is (recruiterId, applicationId), so a colleague would
+  // satisfy it with a SECOND shim invite for the same person — producing the
+  // duplicate this module exists to prevent. The pre-read must therefore look
+  // across the workspace, not just the caller.
+  it("reuses a teammate's shim invite instead of minting a second one", async () => {
+    // rec-1 owns a workspace containing rec-2.
+    withTeam([{ ownerRecruiterId: "rec-1", memberUserId: "rec-2", accessLevel: "FULL" }]);
+    mockInviteFindFirst.mockResolvedValue({ id: "invite-from-teammate" });
+
+    const result = await ensureInviteForApplication("app-1", "rec-1");
+
+    expect(result).toEqual({ ok: true, inviteId: "invite-from-teammate", created: false });
+    expect(mockInviteCreate).not.toHaveBeenCalled();
+    expect(mockInviteFindFirst.mock.calls[0][0].where.recruiterId).toEqual({
+      in: expect.arrayContaining(["rec-1", "rec-2"]),
+    });
+  });
+
+  // The point of the whole change: a full-access colleague can assess an
+  // applicant to the workspace owner's posting.
+  it("lets a full-access teammate assess the owner's applicant", async () => {
+    // rec-2 is a FULL member of rec-1's workspace; the posting is rec-1's.
+    withTeam([{ ownerRecruiterId: "rec-1", memberUserId: "rec-2", accessLevel: "FULL" }]);
+    mockInviteFindFirst.mockResolvedValue(null);
+
+    const result = await ensureInviteForApplication("app-1", "rec-2");
+
+    expect(result).toEqual({ ok: true, inviteId: "invite-new", created: true });
   });
 
   it("reports a missing application rather than throwing", async () => {
