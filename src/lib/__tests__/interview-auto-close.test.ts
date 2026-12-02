@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 const h = vi.hoisted(() => ({
   findMany: vi.fn(),
   updateMany: vi.fn(),
+  assessmentFindMany: vi.fn(),
   sendEmail: vi.fn(),
   recordEvent: vi.fn(),
   resolveSender: vi.fn(async () => ({ replyTo: "jobs@verisca.org", logoUrl: null })),
@@ -10,14 +11,21 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/prisma", () => ({
-  prisma: { interviewInvite: { findMany: h.findMany, updateMany: h.updateMany } },
+  prisma: {
+    interviewInvite: { findMany: h.findMany, updateMany: h.updateMany },
+    candidateAssessment: { findMany: h.assessmentFindMany },
+  },
 }));
 vi.mock("@/lib/email", () => ({ sendInterviewNotCompletedEmail: h.sendEmail }));
 vi.mock("@/lib/interview-invite-events", () => ({ recordInviteEvent: h.recordEvent }));
 vi.mock("@/lib/company-sender", () => ({ resolveCompanySender: h.resolveSender }));
 vi.mock("@/lib/error-log", () => ({ logError: h.logError }));
 
-import { autoCloseUnfinishedInterviews, AUTO_CLOSE_GRACE_MS } from "@/lib/interview-auto-close";
+import {
+  autoCloseUnfinishedInterviews,
+  autoCloseUnfinishedAssessments,
+  AUTO_CLOSE_GRACE_MS,
+} from "@/lib/interview-auto-close";
 
 const NOW = new Date("2026-12-02T12:00:00.000Z");
 
@@ -138,6 +146,124 @@ describe("autoCloseUnfinishedInterviews", () => {
     h.updateMany.mockRejectedValueOnce(new Error("db blip"));
 
     const result = await autoCloseUnfinishedInterviews(NOW);
+
+    expect(result.failed).toBe(1);
+    expect(result.closed).toBe(1);
+    expect(h.logError).toHaveBeenCalled();
+  });
+});
+
+function assessment(over: Record<string, unknown> = {}) {
+  const { invite: inviteOver, ...rest } = over as { invite?: Record<string, unknown> };
+  return {
+    id: "ca-1",
+    startedAt: null,
+    invite: {
+      id: "inv-1",
+      recruiterId: "rec-1",
+      candidateName: "Ada Lovelace",
+      candidateEmail: "ada@example.com",
+      companyName: "Verisca",
+      roleTitle: "Backend Engineer",
+      ...inviteOver,
+    },
+    ...rest,
+  };
+}
+
+describe("autoCloseUnfinishedAssessments", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    h.assessmentFindMany.mockResolvedValue([assessment()]);
+    h.updateMany.mockResolvedValue({ count: 1 });
+    h.sendEmail.mockResolvedValue({ success: true, outcome: "SENT" });
+    h.recordEvent.mockResolvedValue(undefined);
+  });
+
+  // Which column is the deadline depends on how far they got — and an
+  // assessment with no `dueAt` has no deadline anybody ever told the
+  // candidate, so it must not be swept at all.
+  it("uses dueAt for an unstarted attempt and attemptEndsAt for a started one", async () => {
+    await autoCloseUnfinishedAssessments(NOW);
+
+    const where = h.assessmentFindMany.mock.calls[0][0].where;
+    const cutoff = new Date(NOW.getTime() - AUTO_CLOSE_GRACE_MS);
+    expect(where.status).toEqual({ in: ["SENT", "STARTED"] });
+    expect(where.OR).toEqual([
+      { startedAt: null, dueAt: { lt: cutoff } },
+      { startedAt: { not: null }, attemptEndsAt: { lt: cutoff } },
+    ]);
+  });
+
+  // Same two rules as the interview sweep: invisible candidates are not
+  // reachable, and a recruiter's decision outranks a deadline.
+  it("only sweeps live, undecided candidates", async () => {
+    await autoCloseUnfinishedAssessments(NOW);
+
+    const invite = h.assessmentFindMany.mock.calls[0][0].where.invite;
+    expect(invite.stage).toBe("ASSESSMENT");
+    expect(invite.deletedAt).toBeNull();
+    expect(invite.NOT).toEqual({ session: { status: "DELETED" } });
+  });
+
+  it("moves the candidate to REJECTED and emails the assessment wording", async () => {
+    const result = await autoCloseUnfinishedAssessments(NOW);
+
+    expect(h.updateMany.mock.calls[0][0].where).toEqual({ id: "inv-1", stage: "ASSESSMENT" });
+    expect(h.updateMany.mock.calls[0][0].data.stage).toBe("REJECTED");
+    expect(h.sendEmail).toHaveBeenCalledWith(
+      "ada@example.com",
+      "Ada Lovelace",
+      "Verisca",
+      "Backend Engineer",
+      expect.objectContaining({ isAssessment: true, inviteId: "inv-1" })
+    );
+    expect(result.closed).toBe(1);
+  });
+
+  it("skips a candidate somebody moved first, without emailing", async () => {
+    h.updateMany.mockResolvedValue({ count: 0 });
+
+    const result = await autoCloseUnfinishedAssessments(NOW);
+
+    expect(result.closed).toBe(0);
+    expect(h.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("records a SYSTEM event distinguishing never-started from unsubmitted", async () => {
+    await autoCloseUnfinishedAssessments(NOW);
+    const first = h.recordEvent.mock.calls[0][0];
+    expect(first.actorType).toBe("SYSTEM");
+    expect(first.message).toMatch(/did not start the assessment/i);
+
+    vi.clearAllMocks();
+    h.assessmentFindMany.mockResolvedValue([assessment({ startedAt: NOW })]);
+    h.updateMany.mockResolvedValue({ count: 1 });
+    h.sendEmail.mockResolvedValue({ success: true, outcome: "SENT" });
+
+    await autoCloseUnfinishedAssessments(NOW);
+    expect(h.recordEvent.mock.calls[0][0].message).toMatch(/did not submit/i);
+  });
+
+  it("keeps the candidate closed when the email fails, and says so", async () => {
+    h.sendEmail.mockResolvedValue({ success: false, outcome: "FAILED" });
+
+    const result = await autoCloseUnfinishedAssessments(NOW);
+
+    expect(result.closed).toBe(1);
+    expect(result.emailFailed).toBe(1);
+    const failureEvent = h.recordEvent.mock.calls.find((c) => c[0].type === "REMINDER_FAILED");
+    expect(failureEvent?.[0].message).toMatch(/have not been told/i);
+  });
+
+  it("keeps going when one candidate throws", async () => {
+    h.assessmentFindMany.mockResolvedValue([
+      assessment({ id: "a", invite: { id: "inv-a" } }),
+      assessment({ id: "b", invite: { id: "inv-b" } }),
+    ]);
+    h.updateMany.mockRejectedValueOnce(new Error("db blip"));
+
+    const result = await autoCloseUnfinishedAssessments(NOW);
 
     expect(result.failed).toBe(1);
     expect(result.closed).toBe(1);

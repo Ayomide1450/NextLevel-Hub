@@ -386,11 +386,30 @@ real person.
 
 Verified: typecheck clean, **969 tests / 83 files**, lint 0 errors / 40 warnings, `Compiled successfully`.
 
+### Assessment auto-close (done)
+
+`autoCloseUnfinishedAssessments()` now sits alongside the interview sweep in
+`src/lib/interview-auto-close.ts`, wired into `synthetic-checks` *after* `sendDueAssessmentReminders()`
+(nudge first, close later, never both in one run) and reported as `assessmentsAutoClosed`.
+
+Which column is the deadline depends on how far the candidate got: an unstarted attempt is judged on
+`dueAt`, a started one on the server-owned `attemptEndsAt` — `dueAt` is irrelevant by then, they met it.
+**An assessment with no `dueAt` is never swept**: closing somebody out against a date nobody gave them
+is the exact unfairness this feature exists to avoid. Both `kind`s are swept — an unreturned take-home
+is as much a non-completion as an abandoned battery, and the candidate is owed the same message.
+Everything else mirrors the interview sweep: the same 48h grace, invites still at stage `ASSESSMENT`
+only, a conditional `updateMany` as both idempotency and race guard, a SYSTEM event recording why, and
+a failed email left on the trail rather than reverting a closed candidate into a live pipeline.
+
+One change reaches the interview sweep too: `sendInterviewNotCompletedEmail` now takes `inviteId` and
+keys idempotency on it. The old `to:role:company` key repeats when a recruiter re-invites the same
+person to the same role, which would have silently suppressed the second close-out — a different event
+they are owed.
+
+Verified: typecheck clean, **976 tests / 82 files**.
+
 ### Still open (not done — needs a decision)
 
-- **Assessments are not auto-closed yet**, only interviews. `sendInterviewNotCompletedEmail` already
-  takes an `isAssessment` flag for it; the sweep over unstarted/unsubmitted `CandidateAssessment`
-  rows past `dueAt` is not written.
 - `EmailLog.status`'s comment mentions a `SKIPPED_DUPLICATE` value that the code never writes (the
   duplicate path returns before logging, and the original row already exists). Harmless, but the
   comment is now the only trace of it.

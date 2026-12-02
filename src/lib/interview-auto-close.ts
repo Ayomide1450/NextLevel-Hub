@@ -5,7 +5,8 @@ import { logError } from "@/lib/error-log";
 import { resolveCompanySender } from "@/lib/company-sender";
 import { LIVE_INVITE_SCOPE } from "@/lib/interview-invite-scope";
 
-// Closes out candidates whose interview window passed without them
+// Closes out candidates whose interview — or assessment, see
+// autoCloseUnfinishedAssessments at the bottom — window passed without them
 // finishing, moves them to REJECTED, and tells them.
 //
 // Why this exists: until now an unfinished interview just sat there. The
@@ -121,7 +122,7 @@ export async function autoCloseUnfinishedInterviews(
         invite.candidateName,
         invite.companyName,
         invite.roleTitle,
-        { replyToEmail: sender.replyTo, companyLogoUrl: sender.logoUrl }
+        { replyToEmail: sender.replyTo, companyLogoUrl: sender.logoUrl, inviteId: invite.id }
       );
 
       // The stage move stands either way — the candidate IS closed, and
@@ -140,6 +141,133 @@ export async function autoCloseUnfinishedInterviews(
     } catch (err) {
       failed++;
       logError("interview-auto-close", err);
+    }
+  }
+
+  return { considered: stale.length, closed, emailFailed, failed };
+}
+
+// The assessment half of the same close-out, and a deliberate sibling rather
+// than a shared generic: the two stages are selected by different columns and
+// mean different things.
+//
+// What makes an assessment "missed" depends on how far the candidate got:
+//
+// - **Never started** (`startedAt: null`) — the deadline is `dueAt`, the
+//   start-by date in the invite email. An assessment with NO `dueAt` has no
+//   stated deadline, so it is never swept: closing somebody out against a
+//   date nobody ever gave them is exactly the unfairness this feature is
+//   supposed to avoid.
+// - **Started and never submitted** — the deadline is `attemptEndsAt`, the
+//   server-owned attempt clock stamped at start. `dueAt` is irrelevant by
+//   then; they met it.
+//
+// Both kinds are swept. A take-home nobody sent back by its due date is as
+// much a non-completion as an unfinished timed battery, and the candidate is
+// owed the same message either way.
+//
+// Everything else matches the interview sweep and is load-bearing for the
+// same reasons: the same grace period (so a recruiter's own recovery action
+// wins the race), only invites still sitting at stage ASSESSMENT (so a
+// recruiter's decision outranks a deadline), the conditional stage move as
+// both idempotency and race guard, a SYSTEM event recording why, and a failed
+// email left on the trail rather than reverting a closed candidate into a
+// live pipeline.
+export async function autoCloseUnfinishedAssessments(
+  now: Date = new Date()
+): Promise<AutoCloseResult> {
+  const cutoff = new Date(now.getTime() - AUTO_CLOSE_GRACE_MS);
+
+  const stale = await prisma.candidateAssessment.findMany({
+    where: {
+      // SUBMITTED/SCORED are done. SENT was never opened; STARTED was opened
+      // and abandoned partway.
+      status: { in: ["SENT", "STARTED"] },
+      OR: [
+        { startedAt: null, dueAt: { lt: cutoff } },
+        { startedAt: { not: null }, attemptEndsAt: { lt: cutoff } },
+      ],
+      invite: {
+        ...LIVE_INVITE_SCOPE,
+        // Only candidates nobody has made a decision about.
+        stage: "ASSESSMENT",
+      },
+    },
+    orderBy: { sentAt: "asc" }, // longest-stale first
+    take: MAX_PER_RUN,
+    select: {
+      id: true,
+      startedAt: true,
+      invite: {
+        select: {
+          id: true,
+          recruiterId: true,
+          candidateName: true,
+          candidateEmail: true,
+          companyName: true,
+          roleTitle: true,
+        },
+      },
+    },
+  });
+
+  let closed = 0;
+  let emailFailed = 0;
+  let failed = 0;
+
+  const senderCache = new Map<string, Awaited<ReturnType<typeof resolveCompanySender>>>();
+
+  for (const assessment of stale) {
+    const invite = assessment.invite;
+    try {
+      const moved = await prisma.interviewInvite.updateMany({
+        where: { id: invite.id, stage: "ASSESSMENT" },
+        data: { stage: "REJECTED", stageUpdatedAt: now, stageUpdatedBy: null },
+      });
+      if (moved.count === 0) continue; // somebody got there first
+
+      closed++;
+
+      await recordInviteEvent({
+        inviteId: invite.id,
+        type: "STAGE_CHANGED",
+        actorType: "SYSTEM",
+        message: assessment.startedAt
+          ? `Closed automatically — ${invite.candidateName} started the assessment but did not submit it before the time ran out`
+          : `Closed automatically — ${invite.candidateName} did not start the assessment before the deadline`,
+      }).catch(() => {});
+
+      let sender = senderCache.get(invite.recruiterId);
+      if (!sender) {
+        sender = await resolveCompanySender(invite.recruiterId);
+        senderCache.set(invite.recruiterId, sender);
+      }
+
+      const result = await sendInterviewNotCompletedEmail(
+        invite.candidateEmail,
+        invite.candidateName,
+        invite.companyName,
+        invite.roleTitle,
+        {
+          replyToEmail: sender.replyTo,
+          companyLogoUrl: sender.logoUrl,
+          isAssessment: true,
+          inviteId: invite.id,
+        }
+      );
+
+      if (!result.success) {
+        emailFailed++;
+        await recordInviteEvent({
+          inviteId: invite.id,
+          type: "REMINDER_FAILED",
+          actorType: "SYSTEM",
+          message: `Closed automatically, but the "not completed" email to ${invite.candidateEmail} did not send — they have not been told.`,
+        }).catch(() => {});
+      }
+    } catch (err) {
+      failed++;
+      logError("assessment-auto-close", err);
     }
   }
 
