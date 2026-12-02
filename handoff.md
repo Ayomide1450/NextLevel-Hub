@@ -239,8 +239,28 @@ greps all four files for a reintroduced bare `deletedAt: null`. That grep is the
 mode here was never a wrong filter, it was a second correct-looking copy that quietly stopped
 matching.
 
-Verified: typecheck clean, **942 tests / 80 files** (up from 934/79), lint 0 errors / 40 warnings,
-`Compiled successfully in 2.0min`.
+**3. Audited outward instead of assuming it was the only instance — it wasn't.** Five queries read
+invites in order to act on them. Three were separate copies of the same half-correct filter, and two
+of those send email:
+
+- **Assessment reminder sweep** (`invite: { deletedAt: null }`) — a deleted candidate's unstarted
+  assessment kept emailing them. Same class, same consequence. Fixed.
+- **Assessment send route** — same bare filter on the invites it resolves before emailing. Fixed.
+- **Batch-invite dedup** — described above; contradicted its own comment. Fixed.
+
+The fifth, `applicant-assessment-invite.ts`, is a **deliberate exception and must stay one.**
+`(recruiterId, applicationId)` is unique, so a soft-deleted row holds the key: filtering it out would
+find nothing, fail to create, then re-read nothing — a permanent "that applicant could not be found"
+for anyone whose interview was ever deleted. Silently reusing it is no better, because the applicants
+page only renders assessments whose invite is live, so the test would be created, emailed, and
+invisible, and the card would offer to send another on every click. It now **revives** the row
+instead (`reviveIfDeleted`), clearing `deletedAt` and un-REVOKING a purged one — the recruiter's
+explicit "assess this person" is a clear statement that the candidate is back in play. The scope test
+asserts this file does NOT import the constant, so nobody tidies it into consistency and reintroduces
+the trap.
+
+Verified: typecheck clean, **947 tests / 80 files** (up from 934/79), lint 0 errors / 40 warnings,
+`Compiled successfully in 2.3min`.
 
 **Emails actually sent during this testing: ~13 real reminders** — roughly 11 on a double-click
 (the first click scrolled the button into view with no visible response, and was clicked again), and

@@ -215,7 +215,11 @@ export async function sendDueAssessmentReminders(
       startedAt: null,
       reminderSentAt: null,
       sentAt: { not: null },
-      invite: { deletedAt: null },
+      // Same visibility rule as the interview reminder above: an assessment
+      // belonging to a candidate the recruiter deleted must not keep emailing
+      // them. `deletedAt: null` alone missed the legacy shape where the
+      // session was deleted and the invite row left untouched.
+      invite: LIVE_INVITE_SCOPE,
       OR: [
         // Has a start-by date: remind inside its final stretch, but only
         // while it is still takeable — a reminder about a dead link just

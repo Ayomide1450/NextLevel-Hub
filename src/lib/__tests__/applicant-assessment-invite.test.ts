@@ -1,15 +1,16 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 
-const { mockInviteFindFirst, mockInviteCreate, mockAppFindUnique, mockTeamFindMany } = vi.hoisted(() => ({
+const { mockInviteFindFirst, mockInviteCreate, mockAppFindUnique, mockTeamFindMany, mockInviteUpdate } = vi.hoisted(() => ({
   mockInviteFindFirst: vi.fn(),
   mockInviteCreate: vi.fn(),
   mockAppFindUnique: vi.fn(),
   mockTeamFindMany: vi.fn(),
+  mockInviteUpdate: vi.fn(),
 }));
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
-    interviewInvite: { findFirst: mockInviteFindFirst, create: mockInviteCreate },
+    interviewInvite: { findFirst: mockInviteFindFirst, create: mockInviteCreate, update: mockInviteUpdate },
     application: { findUnique: mockAppFindUnique },
     recruiterTeamMember: { findMany: mockTeamFindMany },
   },
@@ -56,6 +57,7 @@ describe("ensureInviteForApplication", () => {
     vi.clearAllMocks();
     mockInviteCreate.mockImplementation(async () => ({ id: "invite-new" }));
     mockAppFindUnique.mockResolvedValue(application());
+    mockInviteUpdate.mockResolvedValue({});
     withTeam([]); // solo recruiter unless a test says otherwise
   });
 
@@ -149,6 +151,37 @@ describe("ensureInviteForApplication", () => {
     const result = await ensureInviteForApplication("app-1", "rec-2");
 
     expect(result).toEqual({ ok: true, inviteId: "invite-new", created: true });
+  });
+
+  // The shim lookup cannot use LIVE_INVITE_SCOPE: (recruiterId,
+  // applicationId) is unique, so a deleted row occupies the key and
+  // filtering it out would find nothing, fail to create, then re-read
+  // nothing — a permanent "could not be found" for anyone whose interview
+  // was ever deleted. Reusing it silently is no better: the applicants page
+  // only renders assessments whose invite is live, so the test would be
+  // created, emailed, and invisible, and the card would offer to send
+  // another on every click.
+  it("revives a soft-deleted shim invite rather than reusing it invisibly", async () => {
+    mockInviteFindFirst.mockResolvedValue({ id: "invite-deleted", deletedAt: new Date(), status: "REVOKED" });
+
+    const result = await ensureInviteForApplication("app-1", "rec-1");
+
+    expect(result).toEqual({ ok: true, inviteId: "invite-deleted", created: false });
+    expect(mockInviteCreate).not.toHaveBeenCalled();
+    const data = mockInviteUpdate.mock.calls[0][0].data;
+    expect(data.deletedAt).toBeNull();
+    // A purge leaves status REVOKED, which would keep the revived invite
+    // switched off.
+    expect(data.status).toBe("PENDING");
+  });
+
+  it("leaves a live shim invite untouched", async () => {
+    mockInviteFindFirst.mockResolvedValue({ id: "invite-live", deletedAt: null, status: "PENDING" });
+
+    const result = await ensureInviteForApplication("app-1", "rec-1");
+
+    expect(result).toEqual({ ok: true, inviteId: "invite-live", created: false });
+    expect(mockInviteUpdate).not.toHaveBeenCalled();
   });
 
   it("reports a missing application rather than throwing", async () => {

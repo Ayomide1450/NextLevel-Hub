@@ -4,6 +4,7 @@ import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { logError } from "@/lib/error-log";
 import { getTeamContext } from "@/lib/recruiter-team";
+import { LIVE_INVITE_SCOPE } from "@/lib/interview-invite-scope";
 import { resolveCompanySender } from "@/lib/company-sender";
 import { sendAssessmentInviteEmail } from "@/lib/email";
 import { recordInviteEvent, resolveActorName } from "@/lib/interview-invite-events";
@@ -238,7 +239,10 @@ export async function POST(request: Request) {
     where: {
       id: { in: inviteIds },
       recruiterId: { in: team.visibleRecruiterIds },
-      deletedAt: null,
+      // Shared scope, not a bare deletedAt: this route emails the candidate,
+      // and a deleted candidate must not be reachable through an invite id
+      // that is no longer visible anywhere in the UI.
+      ...LIVE_INVITE_SCOPE,
     },
     select: {
       id: true,

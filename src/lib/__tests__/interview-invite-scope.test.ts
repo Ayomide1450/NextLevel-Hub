@@ -29,15 +29,37 @@ describe("LIVE_INVITE_SCOPE", () => {
 });
 
 describe("every invite query that can email uses the shared scope", () => {
-  const files = [
+  // Found by auditing outward from the original bug rather than assuming it
+  // was the only instance — three of these five were separate copies of the
+  // same half-correct filter, and two of them send email.
+  const emailing = [
     "src/lib/interview-invite-manual-reminders.ts",
     "src/lib/interview-invite-reminders.ts",
+    "src/app/api/recruiter/assessments/route.ts",
+  ];
+  const files = [
+    ...emailing,
     "src/app/api/recruiter/interview-invites/route.ts",
   ];
 
   it.each(files)("%s imports LIVE_INVITE_SCOPE", (file) => {
     const src = readFileSync(join(process.cwd(), file), "utf8");
     expect(src).toContain("LIVE_INVITE_SCOPE");
+  });
+
+  // applicant-assessment-invite.ts is the one deliberate exception, recorded
+  // here so nobody "fixes" it into consistency. `(recruiterId,
+  // applicationId)` is unique, so a deleted row holds the key: filtering it
+  // out would find nothing, fail to create, then re-read nothing, which is a
+  // permanent "could not be found" for any applicant whose interview was
+  // ever deleted. It revives the row instead — see reviveIfDeleted.
+  it("applicant-assessment-invite revives rather than filtering", () => {
+    const src = readFileSync(join(process.cwd(), "src/lib/applicant-assessment-invite.ts"), "utf8");
+    expect(src).toContain("reviveIfDeleted");
+    // Checked on the IMPORT, not on the name: the function's doc comment
+    // explains why it doesn't use the scope, and that explanation is worth
+    // keeping.
+    expect(src).not.toMatch(/import\s*\{[^}]*LIVE_INVITE_SCOPE/);
   });
 
   // The regression guard with teeth: a bare `deletedAt: null` inside a
