@@ -1741,6 +1741,212 @@ export async function sendAssessmentInviteEmail(
 }
 
 /**
+ * Asks the candidate to pick a time for their final interview.
+ *
+ * The times are listed in the email AND on the page, in UTC with the offset
+ * spelled out. A bare local time in an email is how this feature gets
+ * somebody to miss their interview: the sender's zone, the server's zone and
+ * the reader's zone are three different things, and only the reader's matters.
+ * The page renders them in the browser's own zone, which is the authoritative
+ * rendering — the email's job is just to make the choice look worth making.
+ */
+export async function sendFinalInterviewInviteEmail(
+  to: string,
+  candidateName: string,
+  companyName: string,
+  roleTitle: string,
+  bookingUrl: string,
+  args: {
+    slots: Array<{ startsAt: Date }>;
+    durationMins: number;
+    format: string;
+    interviewerName?: string | null;
+    notes?: string | null;
+    replyToEmail?: string | null;
+    companyLogoUrl?: string | null;
+  }
+): Promise<EmailSendResult> {
+  const {
+    slots,
+    durationMins,
+    format,
+    interviewerName = null,
+    notes = null,
+    replyToEmail = null,
+    companyLogoUrl = null,
+  } = args;
+
+  const firstName = candidateName?.trim().split(/\s+/)[0] || "there";
+  const safeName = escapeHtml(firstName);
+  const safeCompany = escapeHtml(companyName);
+  const safeRole = escapeHtml(roleTitle);
+
+  const para = (content: string) =>
+    `<p style="font-size:15px;color:#2E2E2B;line-height:1.75;margin:0 0 16px;">${content}</p>`;
+
+  const formatLabel =
+    format === "PHONE" ? "a phone call" : format === "IN_PERSON" ? "an in-person meeting" : "a video call";
+
+  const withWhom = interviewerName
+    ? ` with <strong style="color:#1A1A18;">${escapeHtml(interviewerName)}</strong>`
+    : "";
+
+  // Plain <ul>, no table layout — email clients mangle anything cleverer and
+  // this has to stay readable in the worst of them.
+  const slotList =
+    `<ul style="font-size:15px;color:#2E2E2B;line-height:1.8;margin:0 0 18px;padding-left:22px;">` +
+    slots
+      .map(
+        (slot) =>
+          `<li style="margin:0 0 6px;">${escapeHtml(
+            slot.startsAt.toUTCString()
+          )}</li>`
+      )
+      .join("") +
+    `</ul>`;
+
+  const html = wrapCompanyEmailTemplate({
+    preheader: `Pick a time for your ${roleTitle} interview with ${companyName}.`,
+    companyName,
+    companyLogoUrl,
+    replyToEmail,
+    bodyHtml:
+      `<h1 style="font-size:19px;color:#1A1A18;margin:0 0 22px;font-weight:600;letter-spacing:-0.01em;">Pick a time for your ${safeRole} interview</h1>` +
+      para(`Dear ${safeName},`) +
+      para(
+        `Thank you for the interview you completed for the <strong style="color:#1A1A18;">${safeRole}</strong> position at ${safeCompany}. We would like to take the next step and speak with you directly.`
+      ) +
+      para(
+        `This will be ${formatLabel}${withWhom}, lasting about <strong style="color:#1A1A18;">${durationMins} minutes</strong>. Choose whichever of these suits you:`
+      ) +
+      slotList +
+      para(
+        `The times above are shown in UTC. Open the link below and you will see them in your own timezone before you choose &mdash; please pick from there rather than working the conversion out yourself.`
+      ) +
+      (notes ? para(escapeHtml(notes)) : "") +
+      letterButton(bookingUrl, "Choose your time") +
+      para(
+        `If none of these work, reply to this email and we will find something that does.`
+      ) +
+      `<p style="font-size:15px;color:#2E2E2B;line-height:1.75;margin:26px 0 0;">With best regards,<br /><strong style="color:#1A1A18;">The ${safeCompany} Hiring Team</strong></p>`,
+  });
+
+  return send(
+    to,
+    `Choose a time: final interview for ${roleTitle} at ${companyName}`,
+    html,
+    `${sanitizeHeaderValue(companyName)} <${noreplyAddress()}>`,
+    undefined,
+    "FINAL_INTERVIEW_INVITE",
+    // Keyed on the booking URL, which is unique per offer — so a recruiter
+    // who cancels and offers fresh times can actually reach the candidate
+    // again, while a retried send of the SAME offer stays suppressed.
+    `final-interview-invite:${bookingUrl}`,
+    replyToEmail ?? undefined
+  );
+}
+
+/**
+ * Confirms the time the candidate chose, and carries the link they will use
+ * on the day.
+ *
+ * **That link is the booking page, never a video room URL.** The room does
+ * not exist yet — it is created on the first join inside the join window, for
+ * the room-cap reason documented in src/lib/final-interview.ts. Emailing a
+ * raw room URL would also mean emailing something that breaks the moment the
+ * room expires or the time changes, whereas this page can always say what is
+ * true right now.
+ */
+export async function sendFinalInterviewBookedEmail(
+  to: string,
+  candidateName: string,
+  companyName: string,
+  roleTitle: string,
+  joinPageUrl: string,
+  args: {
+    scheduledAt: Date;
+    durationMins: number;
+    format: string;
+    interviewerName?: string | null;
+    locationNote?: string | null;
+    replyToEmail?: string | null;
+    companyLogoUrl?: string | null;
+  }
+): Promise<EmailSendResult> {
+  const {
+    scheduledAt,
+    durationMins,
+    format,
+    interviewerName = null,
+    locationNote = null,
+    replyToEmail = null,
+    companyLogoUrl = null,
+  } = args;
+
+  const firstName = candidateName?.trim().split(/\s+/)[0] || "there";
+  const safeName = escapeHtml(firstName);
+  const safeCompany = escapeHtml(companyName);
+  const safeRole = escapeHtml(roleTitle);
+
+  const para = (content: string) =>
+    `<p style="font-size:15px;color:#2E2E2B;line-height:1.75;margin:0 0 16px;">${content}</p>`;
+
+  const isVideo = format === "VIDEO";
+  const howItWorks = isVideo
+    ? para(
+        `Open the link below a few minutes before your interview and a <strong style="color:#1A1A18;">Join</strong> button will appear. Nothing to install, and no account needed &mdash; it runs in your browser. The button becomes active 10 minutes before the start time.`
+      )
+    : para(
+        `The details for joining are on the page below, and will also be sent by ${safeCompany} if anything changes.`
+      );
+
+  const html = wrapCompanyEmailTemplate({
+    preheader: `Confirmed: ${scheduledAt.toUTCString()}.`,
+    companyName,
+    companyLogoUrl,
+    replyToEmail,
+    bodyHtml:
+      `<h1 style="font-size:19px;color:#1A1A18;margin:0 0 22px;font-weight:600;letter-spacing:-0.01em;">Your interview is confirmed</h1>` +
+      para(`Dear ${safeName},`) +
+      para(
+        `Your final interview for the <strong style="color:#1A1A18;">${safeRole}</strong> position at ${safeCompany} is booked for:`
+      ) +
+      `<p style="font-size:17px;color:#1A1A18;line-height:1.6;margin:0 0 6px;font-weight:600;">${escapeHtml(
+        scheduledAt.toUTCString()
+      )}</p>` +
+      `<p style="font-size:13px;color:#6B6B66;line-height:1.6;margin:0 0 18px;">Shown in UTC &mdash; the page below shows it in your own timezone.</p>` +
+      para(
+        `It will last about <strong style="color:#1A1A18;">${durationMins} minutes</strong>${
+          interviewerName
+            ? `, with <strong style="color:#1A1A18;">${escapeHtml(interviewerName)}</strong>`
+            : ""
+        }.`
+      ) +
+      (locationNote ? para(escapeHtml(locationNote)) : "") +
+      howItWorks +
+      letterButton(joinPageUrl, isVideo ? "Your interview page" : "View the details") +
+      para(
+        `Keep this email &mdash; the same link works on the day. If you need to rearrange, reply to this email as early as you can.`
+      ) +
+      `<p style="font-size:15px;color:#2E2E2B;line-height:1.75;margin:26px 0 0;">With best regards,<br /><strong style="color:#1A1A18;">The ${safeCompany} Hiring Team</strong></p>`,
+  });
+
+  return send(
+    to,
+    `Confirmed: your ${roleTitle} interview with ${companyName}`,
+    html,
+    `${sanitizeHeaderValue(companyName)} <${noreplyAddress()}>`,
+    undefined,
+    "FINAL_INTERVIEW_BOOKED",
+    // Keyed on the chosen time as well as the page: if a recruiter cancels
+    // and the candidate books again, that is a different appointment and the
+    // candidate must be told.
+    `final-interview-booked:${joinPageUrl}:${scheduledAt.toISOString()}`,
+    replyToEmail ?? undefined
+  );
+}
+
+/**
  * One nudge for an assessment that was sent and never started.
  *
  * Deliberately never sent to someone who started and ran out of time: that

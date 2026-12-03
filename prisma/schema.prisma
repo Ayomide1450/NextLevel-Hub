@@ -2597,6 +2597,20 @@ model FinalInterview {
   // the time as the candidate understood it rather than as the server did.
   candidateTimeZone String?
 
+  // The Daily.co room, created LAZILY on the first join inside the join
+  // window — not at booking — and cached here afterwards.
+  //
+  // Lazy because Daily's free plan caps simultaneously non-expired rooms at
+  // 5 and rooms expire six hours after their slot (see src/lib/daily.ts): a
+  // week of booked interviews would be a week of live rooms, and the sixth
+  // booking would get null back. Creating it on demand means at most one live
+  // room per interview actually happening.
+  //
+  // Cached rather than re-created per call because the candidate and the
+  // interviewer arrive separately — a fresh room each time would put the two
+  // of them in different rooms, each waiting for the other.
+  roomUrl String?
+
   slots InterviewSlot[]
 
   createdAt   DateTime  @default(now())

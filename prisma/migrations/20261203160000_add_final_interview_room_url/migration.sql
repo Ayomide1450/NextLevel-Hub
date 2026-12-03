@@ -1,0 +1,14 @@
+-- The Daily.co room for a booked final interview, created lazily on the first
+-- join inside the join window and cached here afterwards.
+--
+-- Lazy because Daily's free plan caps simultaneously non-expired rooms at 5
+-- and rooms expire six hours after their slot, so a week of booked interviews
+-- would be a week of live rooms and the sixth booking would fail. Cached
+-- because the candidate and the interviewer arrive separately — a fresh room
+-- per call would put them in different rooms, each waiting for the other.
+--
+-- The FinalInterview and InterviewSlot tables themselves already exist (see
+-- 20261130190000_add_interview_phase2_models); they were created with the
+-- schema and have had no code behind them until now. This is purely the one
+-- column that flow needed, nullable with no default, so it is additive.
+ALTER TABLE "FinalInterview" ADD COLUMN "roomUrl" TEXT;

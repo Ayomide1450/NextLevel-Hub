@@ -1,0 +1,364 @@
+import { prisma } from "@/lib/prisma";
+import { logError } from "@/lib/error-log";
+import { generateInviteToken } from "@/lib/interview-invite";
+import { createInterviewRoom } from "@/lib/daily";
+import {
+  allSlotsLapsed,
+  isSlotBookable,
+  joinWindowFor,
+  validateSlots,
+  type SlotRefusal,
+  type ValidatedSlot,
+} from "@/lib/final-interview-slots";
+
+/**
+ * The human interview round, where the CANDIDATE picks the time.
+ *
+ * Before this, a company-referred candidate could be moved to the
+ * FINAL_INTERVIEW stage and that was the whole feature: a stage label and an
+ * email saying somebody would be in touch. Arranging the call then happened
+ * off-platform, which for the one group this product is actually built for —
+ * candidates with no account, sourced off LinkedIn — meant falling back to
+ * exactly the email ping-pong the AI interview exists to remove.
+ *
+ * ## The link we email is NOT a video URL
+ *
+ * This is the load-bearing decision in the whole feature, and it is forced by
+ * Daily's free plan: it caps **simultaneously non-expired rooms at 5**, and
+ * rooms expire six hours after their slot (see src/lib/daily.ts). A week of
+ * booked interviews is therefore a week of live rooms, and the sixth booking
+ * would get `null` back from room creation. The applicant flow gets away with
+ * creating a room up front because it schedules one at a time; a week of
+ * slots does not.
+ *
+ * So the candidate is emailed a stable page URL carrying this row's token,
+ * and the Daily room is created **lazily, on first join**, then cached on
+ * `roomUrl`. Three things fall out of that, all of them improvements:
+ *
+ *   1. At most one live room per interview actually happening now, so the cap
+ *      is never approached.
+ *   2. The emailed link cannot break. A raw Daily URL in an inbox is dead
+ *      once the room expires or the time is changed; a page can always say
+ *      what is true right now.
+ *   3. PHONE and IN_PERSON formats use the identical flow with no video at
+ *      all — the page just shows `locationNote` instead of a button.
+ *
+ * ## Booking is a conditional write
+ *
+ * Two candidates can legitimately be offered overlapping slots, so booking
+ * claims a slot with `updateMany ... where status: "OPEN"` and checks the
+ * count. A blind update would silently double-book instead of telling the
+ * second candidate to choose again — the same pattern `startAttempt` and the
+ * close-out sweeps use, for the same reason.
+ */
+
+/** Interview formats. Plain strings, matching the column. */
+export const FINAL_INTERVIEW_FORMATS = ["VIDEO", "PHONE", "IN_PERSON"] as const;
+export type FinalInterviewFormat = (typeof FINAL_INTERVIEW_FORMATS)[number];
+
+export function isFinalInterviewFormat(value: unknown): value is FinalInterviewFormat {
+  return typeof value === "string" && (FINAL_INTERVIEW_FORMATS as readonly string[]).includes(value);
+}
+
+export type CreateFinalInterviewArgs = {
+  inviteId: string;
+  slots: Array<{ startsAt: Date }>;
+  durationMins: number;
+  format: FinalInterviewFormat;
+  interviewerName?: string | null;
+  interviewerEmail?: string | null;
+  locationNote?: string | null;
+  notes?: string | null;
+};
+
+export type CreateFinalInterviewResult =
+  | { ok: true; id: string; token: string; slots: ValidatedSlot[] }
+  | { ok: false; reason: SlotRefusal | "ALREADY_PENDING" };
+
+/**
+ * Offers a set of times to one candidate.
+ *
+ * Refuses when an un-booked offer is already outstanding. Two live offers for
+ * one candidate means two sets of times, one email contradicting the other,
+ * and a candidate who books the slot from the older message — so a recruiter
+ * who wants to change the times cancels the first offer rather than stacking
+ * a second on top of it.
+ */
+export async function createFinalInterview(
+  args: CreateFinalInterviewArgs,
+  now: Date = new Date()
+): Promise<CreateFinalInterviewResult> {
+  const validation = validateSlots(args.slots, args.durationMins, now);
+  if (!validation.ok) return { ok: false, reason: validation.reason };
+
+  const outstanding = await prisma.finalInterview.findFirst({
+    where: { inviteId: args.inviteId, status: { in: ["AWAITING_CANDIDATE", "SCHEDULED"] } },
+    select: { id: true },
+  });
+  if (outstanding) return { ok: false, reason: "ALREADY_PENDING" };
+
+  const token = generateInviteToken();
+
+  const created = await prisma.finalInterview.create({
+    data: {
+      inviteId: args.inviteId,
+      token,
+      durationMins: args.durationMins,
+      format: args.format,
+      interviewerName: args.interviewerName ?? null,
+      interviewerEmail: args.interviewerEmail ?? null,
+      locationNote: args.locationNote ?? null,
+      notes: args.notes ?? null,
+      status: "AWAITING_CANDIDATE",
+      invitedAt: now,
+      slots: {
+        create: validation.slots.map((slot) => ({
+          startsAt: slot.startsAt,
+          endsAt: slot.endsAt,
+          status: "OPEN",
+        })),
+      },
+    },
+    select: { id: true, token: true },
+  });
+
+  return { ok: true, id: created.id, token: created.token, slots: validation.slots };
+}
+
+export type CandidateFinalInterviewView = {
+  id: string;
+  companyName: string;
+  roleTitle: string;
+  candidateName: string;
+  format: string;
+  durationMins: number;
+  interviewerName: string | null;
+  locationNote: string | null;
+  notes: string | null;
+  status: string;
+  scheduledAt: Date | null;
+  /** Offered times. Past ones are included but not bookable — see below. */
+  slots: Array<{ id: string; startsAt: Date; endsAt: Date; bookable: boolean; booked: boolean }>;
+  /** Every offered time passed with nothing booked. */
+  lapsed: boolean;
+  /** Only meaningful once SCHEDULED. */
+  join: { open: boolean; tooEarly: boolean; tooLate: boolean; opensAt: Date; closesAt: Date } | null;
+};
+
+/**
+ * What the candidate's page renders, from the token in their email.
+ *
+ * Never returns the room URL — that is handed out only by `resolveJoinUrl`,
+ * inside the join window. Putting it in this payload would make the page
+ * source a permanent join link for anyone the email was forwarded to, which
+ * is the thing the window exists to bound.
+ */
+export async function loadFinalInterviewForCandidate(
+  token: string,
+  now: Date = new Date()
+): Promise<CandidateFinalInterviewView | null> {
+  const row = await prisma.finalInterview.findUnique({
+    where: { token },
+    include: {
+      slots: { orderBy: { startsAt: "asc" } },
+      invite: {
+        select: { candidateName: true, companyName: true, roleTitle: true, deletedAt: true },
+      },
+    },
+  });
+
+  if (!row || row.invite.deletedAt) return null;
+  // One response for unknown, cancelled and deleted alike — the same rule the
+  // assessment and interview surfaces follow, so an unauthenticated caller
+  // cannot learn which tokens exist.
+  if (row.status === "CANCELLED") return null;
+
+  return {
+    id: row.id,
+    companyName: row.invite.companyName,
+    roleTitle: row.invite.roleTitle,
+    candidateName: row.invite.candidateName,
+    format: row.format,
+    durationMins: row.durationMins,
+    interviewerName: row.interviewerName,
+    locationNote: row.locationNote,
+    notes: row.notes,
+    status: row.status,
+    scheduledAt: row.scheduledAt,
+    slots: row.slots.map((slot) => ({
+      id: slot.id,
+      startsAt: slot.startsAt,
+      endsAt: slot.endsAt,
+      bookable: isSlotBookable(slot, now),
+      booked: slot.status === "BOOKED",
+    })),
+    lapsed: row.status === "AWAITING_CANDIDATE" && allSlotsLapsed(row.slots, now),
+    join:
+      row.status === "SCHEDULED" && row.scheduledAt
+        ? joinWindowFor(row.scheduledAt, row.durationMins, now)
+        : null,
+  };
+}
+
+export type BookSlotResult =
+  | { ok: true; scheduledAt: Date; interviewId: string }
+  | {
+      ok: false;
+      reason: "NOT_FOUND" | "ALREADY_BOOKED" | "SLOT_TAKEN" | "SLOT_PASSED" | "LAPSED";
+    };
+
+/**
+ * The candidate picks one time.
+ *
+ * `candidateTimeZone` is recorded as the browser reported it, so the company
+ * can render the appointment as the candidate understood it rather than as
+ * the server did. A bare local time in an email is how this feature gets
+ * somebody to miss their interview.
+ */
+export async function bookSlot(
+  token: string,
+  slotId: string,
+  candidateTimeZone: string | null,
+  now: Date = new Date()
+): Promise<BookSlotResult> {
+  const row = await prisma.finalInterview.findUnique({
+    where: { token },
+    include: { slots: true, invite: { select: { deletedAt: true } } },
+  });
+
+  if (!row || row.invite.deletedAt || row.status === "CANCELLED") {
+    return { ok: false, reason: "NOT_FOUND" };
+  }
+  // Re-booking is refused rather than allowed to overwrite: the interviewer
+  // has the first time in their calendar, and silently moving it would have
+  // two people turn up at different hours.
+  if (row.status !== "AWAITING_CANDIDATE") return { ok: false, reason: "ALREADY_BOOKED" };
+
+  const slot = row.slots.find((s) => s.id === slotId);
+  if (!slot) return { ok: false, reason: "NOT_FOUND" };
+  if (slot.status === "BOOKED") return { ok: false, reason: "SLOT_TAKEN" };
+  if (slot.status === "WITHDRAWN") return { ok: false, reason: "SLOT_TAKEN" };
+  if (!isSlotBookable(slot, now)) {
+    return { ok: false, reason: allSlotsLapsed(row.slots, now) ? "LAPSED" : "SLOT_PASSED" };
+  }
+
+  // The claim. Two candidates offered the same time both pass the read above
+  // and only one can match here — which is the entire reason this is an
+  // updateMany with a status guard rather than an update.
+  const claimed = await prisma.interviewSlot.updateMany({
+    where: { id: slot.id, status: "OPEN" },
+    data: { status: "BOOKED" },
+  });
+  if (claimed.count === 0) return { ok: false, reason: "SLOT_TAKEN" };
+
+  await prisma.$transaction([
+    prisma.finalInterview.update({
+      where: { id: row.id },
+      data: {
+        status: "SCHEDULED",
+        scheduledAt: slot.startsAt,
+        candidateTimeZone: candidateTimeZone?.slice(0, 64) ?? null,
+      },
+    }),
+    // The unchosen times are withdrawn, not left open: they are no longer on
+    // offer to this candidate, and leaving them OPEN would let a second click
+    // from a stale tab book a second slot for the same person.
+    prisma.interviewSlot.updateMany({
+      where: { finalInterviewId: row.id, status: "OPEN" },
+      data: { status: "WITHDRAWN" },
+    }),
+  ]);
+
+  return { ok: true, scheduledAt: slot.startsAt, interviewId: row.id };
+}
+
+export type JoinUrlResult =
+  | { ok: true; url: string }
+  | { ok: false; reason: "NOT_FOUND" | "NOT_SCHEDULED" | "TOO_EARLY" | "TOO_LATE" | "NOT_VIDEO" | "ROOM_FAILED" };
+
+/**
+ * Hands out the video room, creating it on first use.
+ *
+ * Lazy by necessity (the 5-room cap — see the module header) and gated on the
+ * join window by design: the URL is an unauthenticated join link, so it
+ * should exist for the hour around the interview rather than from the moment
+ * a time is picked.
+ *
+ * The created URL is cached on the row, so a refresh, a dropped connection,
+ * or the interviewer and the candidate arriving separately all land in the
+ * SAME room. Creating one per call would put the two of them in different
+ * rooms, each waiting for the other.
+ */
+export async function resolveJoinUrl(
+  token: string,
+  now: Date = new Date()
+): Promise<JoinUrlResult> {
+  const row = await prisma.finalInterview.findUnique({
+    where: { token },
+    select: {
+      id: true,
+      status: true,
+      format: true,
+      scheduledAt: true,
+      durationMins: true,
+      roomUrl: true,
+      invite: { select: { deletedAt: true } },
+    },
+  });
+
+  if (!row || row.invite.deletedAt || row.status === "CANCELLED") {
+    return { ok: false, reason: "NOT_FOUND" };
+  }
+  if (row.status !== "SCHEDULED" || !row.scheduledAt) return { ok: false, reason: "NOT_SCHEDULED" };
+  if (row.format !== "VIDEO") return { ok: false, reason: "NOT_VIDEO" };
+
+  const window = joinWindowFor(row.scheduledAt, row.durationMins, now);
+  if (window.tooEarly) return { ok: false, reason: "TOO_EARLY" };
+  if (window.tooLate) return { ok: false, reason: "TOO_LATE" };
+
+  if (row.roomUrl) return { ok: true, url: row.roomUrl };
+
+  const url = await createInterviewRoom(row.scheduledAt);
+  if (!url) {
+    logError("final-interview-room", new Error(`Daily room creation failed for ${row.id}`));
+    return { ok: false, reason: "ROOM_FAILED" };
+  }
+
+  // Conditional on roomUrl still being null, so two people joining within the
+  // same second converge on one room rather than the later write winning and
+  // splitting them.
+  const claimed = await prisma.finalInterview.updateMany({
+    where: { id: row.id, roomUrl: null },
+    data: { roomUrl: url },
+  });
+  if (claimed.count === 0) {
+    const fresh = await prisma.finalInterview.findUnique({
+      where: { id: row.id },
+      select: { roomUrl: true },
+    });
+    return fresh?.roomUrl ? { ok: true, url: fresh.roomUrl } : { ok: true, url };
+  }
+
+  return { ok: true, url };
+}
+
+/** Cancels an outstanding offer so a fresh set of times can be sent. */
+export async function cancelFinalInterview(
+  id: string,
+  visibleRecruiterIds: string[]
+): Promise<boolean> {
+  const row = await prisma.finalInterview.findFirst({
+    where: { id, invite: { recruiterId: { in: visibleRecruiterIds } } },
+    select: { id: true, status: true },
+  });
+  if (!row || row.status === "COMPLETED") return false;
+
+  await prisma.$transaction([
+    prisma.finalInterview.update({ where: { id: row.id }, data: { status: "CANCELLED" } }),
+    prisma.interviewSlot.updateMany({
+      where: { finalInterviewId: row.id, status: { in: ["OPEN", "BOOKED"] } },
+      data: { status: "WITHDRAWN" },
+    }),
+  ]);
+  return true;
+}

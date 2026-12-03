@@ -30,7 +30,16 @@ export type InterviewInviteEventType =
   // invited by name. Recorded because it is the one case where the
   // candidate's own identity is self-asserted rather than proven by an
   // emailed code, and whoever reads the report should see that stated.
-  | "SELF_REGISTERED";
+  | "SELF_REGISTERED"
+  // Phase 2, FINAL_INTERVIEW stage. Split the same way the ASSESSMENT_*
+  // events are, and for the sharper version of the same reason: the whole
+  // point of this stage is that the CANDIDATE chose the time, so a trail that
+  // recorded the booking against the recruiter would misattribute the one
+  // decision the feature exists to hand over. OFFERED has a recruiter actor,
+  // BOOKED has a candidate one.
+  | "FINAL_INTERVIEW_OFFERED"
+  | "FINAL_INTERVIEW_BOOKED"
+  | "FINAL_INTERVIEW_CANCELLED";
 
 // CANDIDATE is deliberately part of this union rather than being folded into
 // SYSTEM: a trail that cannot distinguish "the platform did this" from "the
