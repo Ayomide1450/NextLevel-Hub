@@ -56,3 +56,28 @@ export async function notifyInviteInterviewStarted(args: {
     `${args.candidateName} started their AI interview for "${args.roleTitle}".`
   );
 }
+
+/**
+ * Tells the recruiter that every interview time they offered passed without
+ * the candidate picking one.
+ *
+ * The candidate already sees an honest screen for this. The recruiter saw
+ * nothing at all, which is the worse half: the candidate at least knows to
+ * act, while the company is left believing somebody is still deciding. For a
+ * shortlist, that is one page per candidate to check by hand.
+ *
+ * Deliberately worded as a scheduling fact, not a verdict. An unanswered
+ * offer is not a decision about the candidate, and the sweeps that do send
+ * rejections are a separate thing on purpose.
+ */
+export async function notifyFinalInterviewOfferLapsed(args: {
+  recruiterId: string;
+  candidateName: string;
+  roleTitle: string;
+}): Promise<void> {
+  await createNotification(
+    args.recruiterId,
+    "FINAL_INTERVIEW_LAPSED",
+    `${args.candidateName} didn't pick a time for their "${args.roleTitle}" interview before the times you offered passed. You can offer new ones from their report.`
+  );
+}

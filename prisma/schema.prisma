@@ -2611,6 +2611,20 @@ model FinalInterview {
   // of them in different rooms, each waiting for the other.
   roomUrl String?
 
+  // One nudge before a booked interview, same single-reminder contract as
+  // InterviewInvite.reminderSentAt and CandidateAssessment.reminderSentAt.
+  // Without it the candidate books on Tuesday for Friday evening and hears
+  // nothing again — and a no-show reads to the company as a candidate who
+  // couldn't be bothered rather than one who forgot.
+  reminderSentAt DateTime?
+
+  // Set when the recruiter says what happened after the window closed.
+  // Null is "nobody has said", which is deliberately distinguishable from
+  // NO_SHOW: a pipeline that cannot tell "interviewed" from "booked and
+  // never turned up" from "nobody recorded it" is three different facts
+  // rendered as one.
+  outcomeNote String?
+
   slots InterviewSlot[]
 
   createdAt   DateTime  @default(now())
@@ -2618,6 +2632,7 @@ model FinalInterview {
   completedAt DateTime?
 
   @@index([inviteId, createdAt])
+  @@index([status, scheduledAt]) // the reminder sweep's lookup
 }
 
 // One concrete time the company has offered. Concrete slots rather than a

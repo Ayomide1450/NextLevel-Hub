@@ -177,7 +177,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     // see the appointment as the candidate understood it, not only as the
     // server stored it.
     finalInterview: await prisma.finalInterview.findFirst({
-      where: { inviteId: id, status: { in: ["AWAITING_CANDIDATE", "SCHEDULED", "COMPLETED"] } },
+      where: {
+        inviteId: id,
+        status: { in: ["AWAITING_CANDIDATE", "SCHEDULED", "COMPLETED", "NO_SHOW"] },
+      },
       orderBy: { createdAt: "desc" },
       select: {
         id: true,
