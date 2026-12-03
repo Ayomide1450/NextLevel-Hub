@@ -44,25 +44,47 @@ function toLocalInputValue(date: Date): string {
 }
 
 /**
- * Two slots a day on the next working days, starting tomorrow.
+ * Quick-fill presets, because the common case is "the next few X evenings"
+ * and typing six `datetime-local` values by hand — per candidate, for a
+ * shortlist of seven — is the kind of chore that gets a feature abandoned.
  *
- * Tomorrow rather than today because an interview offered for this afternoon
- * is one the candidate probably cannot take, and it wastes one of their
- * choices. Weekends are skipped — a company offering Saturday can still add
- * it by hand, but it should not be the default suggestion.
+ * Three presets rather than one default: the first version suggested weekday
+ * mornings only, which turned out to be wrong for the first real user, who
+ * wanted Friday-to-Sunday evenings. There is no safe default here, so the
+ * choice is offered instead of guessed.
+ *
+ * All of it is client-side on purpose — the browser already knows the
+ * recruiter's timezone and which day it is there, so generating slots here
+ * avoids server-side timezone maths entirely.
  */
-function suggestThisWeek(): string[] {
+const PRESETS = [
+  { key: "WEEKDAY_DAY", label: "Weekday daytime", days: [1, 2, 3, 4, 5], hours: [10, 14] },
+  { key: "WEEKDAY_EVE", label: "Weekday evenings", days: [1, 2, 3, 4, 5], hours: [17, 18.5, 20] },
+  // Friday included with the weekend rather than the working week: a Friday
+  // evening interview belongs to the same "outside office hours" offer as
+  // Saturday and Sunday.
+  { key: "WEEKEND_EVE", label: "Fri–Sun evenings", days: [5, 6, 0], hours: [17, 18.5, 20] },
+] as const;
+
+/**
+ * Slots on the next matching days, starting tomorrow.
+ *
+ * Tomorrow rather than today because an interview offered for this evening is
+ * one the candidate probably cannot take, and it wastes one of their choices.
+ */
+function suggestSlots(days: readonly number[], hours: readonly number[], limit = 6): string[] {
   const out: string[] = [];
   const cursor = new Date();
   cursor.setDate(cursor.getDate() + 1);
 
-  while (out.length < 6) {
-    const day = cursor.getDay();
-    if (day !== 0 && day !== 6) {
-      for (const hour of [10, 14]) {
-        if (out.length >= 6) break;
+  // Bounded rather than while(true): three weeks is far more than enough to
+  // find six slots on any day-set, and an unsatisfiable set must not spin.
+  for (let i = 0; i < 21 && out.length < limit; i++) {
+    if (days.includes(cursor.getDay())) {
+      for (const hour of hours) {
+        if (out.length >= limit) break;
         const slot = new Date(cursor);
-        slot.setHours(hour, 0, 0, 0);
+        slot.setHours(Math.floor(hour), (hour % 1) * 60, 0, 0);
         out.push(toLocalInputValue(slot));
       }
     }
@@ -265,10 +287,18 @@ export default function FinalInterviewPanel({
               Offer a few times and the candidate picks one. They get a link that works on the day
               — you don&apos;t have to arrange it over email.
             </p>
+            {/* Spelled out because the obvious assumption is wrong and costs a
+                real candidate a real wait: moving somebody to the Final
+                interview stage sends only "we'll be in touch", with no times
+                and no link. THIS button is what sends them something to act
+                on, and it moves the stage itself. */}
+            <p className="text-xs text-ink/45 mt-1.5 leading-relaxed">
+              This is what sends them the times — changing their stage on its own doesn&apos;t.
+            </p>
           </div>
           <button
             onClick={() => {
-              setSlots(suggestThisWeek());
+              setSlots(suggestSlots(PRESETS[0].days, PRESETS[0].hours));
               setOpen(true);
             }}
             className="bg-ink text-white font-semibold text-xs px-3.5 py-2 rounded-lg shrink-0 hover:bg-ink/90"
@@ -290,10 +320,25 @@ export default function FinalInterviewPanel({
         </button>
       </div>
 
-      <p className="text-xs text-ink/50 mb-3 leading-relaxed">
+      <p className="text-xs text-ink/50 mb-2.5 leading-relaxed">
         Times are in <strong className="text-ink/70">{localZone()}</strong> — your own timezone. The
         candidate sees them in theirs.
       </p>
+
+      {/* Replaces whatever is in the list rather than appending: these are
+          "give me a sensible set to edit", and appending would silently leave
+          the previous preset's times in the offer. */}
+      <div className="flex flex-wrap gap-1.5 mb-3">
+        {PRESETS.map((preset) => (
+          <button
+            key={preset.key}
+            onClick={() => setSlots(suggestSlots(preset.days, preset.hours))}
+            className="text-xs border border-line-2 text-ink/70 hover:text-ink hover:border-ink/30 rounded-lg px-2.5 py-1.5"
+          >
+            {preset.label}
+          </button>
+        ))}
+      </div>
 
       <div className="space-y-2 mb-2">
         {slots.map((value, i) => (
@@ -396,6 +441,16 @@ export default function FinalInterviewPanel({
         placeholder="What to expect, who else will be there, anything to prepare."
         className="w-full border border-line rounded-lg px-3 py-2 text-sm text-ink bg-paper focus:outline-none focus:border-ink/30 mb-4 resize-none"
       />
+
+      {/* The thing that bites when you offer the same times to a shortlist:
+          each slot can only be taken once, across every candidate you offered
+          it to. Said here rather than discovered when candidate four is told
+          "somebody just took that time". */}
+      <p className="text-xs text-ink/45 mb-4 leading-relaxed">
+        Each time can only be booked by one person. If you&apos;re offering the same times to several
+        candidates, give them at least as many times as there are candidates — whoever clicks first
+        takes the slot, and the rest are asked to pick again.
+      </p>
 
       {error && <Error message={error} />}
 
