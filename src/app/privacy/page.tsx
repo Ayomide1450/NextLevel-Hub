@@ -102,7 +102,7 @@ export default function PrivacyPolicyPage() {
           <li><strong>Resend</strong> and <strong>Amazon SES</strong> — send our emails and tell us whether they were delivered</li>
           <li><strong>Supabase</strong> — hosts our database, any files you upload (resume, profile photo), and interview recordings, in private storage reachable only through a short-lived signed link</li>
           <li><strong>Vercel</strong> — hosts and serves the application itself</li>
-          <li><strong>Jitsi Meet</strong> (public server) — powers direct video calls between candidates and recruiters, if you take part in one; those calls are not recorded by us. This is separate from the AI interview described above, which <em>is</em> recorded</li>
+          <li><strong>Daily.co</strong> — powers live video calls between candidates and recruiters (the final-interview stage), if you take part in one; those calls are not recorded by us. This is separate from the AI interview described above, which <em>is</em> recorded</li>
           <li><strong>PostHog</strong> — product analytics, only if you accept it in the cookie banner (see our <a href="/cookies" className="text-teal font-semibold">Cookie Policy</a>)</li>
           <li><strong>Sentry</strong> — error/crash reporting, only if you accept it in the cookie banner</li>
           <li><strong>Self-hosted session replay</strong> — our own diagnostic recording, only if you accept it in the cookie banner, and only captured for a visit where something actually goes wrong</li>
