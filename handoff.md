@@ -3,6 +3,88 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 58: assessment deadline, candidate identity check, and who may be assessed
+
+Four user-reported gaps in the assessment flow, all real.
+
+### 1. Assessments had no deadline — now 48 hours by default
+
+`dueAt` was optional and the UI labelled it "(optional)", so most assessments were issued with
+`dueAt: null`. That was worse than it looked, in two compounding ways: the assessment sat open
+forever, AND it was invisible to `autoCloseUnfinishedAssessments`, which deliberately refuses to
+close anybody out against a date nobody gave them. **A recruiter who left the field blank got a
+candidate who could neither be chased nor closed — the pipeline leaked them silently.**
+
+`DEFAULT_ASSESSMENT_DUE_MS` (48h, matching `INVITE_TTL_MS`) is applied in
+`issueAssessmentFromTemplate`, not in the send route — the recruiter batch and the public
+self-registration link are two separate callers and the second never passed a date at all. One
+enforcement point is the only way both inherit it. `null` and "not supplied" both mean the default,
+so there is no longer any way to issue an assessment without a start-by date.
+
+**Knock-on gap found while doing it:** the runner received `dueAt` and never used it. A candidate
+arriving late read the whole landing card, confirmed their identity, pressed Start and only *then*
+got "the deadline has passed" — and with every assessment now carrying a deadline, that path went
+from nearly-unreachable to common. Added a distinct past-due screen, worded separately from "time
+limit reached" (telling somebody who never got to start that they ran out of time is a different and
+worse message). `startByPassed` is computed **server-side**: a client comparing `dueAt` to its own
+clock would disagree with `startAttempt` on a device with the wrong time.
+
+### 2. The token was the only credential — candidates now confirm the invited email
+
+Anyone holding the link could sit the test: a forwarded email, a shared screen, a colleague
+"helping". The recruiter then gets a score with a name on it and no reason to doubt it.
+`POST /api/assessments/[token]/identity` takes a name + email; the email must match what the
+recruiter sent to. New columns `identityConfirmedAt` / `identityConfirmedName`.
+
+Four decisions worth keeping:
+- **The gate is in `startAttempt`, not the route.** A check the UI performs is a check a client skips
+  by POSTing straight to `/start`. Same arrangement as `reviewedAt` gating every send.
+- **The name is required but NEVER matched.** Recruiters type names inconsistently and in bulk, so a
+  name comparison would lock legitimate candidates out over somebody else's typo, with nobody to
+  appeal to. It is stored as the candidate's own claim about who sat the test, which is a better
+  artefact than a check nobody can see — the report shows it only when it differs from the invited
+  name, worded observationally so a nickname doesn't read as impersonation.
+- **Normalize before validating, not after.** Caught by its own test: `looksLikeEmail` was being run
+  on the raw string, so a pasted address with a trailing space was refused as malformed. That is the
+  one failure this screen cannot afford, since the candidate can't argue with it.
+- **Self-registered candidates are pre-confirmed** at issue time. They typed their name and email into
+  the public form seconds earlier; a second prompt would check them against their own input.
+- Plus-addressing is deliberately NOT treated as equivalent — the check's whole job is "this is the
+  address we wrote to".
+
+### 3. Only candidates who completed their AI interview can be assessed
+
+The send modal listed every non-deleted invite, so a recruiter could assess somebody who never
+turned up, abandoned the interview, let it expire, or whose invite they had themselves revoked — and
+could send a timed test to an already-**rejected** candidate, which is the worst email this product
+could send. `src/lib/assessment-eligibility.ts` is the single rule, enforced in the send route
+(`NOT_ELIGIBLE` per-candidate result) and imported by the picker so the two cannot disagree.
+
+**The exemption that had to exist:** an applicant to one of the company's own postings reaches the
+assessment stage *without* an interview, by design — `applicant-assessment-invite.ts`'s shim invite
+starts at stage ASSESSMENT precisely because "this candidate reached us by applying, not by being
+invited to interview". Those carry an `applicationId`, and the rule keys on it. A rule that ignored
+this would have deleted the whole applicants-to-assessment path (`BulkSendAssessment`,
+`SendAssessmentForm`), which exists to close a real gap. Both verified as unaffected — they post
+`applicationIds`, never `inviteIds`.
+
+Ineligible candidates are **hidden, with the count and reason stated underneath** ("4 others are
+hidden — only candidates who completed their AI interview can be assessed") plus an "Add a candidate"
+link, because a working filter otherwise reads as a missing candidate.
+
+`applicationId` had to be added to the `/api/recruiter/interview-invites` payload for the picker to
+apply the exemption.
+
+### Still open
+
+- The identity check is not impersonation-proof and isn't meant to be — the email is not a secret
+  from whoever was forwarded it. It makes impersonation deliberate and recorded, which is the same
+  standard as the interview's 6-digit code.
+- Nothing has been browser-verified: the identity screen, the past-due screen, the filtered picker,
+  and an actual send all need a logged-in recruiter on real data.
+
+Verified: typecheck clean, **1017 tests / 86 files** green, lint 0 errors / 40 pre-existing warnings.
+
 ## Round 57: recruiter-surface audit, then fixed what was actually wrong
 
 Audited the whole recruiter surface (16 dashboard pages, 33 API routes, `/for-recruiters`, `/pricing`)

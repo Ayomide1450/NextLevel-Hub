@@ -8,6 +8,11 @@ const MESSAGES: Record<string, string> = {
   PAST_DUE: "The deadline to start this assessment has passed.",
   TIMED_OUT: "The time limit for this assessment has already been reached.",
   NO_QUESTIONS: "This assessment has no questions. Please reply to the email you received.",
+  // Reachable only by a client that skipped the identity screen — the UI
+  // doesn't show Start until it is confirmed. Worth a real sentence anyway,
+  // because "this can't be started" would be a dead end.
+  IDENTITY_NOT_CONFIRMED:
+    "Please confirm your name and the email address this assessment was sent to before starting.",
 };
 
 /**
@@ -37,7 +42,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ to
   const result = await startAttempt(token);
   if (!result.ok) {
     return NextResponse.json(
-      { error: MESSAGES[result.reason] ?? "This assessment can't be started." },
+      { error: MESSAGES[result.reason] ?? "This assessment can't be started.", reason: result.reason },
       { status: result.reason === "NOT_FOUND" ? 404 : 409 }
     );
   }

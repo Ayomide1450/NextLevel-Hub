@@ -15,6 +15,8 @@
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { logError } from "@/lib/error-log";
+import { maskEmail } from "@/lib/mask-email";
+import { checkCandidateIdentity, type IdentityRefusal } from "@/lib/assessment-identity";
 import {
   POINTS_PER_ITEM,
   getRoleFamily,
@@ -95,6 +97,35 @@ export function generateAssessmentToken(): string {
 }
 
 /**
+ * How long a candidate has to START an assessment when the recruiter doesn't
+ * pick a date. 48 hours, matching the interview invite's own TTL.
+ *
+ * It is a default rather than an option-to-have-none because an assessment
+ * with no `dueAt` is worse than it looks in two compounding ways: it sits
+ * open forever, so a role stays un-closeable; and it is invisible to
+ * `autoCloseUnfinishedAssessments`, which refuses to close anybody out
+ * against a date nobody gave them. The combination meant a recruiter who
+ * left the field blank got a candidate who could neither be chased nor
+ * closed — the pipeline simply leaked them.
+ *
+ * Applied HERE, at the point of issue, rather than in the send route,
+ * because the recruiter batch and the public self-registration link are two
+ * separate callers and the second one never passed a date at all. One
+ * enforcement point is the only way both inherit it.
+ *
+ * **If this number changes, the invite email's "start it by" copy is already
+ * generated from the stored `dueAt`, so it follows automatically** — but the
+ * 48 hours quoted in the interview invite email is a separate literal
+ * (INVITE_TTL_MS in interview-invite.ts). They are intentionally the same
+ * figure; keep them that way or say why.
+ */
+export const DEFAULT_ASSESSMENT_DUE_MS = 48 * 60 * 60 * 1000;
+
+export function defaultAssessmentDueAt(now: Date = new Date()): Date {
+  return new Date(now.getTime() + DEFAULT_ASSESSMENT_DUE_MS);
+}
+
+/**
  * Issues an assessment to one candidate by snapshotting a template.
  *
  * The copy is the point — see the AssessmentTemplate header in
@@ -109,6 +140,17 @@ export async function issueAssessmentFromTemplate(args: {
   dueAt?: Date | null;
   extraTimeSeconds?: number;
   publicLinkId?: string | null;
+  /**
+   * Pre-confirms the identity check, for the self-registration link ONLY.
+   *
+   * Those candidates typed their name and email into the registration form
+   * one moment earlier; asking for the same two facts again on the next
+   * screen is a dead end dressed as security, and the second prompt would
+   * be checked against the address they themselves just supplied — the
+   * check has nothing to verify them against. Recorded as self-asserted
+   * either way, which the report already says (`publicLinkId` is set).
+   */
+  identityConfirmedName?: string | null;
 }): Promise<{ id: string; token: string; warnings: string[] } | null> {
   const template = await prisma.assessmentTemplate.findFirst({
     where: { id: args.templateId, deletedAt: null },
@@ -138,11 +180,17 @@ export async function issueAssessmentFromTemplate(args: {
         kind: "LIVE_TIMED",
         title: template.title,
         brief: template.instructions,
-        dueAt: args.dueAt ?? null,
+        // `null` and "not supplied" both mean the default, so there is no
+        // way to issue an assessment with no start-by date at all. See
+        // DEFAULT_ASSESSMENT_DUE_MS for why that option was removed rather
+        // than left to the caller.
+        dueAt: args.dueAt ?? defaultAssessmentDueAt(),
         status: "SENT",
         roleFamily: template.roleFamily,
         templateId: template.id,
         publicLinkId: args.publicLinkId ?? null,
+        identityConfirmedName: args.identityConfirmedName ?? null,
+        identityConfirmedAt: args.identityConfirmedName ? new Date() : null,
         // Kept as the ROLE section's own duration, which is what the column
         // has always meant on a template. The battery's total comes from
         // sectionsJson and must not be derived from this.
@@ -228,6 +276,17 @@ export type CandidateAssessmentView = {
   open: boolean;
   timedOut: boolean;
   dueAt: Date | null;
+  /**
+   * The start-by deadline passed before they ever began.
+   *
+   * Computed here rather than in the client, for the same reason every other
+   * deadline in this feature is: the server owns the clock. A client
+   * comparing `dueAt` to its own `Date.now()` would also disagree with
+   * `startAttempt` on a device with a wrong clock — showing a candidate the
+   * landing card for a test the server will refuse, or worse, telling
+   * somebody they are too late when they are not.
+   */
+  startByPassed: boolean;
   /** The whole battery, so the landing page can show what is coming. */
   sections: CandidateSectionView[];
   /** Index into `sections`, or null once every section is done. */
@@ -253,6 +312,20 @@ export type CandidateAssessmentView = {
   questions: CandidateSafeQuestion[];
   /** questionId → what they've saved so far, for a resumed attempt. */
   savedAnswers: Record<string, { responseText: string | null; selectedOptions: number[] }>;
+
+  /**
+   * Whether the candidate has confirmed the address this was sent to. False
+   * means the runner shows the identity form instead of the Start button —
+   * and `startAttempt` refuses regardless of what the client does.
+   */
+  identityConfirmed: boolean;
+  /**
+   * Masked invited address, e.g. `ad•••••@example.com`, shown beside the
+   * identity form. This is the only hint given: enough for the real
+   * recipient to notice they are about to type their other address, not
+   * enough for somebody holding a forwarded link to learn it.
+   */
+  candidateEmailHint: string;
 };
 
 /**
@@ -276,7 +349,7 @@ export async function loadAssessmentForCandidate(
       questions: { orderBy: { order: "asc" } },
       answers: true,
       invite: {
-        select: { roleTitle: true, companyName: true, deletedAt: true },
+        select: { roleTitle: true, companyName: true, deletedAt: true, candidateEmail: true },
       },
     },
   });
@@ -371,6 +444,17 @@ export async function loadAssessmentForCandidate(
     // whole-battery deadline is actually over.
     timedOut: hasTimedOut(batteryClock, now) || (assessment.startedAt !== null && currentIndex === null),
     dueAt: assessment.dueAt,
+    // Only meaningful for an attempt that never began — `dueAt` gates
+    // starting, not finishing, so somebody already part-way through is
+    // governed by their own clock and must never be told the window closed.
+    startByPassed:
+      assessment.startedAt === null &&
+      assessment.dueAt !== null &&
+      assessment.dueAt.getTime() <= now.getTime(),
+    // A started attempt is treated as confirmed: it could not have started
+    // otherwise, and re-asking somebody mid-test would strand them.
+    identityConfirmed: assessment.identityConfirmedAt !== null || assessment.startedAt !== null,
+    candidateEmailHint: maskEmail(assessment.invite.candidateEmail),
     sections: plan.map((entry, index) => {
       const def = getSection(entry.section);
       return {
@@ -428,9 +512,70 @@ export async function loadAssessmentForCandidate(
   };
 }
 
+export type ConfirmIdentityResult =
+  | { ok: true; alreadyConfirmed: boolean }
+  | { ok: false; reason: "NOT_FOUND" | IdentityRefusal };
+
+/**
+ * Records that the candidate confirmed the address their invitation was sent
+ * to. `startAttempt` refuses until this has happened.
+ *
+ * Idempotent: a refresh or a double-submit returns `alreadyConfirmed` rather
+ * than an error, and never overwrites the first confirmation. The name on
+ * the first one is the one that stands — a second POST with a different name
+ * must not be able to relabel a test that is already underway.
+ */
+export async function confirmIdentity(
+  token: string,
+  submitted: { name: unknown; email: unknown },
+  now: Date = new Date()
+): Promise<ConfirmIdentityResult> {
+  const assessment = await prisma.candidateAssessment.findUnique({
+    where: { token },
+    select: {
+      id: true,
+      status: true,
+      identityConfirmedAt: true,
+      invite: { select: { deletedAt: true, candidateEmail: true } },
+    },
+  });
+
+  // Same single "not found" as everywhere else on this surface: unknown,
+  // withdrawn and deleted must not be distinguishable to a caller holding a
+  // guessed token.
+  if (!assessment || assessment.invite.deletedAt) return { ok: false, reason: "NOT_FOUND" };
+  if (assessment.status === "WITHDRAWN") return { ok: false, reason: "NOT_FOUND" };
+  if (assessment.identityConfirmedAt) return { ok: true, alreadyConfirmed: true };
+
+  const check = checkCandidateIdentity({
+    submittedName: submitted.name,
+    submittedEmail: submitted.email,
+    invitedEmail: assessment.invite.candidateEmail,
+  });
+  if (!check.ok) return { ok: false, reason: check.reason };
+
+  // Conditional on still being unconfirmed, so two simultaneous submits
+  // resolve to one stored name rather than the later one winning.
+  await prisma.candidateAssessment.updateMany({
+    where: { id: assessment.id, identityConfirmedAt: null },
+    data: { identityConfirmedAt: now, identityConfirmedName: check.name },
+  });
+
+  return { ok: true, alreadyConfirmed: false };
+}
+
 export type StartAttemptResult =
   | { ok: true; alreadyRunning: boolean; attemptEndsAt: Date }
-  | { ok: false; reason: "NOT_FOUND" | "ALREADY_SUBMITTED" | "PAST_DUE" | "TIMED_OUT" | "NO_QUESTIONS" };
+  | {
+      ok: false;
+      reason:
+        | "NOT_FOUND"
+        | "ALREADY_SUBMITTED"
+        | "PAST_DUE"
+        | "TIMED_OUT"
+        | "NO_QUESTIONS"
+        | "IDENTITY_NOT_CONFIRMED";
+    };
 
 /**
  * Starts the clock, or returns the running attempt unchanged.
@@ -455,6 +600,7 @@ export async function startAttempt(token: string, now: Date = new Date()): Promi
       durationSeconds: true,
       extraTimeSeconds: true,
       dueAt: true,
+      identityConfirmedAt: true,
       sectionsJson: true,
       invite: { select: { deletedAt: true, candidateName: true } },
       _count: { select: { questions: true } },
@@ -467,6 +613,19 @@ export async function startAttempt(token: string, now: Date = new Date()): Promi
     return { ok: false, reason: "ALREADY_SUBMITTED" };
   }
   if (assessment._count.questions === 0) return { ok: false, reason: "NO_QUESTIONS" };
+
+  // The single enforcement point for the identity check — same arrangement
+  // as `reviewedAt` gating every send. Checked here rather than in the route
+  // because the route is one of several callers and this is the function
+  // that hands out a deadline; a check the UI performs is a check a client
+  // can skip by POSTing straight to /start.
+  //
+  // Deliberately BEFORE the already-running branch would matter: an attempt
+  // can only be running if it was started, and it could only be started
+  // after confirming, so an in-flight candidate is never asked again.
+  if (!assessment.identityConfirmedAt && !assessment.startedAt) {
+    return { ok: false, reason: "IDENTITY_NOT_CONFIRMED" };
+  }
 
   const clock = {
     startedAt: assessment.startedAt,

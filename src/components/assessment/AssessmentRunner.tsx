@@ -88,6 +88,8 @@ type AssessmentView = {
   open: boolean;
   timedOut: boolean;
   dueAt: string | null;
+  /** Server-computed: the start-by deadline passed before they began. */
+  startByPassed: boolean;
   sections: SectionView[];
   currentSectionIndex: number | null;
   /**
@@ -107,6 +109,10 @@ type AssessmentView = {
   questionCount: number;
   questions: Question[];
   savedAnswers: Record<string, SavedAnswer>;
+  /** False until the candidate confirms the invited address — see below. */
+  identityConfirmed: boolean;
+  /** Masked invited address, e.g. `ad•••••@example.com`. */
+  candidateEmailHint: string;
 };
 
 type Draft = { responseText: string; selectedOptions: number[] };
@@ -129,6 +135,8 @@ export default function AssessmentRunner({ token }: { token: string }) {
   const [advancing, setAdvancing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [finished, setFinished] = useState<{ timedOut: boolean } | null>(null);
+  const [identityBusy, setIdentityBusy] = useState(false);
+  const [identityError, setIdentityError] = useState<string | null>(null);
 
   /**
    * Set when the candidate has finished a section but has NOT yet entered
@@ -313,6 +321,39 @@ export default function AssessmentRunner({ token }: { token: string }) {
     },
     [flushCurrent, questions.length]
   );
+
+  // --- identity ---
+
+  /**
+   * The candidate claims the invitation before the clock will start.
+   *
+   * Shown instead of the Start button, not as an extra step after it: the
+   * landing card already describes what they are committing to, and the
+   * identity form is part of committing. The server refuses /start without
+   * this regardless of what the client renders, so this screen is the
+   * courtesy, not the gate.
+   */
+  async function confirmIdentity(name: string, email: string) {
+    setIdentityBusy(true);
+    setIdentityError(null);
+    try {
+      const res = await fetch(`/api/assessments/${token}/identity`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, email }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setIdentityError(data?.error ?? "We couldn't confirm that. Please try again.");
+        return;
+      }
+      applyView(data.assessment);
+    } catch {
+      setIdentityError("We couldn't reach the server. Check your connection and try again.");
+    } finally {
+      setIdentityBusy(false);
+    }
+  }
 
   // --- starting ---
 
@@ -665,6 +706,44 @@ export default function AssessmentRunner({ token }: { token: string }) {
     );
   }
 
+  // The start-by deadline passed before they ever began.
+  //
+  // Said HERE rather than when they press Start. Every assessment now carries
+  // a deadline (48 hours by default — see DEFAULT_ASSESSMENT_DUE_MS), so this
+  // is no longer the rare case it was when dueAt was usually null: a
+  // candidate who opens the link on day three would otherwise read the whole
+  // landing card, confirm their identity, press Start and only then be told
+  // they were too late. Being refused after being asked to prove who you are
+  // is the worst possible ordering.
+  //
+  // Distinct from the "time limit reached" screen above, which is about a
+  // clock that ran while they were sitting the test. Conflating them would
+  // tell somebody who never got to start that they ran out of time.
+  // `startByPassed` comes from the server, not from comparing `dueAt` to this
+  // device's clock — a wrong clock would otherwise disagree with the server
+  // and tell somebody they are too late when they are not.
+  if (assessment && !assessment.open && assessment.startByPassed && assessment.dueAt) {
+    return (
+      <Shell>
+        <div className="bg-white border border-line rounded-2xl p-7 text-center">
+          <Clock size={22} className="text-ink/40 mx-auto mb-3" />
+          <h1 className="font-display text-xl text-ink font-semibold mb-2">
+            The window to start this assessment has passed
+          </h1>
+          <p className="text-sm text-ink/65 leading-relaxed">
+            This assessment had to be started by{" "}
+            {new Date(assessment.dueAt).toLocaleString(undefined, {
+              dateStyle: "long",
+              timeStyle: "short",
+            })}
+            . If something got in the way, reply to the email you received — {assessment.companyName}{" "}
+            can reopen it for you.
+          </p>
+        </div>
+      </Shell>
+    );
+  }
+
   // The landing screen — what they are in for, before the clock starts.
   if (assessment && !assessment.open) {
     return (
@@ -792,17 +871,28 @@ export default function AssessmentRunner({ token }: { token: string }) {
             </ul>
           </div>
 
-          <button
-            onClick={start}
-            disabled={starting}
-            className="w-full bg-ink text-white font-semibold text-sm rounded-xl py-3.5 hover:bg-ink/90 disabled:opacity-50 flex items-center justify-center gap-2"
-          >
-            {starting ? <Loader2 size={16} className="animate-spin" /> : null}
-            {starting ? "Starting..." : "Start the assessment"}
-          </button>
-          <p className="text-center text-xs text-ink/40 mt-3">
-            Pressing this starts the timer for the first section.
-          </p>
+          {assessment.identityConfirmed ? (
+            <>
+              <button
+                onClick={start}
+                disabled={starting}
+                className="w-full bg-ink text-white font-semibold text-sm rounded-xl py-3.5 hover:bg-ink/90 disabled:opacity-50 flex items-center justify-center gap-2"
+              >
+                {starting ? <Loader2 size={16} className="animate-spin" /> : null}
+                {starting ? "Starting..." : "Start the assessment"}
+              </button>
+              <p className="text-center text-xs text-ink/40 mt-3">
+                Pressing this starts the timer for the first section.
+              </p>
+            </>
+          ) : (
+            <IdentityGate
+              emailHint={assessment.candidateEmailHint}
+              busy={identityBusy}
+              error={identityError}
+              onSubmit={confirmIdentity}
+            />
+          )}
         </div>
       </Shell>
     );
@@ -1067,6 +1157,97 @@ export default function AssessmentRunner({ token }: { token: string }) {
         </div>
       ) : null}
     </main>
+  );
+}
+
+/**
+ * Name + the invited email, before the clock will start.
+ *
+ * Two deliberate choices in here. The masked hint is shown up front rather
+ * than only after a failure, because the common real case is a candidate
+ * with two addresses who simply picks the wrong one — telling them the
+ * domain first turns a locked door into a one-line fix. And the name field
+ * comes first and is described as theirs, not as a check: it genuinely is
+ * not checked (see assessment-identity.ts), and a field that looks like a
+ * test somebody can fail would have people guessing at the spelling the
+ * recruiter used.
+ */
+function IdentityGate({
+  emailHint,
+  busy,
+  error,
+  onSubmit,
+}: {
+  emailHint: string;
+  busy: boolean;
+  error: string | null;
+  onSubmit: (name: string, email: string) => void;
+}) {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!busy) onSubmit(name, email);
+      }}
+      className="border border-line-2 rounded-xl p-4"
+    >
+      <p className="text-sm font-semibold text-ink mb-1">Confirm it&apos;s you</p>
+      <p className="text-xs text-ink/55 leading-relaxed mb-3.5">
+        This assessment was sent to <strong className="text-ink/75">{emailHint}</strong>. Enter that
+        address to begin — it&apos;s how we make sure the right person sits the test.
+      </p>
+
+      <label htmlFor="identity-name" className="block text-xs font-semibold text-ink mb-1">
+        Your full name
+      </label>
+      <input
+        id="identity-name"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        autoComplete="name"
+        placeholder="e.g. Ada Lovelace"
+        className="w-full border border-line-2 rounded-xl px-3.5 py-2.5 text-sm mb-3 focus:outline-none focus:border-gold"
+      />
+
+      <label htmlFor="identity-email" className="block text-xs font-semibold text-ink mb-1">
+        The email this was sent to
+      </label>
+      <input
+        id="identity-email"
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+        type="email"
+        inputMode="email"
+        autoComplete="email"
+        placeholder="you@example.com"
+        className="w-full border border-line-2 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-gold"
+      />
+
+      {error && (
+        <div
+          role="alert"
+          className="flex items-start gap-2 text-coral bg-coral/10 border border-coral/30 rounded-lg px-3 py-2.5 text-xs mt-3 leading-relaxed"
+        >
+          <ShieldAlert size={14} className="shrink-0 mt-0.5" />
+          {error}
+        </div>
+      )}
+
+      <button
+        type="submit"
+        disabled={busy || !name.trim() || !email.trim()}
+        className="w-full bg-ink text-white font-semibold text-sm rounded-xl py-3.5 hover:bg-ink/90 disabled:opacity-50 flex items-center justify-center gap-2 mt-4"
+      >
+        {busy ? <Loader2 size={16} className="animate-spin" /> : null}
+        {busy ? "Checking..." : "Continue"}
+      </button>
+      <p className="text-center text-xs text-ink/40 mt-3">
+        This doesn&apos;t start the timer — you&apos;ll get the Start button next.
+      </p>
+    </form>
   );
 }
 

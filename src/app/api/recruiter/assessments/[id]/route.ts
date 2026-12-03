@@ -183,6 +183,11 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       // identity typed into a public form is not the same as one proven by
       // an emailed code, and the reviewer must see which this was.
       selfRegistered: assessment.publicLinkId !== null,
+      // What the candidate typed about themselves when claiming the
+      // invitation. Never compared to the invited name by the server — the
+      // report shows it only when it differs, as context rather than a
+      // discrepancy. See src/lib/assessment-identity.ts.
+      identityConfirmedName: assessment.identityConfirmedName,
       // The job-relatedness record — why these questions, for this role.
       roleTitleAssessed: assessment.template?.roleTitle ?? assessment.invite.roleTitle,
     },

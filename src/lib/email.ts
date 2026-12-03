@@ -1713,6 +1713,12 @@ export async function sendAssessmentInviteEmail(
       accommodation +
       deadline +
       letterButton(assessmentUrl, "Start your assessment") +
+      // Set here so the identity screen isn't a surprise, and so somebody
+      // reading this in a forwarded copy knows which address to use. The
+      // check itself is in src/lib/assessment-identity.ts.
+      para(
+        `You will be asked to confirm your name and this email address before the test begins &mdash; it is how we make sure the right person sits it. The timer does not start until after that.`
+      ) +
       para(
         `If you need an adjustment to take part &mdash; extra time, or anything else &mdash; reply to this email and we will arrange it before you begin.`
       ) +

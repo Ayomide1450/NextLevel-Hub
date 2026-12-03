@@ -12,9 +12,11 @@ import {
   ShieldAlert,
   ShieldCheck,
   Trash2,
+  UserPlus,
   X,
 } from "lucide-react";
 import { itemTypeLabel, itemTypeUsesCode, itemTypeUsesOptions } from "@/lib/assessment-roles";
+import { isEligibleForAssessment } from "@/lib/assessment-eligibility";
 
 // Review, edit and approve a generated test — then send it.
 //
@@ -58,6 +60,8 @@ type InviteOption = {
   candidateEmail: string;
   roleTitle: string;
   stage: string;
+  status: string;
+  applicationId: string | null;
 };
 
 export default function TemplateReviewClient({ templateId }: { templateId: string }) {
@@ -563,6 +567,7 @@ function SendModal({
   onSent: (message: string) => void;
 }) {
   const [invites, setInvites] = useState<InviteOption[]>([]);
+  const [ineligibleCount, setIneligibleCount] = useState(0);
   const [selected, setSelected] = useState<string[]>([]);
   const [dueAt, setDueAt] = useState("");
   const [extraMinutes, setExtraMinutes] = useState<number | "">("");
@@ -579,7 +584,7 @@ function SendModal({
       try {
         const res = await fetch("/api/recruiter/interview-invites");
         const data = await res.json();
-        const list: InviteOption[] = (data.invites ?? [])
+        const live: InviteOption[] = (data.invites ?? [])
           .filter((i: { deletedAt: string | null }) => !i.deletedAt)
           .map((i: InviteOption) => ({
             id: i.id,
@@ -587,7 +592,21 @@ function SendModal({
             candidateEmail: i.candidateEmail,
             roleTitle: i.roleTitle,
             stage: i.stage,
+            status: i.status,
+            applicationId: i.applicationId ?? null,
           }));
+
+        // Only candidates who finished their AI interview are offered, since
+        // the assessment is the stage after it. The SAME rule the send route
+        // enforces, imported rather than reimplemented — a picker that
+        // disagrees with the route offers candidates it then refuses.
+        //
+        // Hidden rather than shown-and-disabled, which is what was asked
+        // for, but the count is reported underneath: a recruiter looking for
+        // a name that isn't there needs to know it was filtered and why,
+        // otherwise a working filter reads as a missing candidate.
+        const list = live.filter((i) => isEligibleForAssessment(i));
+        setIneligibleCount(live.length - list.length);
         setInvites(list);
       } catch {
         setError("Couldn't load your candidates.");
@@ -669,10 +688,28 @@ function SendModal({
             <Loader2 size={14} className="animate-spin" /> Loading candidates...
           </p>
         ) : invites.length === 0 ? (
-          <p className="text-sm text-ink/55 leading-relaxed">
-            You don&apos;t have any candidates yet. Invite someone to an AI interview first, or share
-            this test as a public link instead.
-          </p>
+          <div className="text-sm text-ink/55 leading-relaxed space-y-3">
+            {ineligibleCount > 0 ? (
+              <p>
+                None of your {ineligibleCount}{" "}
+                {ineligibleCount === 1 ? "candidate has" : "candidates have"} completed an AI
+                interview yet, and the assessment is the stage after it. Send them a reminder, or
+                invite someone new.
+              </p>
+            ) : (
+              <p>
+                You don&apos;t have any candidates yet. Invite someone to an AI interview first, or
+                share this test as a public link instead.
+              </p>
+            )}
+            <Link
+              href="/recruiter/interview-invites"
+              className="inline-flex items-center gap-1.5 text-ink font-semibold hover:underline"
+            >
+              <UserPlus size={14} />
+              Add a candidate
+            </Link>
+          </div>
         ) : (
           <div>
             <label className="block text-xs font-semibold text-ink mb-2">
@@ -703,20 +740,40 @@ function SendModal({
                 </label>
               ))}
             </div>
+            <div className="flex items-start justify-between gap-3 mt-2">
+              <p className="text-xs text-ink/45 leading-relaxed">
+                {ineligibleCount > 0
+                  ? `${ineligibleCount} other ${ineligibleCount === 1 ? "candidate is" : "candidates are"} hidden — only candidates who completed their AI interview can be assessed.`
+                  : "Only candidates who completed their AI interview are listed."}
+              </p>
+              <Link
+                href="/recruiter/interview-invites"
+                className="inline-flex items-center gap-1.5 text-xs text-ink font-semibold hover:underline shrink-0"
+              >
+                <UserPlus size={13} />
+                Add a candidate
+              </Link>
+            </div>
           </div>
         )}
 
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-semibold text-ink mb-1.5">Start by (optional)</label>
+            <label className="block text-xs font-semibold text-ink mb-1.5">Start by</label>
             <input
               type="date"
               value={dueAt}
               onChange={(e) => setDueAt(e.target.value)}
               className="w-full border border-line rounded-xl px-3 py-2.5 text-sm text-ink bg-paper focus:outline-none focus:border-ink/30"
             />
+            {/* No longer "(optional)" in the sense of "or never": blank now
+                means 48 hours, not no deadline. An assessment with no
+                start-by date sat open forever AND was invisible to the
+                auto-close sweep, so the candidate could neither be chased
+                nor closed out. */}
             <p className="text-xs text-ink/45 mt-1.5 leading-relaxed">
-              A deadline to <em>start</em>. They still get the full time once they begin.
+              A deadline to <em>start</em> — they still get the full time once they begin. Leave
+              blank for 48 hours from now.
             </p>
           </div>
           <div>

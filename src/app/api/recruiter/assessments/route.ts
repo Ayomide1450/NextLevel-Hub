@@ -10,6 +10,10 @@ import { sendAssessmentInviteEmail } from "@/lib/email";
 import { recordInviteEvent, resolveActorName } from "@/lib/interview-invite-events";
 import { issueAssessmentFromTemplate } from "@/lib/assessment-attempt";
 import { ensureInviteForApplication } from "@/lib/applicant-assessment-invite";
+import {
+  checkAssessmentEligibility,
+  INELIGIBILITY_MESSAGES,
+} from "@/lib/assessment-eligibility";
 import { clampExtraTimeSeconds, getRoleFamily } from "@/lib/assessment-roles";
 import { getSection, parseSectionPlan, planTotalItems } from "@/lib/assessment-sections";
 import { planForTemplate } from "@/lib/assessment-attempt";
@@ -29,7 +33,14 @@ const MAX_CANDIDATES_PER_REQUEST = 25;
 type AssessmentResult = {
   inviteId: string;
   candidateName: string;
-  status: "SENT" | "ALREADY_SENT" | "NOT_FOUND" | "EMAIL_FAILED" | "RATE_LIMITED" | "FAILED";
+  status:
+    | "SENT"
+    | "ALREADY_SENT"
+    | "NOT_FOUND"
+    | "NOT_ELIGIBLE"
+    | "EMAIL_FAILED"
+    | "RATE_LIMITED"
+    | "FAILED";
   message?: string;
   assessmentId?: string;
 };
@@ -271,6 +282,10 @@ export async function POST(request: Request) {
       candidateEmail: true,
       companyName: true,
       roleTitle: true,
+      // The three facts the eligibility rule needs.
+      status: true,
+      stage: true,
+      applicationId: true,
     },
   });
   const inviteById = new Map(invites.map((i) => [i.id, i]));
@@ -290,6 +305,24 @@ export async function POST(request: Request) {
     const invite = inviteById.get(inviteId);
     if (!invite) {
       results.push({ inviteId, candidateName: "", status: "NOT_FOUND" });
+      continue;
+    }
+
+    // The assessment is the stage AFTER the AI interview, so a candidate
+    // picked from the interview list must have completed theirs. Enforced
+    // here and not only in the picker: the picker hides ineligible people,
+    // but a stale tab or a direct POST would otherwise still send a timed
+    // test to somebody nobody has screened — or, worst of all, to somebody
+    // already rejected. See assessment-eligibility.ts, including why an
+    // applicant to one of the company's own postings is exempt.
+    const eligibility = checkAssessmentEligibility(invite);
+    if (!eligibility.eligible) {
+      results.push({
+        inviteId,
+        candidateName: invite.candidateName,
+        status: "NOT_ELIGIBLE",
+        message: INELIGIBILITY_MESSAGES[eligibility.reason],
+      });
       continue;
     }
 
