@@ -3,6 +3,66 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 57: recruiter-surface audit, then fixed what was actually wrong
+
+Audited the whole recruiter surface (16 dashboard pages, 33 API routes, `/for-recruiters`, `/pricing`)
+asking whether we can start selling to recruiters. Verdict: **the product is sellable; the commercial
+and legal wrapper was not.** Fixed everything that was a correctness or honesty problem. Left the two
+things that are business decisions, not code.
+
+### Fixed
+
+1. **`/privacy` said we don't store interview video. We do, for 180 days.** Line 48 (`"we don't record
+   or store the video/audio ourselves"`) was written about Jitsi and was true then; it became false the
+   day the AI interview shipped. Added a whole "If you take an AI interview or an assessment" section,
+   a "How long we keep it" section (180d recordings, 30d session replays — both read off the real
+   constants, `INTERVIEW_VIDEO_RETENTION_MS` and `RETENTION_DAYS`), and candidate rights for people
+   with no account. The Jitsi bullet now explicitly distinguishes itself from the AI interview, which
+   **is** recorded — that distinction is the whole reason the old sentence was dangerous rather than
+   merely stale.
+2. **Every AI sub-processor bar Groq was undisclosed.** The policy named Groq only, and scoped it to
+   "resume feedback, cover letters, career coach" — so candidate *voice* going to a third party for
+   transcription was not disclosed at all. Now lists Groq / Google / Cerebras / Cloudflare /
+   OpenRouter / Mistral in the real fallback order, plus NOWPayments, Amazon SES and Vercel, which were
+   also missing. **If `src/lib/ai.ts`'s provider chain changes, this list changes with it** — same
+   coupling as `INVITE_TTL_MS` and the "48 hours" in the invite email.
+3. **`/for-recruiters` advertised "free for the first 3 listings" — a cap that exists nowhere.** Only
+   limit on `POST /api/recruiter/opportunities` is a rate limit (20 / 10 min), and there is no paid
+   tier behind it. Rewrote the page: it was 34 lines and three bullets describing a job board, while we
+   ship an AI interviewer and a four-section battery. Now leads with screening and with the
+   defensibility story (human-approved question sets, same paper per role, three-layer scoring, no
+   `cheated` boolean, no AI on the candidate's critical path) — which is the actual differentiator and
+   was invisible to buyers. The file header carries the rule: **no claim on that page may describe a
+   boundary, price or cap that isn't enforced in code.**
+4. **Interview candidates were never told they're monitored.** The assessment landing card already does
+   this properly (`AssessmentRunner.tsx:750`) — my first pass of the audit wrongly said both were
+   missing it; only the interview was. Added the integrity bullet + a `/privacy` link to the invite
+   entry card, before the button, matching the assessment wording. Also added a `/privacy` link to the
+   assessment card.
+5. **`POST /api/recruiter/assessments` didn't check `resolveVerifiedCompany`**, unlike every other
+   route that emails a stranger. Closed no hole (an unverified recruiter can't reach a reviewed
+   template to send) — pure defence in depth, and the comment says so, so nobody later "discovers a
+   vulnerability" that was never live.
+6. **Recruiter sidebar: 13 flat items → 5 groups** (Hiring / Screening / Sourcing / Workspace).
+   "Candidates", "Search Candidates" and "Talent Pool" read as synonyms until you'd clicked all three.
+
+### Deliberately NOT done (business decisions, not code)
+
+- **No recruiter pricing exists anywhere.** `PREMIUM_TIERS` is candidate-only; no recruiter route
+  checks entitlement; teams have no seat cap. The page now says "Free while we grow", which is true.
+  When a tier is wanted, the unit to charge for is **per interview / per assessment** — that's where
+  the real marginal cost sits (AI calls, video storage, email sends) and it's the unit a recruiter
+  already thinks in. Seats second. Listings are the weakest of the three: no listing scarcity, no
+  traffic story yet.
+- **Verification requires a Nigerian CAC number** (`verify-company/route.ts:52`), so no company
+  outside Nigeria can complete it — and verification gates invites, assessments, links and teams.
+  That's a market-scope decision to make before anyone writes an alternative path.
+- **No aggregate `/recruiter/applicants` page.** Applicants is per-opportunity only
+  (`applicants/[opportunityId]`), which is why it's absent from the nav. Reaching it via My Listings is
+  legitimate; a cross-role applicant view is new work, not a nav fix.
+
+Verified: typecheck clean, 994 tests / 83 files green, lint 0 errors / 40 pre-existing warnings.
+
 ## Round 56: recruiter interview/assessment review — the "11 didn't send" bug was ours, plus email traceability and the applicant→assessment gap
 
 Asked for a review of the recruiter AI-interview and assessment surface, specifically: when something

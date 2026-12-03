@@ -777,6 +777,18 @@ export default function AssessmentRunner({ token }: { token: string }) {
               <li>
                 If you need an adjustment to take part, reply to the email you received before starting.
               </li>
+              <li>
+                What we collect and how long we keep it is in our{" "}
+                <a
+                  href="/privacy"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-teal font-semibold underline"
+                >
+                  privacy policy
+                </a>
+                .
+              </li>
             </ul>
           </div>
 

@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { logError } from "@/lib/error-log";
-import { getTeamContext } from "@/lib/recruiter-team";
+import { getTeamContext, resolveVerifiedCompany } from "@/lib/recruiter-team";
 import { LIVE_INVITE_SCOPE } from "@/lib/interview-invite-scope";
 import { resolveCompanySender } from "@/lib/company-sender";
 import { sendAssessmentInviteEmail } from "@/lib/email";
@@ -120,6 +120,26 @@ export async function POST(request: Request) {
   if (!team.canInviteCandidates) {
     return NextResponse.json(
       { error: "Your access level is read-only, so you cannot send assessments." },
+      { status: 403 }
+    );
+  }
+
+  // Defence in depth, matching every other route that emails a stranger
+  // (interview-invites, remind, close-out, assessment-templates,
+  // assessment-links). In practice an unverified recruiter cannot reach a
+  // reviewed template to send, so this closed no hole — but "this endpoint
+  // emails somebody who never signed up here, so the company must be
+  // verified" is the rule, and a send route is exactly where it belongs
+  // rather than being inferred from an upstream step.
+  const company = await resolveVerifiedCompany(userId);
+  if (!company.ok) {
+    return NextResponse.json(
+      {
+        error:
+          company.reason === "NOT_RECRUITER"
+            ? "Only recruiter accounts can send assessments."
+            : "Your company needs to be verified before you can send assessments to candidates.",
+      },
       { status: 403 }
     );
   }
