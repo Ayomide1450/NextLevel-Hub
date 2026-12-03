@@ -1900,6 +1900,30 @@ export async function sendFinalInterviewBookedEmail(
         `The details for joining are on the page below, and will also be sent by ${safeCompany} if anything changes.`
       );
 
+  // The appointment has to leave the inbox and land in a calendar, or it
+  // depends on the candidate remembering an email from four days ago. The
+  // .ics covers Outlook/Apple/everything else; the deep link covers Google,
+  // which is the common case and which ignores .ics attachments in Gmail's
+  // web client.
+  //
+  // The event points at the interview PAGE, never at a room URL — the room
+  // does not exist yet, and a calendar entry is the longest-lived copy of a
+  // link there is, so it must be the one that cannot go stale.
+  const calendarArgs = {
+    title: `${roleTitle} interview — ${companyName}`,
+    description: `Your interview with ${companyName}. Open this link to join: ${joinPageUrl}`,
+    location: joinPageUrl,
+    start: scheduledAt,
+    durationMinutes: durationMins,
+  };
+  const icsContent = buildInterviewIcs({
+    // Stable per appointment, so re-sending the same confirmation updates the
+    // existing calendar entry instead of creating a second one.
+    uid: `final-interview-${joinPageUrl.split("/").pop()}-${scheduledAt.getTime()}@nextlevelhub`,
+    ...calendarArgs,
+  });
+  const googleCalendarUrl = buildGoogleCalendarUrl(calendarArgs);
+
   const html = wrapCompanyEmailTemplate({
     preheader: `Confirmed: ${scheduledAt.toUTCString()}.`,
     companyName,
@@ -1925,6 +1949,7 @@ export async function sendFinalInterviewBookedEmail(
       (locationNote ? para(escapeHtml(locationNote)) : "") +
       howItWorks +
       letterButton(joinPageUrl, isVideo ? "Your interview page" : "View the details") +
+      `<p style="font-size:14px;margin:14px 0 0;"><a href="${googleCalendarUrl}" style="color:#0f766e;font-weight:600;text-decoration:none;">+ Add to Google Calendar</a> &mdash; or open the attached invite to add it to Outlook, Apple Calendar, or any other calendar app.</p>` +
       para(
         `Keep this email &mdash; the same link works on the day. If you need to rearrange, reply to this email as early as you can.`
       ) +
@@ -1936,12 +1961,187 @@ export async function sendFinalInterviewBookedEmail(
     `Confirmed: your ${roleTitle} interview with ${companyName}`,
     html,
     `${sanitizeHeaderValue(companyName)} <${noreplyAddress()}>`,
-    undefined,
+    [{ filename: "interview.ics", content: icsContent, contentType: "text/calendar; charset=utf-8; method=PUBLISH" }],
     "FINAL_INTERVIEW_BOOKED",
     // Keyed on the chosen time as well as the page: if a recruiter cancels
     // and the candidate books again, that is a different appointment and the
     // candidate must be told.
     `final-interview-booked:${joinPageUrl}:${scheduledAt.toISOString()}`,
+    replyToEmail ?? undefined
+  );
+}
+
+/**
+ * Tells the interviewer that a candidate booked them.
+ *
+ * `interviewerEmail` was being collected and stored and never used, which
+ * meant the hiring manager doing the interview had no idea it existed — the
+ * recruiter had to forward it by hand, which is exactly the email ping-pong
+ * this whole feature removes.
+ *
+ * Plain internal note, not company-branded: this goes to a colleague, not to
+ * a candidate, so the letterhead and the "with best regards" framing would be
+ * wrong. It is also the one email here that may contain the candidate's own
+ * timezone, because an interviewer calling someone at 7pm their time wants to
+ * know it is 9:30am for the candidate.
+ */
+export async function sendInterviewerBookedEmail(
+  to: string,
+  args: {
+    interviewerName?: string | null;
+    candidateName: string;
+    roleTitle: string;
+    scheduledAt: Date;
+    durationMins: number;
+    format: string;
+    candidateTimeZone?: string | null;
+    reportUrl: string;
+  }
+): Promise<EmailSendResult> {
+  const {
+    interviewerName = null,
+    candidateName,
+    roleTitle,
+    scheduledAt,
+    durationMins,
+    format,
+    candidateTimeZone = null,
+    reportUrl,
+  } = args;
+
+  const greetingName = interviewerName?.trim().split(/\s+/)[0] || "there";
+  const formatLabel =
+    format === "PHONE" ? "a phone call" : format === "IN_PERSON" ? "in person" : "a video call";
+
+  // Same calendar treatment as the candidate gets. The interviewer is the
+  // person most likely to be double-booked by their own calendar, so this is
+  // arguably the more important of the two.
+  const calendarArgs = {
+    title: `Interview: ${candidateName} — ${roleTitle}`,
+    description: `${durationMins}-minute interview with ${candidateName}. Report and join button: ${reportUrl}`,
+    location: reportUrl,
+    start: scheduledAt,
+    durationMinutes: durationMins,
+  };
+  const icsContent = buildInterviewIcs({
+    uid: `final-interview-interviewer-${scheduledAt.getTime()}-${to}@nextlevelhub`,
+    ...calendarArgs,
+  });
+  const googleCalendarUrl = buildGoogleCalendarUrl(calendarArgs);
+
+  const html = wrapEmailTemplate({
+    preheader: `${candidateName} booked ${scheduledAt.toUTCString()}.`,
+    bodyHtml:
+      `<h1 style="font-size:20px;color:#12203B;margin:0 0 12px;">An interview was booked with you</h1>` +
+      `<p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">Hi ${escapeHtml(
+        greetingName
+      )}, <strong style="color:#12203B;">${escapeHtml(
+        candidateName
+      )}</strong> has picked a time for their <strong style="color:#12203B;">${escapeHtml(
+        roleTitle
+      )}</strong> interview.</p>` +
+      `<p style="font-size:16px;color:#12203B;line-height:1.6;margin:0 0 4px;font-weight:600;">${escapeHtml(
+        scheduledAt.toUTCString()
+      )}</p>` +
+      `<p style="font-size:13px;color:#6B6B66;line-height:1.6;margin:0 0 16px;">${durationMins} minutes, ${escapeHtml(
+        formatLabel
+      )}${
+        candidateTimeZone
+          ? ` &middot; the candidate is in ${escapeHtml(candidateTimeZone)}`
+          : ""
+      }</p>` +
+      `<p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 20px;">Their AI interview report — transcript, scores and recordings — is on the page below, along with the button that opens the video room on the day.</p>` +
+      ctaButton(reportUrl, "Open the candidate's report") +
+      `<p style="font-size:13px;margin:14px 0 0;"><a href="${googleCalendarUrl}" style="color:#0f766e;font-weight:600;text-decoration:none;">+ Add to Google Calendar</a> — or open the attached invite for Outlook, Apple Calendar, or any other app.</p>`,
+  });
+
+  return send(
+    to,
+    `Interview booked: ${candidateName} — ${scheduledAt.toUTCString()}`,
+    html,
+    FROM_NOREPLY,
+    [{ filename: "interview.ics", content: icsContent, contentType: "text/calendar; charset=utf-8; method=PUBLISH" }],
+    "FINAL_INTERVIEW_INTERVIEWER",
+    // Keyed on the time too: if the interview is rearranged, that is a
+    // different appointment and the interviewer has to be told again.
+    `final-interview-interviewer:${to}:${scheduledAt.toISOString()}`
+  );
+}
+
+/**
+ * The day-before nudge for a booked final interview.
+ *
+ * One reminder, not a sequence, matching the contract everywhere else in this
+ * app. It exists because the gap between booking and sitting is the dangerous
+ * part: somebody books on Tuesday for Friday evening, hears nothing again,
+ * and forgets — and a no-show reads to the company as a candidate who
+ * couldn't be bothered rather than one who needed reminding. The confirmation
+ * carries a calendar invite for the same reason; this is the belt to that
+ * braces.
+ *
+ * Deliberately says nothing new. A reminder that introduces information is a
+ * reminder somebody has to read carefully, and this one should be skimmable
+ * in four seconds: when, how long, and the link.
+ */
+export async function sendFinalInterviewReminderEmail(
+  to: string,
+  candidateName: string,
+  companyName: string,
+  roleTitle: string,
+  joinPageUrl: string,
+  args: {
+    scheduledAt: Date;
+    durationMins: number;
+    format: string;
+    replyToEmail?: string | null;
+    companyLogoUrl?: string | null;
+  }
+): Promise<EmailSendResult> {
+  const { scheduledAt, durationMins, format, replyToEmail = null, companyLogoUrl = null } = args;
+
+  const firstName = candidateName?.trim().split(/\s+/)[0] || "there";
+  const safeName = escapeHtml(firstName);
+  const safeCompany = escapeHtml(companyName);
+  const safeRole = escapeHtml(roleTitle);
+
+  const para = (content: string) =>
+    `<p style="font-size:15px;color:#2E2E2B;line-height:1.75;margin:0 0 16px;">${content}</p>`;
+
+  const html = wrapCompanyEmailTemplate({
+    preheader: `A reminder: ${scheduledAt.toUTCString()}.`,
+    companyName,
+    companyLogoUrl,
+    replyToEmail,
+    bodyHtml:
+      `<h1 style="font-size:19px;color:#1A1A18;margin:0 0 22px;font-weight:600;letter-spacing:-0.01em;">A reminder about your interview</h1>` +
+      para(`Dear ${safeName},`) +
+      para(
+        `This is a short reminder of your <strong style="color:#1A1A18;">${safeRole}</strong> interview with ${safeCompany}:`
+      ) +
+      `<p style="font-size:17px;color:#1A1A18;line-height:1.6;margin:0 0 6px;font-weight:600;">${escapeHtml(
+        scheduledAt.toUTCString()
+      )}</p>` +
+      `<p style="font-size:13px;color:#6B6B66;line-height:1.6;margin:0 0 18px;">Shown in UTC &mdash; the page below shows it in your own timezone. About ${durationMins} minutes.</p>` +
+      (format === "VIDEO"
+        ? para(
+            `The <strong style="color:#1A1A18;">Join</strong> button on the page below becomes active 10 minutes before the start.`
+          )
+        : "") +
+      letterButton(joinPageUrl, "Your interview page") +
+      para(`If something has come up, reply to this email and let the team know.`) +
+      `<p style="font-size:15px;color:#2E2E2B;line-height:1.75;margin:26px 0 0;">With best regards,<br /><strong style="color:#1A1A18;">The ${safeCompany} Hiring Team</strong></p>`,
+  });
+
+  return send(
+    to,
+    `Reminder: your ${roleTitle} interview with ${companyName}`,
+    html,
+    `${sanitizeHeaderValue(companyName)} <${noreplyAddress()}>`,
+    undefined,
+    "FINAL_INTERVIEW_REMINDER",
+    // Keyed on the appointment, so a rearranged interview can be reminded
+    // about again while a retried sweep stays suppressed.
+    `final-interview-reminder:${joinPageUrl}:${scheduledAt.toISOString()}`,
     replyToEmail ?? undefined
   );
 }

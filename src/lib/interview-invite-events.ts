@@ -39,7 +39,11 @@ export type InterviewInviteEventType =
   // BOOKED has a candidate one.
   | "FINAL_INTERVIEW_OFFERED"
   | "FINAL_INTERVIEW_BOOKED"
-  | "FINAL_INTERVIEW_CANCELLED";
+  | "FINAL_INTERVIEW_CANCELLED"
+  // What the recruiter says actually happened. Recorded rather than inferred
+  // from the clock, because "nobody turned up" and "nobody got round to
+  // saying" are different facts and only a person can tell them apart.
+  | "FINAL_INTERVIEW_COMPLETED";
 
 // CANDIDATE is deliberately part of this union rather than being folded into
 // SYSTEM: a trail that cannot distinguish "the platform did this" from "the

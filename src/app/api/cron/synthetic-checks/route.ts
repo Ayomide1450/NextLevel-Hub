@@ -11,6 +11,7 @@ import { pruneEventTables } from "@/lib/prune-events";
 import { sweepExpiredInterviewVideos } from "@/lib/interview-video-retention";
 import { autoCloseUnfinishedInterviews, autoCloseUnfinishedAssessments } from "@/lib/interview-auto-close";
 import { sendDueInviteReminders, sendDueAssessmentReminders } from "@/lib/interview-invite-reminders";
+import { sendDueFinalInterviewReminders, closeLapsedFinalInterviewOffers } from "@/lib/final-interview-sweeps";
 
 const ERROR_AUTO_RESOLVE_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -253,6 +254,28 @@ export async function GET(request: Request) {
     logError("cron/synthetic-checks:assessment-auto-close", err);
   }
 
+  // The day-before nudge for a booked final interview. Placed after the
+  // close-outs because it concerns candidates who are progressing rather than
+  // lapsing, and it must not share a budget slot with them.
+  let finalInterviewReminders = null;
+  try {
+    finalInterviewReminders = await sendDueFinalInterviewReminders();
+  } catch (err) {
+    console.error("Final interview reminders failed:", err);
+    logError("cron/synthetic-checks:final-interview-reminders", err);
+  }
+
+  // And the other half: interview times nobody booked. Cancels the dead offer
+  // and tells the recruiter, so they can re-offer — this does NOT reject the
+  // candidate, because an unanswered offer is not a decision about them.
+  let lapsedFinalInterviews = null;
+  try {
+    lapsedFinalInterviews = await closeLapsedFinalInterviewOffers();
+  } catch (err) {
+    console.error("Lapsed final interview sweep failed:", err);
+    logError("cron/synthetic-checks:final-interview-lapse", err);
+  }
+
   // Auto-resolves an ErrorLog row once its specific `source` hasn't recurred
   // in 7 days — "hasn't happened again recently" is the practical, honest
   // definition of "fixed" that's actually automatable; there's no way to
@@ -318,5 +341,5 @@ export async function GET(request: Request) {
     logError("cron/synthetic-checks:event-pruning", err);
   }
 
-  return NextResponse.json({ checkedAt: new Date().toISOString(), results, embeddingBackfill, paymentReconciliation, replayCleanup, interviewVideoCleanup, inviteReminders, autoClosed, assessmentReminders, assessmentsAutoClosed, errorAutoResolve, imageBackfill, eventPruning });
+  return NextResponse.json({ checkedAt: new Date().toISOString(), results, embeddingBackfill, paymentReconciliation, replayCleanup, interviewVideoCleanup, inviteReminders, autoClosed, assessmentReminders, assessmentsAutoClosed, finalInterviewReminders, lapsedFinalInterviews, errorAutoResolve, imageBackfill, eventPruning });
 }

@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { CalendarClock, CheckCircle2, Loader2, Plus, ShieldAlert, X } from "lucide-react";
-import { MAX_SLOTS } from "@/lib/final-interview-slots";
+import { CalendarClock, CheckCircle2, Loader2, Plus, ShieldAlert, Video, X } from "lucide-react";
+import { MAX_SLOTS, joinWindowFor } from "@/lib/final-interview-slots";
 
 /**
  * The recruiter's end: offer times, then see which one the candidate picked.
@@ -132,6 +132,72 @@ export default function FinalInterviewPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  const [joining, setJoining] = useState(false);
+  const [recordingOutcome, setRecordingOutcome] = useState(false);
+
+  /**
+   * What actually happened, recorded by hand.
+   *
+   * Not inferred from the clock on purpose: "they didn't turn up" and "nobody
+   * got round to saying" are different facts, and only a person can tell them
+   * apart. An unrecorded interview therefore stays unrecorded rather than
+   * defaulting to a no-show, which would put a mark against a candidate on
+   * the strength of the recruiter being busy.
+   */
+  async function recordOutcome(outcome: "COMPLETED" | "NO_SHOW") {
+    setRecordingOutcome(true);
+    setError(null);
+    try {
+      const res = await fetch(
+        `/api/recruiter/interview-invites/${inviteId}/final-interview/outcome`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ outcome }),
+        }
+      );
+      const body = await res.json();
+      if (!res.ok) {
+        setError(body?.error ?? "Couldn't record that.");
+        return;
+      }
+      onChanged();
+    } catch {
+      setError("Couldn't reach the server. Try again.");
+    } finally {
+      setRecordingOutcome(false);
+    }
+  }
+
+  /**
+   * Resolves the room server-side and goes there.
+   *
+   * The candidate's token is never sent to this browser — the route
+   * authorises the recruiter by session and team, then hands back the same
+   * room the candidate joins. Same tab rather than a popup: a blocked popup
+   * looks exactly like a broken link, and this is a click that happens with
+   * somebody already waiting.
+   */
+  async function join() {
+    setJoining(true);
+    setError(null);
+    try {
+      const res = await fetch(
+        `/api/recruiter/interview-invites/${inviteId}/final-interview/join`,
+        { method: "POST" }
+      );
+      const body = await res.json();
+      if (!res.ok) {
+        setError(body?.error ?? "Couldn't open the video room.");
+        return;
+      }
+      window.location.href = body.url;
+    } catch {
+      setError("Couldn't reach the server. Try again.");
+    } finally {
+      setJoining(false);
+    }
+  }
 
   async function offer() {
     setBusy(true);
@@ -189,7 +255,45 @@ export default function FinalInterviewPanel({
 
   // --- Booked ------------------------------------------------------------
 
+  // --- Outcome recorded -------------------------------------------------
+  //
+  // Rendered as a settled fact with no controls. Re-litigating it would mean
+  // offering "actually they did turn up", and the honest way to fix a
+  // mis-click is a fresh offer, not editing history.
+  if (finalInterview?.status === "COMPLETED" || finalInterview?.status === "NO_SHOW") {
+    const attended = finalInterview.status === "COMPLETED";
+    return (
+      <Card>
+        <div className="flex items-start gap-2.5">
+          {attended ? (
+            <CheckCircle2 size={16} className="text-sage shrink-0 mt-0.5" />
+          ) : (
+            <CalendarClock size={16} className="text-ink/40 shrink-0 mt-0.5" />
+          )}
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-ink">
+              {attended ? "Final interview completed" : "Candidate didn't attend"}
+            </p>
+            {finalInterview.scheduledAt ? (
+              <p className="text-xs text-ink/50 mt-0.5">
+                Was booked for {formatWhen(finalInterview.scheduledAt)}
+              </p>
+            ) : null}
+          </div>
+        </div>
+      </Card>
+    );
+  }
+
   if (finalInterview?.status === "SCHEDULED" && finalInterview.scheduledAt) {
+    // Past the join window, so there is an outcome to ask about. Uses the
+    // same window the server enforces, imported rather than re-guessed, so
+    // the prompt cannot appear while the candidate can still join.
+    const windowClosed = joinWindowFor(
+      new Date(finalInterview.scheduledAt),
+      finalInterview.durationMins
+    ).tooLate;
+
     return (
       <Card>
         <div className="flex items-start gap-2.5">
@@ -213,11 +317,51 @@ export default function FinalInterviewPanel({
               </p>
             ) : null}
             <p className="text-xs text-ink/45 mt-2 leading-relaxed">
-              They were emailed a link that opens a Join button 10 minutes before the start. Join
-              from that same link yourself, or ask them to share it — the room is created on first
-              join.
+              They were emailed a link that opens a Join button 10 minutes before the start. Use the
+              button below to join the same room from here.
             </p>
-            {canAct ? (
+
+            {finalInterview.format === "VIDEO" ? (
+              <button
+                onClick={join}
+                disabled={joining}
+                className="w-full bg-ink text-white font-semibold text-sm rounded-xl py-2.5 hover:bg-ink/90 disabled:opacity-50 flex items-center justify-center gap-2 mt-3"
+              >
+                {joining ? <Loader2 size={15} className="animate-spin" /> : <Video size={15} />}
+                {joining ? "Opening the room..." : "Join the interview"}
+              </button>
+            ) : null}
+
+            {/* Asked once the window has closed, not before — prompting
+                during the interview would be absurd. Two buttons and no
+                default: leaving it unanswered is a legitimate outcome and
+                must not silently become "no show". */}
+            {canAct && windowClosed ? (
+              <div className="border-t border-line mt-3.5 pt-3.5">
+                <p className="text-xs font-semibold text-ink mb-2">Did this interview happen?</p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    onClick={() => recordOutcome("COMPLETED")}
+                    disabled={recordingOutcome}
+                    className="text-xs font-semibold border border-line-2 text-ink hover:border-ink/30 rounded-lg px-3 py-1.5 disabled:opacity-50"
+                  >
+                    Yes, we spoke
+                  </button>
+                  <button
+                    onClick={() => recordOutcome("NO_SHOW")}
+                    disabled={recordingOutcome}
+                    className="text-xs font-semibold border border-line-2 text-ink/70 hover:border-ink/30 rounded-lg px-3 py-1.5 disabled:opacity-50"
+                  >
+                    They didn&apos;t attend
+                  </button>
+                </div>
+                <p className="text-xs text-ink/40 mt-2 leading-relaxed">
+                  Nothing is sent to the candidate either way.
+                </p>
+              </div>
+            ) : null}
+
+            {canAct && !windowClosed ? (
               <button
                 onClick={cancel}
                 disabled={cancelling}

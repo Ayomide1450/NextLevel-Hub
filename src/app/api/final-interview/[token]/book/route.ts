@@ -5,7 +5,7 @@ import { logError } from "@/lib/error-log";
 import { bookSlot, loadFinalInterviewForCandidate } from "@/lib/final-interview";
 import { resolveCompanySender } from "@/lib/company-sender";
 import { recordInviteEvent } from "@/lib/interview-invite-events";
-import { sendFinalInterviewBookedEmail } from "@/lib/email";
+import { sendFinalInterviewBookedEmail, sendInterviewerBookedEmail } from "@/lib/email";
 
 export const maxDuration = 30;
 
@@ -19,6 +19,11 @@ const REFUSALS: Record<string, string> = {
     "You've already booked a time for this interview. Check your email for the confirmation, or reply to it if you need to rearrange.",
   SLOT_TAKEN: "Somebody just took that time. Please choose another one.",
   SLOT_PASSED: "That time has passed. Please choose another one.",
+  // Worded as the company being busy rather than as the candidate doing
+  // something wrong — they picked a time they were offered, and the clash is
+  // ours. Deliberately does not reveal that another candidate exists.
+  CLASHES:
+    "The team is no longer free at that time. Please choose another one — the remaining times are up to date.",
   LAPSED:
     "All of the times offered have now passed. Reply to the email you received and the hiring team will send fresh ones.",
 };
@@ -75,6 +80,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
         durationMins: true,
         format: true,
         interviewerName: true,
+        interviewerEmail: true,
+        candidateTimeZone: true,
         locationNote: true,
         inviteId: true,
         invite: {
@@ -111,6 +118,22 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
           companyLogoUrl: sender.logoUrl,
         }
       ).catch((err) => logError("final-interview-booked-email", err));
+
+      // The interviewer is told too, when there is one to tell. Without this
+      // the hiring manager doing the interview never learns it exists and the
+      // recruiter forwards it by hand — the ping-pong this feature removes.
+      if (row.interviewerEmail) {
+        await sendInterviewerBookedEmail(row.interviewerEmail, {
+          interviewerName: row.interviewerName,
+          candidateName: row.invite.candidateName,
+          roleTitle: row.invite.roleTitle,
+          scheduledAt: result.scheduledAt,
+          durationMins: row.durationMins,
+          format: row.format,
+          candidateTimeZone: row.candidateTimeZone,
+          reportUrl: `${appUrl()}/recruiter/interview-invites/${row.inviteId}`,
+        }).catch((err) => logError("final-interview-interviewer-email", err));
+      }
 
       // actorType CANDIDATE: the whole point of this feature is that the
       // candidate chose, and a trail saying the recruiter set the time would

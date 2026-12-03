@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { logError } from "@/lib/error-log";
 import { generateInviteToken } from "@/lib/interview-invite";
+import { getTeamContext } from "@/lib/recruiter-team";
 import { createInterviewRoom } from "@/lib/daily";
 import {
   allSlotsLapsed,
@@ -204,8 +205,64 @@ export type BookSlotResult =
   | { ok: true; scheduledAt: Date; interviewId: string }
   | {
       ok: false;
-      reason: "NOT_FOUND" | "ALREADY_BOOKED" | "SLOT_TAKEN" | "SLOT_PASSED" | "LAPSED";
+      reason: "NOT_FOUND" | "ALREADY_BOOKED" | "SLOT_TAKEN" | "SLOT_PASSED" | "LAPSED" | "CLASHES";
     };
+
+/** Longest interview we allow, so the overlap window below stays bounded. */
+const MAX_DURATION_MS = 240 * 60 * 1000;
+
+/**
+ * Is this time already taken by a DIFFERENT candidate of the same company?
+ *
+ * This check exists because the per-slot conditional write does NOT prevent
+ * it, which was a real hole in the first version of this feature. Slots hang
+ * off one `FinalInterview`, i.e. off one candidate — so candidate A's "Friday
+ * 7pm" and candidate B's "Friday 7pm" are two separate `InterviewSlot` rows,
+ * and claiming one says nothing about the other. A recruiter offering the same
+ * nine evening times to a shortlist of seven would have had two people
+ * confirmed into the same slot, both told they were booked, and the
+ * interviewer double-booked with no warning anywhere.
+ *
+ * Checked across the whole workspace rather than per recruiter: a company's
+ * hiring team shares the people doing the interviewing, so a clash with a
+ * colleague's candidate is still a clash.
+ *
+ * Overlap is computed in JS over a bounded window rather than in SQL, because
+ * the end of an interview is `scheduledAt + durationMins` and Prisma cannot
+ * express that in a `where`. The window is the widest interview we allow, so
+ * it stays a small read.
+ */
+async function clashesWithAnotherCandidate(
+  finalInterviewId: string,
+  recruiterIds: string[],
+  startsAt: Date,
+  durationMins: number
+): Promise<boolean> {
+  const myStart = startsAt.getTime();
+  const myEnd = myStart + durationMins * 60 * 1000;
+
+  const nearby = await prisma.finalInterview.findMany({
+    where: {
+      id: { not: finalInterviewId },
+      status: "SCHEDULED",
+      invite: { recruiterId: { in: recruiterIds }, deletedAt: null },
+      scheduledAt: {
+        gte: new Date(myStart - MAX_DURATION_MS),
+        lte: new Date(myEnd + MAX_DURATION_MS),
+      },
+    },
+    select: { scheduledAt: true, durationMins: true },
+  });
+
+  return nearby.some((other) => {
+    if (!other.scheduledAt) return false;
+    const otherStart = other.scheduledAt.getTime();
+    const otherEnd = otherStart + other.durationMins * 60 * 1000;
+    // Half-open intervals, so back-to-back interviews do NOT count as a
+    // clash: 18:00–19:00 followed by 19:00–20:00 is a normal schedule.
+    return otherStart < myEnd && otherEnd > myStart;
+  });
+}
 
 /**
  * The candidate picks one time.
@@ -223,7 +280,7 @@ export async function bookSlot(
 ): Promise<BookSlotResult> {
   const row = await prisma.finalInterview.findUnique({
     where: { token },
-    include: { slots: true, invite: { select: { deletedAt: true } } },
+    include: { slots: true, invite: { select: { deletedAt: true, recruiterId: true } } },
   });
 
   if (!row || row.invite.deletedAt || row.status === "CANCELLED") {
@@ -242,9 +299,21 @@ export async function bookSlot(
     return { ok: false, reason: allSlotsLapsed(row.slots, now) ? "LAPSED" : "SLOT_PASSED" };
   }
 
-  // The claim. Two candidates offered the same time both pass the read above
-  // and only one can match here — which is the entire reason this is an
-  // updateMany with a status guard rather than an update.
+  // Checked BEFORE the claim, so a clash leaves the slot open for whoever
+  // actually gets it rather than burning it.
+  //
+  // This is the cross-candidate half of the problem; the conditional write
+  // below is only the within-candidate half. See
+  // clashesWithAnotherCandidate for why both are needed.
+  const team = await getTeamContext(row.invite.recruiterId).catch(() => null);
+  const recruiterIds = team?.visibleRecruiterIds ?? [row.invite.recruiterId];
+  if (await clashesWithAnotherCandidate(row.id, recruiterIds, slot.startsAt, row.durationMins)) {
+    return { ok: false, reason: "CLASHES" };
+  }
+
+  // The claim. Two clicks on the same slot by the same candidate both pass
+  // the read above and only one can match here — which is the entire reason
+  // this is an updateMany with a status guard rather than an update.
   const claimed = await prisma.interviewSlot.updateMany({
     where: { id: slot.id, status: "OPEN" },
     data: { status: "BOOKED" },
