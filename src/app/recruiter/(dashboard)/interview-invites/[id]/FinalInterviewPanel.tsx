@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CalendarClock, CheckCircle2, Loader2, Plus, ShieldAlert, X } from "lucide-react";
+import { CalendarClock, CheckCircle2, Loader2, Plus, ShieldAlert, Video, X } from "lucide-react";
 import { MAX_SLOTS } from "@/lib/final-interview-slots";
 
 /**
@@ -132,6 +132,37 @@ export default function FinalInterviewPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  const [joining, setJoining] = useState(false);
+
+  /**
+   * Resolves the room server-side and goes there.
+   *
+   * The candidate's token is never sent to this browser — the route
+   * authorises the recruiter by session and team, then hands back the same
+   * room the candidate joins. Same tab rather than a popup: a blocked popup
+   * looks exactly like a broken link, and this is a click that happens with
+   * somebody already waiting.
+   */
+  async function join() {
+    setJoining(true);
+    setError(null);
+    try {
+      const res = await fetch(
+        `/api/recruiter/interview-invites/${inviteId}/final-interview/join`,
+        { method: "POST" }
+      );
+      const body = await res.json();
+      if (!res.ok) {
+        setError(body?.error ?? "Couldn't open the video room.");
+        return;
+      }
+      window.location.href = body.url;
+    } catch {
+      setError("Couldn't reach the server. Try again.");
+    } finally {
+      setJoining(false);
+    }
+  }
 
   async function offer() {
     setBusy(true);
@@ -213,10 +244,21 @@ export default function FinalInterviewPanel({
               </p>
             ) : null}
             <p className="text-xs text-ink/45 mt-2 leading-relaxed">
-              They were emailed a link that opens a Join button 10 minutes before the start. Join
-              from that same link yourself, or ask them to share it — the room is created on first
-              join.
+              They were emailed a link that opens a Join button 10 minutes before the start. Use the
+              button below to join the same room from here.
             </p>
+
+            {finalInterview.format === "VIDEO" ? (
+              <button
+                onClick={join}
+                disabled={joining}
+                className="w-full bg-ink text-white font-semibold text-sm rounded-xl py-2.5 hover:bg-ink/90 disabled:opacity-50 flex items-center justify-center gap-2 mt-3"
+              >
+                {joining ? <Loader2 size={15} className="animate-spin" /> : <Video size={15} />}
+                {joining ? "Opening the room..." : "Join the interview"}
+              </button>
+            ) : null}
+
             {canAct ? (
               <button
                 onClick={cancel}

@@ -1947,6 +1947,86 @@ export async function sendFinalInterviewBookedEmail(
 }
 
 /**
+ * Tells the interviewer that a candidate booked them.
+ *
+ * `interviewerEmail` was being collected and stored and never used, which
+ * meant the hiring manager doing the interview had no idea it existed — the
+ * recruiter had to forward it by hand, which is exactly the email ping-pong
+ * this whole feature removes.
+ *
+ * Plain internal note, not company-branded: this goes to a colleague, not to
+ * a candidate, so the letterhead and the "with best regards" framing would be
+ * wrong. It is also the one email here that may contain the candidate's own
+ * timezone, because an interviewer calling someone at 7pm their time wants to
+ * know it is 9:30am for the candidate.
+ */
+export async function sendInterviewerBookedEmail(
+  to: string,
+  args: {
+    interviewerName?: string | null;
+    candidateName: string;
+    roleTitle: string;
+    scheduledAt: Date;
+    durationMins: number;
+    format: string;
+    candidateTimeZone?: string | null;
+    reportUrl: string;
+  }
+): Promise<EmailSendResult> {
+  const {
+    interviewerName = null,
+    candidateName,
+    roleTitle,
+    scheduledAt,
+    durationMins,
+    format,
+    candidateTimeZone = null,
+    reportUrl,
+  } = args;
+
+  const greetingName = interviewerName?.trim().split(/\s+/)[0] || "there";
+  const formatLabel =
+    format === "PHONE" ? "a phone call" : format === "IN_PERSON" ? "in person" : "a video call";
+
+  const html = wrapEmailTemplate({
+    preheader: `${candidateName} booked ${scheduledAt.toUTCString()}.`,
+    bodyHtml:
+      `<h1 style="font-size:20px;color:#12203B;margin:0 0 12px;">An interview was booked with you</h1>` +
+      `<p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">Hi ${escapeHtml(
+        greetingName
+      )}, <strong style="color:#12203B;">${escapeHtml(
+        candidateName
+      )}</strong> has picked a time for their <strong style="color:#12203B;">${escapeHtml(
+        roleTitle
+      )}</strong> interview.</p>` +
+      `<p style="font-size:16px;color:#12203B;line-height:1.6;margin:0 0 4px;font-weight:600;">${escapeHtml(
+        scheduledAt.toUTCString()
+      )}</p>` +
+      `<p style="font-size:13px;color:#6B6B66;line-height:1.6;margin:0 0 16px;">${durationMins} minutes, ${escapeHtml(
+        formatLabel
+      )}${
+        candidateTimeZone
+          ? ` &middot; the candidate is in ${escapeHtml(candidateTimeZone)}`
+          : ""
+      }</p>` +
+      `<p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 20px;">Their AI interview report — transcript, scores and recordings — is on the page below, along with the button that opens the video room on the day.</p>` +
+      ctaButton(reportUrl, "Open the candidate's report"),
+  });
+
+  return send(
+    to,
+    `Interview booked: ${candidateName} — ${scheduledAt.toUTCString()}`,
+    html,
+    FROM_NOREPLY,
+    undefined,
+    "FINAL_INTERVIEW_INTERVIEWER",
+    // Keyed on the time too: if the interview is rearranged, that is a
+    // different appointment and the interviewer has to be told again.
+    `final-interview-interviewer:${to}:${scheduledAt.toISOString()}`
+  );
+}
+
+/**
  * One nudge for an assessment that was sent and never started.
  *
  * Deliberately never sent to someone who started and ran out of time: that
