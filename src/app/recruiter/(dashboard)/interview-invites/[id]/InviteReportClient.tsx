@@ -14,6 +14,7 @@ import {
   Trash2,
   LifeBuoy,
 } from "lucide-react";
+import FinalInterviewPanel, { type FinalInterview } from "./FinalInterviewPanel";
 
 type SubScores = {
   contentRelevance: number;
@@ -90,6 +91,9 @@ type Payload = {
   } | null;
   turns: Turn[];
   integrity: { flags: IntegrityFlag[]; faceMonitoringAvailable: boolean; clean: boolean } | null;
+  // The human interview round, if one has been arranged. Null until the
+  // recruiter offers times.
+  finalInterview?: FinalInterview | null;
   // What the candidate said went wrong while sitting this interview.
   issueReports?: {
     id: string;
@@ -413,6 +417,24 @@ export default function InviteReportClient({ inviteId }: { inviteId: string }) {
             </div>
           )}
         </div>
+      )}
+
+      {/* --- The human interview round ---
+          Below the actions and above the report: arranging the next
+          conversation is what a recruiter does once they've decided this
+          candidate is worth one, so it belongs after the decision controls
+          and before the evidence they used to decide.
+
+          Only offered once the AI interview is actually complete — the same
+          rule the send route enforces. There is nothing to arrange a follow-up
+          to otherwise. */}
+      {isComplete && (
+        <FinalInterviewPanel
+          inviteId={inviteId}
+          finalInterview={data.finalInterview ?? null}
+          canAct={canInviteCandidates && !invite.deletedAt}
+          onChanged={load}
+        />
       )}
 
       {/* --- What the candidate said went wrong ---

@@ -169,6 +169,34 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     }),
     // What this candidate can actually be moved to from here.
     allowedStages: allowedStageTransitions(invite.stage, session?.status === "COMPLETED"),
+    // The human interview round, if one has been arranged. Only the live one
+    // — a cancelled offer is history, and rendering it beside a current one
+    // would have the recruiter reading two different sets of times.
+    //
+    // `candidateTimeZone` is surfaced deliberately: the recruiter needs to
+    // see the appointment as the candidate understood it, not only as the
+    // server stored it.
+    finalInterview: await prisma.finalInterview.findFirst({
+      where: { inviteId: id, status: { in: ["AWAITING_CANDIDATE", "SCHEDULED", "COMPLETED"] } },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        status: true,
+        format: true,
+        durationMins: true,
+        scheduledAt: true,
+        candidateTimeZone: true,
+        interviewerName: true,
+        locationNote: true,
+        // Never the token: possession of it is what lets somebody JOIN this
+        // interview as the candidate, the same reason the invite token is
+        // withheld above.
+        slots: {
+          orderBy: { startsAt: "asc" },
+          select: { id: true, startsAt: true, endsAt: true, status: true },
+        },
+      },
+    }),
     // Problems the candidate reported while sitting this interview, oldest
     // first so they read in the order they happened. Rendered next to the
     // score on purpose: a low score from someone who couldn't hear two of

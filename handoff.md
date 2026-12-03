@@ -3,6 +3,83 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 59: the final interview is real — candidate picks the time, link works on the day
+
+`FINAL_INTERVIEW` was a stage label and an email saying "someone will be in touch". `FinalInterview`
+and `InterviewSlot` had been in the schema since Round ~53 with careful comments and **zero code**.
+Built them.
+
+Flow: recruiter offers up to 10 concrete times (quick-fill suggests the next working days) → candidate
+gets an email, opens a page, sees the times **in their own timezone**, picks one → confirmation email
+with a stable link → that same link shows a Join button 10 minutes before the start.
+
+### The decision everything else follows from: the emailed link is NOT a video URL
+
+**Daily's free plan caps simultaneously non-expired rooms at 5**, and rooms expire 6h after their slot
+(`src/lib/daily.ts`). A week of booked interviews is a week of live rooms, so **the sixth booking would
+have got `null` back from room creation.** The applicant flow gets away with creating a room up front
+because it schedules one at a time; a week of slots does not.
+
+So the candidate is emailed `/interview/final/<token>`, and the Daily room is created **lazily on first
+join**, cached on the new `FinalInterview.roomUrl`. Three things fall out, all improvements:
+1. At most one live room per interview actually happening — the cap is never approached.
+2. The emailed link cannot break. A raw Daily URL in an inbox is dead once the room expires or the time
+   changes; a page can always say what is true now.
+3. PHONE and IN_PERSON use the identical flow with no video at all — the page shows `locationNote`.
+
+The room-URL write is conditional on `roomUrl: null`, so the candidate and the interviewer arriving in
+the same second converge on ONE room. A fresh room per call would put them in different rooms, each
+waiting for the other.
+
+### Timezones — three zones, nobody does arithmetic
+
+Recruiter types `datetime-local` (their browser's zone) → browser converts to UTC on submit → server
+stores UTC → candidate's page renders in THEIR zone via `toLocaleString` with no explicit zone, and names
+the zone on screen. Emails quote UTC and explicitly tell the candidate to choose from the page rather
+than convert it themselves. `candidateTimeZone` is captured at booking and shown to the recruiter, so
+they see the appointment as the candidate understood it. The "this week" quick-fill is client-side for
+the same reason — the browser already knows the zone and the working week, so there is no server-side
+timezone maths anywhere in this feature.
+
+### Other decisions worth keeping
+
+- **Booking is a conditional write** (`updateMany ... where status: "OPEN"`, check count). Two candidates
+  can legitimately be offered overlapping slots; a blind update would silently double-book instead of
+  telling the second to pick again. Unchosen slots are WITHDRAWN in the same transaction, so a stale tab
+  can't book a second time for the same person.
+- **Re-booking is refused, not allowed to overwrite.** The interviewer has the first time in their
+  calendar; silently moving it would have two people turn up at different hours.
+- **One outstanding offer per candidate.** Two live offers = two sets of times, one email contradicting
+  the other, and a candidate booking from the older message. Cancel then re-offer.
+- **`FINAL_INTERVIEW_OFFERED` / `_BOOKED` / `_CANCELLED` are their own event types**, following the
+  `ASSESSMENT_*` precedent. BOOKED carries `actorType: "CANDIDATE"` — the entire point of the feature is
+  that the candidate chose, and recording it against the recruiter would misattribute the one decision
+  it exists to hand over.
+- **Eligibility reuses `checkAssessmentEligibility`** — must have completed the AI interview, must not be
+  REJECTED/ACCEPTED. An interview invitation arriving after a rejection is the worst email here.
+- **Past slots are shown greyed, not hidden**; all-lapsed is its own state with its own screen ("this
+  happens, and it doesn't count against you"), because a candidate must not sit on a page of dead times
+  wondering which to click.
+- **Join window 10 min before → 45 min after the scheduled end.** The generous tail is deliberate: the
+  person running late is usually the interviewer, and locking a candidate out of their own interview at
+  14:46 is the worst outcome this feature can produce. The booked page polls while `tooEarly` so the
+  button appears without a reload.
+
+### Still open
+
+- **Nothing browser-verified.** Needs a real offer → book → join round-trip, and `DAILY_API_KEY` has to
+  be set in prod or the Join button returns `ROOM_FAILED`.
+- **No reminder email** before the interview. The candidate gets the confirmation and nothing else; a
+  24h nudge is the obvious next addition and the sweep infrastructure for it already exists.
+- **No recruiter-side join link in the panel** — the recruiter is told to use the candidate's link. A
+  separate recruiter join route would be cleaner.
+- `COMPLETED` / `NO_SHOW` statuses exist on the model and nothing sets them yet.
+- Daily rooms are `privacy: "public"` (unguessable URL, obscurity not auth) — pre-existing, now reachable
+  by more people.
+
+Verified: typecheck clean, **1039 tests / 87 files** green, lint 0 errors / 41 warnings (one new, same
+over-eager load-on-mount rule as the existing 40).
+
 ## Round 58: assessment deadline, candidate identity check, and who may be assessed
 
 Four user-reported gaps in the assessment flow, all real.
