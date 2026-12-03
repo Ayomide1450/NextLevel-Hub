@@ -222,6 +222,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
       inviteId: result.id,
       templateId: link.templateId,
       publicLinkId: link.id,
+      // Already confirmed by definition: this candidate typed their own name
+      // and email into the form that created this invite seconds ago, so the
+      // identity screen would be checking them against their own input. They
+      // stay marked self-registered, which is the honest signal here.
+      identityConfirmedName: candidateName,
     });
     if (!issued) {
       return NextResponse.json(

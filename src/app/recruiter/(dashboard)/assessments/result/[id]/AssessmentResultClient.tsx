@@ -84,6 +84,7 @@ type Detail = {
     scoredAt: string | null;
     timedOut: boolean;
     selfRegistered: boolean;
+    identityConfirmedName: string | null;
     roleTitleAssessed: string;
   };
   candidate: {
@@ -279,6 +280,22 @@ export default function AssessmentResultClient({ assessmentId }: { assessmentId:
             This candidate entered their own name and email on a shared link. We haven&apos;t verified
             that they control that address — match it against your own application records before acting
             on this result.
+          </p>
+        ) : null}
+
+        {/* The candidate's own statement of who sat the test, shown only when
+            it differs from the invited name — which is the only time it tells
+            the recruiter anything. It is NOT a failed check: names are typed
+            inconsistently and this one is deliberately never matched (see
+            assessment-identity.ts), so the wording has to stay observational
+            or a nickname reads as an impersonation. */}
+        {assessment.identityConfirmedName &&
+        assessment.identityConfirmedName.trim().toLowerCase() !==
+          candidate.candidateName.trim().toLowerCase() ? (
+          <p className="text-xs text-ink/45 mt-1.5 leading-relaxed max-w-2xl">
+            Entered their name as{" "}
+            <strong className="text-ink/70">{assessment.identityConfirmedName}</strong> when
+            confirming the invitation. They did confirm the invited email address.
           </p>
         ) : null}
       </div>

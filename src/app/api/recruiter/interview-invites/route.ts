@@ -147,6 +147,12 @@ export async function GET(request: Request) {
       stage: true,
       stageUpdatedAt: true,
       deletedAt: true,
+      // Marks the invite as standing in for an on-platform job applicant
+      // rather than a real interview invitation. The assessment picker needs
+      // it to apply the eligibility exemption — see
+      // assessment-eligibility.ts — and it is why that rule can tell "never
+      // invited to interview" apart from "invited and didn't turn up".
+      applicationId: true,
       expiresAt: true,
       createdAt: true,
       startedAt: true,

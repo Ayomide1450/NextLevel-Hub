@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
-import { Building2, Video, Mic, Clock, ShieldAlert, CheckCircle2, Loader2 } from "lucide-react";
+import { Building2, Video, Mic, Clock, Eye, ShieldAlert, CheckCircle2, Loader2 } from "lucide-react";
 import { readApiJson } from "@/lib/api-response";
 
 type InviteInfo = {
@@ -183,6 +183,17 @@ export default function InviteEntryClient({ token }: { token: string }) {
                 <Clock size={15} className="text-ink/40 shrink-0 mt-0.5" />
                 <span>Approximately 10–15 minutes. No preparation is required.</span>
               </div>
+              {/* Said before they commit, not after — the same rule the
+                  assessment landing card follows. A candidate is entitled to
+                  know what is noted about them, and that it is observational.
+                  Being told afterwards would be a trick. */}
+              <div className="flex items-start gap-2.5 text-sm text-ink/75">
+                <Eye size={15} className="text-ink/40 shrink-0 mt-0.5" />
+                <span>
+                  We note how long each answer takes, whether you leave the page, and whether you appear
+                  present on camera. {info.companyName} sees this as context, never as a judgement.
+                </span>
+              </div>
             </div>
 
             {error && (
@@ -240,7 +251,11 @@ export default function InviteEntryClient({ token }: { token: string }) {
             <p className="text-xs text-ink/45 leading-relaxed mt-4">
               No NextLevel Hub account is required. Your responses are assessed with AI assistance to help{" "}
               {info.companyName} review candidates efficiently. This forms one part of their assessment only; the
-              hiring decision is made by {info.companyName}.
+              hiring decision is made by {info.companyName}. Recordings are deleted after 180 days — see our{" "}
+              <a href="/privacy" target="_blank" rel="noopener noreferrer" className="text-teal font-semibold underline">
+                privacy policy
+              </a>
+              .
             </p>
           </div>
         )}

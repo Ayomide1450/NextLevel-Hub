@@ -3,13 +3,17 @@ import { prisma } from "@/lib/prisma";
 import { getVerifiedUserId } from "@/lib/auth-helpers";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { logError } from "@/lib/error-log";
-import { getTeamContext } from "@/lib/recruiter-team";
+import { getTeamContext, resolveVerifiedCompany } from "@/lib/recruiter-team";
 import { LIVE_INVITE_SCOPE } from "@/lib/interview-invite-scope";
 import { resolveCompanySender } from "@/lib/company-sender";
 import { sendAssessmentInviteEmail } from "@/lib/email";
 import { recordInviteEvent, resolveActorName } from "@/lib/interview-invite-events";
 import { issueAssessmentFromTemplate } from "@/lib/assessment-attempt";
 import { ensureInviteForApplication } from "@/lib/applicant-assessment-invite";
+import {
+  checkAssessmentEligibility,
+  INELIGIBILITY_MESSAGES,
+} from "@/lib/assessment-eligibility";
 import { clampExtraTimeSeconds, getRoleFamily } from "@/lib/assessment-roles";
 import { getSection, parseSectionPlan, planTotalItems } from "@/lib/assessment-sections";
 import { planForTemplate } from "@/lib/assessment-attempt";
@@ -29,7 +33,14 @@ const MAX_CANDIDATES_PER_REQUEST = 25;
 type AssessmentResult = {
   inviteId: string;
   candidateName: string;
-  status: "SENT" | "ALREADY_SENT" | "NOT_FOUND" | "EMAIL_FAILED" | "RATE_LIMITED" | "FAILED";
+  status:
+    | "SENT"
+    | "ALREADY_SENT"
+    | "NOT_FOUND"
+    | "NOT_ELIGIBLE"
+    | "EMAIL_FAILED"
+    | "RATE_LIMITED"
+    | "FAILED";
   message?: string;
   assessmentId?: string;
 };
@@ -120,6 +131,26 @@ export async function POST(request: Request) {
   if (!team.canInviteCandidates) {
     return NextResponse.json(
       { error: "Your access level is read-only, so you cannot send assessments." },
+      { status: 403 }
+    );
+  }
+
+  // Defence in depth, matching every other route that emails a stranger
+  // (interview-invites, remind, close-out, assessment-templates,
+  // assessment-links). In practice an unverified recruiter cannot reach a
+  // reviewed template to send, so this closed no hole — but "this endpoint
+  // emails somebody who never signed up here, so the company must be
+  // verified" is the rule, and a send route is exactly where it belongs
+  // rather than being inferred from an upstream step.
+  const company = await resolveVerifiedCompany(userId);
+  if (!company.ok) {
+    return NextResponse.json(
+      {
+        error:
+          company.reason === "NOT_RECRUITER"
+            ? "Only recruiter accounts can send assessments."
+            : "Your company needs to be verified before you can send assessments to candidates.",
+      },
       { status: 403 }
     );
   }
@@ -251,6 +282,10 @@ export async function POST(request: Request) {
       candidateEmail: true,
       companyName: true,
       roleTitle: true,
+      // The three facts the eligibility rule needs.
+      status: true,
+      stage: true,
+      applicationId: true,
     },
   });
   const inviteById = new Map(invites.map((i) => [i.id, i]));
@@ -270,6 +305,24 @@ export async function POST(request: Request) {
     const invite = inviteById.get(inviteId);
     if (!invite) {
       results.push({ inviteId, candidateName: "", status: "NOT_FOUND" });
+      continue;
+    }
+
+    // The assessment is the stage AFTER the AI interview, so a candidate
+    // picked from the interview list must have completed theirs. Enforced
+    // here and not only in the picker: the picker hides ineligible people,
+    // but a stale tab or a direct POST would otherwise still send a timed
+    // test to somebody nobody has screened — or, worst of all, to somebody
+    // already rejected. See assessment-eligibility.ts, including why an
+    // applicant to one of the company's own postings is exempt.
+    const eligibility = checkAssessmentEligibility(invite);
+    if (!eligibility.eligible) {
+      results.push({
+        inviteId,
+        candidateName: invite.candidateName,
+        status: "NOT_ELIGIBLE",
+        message: INELIGIBILITY_MESSAGES[eligibility.reason],
+      });
       continue;
     }
 

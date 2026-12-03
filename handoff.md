@@ -3,6 +3,148 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 58: assessment deadline, candidate identity check, and who may be assessed
+
+Four user-reported gaps in the assessment flow, all real.
+
+### 1. Assessments had no deadline — now 48 hours by default
+
+`dueAt` was optional and the UI labelled it "(optional)", so most assessments were issued with
+`dueAt: null`. That was worse than it looked, in two compounding ways: the assessment sat open
+forever, AND it was invisible to `autoCloseUnfinishedAssessments`, which deliberately refuses to
+close anybody out against a date nobody gave them. **A recruiter who left the field blank got a
+candidate who could neither be chased nor closed — the pipeline leaked them silently.**
+
+`DEFAULT_ASSESSMENT_DUE_MS` (48h, matching `INVITE_TTL_MS`) is applied in
+`issueAssessmentFromTemplate`, not in the send route — the recruiter batch and the public
+self-registration link are two separate callers and the second never passed a date at all. One
+enforcement point is the only way both inherit it. `null` and "not supplied" both mean the default,
+so there is no longer any way to issue an assessment without a start-by date.
+
+**Knock-on gap found while doing it:** the runner received `dueAt` and never used it. A candidate
+arriving late read the whole landing card, confirmed their identity, pressed Start and only *then*
+got "the deadline has passed" — and with every assessment now carrying a deadline, that path went
+from nearly-unreachable to common. Added a distinct past-due screen, worded separately from "time
+limit reached" (telling somebody who never got to start that they ran out of time is a different and
+worse message). `startByPassed` is computed **server-side**: a client comparing `dueAt` to its own
+clock would disagree with `startAttempt` on a device with the wrong time.
+
+### 2. The token was the only credential — candidates now confirm the invited email
+
+Anyone holding the link could sit the test: a forwarded email, a shared screen, a colleague
+"helping". The recruiter then gets a score with a name on it and no reason to doubt it.
+`POST /api/assessments/[token]/identity` takes a name + email; the email must match what the
+recruiter sent to. New columns `identityConfirmedAt` / `identityConfirmedName`.
+
+Four decisions worth keeping:
+- **The gate is in `startAttempt`, not the route.** A check the UI performs is a check a client skips
+  by POSTing straight to `/start`. Same arrangement as `reviewedAt` gating every send.
+- **The name is required but NEVER matched.** Recruiters type names inconsistently and in bulk, so a
+  name comparison would lock legitimate candidates out over somebody else's typo, with nobody to
+  appeal to. It is stored as the candidate's own claim about who sat the test, which is a better
+  artefact than a check nobody can see — the report shows it only when it differs from the invited
+  name, worded observationally so a nickname doesn't read as impersonation.
+- **Normalize before validating, not after.** Caught by its own test: `looksLikeEmail` was being run
+  on the raw string, so a pasted address with a trailing space was refused as malformed. That is the
+  one failure this screen cannot afford, since the candidate can't argue with it.
+- **Self-registered candidates are pre-confirmed** at issue time. They typed their name and email into
+  the public form seconds earlier; a second prompt would check them against their own input.
+- Plus-addressing is deliberately NOT treated as equivalent — the check's whole job is "this is the
+  address we wrote to".
+
+### 3. Only candidates who completed their AI interview can be assessed
+
+The send modal listed every non-deleted invite, so a recruiter could assess somebody who never
+turned up, abandoned the interview, let it expire, or whose invite they had themselves revoked — and
+could send a timed test to an already-**rejected** candidate, which is the worst email this product
+could send. `src/lib/assessment-eligibility.ts` is the single rule, enforced in the send route
+(`NOT_ELIGIBLE` per-candidate result) and imported by the picker so the two cannot disagree.
+
+**The exemption that had to exist:** an applicant to one of the company's own postings reaches the
+assessment stage *without* an interview, by design — `applicant-assessment-invite.ts`'s shim invite
+starts at stage ASSESSMENT precisely because "this candidate reached us by applying, not by being
+invited to interview". Those carry an `applicationId`, and the rule keys on it. A rule that ignored
+this would have deleted the whole applicants-to-assessment path (`BulkSendAssessment`,
+`SendAssessmentForm`), which exists to close a real gap. Both verified as unaffected — they post
+`applicationIds`, never `inviteIds`.
+
+Ineligible candidates are **hidden, with the count and reason stated underneath** ("4 others are
+hidden — only candidates who completed their AI interview can be assessed") plus an "Add a candidate"
+link, because a working filter otherwise reads as a missing candidate.
+
+`applicationId` had to be added to the `/api/recruiter/interview-invites` payload for the picker to
+apply the exemption.
+
+### Still open
+
+- The identity check is not impersonation-proof and isn't meant to be — the email is not a secret
+  from whoever was forwarded it. It makes impersonation deliberate and recorded, which is the same
+  standard as the interview's 6-digit code.
+- Nothing has been browser-verified: the identity screen, the past-due screen, the filtered picker,
+  and an actual send all need a logged-in recruiter on real data.
+
+Verified: typecheck clean, **1017 tests / 86 files** green, lint 0 errors / 40 pre-existing warnings.
+
+## Round 57: recruiter-surface audit, then fixed what was actually wrong
+
+Audited the whole recruiter surface (16 dashboard pages, 33 API routes, `/for-recruiters`, `/pricing`)
+asking whether we can start selling to recruiters. Verdict: **the product is sellable; the commercial
+and legal wrapper was not.** Fixed everything that was a correctness or honesty problem. Left the two
+things that are business decisions, not code.
+
+### Fixed
+
+1. **`/privacy` said we don't store interview video. We do, for 180 days.** Line 48 (`"we don't record
+   or store the video/audio ourselves"`) was written about Jitsi and was true then; it became false the
+   day the AI interview shipped. Added a whole "If you take an AI interview or an assessment" section,
+   a "How long we keep it" section (180d recordings, 30d session replays — both read off the real
+   constants, `INTERVIEW_VIDEO_RETENTION_MS` and `RETENTION_DAYS`), and candidate rights for people
+   with no account. The Jitsi bullet now explicitly distinguishes itself from the AI interview, which
+   **is** recorded — that distinction is the whole reason the old sentence was dangerous rather than
+   merely stale.
+2. **Every AI sub-processor bar Groq was undisclosed.** The policy named Groq only, and scoped it to
+   "resume feedback, cover letters, career coach" — so candidate *voice* going to a third party for
+   transcription was not disclosed at all. Now lists Groq / Google / Cerebras / Cloudflare /
+   OpenRouter / Mistral in the real fallback order, plus NOWPayments, Amazon SES and Vercel, which were
+   also missing. **If `src/lib/ai.ts`'s provider chain changes, this list changes with it** — same
+   coupling as `INVITE_TTL_MS` and the "48 hours" in the invite email.
+3. **`/for-recruiters` advertised "free for the first 3 listings" — a cap that exists nowhere.** Only
+   limit on `POST /api/recruiter/opportunities` is a rate limit (20 / 10 min), and there is no paid
+   tier behind it. Rewrote the page: it was 34 lines and three bullets describing a job board, while we
+   ship an AI interviewer and a four-section battery. Now leads with screening and with the
+   defensibility story (human-approved question sets, same paper per role, three-layer scoring, no
+   `cheated` boolean, no AI on the candidate's critical path) — which is the actual differentiator and
+   was invisible to buyers. The file header carries the rule: **no claim on that page may describe a
+   boundary, price or cap that isn't enforced in code.**
+4. **Interview candidates were never told they're monitored.** The assessment landing card already does
+   this properly (`AssessmentRunner.tsx:750`) — my first pass of the audit wrongly said both were
+   missing it; only the interview was. Added the integrity bullet + a `/privacy` link to the invite
+   entry card, before the button, matching the assessment wording. Also added a `/privacy` link to the
+   assessment card.
+5. **`POST /api/recruiter/assessments` didn't check `resolveVerifiedCompany`**, unlike every other
+   route that emails a stranger. Closed no hole (an unverified recruiter can't reach a reviewed
+   template to send) — pure defence in depth, and the comment says so, so nobody later "discovers a
+   vulnerability" that was never live.
+6. **Recruiter sidebar: 13 flat items → 5 groups** (Hiring / Screening / Sourcing / Workspace).
+   "Candidates", "Search Candidates" and "Talent Pool" read as synonyms until you'd clicked all three.
+
+### Deliberately NOT done (business decisions, not code)
+
+- **No recruiter pricing exists anywhere.** `PREMIUM_TIERS` is candidate-only; no recruiter route
+  checks entitlement; teams have no seat cap. The page now says "Free while we grow", which is true.
+  When a tier is wanted, the unit to charge for is **per interview / per assessment** — that's where
+  the real marginal cost sits (AI calls, video storage, email sends) and it's the unit a recruiter
+  already thinks in. Seats second. Listings are the weakest of the three: no listing scarcity, no
+  traffic story yet.
+- **Verification requires a Nigerian CAC number** (`verify-company/route.ts:52`), so no company
+  outside Nigeria can complete it — and verification gates invites, assessments, links and teams.
+  That's a market-scope decision to make before anyone writes an alternative path.
+- **No aggregate `/recruiter/applicants` page.** Applicants is per-opportunity only
+  (`applicants/[opportunityId]`), which is why it's absent from the nav. Reaching it via My Listings is
+  legitimate; a cross-role applicant view is new work, not a nav fix.
+
+Verified: typecheck clean, 994 tests / 83 files green, lint 0 errors / 40 pre-existing warnings.
+
 ## Round 56: recruiter interview/assessment review — the "11 didn't send" bug was ours, plus email traceability and the applicant→assessment gap
 
 Asked for a review of the recruiter AI-interview and assessment surface, specifically: when something
@@ -407,6 +549,42 @@ person to the same role, which would have silently suppressed the second close-o
 they are owed.
 
 Verified: typecheck clean, **976 tests / 82 files**.
+
+### Manual close-out: "Close out expired" + per-candidate (done)
+
+The automatic sweep is a safety net, not a workflow — it waits 48h past expiry and clears 25 per run,
+which is useless to a recruiter closing a role today looking at nine people who never turned up. So
+there is now a recruiter-triggered version, standing to the sweep exactly as
+`interview-invite-manual-reminders.ts` stands to the automatic reminder.
+
+`src/lib/interview-close-out.ts` is the single act of closing ONE candidate out, now shared by all
+three callers (both sweeps and the button). Extracted rather than copied because its three invariants
+are the whole correctness of the feature and a fourth caller written from memory would get one wrong:
+the conditional stage move is both idempotency and race guard and a zero count means *do not email*;
+nothing is reverted because an email failed (a dead row in a live pipeline is worse) but the failure
+goes on the trail; and the trail records SYSTEM vs RECRUITER-with-a-name.
+
+`src/lib/interview-manual-close-out.ts` holds the three rules that differ, all because a person is
+choosing. **No grace period** — the 48h exists to stop the cron racing the recruiter's own Resend, and
+the recruiter clicking IS the recruiter. **Batch stays cautious, individual does not** — "Close out
+expired" only touches stage `INTERVIEW`, because a bulk action must never silently reject somebody who
+was shortlisted and the recruiter has not read nine names; one named candidate is allowed from any
+stage but a final one. **Never completed, in both** — `COMPLETED` and `REVOKED` are refused with their
+own distinct messages naming the right next action, because this email says "we did not receive a
+completed submission" and sending that to somebody who completed theirs, or whose invite *we* revoked,
+is a lie told to a real person with no recovery.
+
+`GET /api/recruiter/interview-invites/close-out` returns the count the confirmation shows, produced by
+the same query that then acts so the preview cannot disagree with the outcome. `POST` with no body is
+the batch, `POST { inviteId }` is the one candidate.
+
+UI: the batch button sits on the **Expired & revoked** section header — that is where these candidates
+actually render, since `EXPIRED` is computed from the deadline, so a `PENDING` invite past its window
+appears there and not under "Not started". It opens a confirmation naming the number and what the
+candidates will be told. The per-row "Close out" appears only on `EXPIRED` rows that aren't already
+Rejected, with its own inline confirm.
+
+Verified: typecheck clean, **994 tests / 83 files**, lint 0 errors / 40 pre-existing warnings.
 
 ### Still open (not done — needs a decision)
 

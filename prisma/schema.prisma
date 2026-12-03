@@ -2154,7 +2154,31 @@ model CandidateAssessment {
 
   title String
   brief String // the exercise itself (TAKE_HOME), or the candidate-facing instructions (LIVE_TIMED)
-  dueAt DateTime? // when the assessment must be STARTED by; distinct from attemptEndsAt below
+  // When the assessment must be STARTED by; distinct from attemptEndsAt
+  // below, which is the deadline for FINISHING a started attempt. Still
+  // nullable for the rows that predate the default, but nothing issues a
+  // null one any more: issueAssessmentFromTemplate stamps
+  // DEFAULT_ASSESSMENT_DUE_MS (48h) when the recruiter doesn't choose a
+  // date. Without a dueAt an assessment sits open forever AND is invisible
+  // to the auto-close sweep, which deliberately refuses to close somebody
+  // out against a date nobody gave them.
+  dueAt DateTime?
+
+  // --- identity ----------------------------------------------------------
+
+  // Set when the candidate confirmed the email address the invitation was
+  // sent to, which is required before the clock will start (see
+  // src/lib/assessment-identity.ts). Null on rows that predate the check,
+  // and on those startAttempt treats a confirmation as required anyway —
+  // the gate is on the attempt, not on the column's history.
+  identityConfirmedAt DateTime?
+  // The name the candidate typed about THEMSELVES, which is not compared to
+  // invite.candidateName and is not meant to be: recruiters type names
+  // inconsistently and in bulk, so a name match would lock people out over
+  // somebody else's typo. Stored because "who says they sat this" is a more
+  // useful record than a check nobody can see, and the report shows it
+  // beside the invited name.
+  identityConfirmedName String?
 
   // "SENT" | "STARTED" | "SUBMITTED" | "SCORED" | "EXPIRED" | "WITHDRAWN"
   // STARTED only occurs for LIVE_TIMED — a take-home has no sitting to be
