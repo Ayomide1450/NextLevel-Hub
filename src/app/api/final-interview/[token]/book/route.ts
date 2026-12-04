@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { logError } from "@/lib/error-log";
 import { bookSlot, loadFinalInterviewForCandidate } from "@/lib/final-interview";
-import { resolveCompanySender } from "@/lib/company-sender";
+import { resolveCompanySender, brandedCompanyName } from "@/lib/company-sender";
 import { recordInviteEvent } from "@/lib/interview-invite-events";
 import { sendFinalInterviewBookedEmail, sendInterviewerBookedEmail } from "@/lib/email";
 
@@ -100,12 +100,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
       const sender = await resolveCompanySender(row.invite.recruiterId).catch(() => ({
         replyTo: null,
         logoUrl: null,
+        companyName: null,
       }));
 
       await sendFinalInterviewBookedEmail(
         row.invite.candidateEmail,
         row.invite.candidateName,
-        row.invite.companyName,
+        brandedCompanyName(sender, row.invite.companyName),
         row.invite.roleTitle,
         `${appUrl()}/interview/final/${token}`,
         {

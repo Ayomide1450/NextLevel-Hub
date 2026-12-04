@@ -3,6 +3,61 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+## Round 60: a candidate was emailed as the wrong company
+
+Reported straight after Round 59 shipped: a final-interview offer went out branded as **University of
+Toronto** — an organisation registered separately — rather than the sending recruiter's own company.
+
+**Cause.** A candidate who arrives by *applying to a posting* gets a shim `InterviewInvite`
+(`applicant-assessment-invite.ts`), and its `companyName` was stamped from
+`Opportunity.organization` — free text typed into the posting, **verified by nobody**. That string is
+what `sendFinalInterviewInviteEmail` puts in the From display name, the letterhead and the signature.
+Every later email on that candidate's record inherited it, because each one reads `invite.companyName`.
+
+Generalised it is an impersonation vector, not just a mix-up: post a job as any organisation, then send
+that organisation's mail from our sending domain. That framing is why the fix gates on verification
+rather than just picking a different column.
+
+### The rule now
+
+`resolveCompanySender` returns the workspace's **verified** company name, or null. Gated on
+`companyVerified`, **not** on `Profile.company` merely being filled in — that field is self-asserted
+until a human reviews it, and an unreviewed string is exactly what must not reach a From header.
+
+`brandedCompanyName(sender, recorded)` states the precedence once: verified wins, the stored name is the
+fallback, null means "no verified name on file" rather than "send as 'A hiring company'". Applied at
+**all eleven** candidate-facing send sites.
+
+Two consequences worth keeping:
+- **No data migration.** Because the rule is applied at send time rather than fixed in the rows, invites
+  already carrying the wrong name send correctly from the next email onward. Rewriting historical rows
+  would also have rewritten what those candidates were actually told.
+- **The recruiter's panel shows the resolved name, not the stored one.** A page claiming one company
+  while the email says another is precisely how this stayed invisible until a stranger had been
+  contacted. Costs one extra query on the detail route; worth it.
+
+The shim invite is *also* stamped with the verified name at creation, so new rows are right in the first
+place and don't rely on every future send site remembering the rule.
+
+### The second bug, found while in there
+
+Three unordered `findFirst`/`findMany` picks (`resolveWorkspaceOwnerId`, `getTeamContext`,
+`resolveVerifiedCompany`) chose which workspace a recruiter "belongs to" when they sit on more than one.
+Unordered, **Postgres decided which company's branding went out** — so it could differ between two sends
+with nothing having changed. This is plausibly the direct cause of the report, if the main account is a
+member of the other workspace. Oldest membership now wins: stable and explicable, if arbitrary.
+
+`resolveVerifiedCompany` needed a `findMany` + explicit re-sort rather than an `orderBy`, since the
+ordering lives on `RecruiterTeamMember` and the query is against `User`.
+
+### Still outstanding
+
+The Round 59 browser test (`ayomidegabriel15@gmail.com`) never ran — it needs a human to log in and to
+sit a real AI interview on camera. Unchanged. `DAILY_API_KEY` must be set in Vercel production or Join
+returns `ROOM_FAILED`.
+
+---
+
 ## Round 59: the final interview is real — candidate picks the time, link works on the day
 
 `FINAL_INTERVIEW` was a stage label and an email saying "someone will be in touch". `FinalInterview`

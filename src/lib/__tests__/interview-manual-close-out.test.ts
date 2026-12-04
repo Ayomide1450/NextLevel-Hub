@@ -23,7 +23,10 @@ vi.mock("@/lib/prisma", () => ({
 }));
 vi.mock("@/lib/email", () => ({ sendInterviewNotCompletedEmail: h.sendEmail }));
 vi.mock("@/lib/interview-invite-events", () => ({ recordInviteEvent: h.recordEvent }));
-vi.mock("@/lib/company-sender", () => ({ resolveCompanySender: h.resolveSender }));
+vi.mock("@/lib/company-sender", () => ({
+  resolveCompanySender: h.resolveSender,
+  brandedCompanyName: (s: { companyName?: string | null }, r: string) => s.companyName?.trim() || r,
+}));
 vi.mock("@/lib/error-log", () => ({ logError: h.logError }));
 
 import {

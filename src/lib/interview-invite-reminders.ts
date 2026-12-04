@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { sendInterviewInviteReminderEmail, sendAssessmentReminderEmail } from "@/lib/email";
 import { recordInviteEvent } from "@/lib/interview-invite-events";
 import { logError } from "@/lib/error-log";
-import { resolveCompanySender } from "@/lib/company-sender";
+import { resolveCompanySender, brandedCompanyName } from "@/lib/company-sender";
 import { LIVE_INVITE_SCOPE } from "@/lib/interview-invite-scope";
 import { parseSectionPlan } from "@/lib/assessment-sections";
 import { totalAllowedSecondsForDisplay } from "@/lib/assessment-timer";
@@ -118,7 +118,7 @@ export async function sendDueInviteReminders(now: Date = new Date()): Promise<In
       const result = await sendInterviewInviteReminderEmail(
         invite.candidateEmail,
         invite.candidateName,
-        invite.companyName,
+        brandedCompanyName(sender, invite.companyName),
         invite.roleTitle,
         `${process.env.NEXT_PUBLIC_APP_URL ?? "https://www.nextlevelhub.xyz"}/interview/invite/${invite.token}`,
         invite.expiresAt,
@@ -271,7 +271,7 @@ export async function sendDueAssessmentReminders(
       const result = await sendAssessmentReminderEmail(
         assessment.invite.candidateEmail,
         assessment.invite.candidateName,
-        assessment.invite.companyName,
+        brandedCompanyName(sender, assessment.invite.companyName),
         assessment.invite.roleTitle,
         `${process.env.NEXT_PUBLIC_APP_URL ?? "https://www.nextlevelhub.xyz"}/assessment/${assessment.token}`,
         {

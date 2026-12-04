@@ -19,7 +19,10 @@ vi.mock("@/lib/prisma", () => ({
 vi.mock("@/lib/email", () => ({ sendInterviewInviteReminderEmail: mockSendReminder }));
 vi.mock("@/lib/interview-invite-events", () => ({ recordInviteEvent: mockRecordEvent }));
 vi.mock("@/lib/error-log", () => ({ logError: vi.fn() }));
-vi.mock("@/lib/company-sender", () => ({ resolveCompanySender: mockResolveSender }));
+vi.mock("@/lib/company-sender", () => ({
+  resolveCompanySender: mockResolveSender,
+  brandedCompanyName: (s: { companyName?: string | null }, r: string) => s.companyName?.trim() || r,
+}));
 
 import {
   sendManualInviteReminders,

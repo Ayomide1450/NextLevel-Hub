@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { logError } from "@/lib/error-log";
-import { resolveCompanySender } from "@/lib/company-sender";
+import { resolveCompanySender, brandedCompanyName } from "@/lib/company-sender";
 import { recordInviteEvent } from "@/lib/interview-invite-events";
 import { sendFinalInterviewReminderEmail } from "@/lib/email";
 import { notifyFinalInterviewOfferLapsed } from "@/lib/interview-invite-notify";
@@ -99,12 +99,13 @@ export async function sendDueFinalInterviewReminders(
       const sender = await resolveCompanySender(row.invite.recruiterId).catch(() => ({
         replyTo: null,
         logoUrl: null,
+        companyName: null,
       }));
 
       const email = await sendFinalInterviewReminderEmail(
         row.invite.candidateEmail,
         row.invite.candidateName,
-        row.invite.companyName,
+        brandedCompanyName(sender, row.invite.companyName),
         row.invite.roleTitle,
         `${appUrl()}/interview/final/${row.token}`,
         {

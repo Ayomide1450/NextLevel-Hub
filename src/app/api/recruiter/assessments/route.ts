@@ -5,7 +5,7 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { logError } from "@/lib/error-log";
 import { getTeamContext, resolveVerifiedCompany } from "@/lib/recruiter-team";
 import { LIVE_INVITE_SCOPE } from "@/lib/interview-invite-scope";
-import { resolveCompanySender } from "@/lib/company-sender";
+import { resolveCompanySender, brandedCompanyName } from "@/lib/company-sender";
 import { sendAssessmentInviteEmail } from "@/lib/email";
 import { recordInviteEvent, resolveActorName } from "@/lib/interview-invite-events";
 import { issueAssessmentFromTemplate } from "@/lib/assessment-attempt";
@@ -384,7 +384,7 @@ export async function POST(request: Request) {
       const email = await sendAssessmentInviteEmail(
         invite.candidateEmail,
         invite.candidateName,
-        invite.companyName,
+        brandedCompanyName(sender, invite.companyName),
         invite.roleTitle,
         `${appUrl()}/assessment/${issued.token}`,
         {

@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { logError } from "@/lib/error-log";
 import { applyRubricSuggestions, finalizeAttempt } from "@/lib/assessment-attempt";
-import { resolveCompanySender } from "@/lib/company-sender";
+import { resolveCompanySender, brandedCompanyName } from "@/lib/company-sender";
 import { sendAssessmentReceivedEmail } from "@/lib/email";
 
 const MESSAGES: Record<string, string> = {
@@ -73,7 +73,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ to
         await sendAssessmentReceivedEmail(
           assessment.invite.candidateEmail,
           assessment.invite.candidateName,
-          assessment.invite.companyName,
+          brandedCompanyName(sender, assessment.invite.companyName),
           assessment.invite.roleTitle,
           {
             timedOut: result.timedOut,

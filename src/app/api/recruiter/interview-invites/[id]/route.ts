@@ -6,7 +6,7 @@ import { getInterviewAnswerVideoSignedUrl } from "@/lib/supabase";
 import { summarizeIntegrity } from "@/lib/interview-integrity";
 import { sendCompanyInterviewInviteEmail, sendCandidateStageUpdateEmail } from "@/lib/email";
 import type { CandidateNotifiableStage } from "@/lib/email";
-import { resolveCompanySender } from "@/lib/company-sender";
+import { resolveCompanySender, brandedCompanyName } from "@/lib/company-sender";
 import { logError } from "@/lib/error-log";
 import { getTeamContext } from "@/lib/recruiter-team";
 import {
@@ -133,6 +133,13 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
         : "EXPIRED";
   const canResend = invite.status !== "COMPLETED" && invite.status !== "REVOKED";
 
+  // Resolved rather than read off the row, so the name on this page is the
+  // name the candidate's emails actually carry. Older invites minted from a
+  // job application were stamped with the posting's free-text organisation,
+  // and a panel showing that while the email says something else is how the
+  // mismatch stayed invisible until a candidate was already contacted.
+  const displaySender = await resolveCompanySender(invite.recruiterId);
+
   return NextResponse.json({
     canInviteCandidates,
     canResend,
@@ -143,7 +150,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       candidatePhone: invite.candidatePhone,
       roleTitle: invite.roleTitle,
       jobDescription: invite.jobDescription,
-      companyName: invite.companyName,
+      companyName: brandedCompanyName(displaySender, invite.companyName),
       targetQuestions: invite.targetQuestions,
       difficulty: invite.difficulty,
       experienceLevel: invite.experienceLevel,
@@ -433,7 +440,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       const sent = await sendCandidateStageUpdateEmail(
         invite.candidateEmail,
         invite.candidateName,
-        invite.companyName,
+        brandedCompanyName(sender, invite.companyName),
         invite.roleTitle,
         body.stage,
         sender.replyTo,
@@ -533,7 +540,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const emailed = await sendCompanyInterviewInviteEmail(
       invite.candidateEmail,
       invite.candidateName,
-      invite.companyName,
+      brandedCompanyName(resendSender, invite.companyName),
       invite.roleTitle,
       interviewUrl,
       code,

@@ -87,6 +87,10 @@ export async function getTeamContext(userId: string): Promise<TeamContext> {
     }),
     prisma.recruiterTeamMember.findMany({
       where: { memberUserId: userId },
+      // Ordered because `memberships[0]` below decides which workspace this
+      // user belongs to when they sit on several, and that answer reaches
+      // candidate-facing email. Unordered, it was whatever Postgres returned.
+      orderBy: { createdAt: "asc" },
       select: { ownerRecruiterId: true, accessLevel: true },
     }),
   ]);
@@ -151,14 +155,22 @@ export async function resolveVerifiedCompany(
   // Not verified themselves — fall back to any workspace they belong to.
   const memberships = await prisma.recruiterTeamMember.findMany({
     where: { memberUserId: userId },
+    orderBy: { createdAt: "asc" },
     select: { ownerRecruiterId: true },
   });
   if (memberships.length === 0) return { ok: false, reason: "NOT_VERIFIED" };
 
-  const owner = await prisma.user.findFirst({
+  // Oldest workspace first, deliberately. Somebody on two verified teams has
+  // two possible company names, and an unordered findFirst picked between
+  // them arbitrarily — so the name stamped on a candidate's invite, and from
+  // there onto the email they receive, could change between sends.
+  const owners = await prisma.user.findMany({
     where: { id: { in: memberships.map((m) => m.ownerRecruiterId) }, profile: { companyVerified: true } },
     select: { id: true, name: true, profile: { select: { company: true } } },
   });
+  const order = new Map(memberships.map((m, i) => [m.ownerRecruiterId, i]));
+  const owner =
+    owners.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0))[0] ?? null;
   if (!owner) return { ok: false, reason: "NOT_VERIFIED" };
 
   return {

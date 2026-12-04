@@ -2,7 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { sendInterviewNotCompletedEmail } from "@/lib/email";
 import { recordInviteEvent } from "@/lib/interview-invite-events";
-import { resolveCompanySender } from "@/lib/company-sender";
+import { resolveCompanySender, brandedCompanyName } from "@/lib/company-sender";
 
 // The single act of closing one candidate out for not completing something,
 // shared by all three callers: the automatic interview sweep, the automatic
@@ -121,7 +121,7 @@ export async function closeOutInvite({
   const result = await sendInterviewNotCompletedEmail(
     invite.candidateEmail,
     invite.candidateName,
-    invite.companyName,
+    brandedCompanyName(sender, invite.companyName),
     invite.roleTitle,
     {
       replyToEmail: sender.replyTo,

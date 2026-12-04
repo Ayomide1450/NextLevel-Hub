@@ -97,7 +97,10 @@ describe("sendManualInviteReminders query", () => {
     vi.doMock("@/lib/email", () => ({ sendInterviewInviteReminderEmail: vi.fn() }));
     vi.doMock("@/lib/interview-invite-events", () => ({ recordInviteEvent: vi.fn() }));
     vi.doMock("@/lib/error-log", () => ({ logError: vi.fn() }));
-    vi.doMock("@/lib/company-sender", () => ({ resolveCompanySender: vi.fn() }));
+    vi.doMock("@/lib/company-sender", () => ({
+      resolveCompanySender: vi.fn(),
+      brandedCompanyName: (s: { companyName?: string | null }, r: string) => s.companyName?.trim() || r,
+    }));
 
     const { sendManualInviteReminders } = await import("@/lib/interview-invite-manual-reminders");
     await sendManualInviteReminders("NOT_STARTED", ["rec-1"], { id: "rec-1", name: "Sam" });
@@ -127,7 +130,10 @@ describe("manual reminders and expiry", () => {
     vi.doMock("@/lib/email", () => ({ sendInterviewInviteReminderEmail: vi.fn() }));
     vi.doMock("@/lib/interview-invite-events", () => ({ recordInviteEvent: vi.fn() }));
     vi.doMock("@/lib/error-log", () => ({ logError: vi.fn() }));
-    vi.doMock("@/lib/company-sender", () => ({ resolveCompanySender: vi.fn() }));
+    vi.doMock("@/lib/company-sender", () => ({
+      resolveCompanySender: vi.fn(),
+      brandedCompanyName: (s: { companyName?: string | null }, r: string) => s.companyName?.trim() || r,
+    }));
     const mod = await import("@/lib/interview-invite-manual-reminders");
     const result = await mod.sendManualInviteReminders(group, ["rec-1"], { id: "rec-1", name: "Sam" });
     return { where: findMany.mock.calls[0][0].where, result };
