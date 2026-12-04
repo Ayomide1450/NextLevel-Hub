@@ -3,6 +3,43 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+### Round 60d: the batch-invite JSON error, and an email that read like a close-out
+
+Two production reports, both shipped in PR #148 (merged to `main`, commit `f1d6ba3`).
+
+**`Unexpected token '<'` when sending invitations.** `api/recruiter/interview-invites/route.ts` had
+`maxDuration = 30` next to a comment claiming 25 sequential sends "sit comfortably" inside it. They do
+not — the platform killed the function mid-batch and returned an HTML error page, and the client's bare
+`await res.json()` threw the parse error straight at the recruiter. Raised to 300 (the current ceiling)
+and added `src/lib/read-json-response.ts`, which every fetch reading JSON should use. The load-bearing
+part is its `partial` flag: a timed-out batch has **already emailed some candidates**, because the loop
+commits per candidate, so reporting a clean failure would get everyone who got through invited twice.
+408/502/503/504 — and a 200 with an unparseable body, which means a cut-off response — say "refresh
+before trying again"; anything else says "nothing was confirmed". Other email-loop routes
+(`api/recruiter/assessments` at 60s, close-out, remind) are still on lower limits and were deliberately
+left alone — none has a 25-iteration loop.
+
+**"Interview completed" email after the candidate booked a final interview.** Not a duplicate send —
+production data confirmed the recorded interview genuinely completed (invite
+`cmx8w94iy0004csz5vv0biikx`, 11:25:42, score 10) and `/api/interviews/[id]/complete` is guarded by an
+early return on `COMPLETED` plus a conditional `updateMany` on `IN_PROGRESS`. The defect was the copy:
+it never named *which* interview, and read as an end-of-process notice ("Interview Completed – Thank
+You", "now under review", "Only shortlisted candidates will be contacted directly", "within 5 business
+days"). Unqualified finality collides head-on with the final-interview stage, and promising contact only
+to the shortlisted is false for someone being actively progressed. Now names the **recorded** interview
+and says plainly it is not the end of the process. Pinned by
+`interview-completed-email-copy.test.ts`, which asserts against the source text — the failure mode is a
+future edit drifting back toward finality without knowing a later stage exists.
+
+**noreply: asked and declined.** The recruiter asked whether `hello@verisca` could become a noreply so
+candidates cannot reply. Technically yes (the Hiring-inbox field sets `Profile.companyReplyToEmail`,
+Reply-To only; From is already noreply) — but **nine candidate-facing emails explicitly invite a
+reply**, and a candidate has no account, no login and no support chat, so that address is their only
+channel. One of them is the accommodation line ("extra time, or anything else — reply to this email and
+we will arrange it before you begin"), i.e. a disability-accommodation channel that would silently go
+nowhere. Decision: keep the replyable address, change nothing. If anyone revisits this, switching the
+address **requires** stripping the reply invitations from the copy in the same change.
+
 ### Round 60b: the code fix was not enough, and why
 
 Reported again after Round 60 shipped: still University of Toronto. Two things were true at once.
