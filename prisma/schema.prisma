@@ -2597,6 +2597,21 @@ model FinalInterview {
   // the time as the candidate understood it rather than as the server did.
   candidateTimeZone String?
 
+  // A meeting link the COMPANY brought — Google Meet, Zoom, Teams — used
+  // INSTEAD of creating a Daily room. Set once, at offer time, and reused for
+  // whichever time the candidate picks: a Meet/Zoom room URL doesn't expire,
+  // so there is no need to mint one per slot (which would require OAuth into
+  // the interviewer's Google account — see src/lib/meeting-link.ts).
+  //
+  // Takes precedence over `roomUrl` in `resolveJoinUrl`, so the two can never
+  // both be live for one interview and put the candidate and the interviewer
+  // in different calls.
+  //
+  // Reusable means it is a standing door, which is why it is handed out ONLY
+  // inside the join window and never put in an email — unlike the Daily room,
+  // whose own expiry used to do that job.
+  meetingUrl String?
+
   // The Daily.co room, created LAZILY on the first join inside the join
   // window — not at booking — and cached here afterwards.
   //

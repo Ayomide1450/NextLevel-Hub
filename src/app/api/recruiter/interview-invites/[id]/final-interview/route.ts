@@ -14,6 +14,11 @@ import {
   isFinalInterviewFormat,
 } from "@/lib/final-interview";
 import { SLOT_REFUSAL_MESSAGES, isValidDuration } from "@/lib/final-interview-slots";
+import {
+  validateMeetingUrl,
+  MEETING_LINK_REFUSALS,
+  MAX_MEETING_URL_LENGTH,
+} from "@/lib/meeting-link";
 import { checkAssessmentEligibility } from "@/lib/assessment-eligibility";
 
 export const maxDuration = 30;
@@ -25,7 +30,7 @@ function appUrl(): string {
 /**
  * POST /api/recruiter/interview-invites/[id]/final-interview
  * Body: { slots: string[] (ISO), durationMins, format, interviewerName?,
- *         interviewerEmail?, locationNote?, notes? }
+ *         interviewerEmail?, locationNote?, notes?, meetingUrl? }
  *
  * Offers a set of concrete times to one candidate and emails them a link to
  * pick from. Concrete slots rather than a free-form availability calendar:
@@ -79,6 +84,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     interviewerEmail?: unknown;
     locationNote?: unknown;
     notes?: unknown;
+    meetingUrl?: unknown;
   };
   try {
     body = await request.json();
@@ -128,6 +134,19 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const text = (value: unknown, max: number): string | null =>
     typeof value === "string" && value.trim() ? value.trim().slice(0, max) : null;
 
+  // A company-supplied Meet/Zoom/Teams link, used instead of the built-in
+  // room. Refused rather than silently dropped when it doesn't parse: a
+  // recruiter who pasted a link and got a Daily room instead would only find
+  // out from the candidate, after the interview.
+  let meetingUrl: string | null = null;
+  if (format === "VIDEO" && text(body.meetingUrl, MAX_MEETING_URL_LENGTH + 1)) {
+    const link = validateMeetingUrl(body.meetingUrl);
+    if (!link.ok) {
+      return NextResponse.json({ error: MEETING_LINK_REFUSALS[link.reason] }, { status: 400 });
+    }
+    meetingUrl = link.url;
+  }
+
   try {
     const created = await createFinalInterview({
       inviteId: invite.id,
@@ -138,6 +157,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       interviewerEmail: text(body.interviewerEmail, 200),
       locationNote: text(body.locationNote, 500),
       notes: text(body.notes, 1000),
+      meetingUrl,
     });
 
     if (!created.ok) {

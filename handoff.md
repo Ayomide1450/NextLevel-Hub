@@ -3,6 +3,56 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+### Round 61: bring your own meeting link (Google Meet / Zoom / Teams)
+
+Asked for directly: use Meet instead of Daily.co, and **spend nothing**. Built as an option rather than
+a replacement — `FinalInterview.meetingUrl`, which takes precedence over `roomUrl` in
+`resolveJoinUrl`, so both sides of the call resolve the same link and the built-in room stays the
+default when the field is empty.
+
+**Why Meet could not simply replace the embedded room.** Meet refuses to be iframed, so a Meet
+interview necessarily leaves the site (the Add-ons SDK is the reverse direction — your app inside
+Meet). And creating a Meet link *programmatically* needs a paid Workspace plus OAuth; done on our own
+account we would be the meeting host while the actual interviewer has no host rights. Both problems
+disappear once the recruiter pastes a link they already own.
+
+**One link covers every offered time, and that is what makes this small.** The recruiter offers times
+before knowing which one gets picked, so a per-slot link would have to be minted after booking — i.e.
+OAuth into the interviewer's Google account. Unnecessary: a Meet/Zoom/Teams room URL is reusable, so
+the same link works whichever slot is chosen. Only the time varies, and the page and emails already
+carry that. A free Google account is enough (meet.google.com → "Create a meeting for later"); two-person
+Meet calls have no duration limit, unlike Zoom free's 40 minutes.
+
+**Reusable means it is a standing door**, so the bound moved from the room's own expiry to the join
+window: the link is served only while `joinWindowFor` is open, and never put in an email. That is also
+why the candidate payload now carries `joinUrl` at all — it previously carried none by design, and the
+comment explaining that rule was updated rather than quietly broken.
+
+**The candidate can read the link, not only click it.** Explicitly requested, and right: a plain anchor
+plus the address printed as selectable monospace text with a Copy button. The Join click is the one in
+this product that must not fail silently, and a blocked redirect, a locked-down work laptop or someone
+who needs to paste it into the Meet app on their phone previously left them with nothing to try.
+External links open in a new tab (both sides) so the page holding the time and the link survives the
+click; the recruiter's falls back to same-tab navigation if the popup is blocked.
+
+**Copy that was true of our room is not true of theirs.** "A video call in your browser — nothing to
+install" and the booked email's "Nothing to install, and no account needed" are promises about the
+embedded room. Both now name the provider instead when the company brought its own link, and mention
+the waiting room. `meetingProvider` is sent to the candidate regardless of the join window (it is a
+label, not a credential) specifically so they learn what they are joining *before* the window opens,
+which is the only moment they could install something. The email gets the label and never the link.
+
+`src/lib/meeting-link.ts` is framework-free and tested (16 cases). Deliberately **not** a provider
+allowlist — that would reject Webex, Whereby, a self-hosted room, and whatever comes next, and the
+refusal would read as "your link is wrong" to someone whose link is fine. The real hazards are checked
+individually: non-https (`javascript:`/`data:` matter, since this string lands in an href), embedded
+credentials, and hosts that only resolve on the recruiter's own network. Provider matching is anchored
+on a dot boundary so `notzoom.us` is not read as Zoom. `hasWaitingRoom` is conservative: an unknown
+provider is assumed to hold guests, because a needless "watch for them" costs nothing and the reverse
+costs a candidate their interview.
+
+Daily.co stays wired up and is still the default. Nothing was removed.
+
 ### Round 60d: the batch-invite JSON error, and an email that read like a close-out
 
 Two production reports, both shipped in PR #148 (merged to `main`, commit `f1d6ba3`).

@@ -48,7 +48,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ to
         { status: result.reason === "NOT_FOUND" ? 404 : 409 }
       );
     }
-    return NextResponse.json({ url: result.url });
+    return NextResponse.json({ url: result.url, external: result.external });
   } catch (err) {
     logError("final-interview-join", err);
     return NextResponse.json({ error: "Could not open the video room." }, { status: 500 });
