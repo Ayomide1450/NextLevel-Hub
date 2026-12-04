@@ -28,6 +28,7 @@ import {
   hashInviteCode,
   inviteExpiryFromNow,
   isInviteUsable,
+  generateInviteToken,
 } from "@/lib/interview-invite";
 
 export const maxDuration = 30;
@@ -134,6 +135,11 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   // told them their interview was already complete and under review.
   const displayStatus = effectiveInviteStatus({ ...invite, session }, new Date());
   const canResend = displayStatus !== "COMPLETED" && displayStatus !== "REVOKED";
+  // A retake needs a finished interview to retake, and a row that still
+  // exists. Deliberately NOT gated on stage: re-interviewing somebody you
+  // rejected is a coherent thing to want, and the pipeline lets every other
+  // move go backwards for the same reason.
+  const canRetake = session?.status === "COMPLETED" && !invite.deletedAt;
 
   // Resolved rather than read off the row, so the name on this page is the
   // name the candidate's emails actually carry. Older invites minted from a
@@ -145,6 +151,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   return NextResponse.json({
     canInviteCandidates,
     canResend,
+    canRetake,
     invite: {
       id: invite.id,
       candidateName: invite.candidateName,
@@ -255,7 +262,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   });
 }
 
-// POST /api/recruiter/interview-invites/[id] — { action: "resend" | "revoke" | "delete" }
+// POST /api/recruiter/interview-invites/[id] —
+// { action: "resend" | "revoke" | "delete" | "retake" | ... }
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const recruiterId = await getVerifiedUserId();
@@ -488,6 +496,182 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // request, so a revoke takes effect on their very next action rather
     // than whenever their session happens to expire.
     return NextResponse.json({ status: "REVOKED" });
+  }
+
+  /**
+   * "Let them retake" — a second sitting of the same interview.
+   *
+   * This existed only as an undiscoverable two-step before: delete the
+   * interview, then invite the candidate again (which works, because the
+   * duplicate guard deliberately ignores deleted invites). That route costs
+   * the recruiter the existing report to grant a retake, which is the wrong
+   * price — the first attempt is exactly the evidence you want to keep when
+   * the reason for the retake is "the questions never played".
+   *
+   * So a retake creates a NEW invite rather than resetting the old one. The
+   * finished row keeps its session, report, scores and recordings; the fresh
+   * row carries the same role, JD and settings, with its own token, code and
+   * 48-hour window. Both get an event, because two interviews for one person
+   * and one role is otherwise an inexplicable duplicate to whoever reads it
+   * next.
+   *
+   * Resetting the old session in place was the alternative and is worse: it
+   * would destroy a report a candidate might contest, and `InterviewSession`
+   * is the authority the whole pipeline now reads (see effectiveInviteStatus),
+   * so half-rewinding one is how a row ends up in two states at once.
+   */
+  if (action === "retake") {
+    if (invite.deletedAt) {
+      return NextResponse.json(
+        { error: "Restore this interview before granting a retake." },
+        { status: 400 }
+      );
+    }
+    if (!invite.sessionId) {
+      return NextResponse.json(
+        {
+          error:
+            "This candidate hasn't sat their interview yet, so there's nothing to retake — use Resend to send their link again.",
+        },
+        { status: 400 }
+      );
+    }
+    const priorSession = await prisma.interviewSession.findUnique({
+      where: { id: invite.sessionId },
+      select: { status: true },
+    });
+    if (priorSession?.status !== "COMPLETED") {
+      return NextResponse.json(
+        {
+          error:
+            priorSession?.status === "IN_PROGRESS"
+              ? "This candidate is still part-way through their interview — they can carry on with the link they already have."
+              : "There's no completed interview here to retake.",
+        },
+        { status: 400 }
+      );
+    }
+
+    // Same budget as creating an invite, because that is what this is.
+    const retakeLimit = await checkRateLimit(`interview-invite-retake:${recruiterId}`, 20, 60 * 60 * 1000);
+    if (!retakeLimit.allowed) {
+      return NextResponse.json(
+        { error: "You've granted a lot of retakes in the last hour — please slow down." },
+        { status: 429 }
+      );
+    }
+
+    const retakeCode = generateInviteCode();
+    const retakeExpiresAt = inviteExpiryFromNow();
+    const retakeSender = await resolveCompanySender(invite.recruiterId);
+    const retakeCompany = brandedCompanyName(retakeSender, invite.companyName);
+
+    let fresh;
+    try {
+      fresh = await prisma.interviewInvite.create({
+        data: {
+          token: generateInviteToken(),
+          codeHash: hashInviteCode(retakeCode),
+          // The ORIGINAL owner, not whoever clicked. A teammate granting a
+          // retake must not quietly move the candidate into their own name —
+          // the same rule the resend path follows for the reply-to address.
+          recruiterId: invite.recruiterId,
+          companyName: invite.companyName,
+          candidateName: invite.candidateName,
+          candidateEmail: invite.candidateEmail,
+          candidatePhone: invite.candidatePhone,
+          roleTitle: invite.roleTitle,
+          jobDescription: invite.jobDescription,
+          type: invite.type,
+          experienceLevel: invite.experienceLevel,
+          difficulty: invite.difficulty,
+          targetQuestions: invite.targetQuestions,
+          voice: invite.voice,
+          // Carried over so an applicant-linked invite stays linked — losing
+          // it would detach the retake from the application it belongs to and
+          // break the assessment eligibility exemption that reads it.
+          applicationId: invite.applicationId,
+          expiresAt: retakeExpiresAt,
+        },
+      });
+    } catch (err) {
+      logError("api/recruiter/interview-invites retake create", err);
+      return NextResponse.json(
+        { error: "Couldn't set up the retake. Try again in a moment." },
+        { status: 500 }
+      );
+    }
+
+    const retakeUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? "https://www.nextlevelhub.xyz"}/interview/invite/${fresh.token}?c=${retakeCode}`;
+
+    try {
+      const emailed = await sendCompanyInterviewInviteEmail(
+        invite.candidateEmail,
+        invite.candidateName,
+        retakeCompany,
+        invite.roleTitle,
+        retakeUrl,
+        retakeCode,
+        retakeExpiresAt.toLocaleString("en-GB", {
+          day: "numeric",
+          month: "long",
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+        { replyToEmail: retakeSender.replyTo }
+      );
+      if (!emailed.success) throw new Error("Email provider reported a failed send");
+      await prisma.interviewInvite.update({
+        where: { id: fresh.id },
+        data: { emailSentAt: new Date() },
+      });
+    } catch (err) {
+      logError("api/recruiter/interview-invites retake email", err);
+      // The new invite row STAYS, unlike the resend path which rolls its
+      // update back. There is nothing to roll back to here — the row is new,
+      // and deleting it would throw away a live token the candidate may
+      // already have been emailed by a partially-succeeded send. Resend
+      // regenerates a code against it instead, which is the same recovery
+      // the batch-create path offers for a failed send.
+      const retakeActorName = await resolveActorName(recruiterId);
+      await recordInviteEvent({
+        inviteId: fresh.id,
+        type: "INTERVIEW_RETAKE_GRANTED",
+        actorType: "RECRUITER",
+        actorId: recruiterId,
+        actorName: retakeActorName,
+        message: `Retake granted but the invitation email didn't send — ${invite.candidateName} has NOT been told. Use Resend on this row.`,
+      });
+      return NextResponse.json(
+        {
+          error:
+            "The retake is set up but the email didn't send — open the new row and use Resend. The candidate hasn't been told yet.",
+          inviteId: fresh.id,
+        },
+        { status: 502 }
+      );
+    }
+
+    const retakeActor = await resolveActorName(recruiterId);
+    // Both rows, deliberately — see the comment on the event type.
+    await recordInviteEvent({
+      inviteId: invite.id,
+      type: "INTERVIEW_RETAKE_GRANTED",
+      actorType: "RECRUITER",
+      actorId: recruiterId,
+      actorName: retakeActor,
+      message: `Granted ${invite.candidateName} a retake. This report is from their first attempt and has been kept.`,
+    });
+    await recordInviteEvent({
+      inviteId: fresh.id,
+      type: "INTERVIEW_RETAKE_GRANTED",
+      actorType: "RECRUITER",
+      actorId: recruiterId,
+      actorName: retakeActor,
+      message: `Retake of an interview ${invite.candidateName} had already completed. The first attempt's report is kept on the earlier invite.`,
+    });
+
+    return NextResponse.json({ retake: true, inviteId: fresh.id });
   }
 
   if (action !== "resend") {
