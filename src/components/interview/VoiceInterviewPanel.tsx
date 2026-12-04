@@ -4,6 +4,7 @@ import { Mic, Square, ShieldAlert, Volume2, VideoOff } from "lucide-react";
 import { unlockAudioPlayback } from "@/lib/audio-unlock";
 import { readApiJson } from "@/lib/api-response";
 import ReportIssueButton from "@/components/interview/ReportIssueButton";
+import { shortAnswerReason, candidateShortAnswerPrompt } from "@/lib/short-answer";
 
 type PanelState = "idle" | "recording" | "transcribing" | "reviewing" | "thinking" | "speaking" | "ending";
 type VideoUploadState = "idle" | "uploading" | "saved" | "failed";
@@ -119,6 +120,9 @@ export default function VoiceInterviewPanel({
   const [turnIndex, setTurnIndex] = useState(initialTurnIndex);
   const [question, setQuestion] = useState(initialQuestion);
   const [lastTranscript, setLastTranscript] = useState("");
+  // How long the recording being reviewed was, so the short-answer warning
+  // can quote it. Set on stop, cleared on redo.
+  const [lastDurationMs, setLastDurationMs] = useState<number | null>(null);
   const [typedAnswer, setTypedAnswer] = useState("");
   const [typedFallback, setTypedFallback] = useState(false);
   const [typedSaving, setTypedSaving] = useState(false);
@@ -753,6 +757,7 @@ export default function VoiceInterviewPanel({
     const mimeType = mediaRecorderRef.current?.mimeType || "audio/webm";
     const blob = new Blob(chunksRef.current, { type: mimeType });
     const durationMs = recordingStartedAtRef.current ? Date.now() - recordingStartedAtRef.current : recordingSeconds * 1000;
+    setLastDurationMs(durationMs);
 
     if (recordVideo) {
       const stopped = videoStopPromiseRef.current;
@@ -783,6 +788,9 @@ export default function VoiceInterviewPanel({
       const data = await readApiJson<{ answerText?: string; error?: string }>(res);
       if (!res.ok || typeof data.answerText !== "string") throw new Error(data.error || "Couldn't save your answer.");
       setLastTranscript(data.answerText);
+      // Typed answers have no recording, so the duration test must not fire
+      // on them — a short typed answer is a choice, not a fault.
+      setLastDurationMs(null);
       setTypedFallback(false);
       setState("reviewing");
     } catch (err) {
@@ -795,6 +803,7 @@ export default function VoiceInterviewPanel({
   function redoAnswer() {
     setError("");
     setLastTranscript("");
+    setLastDurationMs(null);
     setTypedAnswer("");
     setTypedFallback(false);
     setVideoUploadState("idle");
@@ -903,6 +912,17 @@ export default function VoiceInterviewPanel({
   const minutes = Math.floor(recordingSeconds / 60);
   const seconds = recordingSeconds % 60;
 
+  // Shared with the recruiter's report flag (src/lib/short-answer.ts) rather
+  // than re-implemented, so the warning the candidate saw and the flag the
+  // company reads can never disagree about what counts as too short.
+  const shortReason =
+    state === "reviewing"
+      ? shortAnswerReason({ durationMs: lastDurationMs, answerText: lastTranscript })
+      : null;
+  const shortWarning = shortReason
+    ? candidateShortAnswerPrompt(shortReason, lastDurationMs)
+    : null;
+
   return (
     <div className="bg-white border border-line rounded-2xl p-7">
       <div className="flex items-center justify-between mb-5">
@@ -972,6 +992,21 @@ export default function VoiceInterviewPanel({
         <div className="bg-muted rounded-xl px-4 py-3 mb-5 text-sm text-ink/70">
           <span className="font-semibold text-ink/50 text-xs uppercase tracking-wide block mb-1">You said</span>
           {lastTranscript}
+        </div>
+      )}
+
+      {/* A two-second answer is almost never "I had nothing to say" — it is a
+          microphone that was never granted, a Stop hit by accident, or a
+          candidate who hadn't realised it was recording. Shown HERE, while
+          Re-record is still on screen, because this is the only moment it can
+          be fixed: after Submit the answer is what they are scored on.
+          A warning, never a block. If they meant it, Submit still works —
+          refusing a short answer would trap anyone whose honest answer is
+          short, and this is a stranger's job interview, not a form. */}
+      {state === "reviewing" && shortWarning && (
+        <div className="flex items-start gap-2 text-gold-deep bg-gold/10 border border-gold/30 rounded-lg px-3.5 py-2.5 text-sm mb-4">
+          <ShieldAlert size={15} className="shrink-0 mt-0.5" />
+          <span>{shortWarning}</span>
         </div>
       )}
 

@@ -3,6 +3,44 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+### Round 66: nothing flagged a two-second answer
+
+The one real gap Round 65's data surfaced. Six answers of 2-4 seconds, transcribed to "Okay, okay.",
+accepted, scored 10/100, emailed - with nothing anywhere asking "that was two seconds, are you sure?"
+
+`src/lib/short-answer.ts` is one shared rule (16 tests) used by BOTH the candidate's browser and the
+recruiter's report, deliberately not two thresholds written down twice: the warning the candidate saw
+and the flag the company reads must not be able to disagree.
+
+**Protective, not suspicious** - the sibling of `RAN_OUT_OF_TIME` in `assessment-integrity.ts`. For a
+candidate who is not testing, 2 seconds almost never means "I had nothing to say": it means the mic was
+never granted, Stop was hit early, they had not realised it was recording, or the connection dropped. In
+all four they believe they answered and find out when they are rejected.
+
+**Duration is the signal; transcript length is mostly not.** "Yes, I led that project" is a short, real
+answer, and flagging it would train recruiters to ignore the flag. Four seconds of audio is not
+plausible. So: the clock, plus the one unambiguous text case (a saved-but-blank transcript).
+
+Three boundaries that cost a round-trip to get right:
+- **Absent/null `answerText` is NOT judged.** First version treated it as "nothing heard", which broke
+  eight existing integrity tests - correctly, because it would fire on every interview a candidate ended
+  early. Missing information is not a finding, the rule the face signals already follow.
+- **A typed answer has no duration**, so the clock test must skip it - a short typed answer is a choice.
+- **Zero/absent duration is not "under five seconds"**.
+
+Candidate side: a warning in the `reviewing` state, beside the existing Re-record button - the only
+moment it is fixable, since after Submit the answer is what they are scored on. Worded about their
+equipment ("your microphone wasn't picking you up"), never about their answer; "too short" reads as a
+judgement and invites padding. **A warning, never a block** - refusing short answers would trap anyone
+whose honest answer is short.
+
+Recruiter side: a `SHORT_ANSWER` flag stating the proportion ("5 of 6 answers were under 5 seconds"),
+because 5-of-6 and 1-of-12 call for different reactions. Rendered FIRST and with a `MicOff` icon rather
+than the watching-eye, grouped with `VIDEO_MISSING` as `EQUIPMENT_FLAGS`: these are findings about OUR
+capture, and rendering them under the same icon as "left the frame" turns a microphone failure into a
+suspicion about the candidate, which is exactly backwards. First because a reviewer has to read "the mic
+may not have picked them up" BEFORE they read the score, or the number has already done its work.
+
 ### Round 65: read the live data at last — Awaiting decision was empty for a reason
 
 Finally got into the production workspace (there were **two** Chrome browsers connected to the account;

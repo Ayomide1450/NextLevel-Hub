@@ -123,6 +123,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
             multiFaceMs: t.multiFaceMs,
             faceMonitoringSupported: t.faceMonitoringSupported,
             hasVideo: Boolean(t.videoPath),
+            // Feeds the SHORT_ANSWER flag — a two-second answer is far more
+            // likely a microphone fault than a weak candidate.
+            answerText: t.answerText,
+            videoDurationMs: t.videoDurationMs,
           }))
         )
       : null;

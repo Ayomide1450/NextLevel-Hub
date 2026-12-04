@@ -13,6 +13,7 @@ import {
   Info,
   Trash2,
   RotateCcw,
+  MicOff,
   LifeBuoy,
 } from "lucide-react";
 import FinalInterviewPanel, { type FinalInterview } from "./FinalInterviewPanel";
@@ -47,6 +48,16 @@ type Turn = {
 };
 
 type IntegrityFlag = { kind: string; label: string; questions: number[] };
+
+/**
+ * Findings about the RECORDING rather than about the candidate.
+ *
+ * These exist to protect the person being reviewed — a two-second answer is
+ * far more likely a microphone that was never granted than someone with
+ * nothing to say — so they are shown first and styled apart from the
+ * conduct signals.
+ */
+const EQUIPMENT_FLAGS = new Set(["SHORT_ANSWER", "VIDEO_MISSING"]);
 
 type Payload = {
   canInviteCandidates: boolean;
@@ -560,12 +571,29 @@ export default function InviteReportClient({ inviteId }: { inviteId: string }) {
 
           {integrity.flags.length > 0 && (
             <ul className="space-y-2.5">
-              {integrity.flags.map((flag) => (
-                <li key={flag.kind} className="flex items-start gap-2 text-sm text-ink/75">
-                  <Eye size={15} className="text-gold-deep shrink-0 mt-0.5" />
-                  {flag.label}
-                </li>
-              ))}
+              {/* Equipment faults first, and with a different icon.
+                  SHORT_ANSWER and VIDEO_MISSING are findings about OUR
+                  capture, not about the candidate's conduct — rendering them
+                  under the same watching-eye as "left the frame" turns a
+                  microphone failure into a suspicion, which is precisely
+                  backwards. And a reviewer has to read "the mic may not have
+                  picked them up" BEFORE they read a low score, or the number
+                  has already done its work. */}
+              {[...integrity.flags]
+                .sort(
+                  (a, b) =>
+                    (EQUIPMENT_FLAGS.has(a.kind) ? 0 : 1) - (EQUIPMENT_FLAGS.has(b.kind) ? 0 : 1)
+                )
+                .map((flag) => (
+                  <li key={flag.kind} className="flex items-start gap-2 text-sm text-ink/75">
+                    {EQUIPMENT_FLAGS.has(flag.kind) ? (
+                      <MicOff size={15} className="text-coral shrink-0 mt-0.5" />
+                    ) : (
+                      <Eye size={15} className="text-gold-deep shrink-0 mt-0.5" />
+                    )}
+                    {flag.label}
+                  </li>
+                ))}
             </ul>
           )}
 
