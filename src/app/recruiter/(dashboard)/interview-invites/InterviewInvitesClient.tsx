@@ -21,6 +21,11 @@ import {
   Search,
 } from "lucide-react";
 import { INTERVIEW_STAGES, interviewStageLabel } from "@/lib/interview-stage";
+import {
+  classifyInvite,
+  INVITE_VIEW_LABELS,
+  type InviteWorkingView,
+} from "@/lib/interview-invite-views";
 
 type Invite = {
   id: string;
@@ -189,7 +194,7 @@ export default function InterviewInvitesClient() {
   const [canInviteCandidates, setCanInviteCandidates] = useState<boolean | null>(null);
   const [loadError, setLoadError] = useState("");
   const [showForm, setShowForm] = useState(false);
-  const [view, setView] = useState<"active" | "deleted">("active");
+  const [view, setView] = useState<InviteWorkingView | "deleted">("active");
   const [actionError, setActionError] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [remindBusy, setRemindBusy] = useState<string | null>(null);
@@ -214,8 +219,26 @@ export default function InterviewInvitesClient() {
    * does not need nine chips reading zero. "All" is always present, so the
    * row never disappears entirely.
    */
+  /**
+   * All three working views come from the SAME fetch — the server scope for
+   * the active list is "not deleted", which already includes completed,
+   * rejected and revoked rows. Only Deleted is a different query, because it
+   * is a different scope rather than a different slice.
+   */
+  const viewInvites = useMemo(() => {
+    if (!invites || view === "deleted") return invites ?? [];
+    return invites.filter((invite) => classifyInvite(invite) === view);
+  }, [invites, view]);
+
+  /** Tab counts, from the whole list rather than the current slice. */
+  const viewCounts = useMemo(() => {
+    const counts: Record<InviteWorkingView, number> = { active: 0, awaiting: 0, closed: 0 };
+    for (const invite of invites ?? []) counts[classifyInvite(invite)] += 1;
+    return counts;
+  }, [invites]);
+
   const stageCounts = useMemo(() => {
-    const rows = invites ?? [];
+    const rows = viewInvites;
     const counts = new Map<string, number>();
     for (const invite of rows) {
       counts.set(invite.stage, (counts.get(invite.stage) ?? 0) + 1);
@@ -228,10 +251,10 @@ export default function InterviewInvitesClient() {
         count: counts.get(stage.value) ?? 0,
       })),
     ];
-  }, [invites]);
+  }, [viewInvites]);
 
   const visibleInvites = useMemo(() => {
-    const rows = invites ?? [];
+    const rows = viewInvites;
     const needle = query.trim().toLowerCase();
     return rows.filter((invite) => {
       if (stageFilter !== ALL_STAGES && invite.stage !== stageFilter) return false;
@@ -244,9 +267,18 @@ export default function InterviewInvitesClient() {
         invite.roleTitle.toLowerCase().includes(needle)
       );
     });
-  }, [invites, query, stageFilter]);
+  }, [viewInvites, query, stageFilter]);
 
   const filtering = stageFilter !== ALL_STAGES || query.trim().length > 0;
+
+  /** How many status groups the current slice actually spans. */
+  const occupiedSections = useMemo(
+    () =>
+      SECTIONS.filter((section) =>
+        visibleInvites.some((i) => (section.statuses as readonly string[]).includes(i.status))
+      ).length,
+    [visibleInvites]
+  );
 
   const load = useCallback(() => {
     const query = view === "deleted" ? "?view=deleted" : "";
@@ -524,22 +556,35 @@ export default function InterviewInvitesClient() {
           into the pipeline with a strikethrough — this list is what a
           recruiter works from, and a deleted candidate is not part of it. */}
       {!showForm && (
-        <div className="flex items-center gap-1 mt-6 border-b border-line">
-          {(["active", "deleted"] as const).map((tab) => (
+        <div className="flex items-center gap-1 mt-6 border-b border-line overflow-x-auto">
+          {(["active", "awaiting", "closed", "deleted"] as const).map((tab) => (
             <button
               key={tab}
               onClick={() => {
                 if (tab === view) return;
-                setInvites(null);
+                // Only Deleted is a different query. The other three are
+                // slices of the same fetch, so switching between them must
+                // NOT blank the list — doing so would throw away rows it is
+                // about to re-render and flash a spinner for nothing.
+                if (tab === "deleted" || view === "deleted") setInvites(null);
                 setLoadError("");
                 setActionError("");
+                // A stage filter from the previous tab would silently hide
+                // everything in this one (Rejected, carried into Awaiting
+                // decision, matches nobody by definition).
+                setStageFilter(ALL_STAGES);
                 setView(tab);
               }}
-              className={`text-sm font-semibold px-3 py-2 -mb-px border-b-2 transition-colors ${
+              className={`text-sm font-semibold px-3 py-2 -mb-px border-b-2 whitespace-nowrap transition-colors ${
                 view === tab ? "border-gold text-ink" : "border-transparent text-ink/45 hover:text-ink/70"
               }`}
             >
-              {tab === "active" ? "Interviews" : "Deleted"}
+              {INVITE_VIEW_LABELS[tab]}
+              {/* No count on Deleted: it is a different query, so the number
+                  isn't loaded unless you're already looking at it. */}
+              {tab !== "deleted" && invites && (
+                <span className="ml-1.5 text-xs font-mono text-ink/35">{viewCounts[tab]}</span>
+              )}
             </button>
           ))}
         </div>
@@ -557,7 +602,7 @@ export default function InterviewInvitesClient() {
           query param: it keeps the counts honest and instant, and the list is
           capped at 200 server-side anyway, so there is nothing a round-trip
           would reveal that is not already here. */}
-      {!showForm && view === "active" && invites && invites.length > 0 && (
+      {!showForm && view !== "deleted" && viewInvites.length > 0 && (
         <div className="mt-5">
           <div className="relative mb-3">
             <Search
@@ -573,7 +618,9 @@ export default function InterviewInvitesClient() {
             />
           </div>
 
-          <div className="flex items-center gap-1.5 flex-wrap">
+          {/* One chip is not a filter. Awaiting decision is all one stage by
+              definition, so the row would be a single dead "All" button. */}
+          <div className={`flex items-center gap-1.5 flex-wrap ${stageCounts.length < 3 ? "hidden" : ""}`}>
             {stageCounts.map(({ value, label, count }) => (
               <button
                 key={value}
@@ -612,7 +659,9 @@ export default function InterviewInvitesClient() {
         </div>
       )}
 
-      {invites && invites.length === 0 && !showForm && view === "active" && (
+      {/* Any working tab, not just the first: with no interviews at all,
+          every one of the three is empty for the same reason. */}
+      {invites && invites.length === 0 && !showForm && view !== "deleted" && (
         <div className="bg-white border border-line rounded-2xl p-10 text-center mt-6">
           <Video size={22} className="text-ink/25 mx-auto mb-3" />
           <p className="font-display text-lg text-ink font-semibold mb-1.5">No interviews yet</p>
@@ -639,10 +688,25 @@ export default function InterviewInvitesClient() {
         </div>
       )}
 
+      {/* An empty TAB is not an empty search — it means nobody is at that
+          point in the process, which is ordinary and often good news. */}
+      {invites && invites.length > 0 && view !== "deleted" && viewInvites.length === 0 && (
+        <div className="bg-white border border-line rounded-2xl p-10 text-center mt-6">
+          <CheckCircle2 size={22} className="text-ink/25 mx-auto mb-3" />
+          <p className="font-display text-lg text-ink font-semibold mb-1.5">
+            {view === "awaiting" ? "Nobody waiting on you" : "Nothing closed yet"}
+          </p>
+          <p className="text-sm text-ink/60 max-w-md mx-auto">
+            {view === "awaiting"
+              ? "Candidates land here the moment they finish their interview, and leave it as soon as you move them somewhere — shortlisted, assessment, rejected. An empty list means you're up to date."
+              : "Candidates you hire or reject end up here, along with invites you revoked and ones that expired without being taken. Nothing is deleted — it's just out of your way."}
+          </p>
+        </div>
+      )}
+
       {/* A filter that matches nobody has to say so. Falling through to the
-          "No interviews yet" card would tell a recruiter with 40 candidates
-          that they have none. */}
-      {invites && invites.length > 0 && view === "active" && visibleInvites.length === 0 && (
+          empty-tab card above would claim the tab itself is empty. */}
+      {invites && invites.length > 0 && view !== "deleted" && viewInvites.length > 0 && visibleInvites.length === 0 && (
         <div className="bg-white border border-line rounded-2xl p-8 text-center mt-5">
           <p className="text-sm text-ink/70 font-semibold mb-1">No candidates match</p>
           <p className="text-sm text-ink/55 mb-4">
@@ -664,7 +728,7 @@ export default function InterviewInvitesClient() {
         </div>
       )}
 
-      {invites && invites.length > 0 && view === "active" && visibleInvites.length > 0 && (
+      {invites && invites.length > 0 && view !== "deleted" && visibleInvites.length > 0 && (
         <div className="mt-6 space-y-6">
           {SECTIONS.map((section) => {
             const rows = visibleInvites.filter((i) =>
@@ -676,7 +740,15 @@ export default function InterviewInvitesClient() {
             if (rows.length === 0) return null;
             return (
               <section key={section.key}>
-                <div className="flex items-center gap-2 mb-2 px-1">
+                {/* A lone header is noise: in Awaiting decision every row is
+                    COMPLETED by definition, so "COMPLETED 3" above a list of
+                    three restates the tab in a different word. Shown only when
+                    there is more than one group to tell apart. */}
+                <div
+                  className={`flex items-center gap-2 mb-2 px-1 ${
+                    occupiedSections < 2 ? "hidden" : ""
+                  }`}
+                >
                   <h2 className="text-xs font-semibold uppercase tracking-wide text-ink/45">{section.label}</h2>
                   <span className="text-xs font-mono text-ink/35">{rows.length}</span>
                   {/* Hidden while filtering: this button reminds everyone in
@@ -785,7 +857,7 @@ function InviteRow({
   onCloseOut,
 }: {
   invite: Invite;
-  view: "active" | "deleted";
+  view: InviteWorkingView | "deleted";
   canAct: boolean;
   busy: boolean;
   onAction: (inviteId: string, body: Record<string, unknown>) => void;
@@ -857,7 +929,7 @@ function InviteRow({
         {/* The stage carries the decision, so in the Completed section it
             replaces the status chip rather than sitting next to it — "Complete"
             alongside "Rejected" is one redundant word and one real one. */}
-        {view === "active" && isComplete ? (
+        {view !== "deleted" && isComplete ? (
           <span
             className={`text-xs font-semibold px-2.5 py-1 rounded-lg shrink-0 ${
               STAGE_STYLES[invite.stage] ?? "bg-sage/15 text-sage"
@@ -878,7 +950,7 @@ function InviteRow({
         </Link>
       </div>
 
-      {view === "active" && isComplete && canAct && (
+      {view !== "deleted" && isComplete && canAct && (
         <div className="flex items-center gap-2 flex-wrap mt-3 pl-0">
           <label className="text-xs text-ink/45" htmlFor={`stage-${invite.id}`}>
             Move to
@@ -944,7 +1016,7 @@ function InviteRow({
           candidate their window closed without a submission would blame them
           for our own withdrawal — the route refuses it too. Already-rejected
           rows are skipped, since there is nothing left to close. */}
-      {view === "active" &&
+      {view !== "deleted" &&
         !isComplete &&
         canAct &&
         onCloseOut &&
@@ -987,7 +1059,7 @@ function InviteRow({
       {/* Compose step for the stages a candidate can be told about. The
           stage is saved either way — the only question here is whether the
           candidate hears about it, and in whose words. */}
-      {view === "active" && isComplete && canAct && pendingStage && (
+      {view !== "deleted" && isComplete && canAct && pendingStage && (
         <div className="bg-muted rounded-xl px-4 py-3.5 mt-3">
           <p className="text-sm text-ink/80 mb-2.5">
             Move <strong className="text-ink">{invite.candidateName}</strong> to{" "}

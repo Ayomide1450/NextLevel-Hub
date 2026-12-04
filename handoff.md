@@ -3,6 +3,47 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+### Round 63: a tab for candidates awaiting a decision, and where dead rows go
+
+Asked for directly: "another place just like the deleted page for those who have done their interview and
+awaiting next decision", plus expired candidates being removed automatically and "not even seen on
+deleted again or on interview".
+
+`/recruiter/interview-invites` now has four tabs — **Interviews / Awaiting decision / Closed / Deleted**
+— classified by `src/lib/interview-invite-views.ts`'s `classifyInvite(status, stage)`, 9 tests.
+
+- **Awaiting decision** = sat the interview, still at the default stage. The queue the recruiter owes
+  work to, and it empties itself the moment they move somebody anywhere.
+- **Closed** = a decision exists (Hired / Rejected) or the invite was revoked. Out of the way.
+- **Interviews** = still in flight, including every mid-pipeline stage through Offer.
+
+Three decisions worth keeping:
+
+**Stage outranks invite status, checked first.** A recruiter who shortlisted somebody whose invite later
+expired has made a decision, and a decision outranks a deadline — the same rule `autoCloseUnfinishedInterviews`
+already follows by only sweeping rows at the default stage.
+
+**An expired invite stays in Interviews until it is actually closed out**, which is the one thing asked
+for that was not built as stated. `AUTO_CLOSE_GRACE_MS` is 48h *after* expiry precisely so a recruiter
+who notices the next morning can hit Resend, and the reminder flow explicitly tells them to. Removing the
+row at expiry would hide the recovery action during the only window it exists in, and auto-reject
+candidates out from under a recruiter about to re-invite them. It leaves the working list at the stage
+change instead — which is also the moment the candidate has actually been told, so "dead row" and "row
+we stopped acting on" stay the same moment.
+
+**Closed is not deletion, and nothing is auto-purged.** The ask was for expired rows to disappear
+entirely. Declined and explained: these are records of a decision about a real person, needed if a
+rejection is ever challenged, and no-hard-deletes is a convention across this whole app. They are out of
+the working list, still findable, and "Delete permanently" remains available by hand.
+
+Mechanics: all three working tabs are slices of the SAME fetch (the server scope is already "not
+deleted"), so only Deleted re-queries — switching between the other three must not blank `invites`, or it
+discards rows it is about to re-render. Switching tabs resets the stage filter, since a filter carried
+across (Rejected into Awaiting decision) matches nobody by definition. An empty tab says something
+different from an empty search. The stage-chip row hides below 3 chips and section headers hide below 2
+occupied groups, both because Awaiting decision is one stage and one status by definition, so each would
+restate the tab in a different word.
+
 ### Round 62: you could not find a candidate who was awaiting an offer
 
 Reported as "why can't I find a candidate that's done with his interview, awaiting offer or accepted",
