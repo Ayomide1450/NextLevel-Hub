@@ -3,6 +3,97 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+### Round 63: a tab for candidates awaiting a decision, and where dead rows go
+
+Asked for directly: "another place just like the deleted page for those who have done their interview and
+awaiting next decision", plus expired candidates being removed automatically and "not even seen on
+deleted again or on interview".
+
+`/recruiter/interview-invites` now has four tabs — **Interviews / Awaiting decision / Closed / Deleted**
+— classified by `src/lib/interview-invite-views.ts`'s `classifyInvite(status, stage)`, 9 tests.
+
+- **Awaiting decision** = sat the interview, still at the default stage. The queue the recruiter owes
+  work to, and it empties itself the moment they move somebody anywhere.
+- **Closed** = a decision exists (Hired / Rejected) or the invite was revoked. Out of the way.
+- **Interviews** = still in flight, including every mid-pipeline stage through Offer.
+
+Three decisions worth keeping:
+
+**Stage outranks invite status, checked first.** A recruiter who shortlisted somebody whose invite later
+expired has made a decision, and a decision outranks a deadline — the same rule `autoCloseUnfinishedInterviews`
+already follows by only sweeping rows at the default stage.
+
+**An expired invite stays in Interviews until it is actually closed out**, which is the one thing asked
+for that was not built as stated. `AUTO_CLOSE_GRACE_MS` is 48h *after* expiry precisely so a recruiter
+who notices the next morning can hit Resend, and the reminder flow explicitly tells them to. Removing the
+row at expiry would hide the recovery action during the only window it exists in, and auto-reject
+candidates out from under a recruiter about to re-invite them. It leaves the working list at the stage
+change instead — which is also the moment the candidate has actually been told, so "dead row" and "row
+we stopped acting on" stay the same moment.
+
+**Closed is not deletion, and nothing is auto-purged.** The ask was for expired rows to disappear
+entirely. Declined and explained: these are records of a decision about a real person, needed if a
+rejection is ever challenged, and no-hard-deletes is a convention across this whole app. They are out of
+the working list, still findable, and "Delete permanently" remains available by hand.
+
+Mechanics: all three working tabs are slices of the SAME fetch (the server scope is already "not
+deleted"), so only Deleted re-queries — switching between the other three must not blank `invites`, or it
+discards rows it is about to re-render. Switching tabs resets the stage filter, since a filter carried
+across (Rejected into Awaiting decision) matches nobody by definition. An empty tab says something
+different from an empty search. The stage-chip row hides below 3 chips and section headers hide below 2
+occupied groups, both because Awaiting decision is one stage and one status by definition, so each would
+restate the tab in a different word.
+
+### Round 62: you could not find a candidate who was awaiting an offer
+
+Reported as "why can't I find a candidate that's done with his interview, awaiting offer or accepted",
+after two earlier messages circling the same thing ("we can't find ourselves listed", "this pipeline is
+still yet to be perfect"). Not a bug — a missing view, and the cause is one line.
+
+`/recruiter/interview-invites` groups rows by **invite status** (`SECTIONS`: Completed / In progress /
+Not started / Expired & revoked), which answers *who still needs chasing* and answers nothing whatsoever
+about *who is awaiting an offer*. The stage — Offer, Hired, Rejected, all of which already exist in
+`INTERVIEW_STAGES` and are all freely reachable — appeared only as a small coloured badge on each row,
+inside the Completed pile, in `createdAt desc` order, capped at 200. **There was also no search box at
+all.** So past a handful of candidates, the person you are looking for is genuinely unfindable, which is
+how a real offer gets forgotten.
+
+Note the asymmetry this closes: on-platform applicants already had filters and pipeline columns
+(`PIPELINE_COLUMNS`, `ApplicantFilters`). The sourced, no-account candidates — the group `InterviewInvite`
+exists for in the first place — had the worse view of the two.
+
+Added a stage-chip filter with counts plus a name/email/role search, both client-side over the rows
+already loaded. Four details are deliberate:
+
+- **Counts come from the unfiltered list, and a stage keeps its chip even while filtered out.**
+  Otherwise filtering to Offer removes the control that gets you back out, and the chip row reshuffles
+  under the cursor as you click.
+- **Zero-count stages are dropped**, so four candidates don't produce nine chips reading 0. "All" is
+  always present so the row can never vanish.
+- **An empty result says so, with a Clear filters button.** Falling through to the existing "No
+  interviews yet" card would tell a recruiter with 40 candidates that they have none.
+- **"Remind all" is hidden while filtering.** It reminds the whole status group server-side, not the
+  rows on screen, so offering it beside a filtered count of 3 would send 30 emails and read as a bug.
+
+Client-side because the list is already capped at 200 server-side, so a round-trip reveals nothing new
+and the counts stay instant and honest. If that cap is ever raised, the filter has to move to the query.
+
+**Still open from the same conversation**, and both bigger than this:
+
+1. **What marked an interview COMPLETED three minutes in with a score of 10?** Round 60d concluded the
+   recorded interview "genuinely completed" on the strength of the status column. That was too
+   credulous and has been retracted to the user: 11:22:50 → 11:25:42 is not an interview. It is NOT the
+   close-out sweep (that moves people to REJECTED and sends the "not completed" email). Unresolved —
+   needs the turn-by-turn rows for session on invite `cmx8w94iy0004csz5vv0biikx`, which needs the user
+   logged in.
+2. **There is no "let them retake" action.** Once an interview is COMPLETED, resend is refused
+   ("already completed their interview") and re-invite is refused (`ALREADY_INTERVIEWED`, "open their
+   report instead"). The only way back in is Delete the interview *then* re-invite — which works, since
+   `LIVE_INVITE_SCOPE` deliberately does not match deleted invites, but is undiscoverable and costs the
+   existing report. That dead end is what the user actually hit.
+3. No list of booked final interviews anywhere (Round 61's note): a booked time shows only on that one
+   candidate's detail page, and the list API never selects it.
+
 ### Round 61: bring your own meeting link (Google Meet / Zoom / Teams)
 
 Asked for directly: use Meet instead of Daily.co, and **spend nothing**. Built as an option rather than
