@@ -71,7 +71,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
       );
     }
 
-    return NextResponse.json({ url: result.url });
+    return NextResponse.json({ url: result.url, external: result.external });
   } catch (err) {
     logError("final-interview-recruiter-join", err);
     return NextResponse.json({ error: "Could not open the video room." }, { status: 500 });

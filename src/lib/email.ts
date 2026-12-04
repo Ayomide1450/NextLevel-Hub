@@ -1869,6 +1869,12 @@ export async function sendFinalInterviewBookedEmail(
     locationNote?: string | null;
     replyToEmail?: string | null;
     companyLogoUrl?: string | null;
+    /**
+     * "Google Meet", "Zoom", … when the company brought its own room, null
+     * for our built-in one. The label only — never the link itself, which is
+     * reusable and so must not sit in an inbox (see src/lib/meeting-link.ts).
+     */
+    meetingProvider?: string | null;
   }
 ): Promise<EmailSendResult> {
   const {
@@ -1879,6 +1885,7 @@ export async function sendFinalInterviewBookedEmail(
     locationNote = null,
     replyToEmail = null,
     companyLogoUrl = null,
+    meetingProvider = null,
   } = args;
 
   const firstName = candidateName?.trim().split(/\s+/)[0] || "there";
@@ -1890,10 +1897,19 @@ export async function sendFinalInterviewBookedEmail(
     `<p style="font-size:15px;color:#2E2E2B;line-height:1.75;margin:0 0 16px;">${content}</p>`;
 
   const isVideo = format === "VIDEO";
+  // "Nothing to install, no account needed" is a promise about OUR room, and
+  // not one we can make about the company's own Meet/Zoom/Teams link. When
+  // they brought their own, the provider is named instead and the waiting
+  // room is mentioned — the one way an external link behaves worse, and the
+  // moment to say so is before the candidate is sitting in one.
   const howItWorks = isVideo
-    ? para(
-        `Open the link below a few minutes before your interview and a <strong style="color:#1A1A18;">Join</strong> button will appear. Nothing to install, and no account needed &mdash; it runs in your browser. The button becomes active 10 minutes before the start time.`
-      )
+    ? meetingProvider
+      ? para(
+          `Your interview is on <strong style="color:#1A1A18;">${escapeHtml(meetingProvider)}</strong>. Open the link below a few minutes before the start time and a <strong style="color:#1A1A18;">Join</strong> button will appear, along with the meeting address in case you would rather open it yourself. You may be held briefly in a waiting room before ${interviewerName ? escapeHtml(interviewerName) : "the interviewer"} lets you in &mdash; that&rsquo;s normal.`
+        )
+      : para(
+          `Open the link below a few minutes before your interview and a <strong style="color:#1A1A18;">Join</strong> button will appear. Nothing to install, and no account needed &mdash; it runs in your browser. The button becomes active 10 minutes before the start time.`
+        )
     : para(
         `The details for joining are on the page below, and will also be sent by ${safeCompany} if anything changes.`
       );

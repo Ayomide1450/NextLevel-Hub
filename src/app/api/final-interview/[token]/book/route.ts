@@ -6,6 +6,7 @@ import { bookSlot, loadFinalInterviewForCandidate } from "@/lib/final-interview"
 import { resolveCompanySender, brandedCompanyName } from "@/lib/company-sender";
 import { recordInviteEvent } from "@/lib/interview-invite-events";
 import { sendFinalInterviewBookedEmail, sendInterviewerBookedEmail } from "@/lib/email";
+import { meetingProviderLabel } from "@/lib/meeting-link";
 
 export const maxDuration = 30;
 
@@ -83,6 +84,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
         interviewerEmail: true,
         candidateTimeZone: true,
         locationNote: true,
+        meetingUrl: true,
         inviteId: true,
         invite: {
           select: {
@@ -117,6 +119,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
           locationNote: row.locationNote,
           replyToEmail: sender.replyTo,
           companyLogoUrl: sender.logoUrl,
+          // The label, not the link. The link is reusable and so is handed
+          // out only on the page inside the join window.
+          meetingProvider: row.meetingUrl ? meetingProviderLabel(row.meetingUrl) : null,
         }
       ).catch((err) => logError("final-interview-booked-email", err));
 

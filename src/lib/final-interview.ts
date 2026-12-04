@@ -3,6 +3,7 @@ import { logError } from "@/lib/error-log";
 import { generateInviteToken } from "@/lib/interview-invite";
 import { getTeamContext } from "@/lib/recruiter-team";
 import { createInterviewRoom } from "@/lib/daily";
+import { meetingProviderLabel } from "@/lib/meeting-link";
 import {
   allSlotsLapsed,
   isSlotBookable,
@@ -44,6 +45,15 @@ import {
  *   3. PHONE and IN_PERSON formats use the identical flow with no video at
  *      all — the page just shows `locationNote` instead of a button.
  *
+ * ## Or the company brings its own link
+ *
+ * `meetingUrl` (Google Meet, Zoom, Teams) takes precedence over the built-in
+ * room in `resolveJoinUrl`, which costs nothing and removes the room cap
+ * entirely. The emailed page link is what makes that possible with one link
+ * and no OAuth: the recruiter pastes a reusable room URL once, before knowing
+ * which time will be picked, and the page supplies it at the right moment.
+ * See `src/lib/meeting-link.ts`.
+ *
  * ## Booking is a conditional write
  *
  * Two candidates can legitimately be offered overlapping slots, so booking
@@ -70,6 +80,11 @@ export type CreateFinalInterviewArgs = {
   interviewerEmail?: string | null;
   locationNote?: string | null;
   notes?: string | null;
+  /**
+   * A company-supplied Meet/Zoom/Teams link, already validated by
+   * `validateMeetingUrl` at the route. Null means use the built-in room.
+   */
+  meetingUrl?: string | null;
 };
 
 export type CreateFinalInterviewResult =
@@ -110,6 +125,10 @@ export async function createFinalInterview(
       interviewerEmail: args.interviewerEmail ?? null,
       locationNote: args.locationNote ?? null,
       notes: args.notes ?? null,
+      // Only meaningful for a video call. Stored null otherwise rather than
+      // kept "in case the format changes", because a phone interview carrying
+      // a stale video link is how a candidate ends up in an empty room.
+      meetingUrl: args.format === "VIDEO" ? (args.meetingUrl ?? null) : null,
       status: "AWAITING_CANDIDATE",
       invitedAt: now,
       slots: {
@@ -144,15 +163,47 @@ export type CandidateFinalInterviewView = {
   lapsed: boolean;
   /** Only meaningful once SCHEDULED. */
   join: { open: boolean; tooEarly: boolean; tooLate: boolean; opensAt: Date; closesAt: Date } | null;
+  /**
+   * The company's own meeting link, included ONLY while the join window is
+   * open — so the candidate can copy the address when the Join button doesn't
+   * work for them (a blocked redirect, a locked-down work laptop, joining from
+   * a phone's meeting app instead of its browser). That click is the one in
+   * this whole product that must not fail silently, and until now a failure
+   * left them with nothing to try.
+   *
+   * Window-scoped rather than always present: the link is reusable, so a
+   * permanently-visible one would let anybody the email was forwarded to walk
+   * into the call on the day. Null outside the window, and null for the
+   * built-in room, whose URL is still handed out only by `resolveJoinUrl`
+   * because reading it there is what CREATES it.
+   */
+  joinUrl: string | null;
+  /**
+   * "Google Meet", "Zoom", … when the company brought its own link, null when
+   * the interview uses our embedded room.
+   *
+   * Sent regardless of the join window, unlike `joinUrl`, because it is a
+   * label and not a credential — and the candidate needs it *before* the
+   * window opens, which is when they are deciding whether they have to
+   * install anything. A page that says "a video call in your browser" and
+   * then hands over a Teams link has misled them at the only moment they
+   * could have done something about it.
+   */
+  meetingProvider: string | null;
 };
 
 /**
  * What the candidate's page renders, from the token in their email.
  *
- * Never returns the room URL — that is handed out only by `resolveJoinUrl`,
- * inside the join window. Putting it in this payload would make the page
- * source a permanent join link for anyone the email was forwarded to, which
- * is the thing the window exists to bound.
+ * Never returns the built-in room URL — that is handed out only by
+ * `resolveJoinUrl`, partly because reading it there is what creates it.
+ * Putting it in this payload would make the page source a permanent join link
+ * for anyone the email was forwarded to, which is the thing the window exists
+ * to bound.
+ *
+ * A company-supplied link (`joinUrl`) IS returned, but only while the window
+ * is open, which keeps that same bound — see the field's comment for why the
+ * candidate needs to be able to read it rather than only click it.
  */
 export async function loadFinalInterviewForCandidate(
   token: string,
@@ -174,6 +225,13 @@ export async function loadFinalInterviewForCandidate(
   // cannot learn which tokens exist.
   if (row.status === "CANCELLED") return null;
 
+  const join =
+    row.status === "SCHEDULED" && row.scheduledAt
+      ? joinWindowFor(row.scheduledAt, row.durationMins, now)
+      : null;
+  const external = row.format === "VIDEO" && Boolean(row.meetingUrl);
+  const externalLinkNow = external && join?.open === true;
+
   return {
     id: row.id,
     companyName: row.invite.companyName,
@@ -194,10 +252,9 @@ export async function loadFinalInterviewForCandidate(
       booked: slot.status === "BOOKED",
     })),
     lapsed: row.status === "AWAITING_CANDIDATE" && allSlotsLapsed(row.slots, now),
-    join:
-      row.status === "SCHEDULED" && row.scheduledAt
-        ? joinWindowFor(row.scheduledAt, row.durationMins, now)
-        : null,
+    join,
+    joinUrl: externalLinkNow ? row.meetingUrl : null,
+    meetingProvider: external && row.meetingUrl ? meetingProviderLabel(row.meetingUrl) : null,
   };
 }
 
@@ -342,7 +399,18 @@ export async function bookSlot(
 }
 
 export type JoinUrlResult =
-  | { ok: true; url: string }
+  | {
+      ok: true;
+      url: string;
+      /**
+       * True when the URL is the company's own Meet/Zoom/Teams link rather
+       * than our embedded room. The caller needs this because the two behave
+       * differently for the person clicking: an external link leaves the site,
+       * may put them in a waiting room, and should be shown as a plain
+       * copyable address as well as a button.
+       */
+      external: boolean;
+    }
   | { ok: false; reason: "NOT_FOUND" | "NOT_SCHEDULED" | "TOO_EARLY" | "TOO_LATE" | "NOT_VIDEO" | "ROOM_FAILED" };
 
 /**
@@ -370,6 +438,7 @@ export async function resolveJoinUrl(
       format: true,
       scheduledAt: true,
       durationMins: true,
+      meetingUrl: true,
       roomUrl: true,
       invite: { select: { deletedAt: true } },
     },
@@ -385,7 +454,15 @@ export async function resolveJoinUrl(
   if (window.tooEarly) return { ok: false, reason: "TOO_EARLY" };
   if (window.tooLate) return { ok: false, reason: "TOO_LATE" };
 
-  if (row.roomUrl) return { ok: true, url: row.roomUrl };
+  // The company's own link wins, and is checked BEFORE `roomUrl` so the two
+  // can never both apply: whichever one the candidate got, the interviewer
+  // resolves the same, since both sides come through here.
+  //
+  // Still gated on the join window above. The link is reusable by nature, so
+  // the window is the only thing bounding it — see src/lib/meeting-link.ts.
+  if (row.meetingUrl) return { ok: true, url: row.meetingUrl, external: true };
+
+  if (row.roomUrl) return { ok: true, url: row.roomUrl, external: false };
 
   const url = await createInterviewRoom(row.scheduledAt);
   if (!url) {
@@ -405,10 +482,12 @@ export async function resolveJoinUrl(
       where: { id: row.id },
       select: { roomUrl: true },
     });
-    return fresh?.roomUrl ? { ok: true, url: fresh.roomUrl } : { ok: true, url };
+    return fresh?.roomUrl
+      ? { ok: true, url: fresh.roomUrl, external: false }
+      : { ok: true, url, external: false };
   }
 
-  return { ok: true, url };
+  return { ok: true, url, external: false };
 }
 
 /** Cancels an outstanding offer so a fresh set of times can be sent. */

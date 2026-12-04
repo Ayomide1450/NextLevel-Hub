@@ -3,6 +3,93 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+### Round 61: bring your own meeting link (Google Meet / Zoom / Teams)
+
+Asked for directly: use Meet instead of Daily.co, and **spend nothing**. Built as an option rather than
+a replacement — `FinalInterview.meetingUrl`, which takes precedence over `roomUrl` in
+`resolveJoinUrl`, so both sides of the call resolve the same link and the built-in room stays the
+default when the field is empty.
+
+**Why Meet could not simply replace the embedded room.** Meet refuses to be iframed, so a Meet
+interview necessarily leaves the site (the Add-ons SDK is the reverse direction — your app inside
+Meet). And creating a Meet link *programmatically* needs a paid Workspace plus OAuth; done on our own
+account we would be the meeting host while the actual interviewer has no host rights. Both problems
+disappear once the recruiter pastes a link they already own.
+
+**One link covers every offered time, and that is what makes this small.** The recruiter offers times
+before knowing which one gets picked, so a per-slot link would have to be minted after booking — i.e.
+OAuth into the interviewer's Google account. Unnecessary: a Meet/Zoom/Teams room URL is reusable, so
+the same link works whichever slot is chosen. Only the time varies, and the page and emails already
+carry that. A free Google account is enough (meet.google.com → "Create a meeting for later"); two-person
+Meet calls have no duration limit, unlike Zoom free's 40 minutes.
+
+**Reusable means it is a standing door**, so the bound moved from the room's own expiry to the join
+window: the link is served only while `joinWindowFor` is open, and never put in an email. That is also
+why the candidate payload now carries `joinUrl` at all — it previously carried none by design, and the
+comment explaining that rule was updated rather than quietly broken.
+
+**The candidate can read the link, not only click it.** Explicitly requested, and right: a plain anchor
+plus the address printed as selectable monospace text with a Copy button. The Join click is the one in
+this product that must not fail silently, and a blocked redirect, a locked-down work laptop or someone
+who needs to paste it into the Meet app on their phone previously left them with nothing to try.
+External links open in a new tab (both sides) so the page holding the time and the link survives the
+click; the recruiter's falls back to same-tab navigation if the popup is blocked.
+
+**Copy that was true of our room is not true of theirs.** "A video call in your browser — nothing to
+install" and the booked email's "Nothing to install, and no account needed" are promises about the
+embedded room. Both now name the provider instead when the company brought its own link, and mention
+the waiting room. `meetingProvider` is sent to the candidate regardless of the join window (it is a
+label, not a credential) specifically so they learn what they are joining *before* the window opens,
+which is the only moment they could install something. The email gets the label and never the link.
+
+`src/lib/meeting-link.ts` is framework-free and tested (16 cases). Deliberately **not** a provider
+allowlist — that would reject Webex, Whereby, a self-hosted room, and whatever comes next, and the
+refusal would read as "your link is wrong" to someone whose link is fine. The real hazards are checked
+individually: non-https (`javascript:`/`data:` matter, since this string lands in an href), embedded
+credentials, and hosts that only resolve on the recruiter's own network. Provider matching is anchored
+on a dot boundary so `notzoom.us` is not read as Zoom. `hasWaitingRoom` is conservative: an unknown
+provider is assumed to hold guests, because a needless "watch for them" costs nothing and the reverse
+costs a candidate their interview.
+
+Daily.co stays wired up and is still the default. Nothing was removed.
+
+### Round 60d: the batch-invite JSON error, and an email that read like a close-out
+
+Two production reports, both shipped in PR #148 (merged to `main`, commit `f1d6ba3`).
+
+**`Unexpected token '<'` when sending invitations.** `api/recruiter/interview-invites/route.ts` had
+`maxDuration = 30` next to a comment claiming 25 sequential sends "sit comfortably" inside it. They do
+not — the platform killed the function mid-batch and returned an HTML error page, and the client's bare
+`await res.json()` threw the parse error straight at the recruiter. Raised to 300 (the current ceiling)
+and added `src/lib/read-json-response.ts`, which every fetch reading JSON should use. The load-bearing
+part is its `partial` flag: a timed-out batch has **already emailed some candidates**, because the loop
+commits per candidate, so reporting a clean failure would get everyone who got through invited twice.
+408/502/503/504 — and a 200 with an unparseable body, which means a cut-off response — say "refresh
+before trying again"; anything else says "nothing was confirmed". Other email-loop routes
+(`api/recruiter/assessments` at 60s, close-out, remind) are still on lower limits and were deliberately
+left alone — none has a 25-iteration loop.
+
+**"Interview completed" email after the candidate booked a final interview.** Not a duplicate send —
+production data confirmed the recorded interview genuinely completed (invite
+`cmx8w94iy0004csz5vv0biikx`, 11:25:42, score 10) and `/api/interviews/[id]/complete` is guarded by an
+early return on `COMPLETED` plus a conditional `updateMany` on `IN_PROGRESS`. The defect was the copy:
+it never named *which* interview, and read as an end-of-process notice ("Interview Completed – Thank
+You", "now under review", "Only shortlisted candidates will be contacted directly", "within 5 business
+days"). Unqualified finality collides head-on with the final-interview stage, and promising contact only
+to the shortlisted is false for someone being actively progressed. Now names the **recorded** interview
+and says plainly it is not the end of the process. Pinned by
+`interview-completed-email-copy.test.ts`, which asserts against the source text — the failure mode is a
+future edit drifting back toward finality without knowing a later stage exists.
+
+**noreply: asked and declined.** The recruiter asked whether `hello@verisca` could become a noreply so
+candidates cannot reply. Technically yes (the Hiring-inbox field sets `Profile.companyReplyToEmail`,
+Reply-To only; From is already noreply) — but **nine candidate-facing emails explicitly invite a
+reply**, and a candidate has no account, no login and no support chat, so that address is their only
+channel. One of them is the accommodation line ("extra time, or anything else — reply to this email and
+we will arrange it before you begin"), i.e. a disability-accommodation channel that would silently go
+nowhere. Decision: keep the replyable address, change nothing. If anyone revisits this, switching the
+address **requires** stripping the reply invitations from the copy in the same change.
+
 ### Round 60b: the code fix was not enough, and why
 
 Reported again after Round 60 shipped: still University of Toronto. Two things were true at once.

@@ -128,6 +128,7 @@ export default function FinalInterviewPanel({
   const [format, setFormat] = useState("VIDEO");
   const [interviewerName, setInterviewerName] = useState("");
   const [locationNote, setLocationNote] = useState("");
+  const [meetingUrl, setMeetingUrl] = useState("");
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -191,7 +192,19 @@ export default function FinalInterviewPanel({
         setError(body?.error ?? "Couldn't open the video room.");
         return;
       }
-      window.location.href = body.url;
+      if (body.external) {
+        // Their own Meet/Zoom/Teams room, so a new tab: the dashboard is where
+        // the interviewer takes notes and records the outcome afterwards, and
+        // navigating it away mid-interview means coming back and finding the
+        // page again with the candidate still on the call.
+        //
+        // Falls back to navigating in place if the popup is blocked, because a
+        // silently-swallowed Join is the one failure that costs an interview.
+        const tab = window.open(body.url, "_blank", "noopener,noreferrer");
+        if (!tab) window.location.href = body.url;
+      } else {
+        window.location.href = body.url;
+      }
     } catch {
       setError("Couldn't reach the server. Try again.");
     } finally {
@@ -214,6 +227,7 @@ export default function FinalInterviewPanel({
           interviewerName: interviewerName || null,
           locationNote: locationNote || null,
           notes: notes || null,
+          meetingUrl: meetingUrl.trim() || null,
         }),
       });
       const body = await res.json();
@@ -556,9 +570,48 @@ export default function FinalInterviewPanel({
         className="w-full border border-line rounded-lg px-3 py-2 text-sm text-ink bg-paper focus:outline-none focus:border-ink/30 mb-3"
       />
 
+      {/* Bring your own room.
+          One link covers every time you offer, because a Meet/Zoom/Teams room
+          URL is reusable — which is what makes this work without connecting
+          your Google account. Leave it empty and the candidate gets our
+          built-in room instead. */}
+      {format === "VIDEO" ? (
+        <>
+          <label className="block text-xs font-semibold text-ink mb-1.5">
+            Your meeting link (optional)
+          </label>
+          <input
+            value={meetingUrl}
+            onChange={(e) => setMeetingUrl(e.target.value)}
+            placeholder="https://meet.google.com/abc-defg-hij"
+            className="w-full border border-line rounded-lg px-3 py-2 text-sm text-ink bg-paper focus:outline-none focus:border-ink/30 mb-1.5"
+          />
+          <p className="text-xs text-ink/45 mb-3 leading-relaxed">
+            {meetingUrl.trim() ? (
+              <>
+                The candidate will join on your link instead of our built-in room.{" "}
+                <strong className="text-ink/70">
+                  You&apos;ll need to let them in when they arrive
+                </strong>{" "}
+                — most meeting apps hold guests in a waiting room. The same link is used whichever
+                time they pick, and they only see it from 10 minutes before the interview.
+              </>
+            ) : (
+              <>
+                Paste a Google Meet, Zoom or Teams link to use your own room — one link works for
+                all the times above. A free Google account is enough: at meet.google.com choose{" "}
+                <em>Create a meeting for later</em> and copy the link. Leave this empty to use our
+                built-in video room, which opens in the candidate&apos;s browser with nothing to
+                install.
+              </>
+            )}
+          </p>
+        </>
+      ) : null}
+
       {/* Only meaningful when there is no room to join — for a video call the
-          platform provides the link, and a second one here would compete
-          with it. */}
+          link above or the built-in room covers it, and a second address here
+          would compete with them. */}
       {format !== "VIDEO" ? (
         <>
           <label className="block text-xs font-semibold text-ink mb-1.5">

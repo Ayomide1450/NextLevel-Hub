@@ -5,12 +5,14 @@ import {
   CalendarCheck,
   CheckCircle2,
   Clock,
+  Copy,
   Loader2,
   MapPin,
   Phone,
   ShieldAlert,
   Video,
 } from "lucide-react";
+import { hasWaitingRoom } from "@/lib/meeting-link";
 
 /**
  * The candidate's end of the final interview: choose a time, then come back
@@ -56,6 +58,10 @@ type Interview = {
   slots: Slot[];
   lapsed: boolean;
   join: { open: boolean; tooEarly: boolean; tooLate: boolean; opensAt: string; closesAt: string } | null;
+  /** The company's own meeting link. Only sent while the window is open. */
+  joinUrl: string | null;
+  /** "Google Meet", "Zoom", … or null for the built-in room. Always sent. */
+  meetingProvider: string | null;
 };
 
 /** How often the booked page re-asks whether the join window has opened. */
@@ -88,6 +94,22 @@ export default function FinalInterviewClient({ token }: { token: string }) {
   const [bookError, setBookError] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  /**
+   * Best-effort. The address is rendered as selectable text regardless, so a
+   * browser that refuses clipboard access (or an insecure context) degrades
+   * to "select it yourself" rather than to a dead button.
+   */
+  async function copyJoinLink(url: string) {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  }
 
   const load = useCallback(async () => {
     try {
@@ -237,7 +259,12 @@ export default function FinalInterviewClient({ token }: { token: string }) {
                 ? "A phone call"
                 : interview.format === "IN_PERSON"
                   ? "An in-person meeting"
-                  : "A video call in your browser — nothing to install"}
+                  : interview.meetingProvider
+                    ? /* Named rather than "in your browser": the promise that
+                         nothing needs installing is ours to make about our own
+                         room, and not ours to make about theirs. */
+                      `A video call on ${interview.meetingProvider}`
+                    : "A video call in your browser — nothing to install"}
               {interview.interviewerName ? ` with ${interview.interviewerName}` : ""}
             </dd>
           </div>
@@ -267,7 +294,53 @@ export default function FinalInterviewClient({ token }: { token: string }) {
           </div>
         )}
 
-        {isVideo && interview.join?.open ? (
+        {isVideo && interview.join?.open && interview.joinUrl ? (
+          /* The company's own Meet/Zoom/Teams room.
+             A plain anchor rather than the POST button: there is nothing to
+             provision, and a link the browser handles natively is one fewer
+             thing between the candidate and their interview.
+             New tab on purpose — this page is their only record of the time
+             and the only place the link can be read again, so it must survive
+             the click.
+             The address is printed underneath as well, because the single
+             click that matters most in this product is also the one most
+             likely to be blocked: a locked-down work laptop, a redirect
+             stripped by a browser extension, or someone on a phone who needs
+             to paste it into the Meet app rather than open it in Safari. Until
+             now a failure there left them with nothing at all to try. */
+          <>
+            <a
+              href={interview.joinUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full bg-ink text-white font-semibold text-sm rounded-xl py-3.5 hover:bg-ink/90 flex items-center justify-center gap-2"
+            >
+              <Video size={16} />
+              Join on {interview.meetingProvider ?? "video"}
+            </a>
+            <div className="mt-3 border border-line-2 rounded-xl p-3.5">
+              <p className="text-xs text-ink/55 mb-1.5">
+                If that button doesn&apos;t work, open this link yourself:
+              </p>
+              <p className="text-xs text-ink font-mono break-all select-all leading-relaxed">
+                {interview.joinUrl}
+              </p>
+              <button
+                onClick={() => void copyJoinLink(interview.joinUrl!)}
+                className="mt-2 inline-flex items-center gap-1.5 text-xs text-ink font-semibold hover:underline"
+              >
+                {copied ? <CheckCircle2 size={13} /> : <Copy size={13} />}
+                {copied ? "Copied" : "Copy link"}
+              </button>
+            </div>
+            {hasWaitingRoom(interview.joinUrl) ? (
+              <p className="text-xs text-ink/45 leading-relaxed mt-3 text-center">
+                You may be asked to wait a moment before being let in. That&apos;s normal — stay on
+                the call and {interview.interviewerName ?? "the interviewer"} will admit you.
+              </p>
+            ) : null}
+          </>
+        ) : isVideo && interview.join?.open ? (
           <button
             onClick={join}
             disabled={joining}
@@ -346,7 +419,9 @@ export default function FinalInterviewClient({ token }: { token: string }) {
               ? "A phone call"
               : interview.format === "IN_PERSON"
                 ? "An in-person meeting"
-                : "A video call in your browser — nothing to install"}
+                : interview.meetingProvider
+                  ? `A video call on ${interview.meetingProvider}`
+                  : "A video call in your browser — nothing to install"}
             {interview.interviewerName ? ` with ${interview.interviewerName}` : ""}, about{" "}
             {interview.durationMins} minutes.
           </span>
