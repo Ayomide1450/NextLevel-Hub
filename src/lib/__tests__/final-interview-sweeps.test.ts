@@ -22,7 +22,10 @@ vi.mock("@/lib/interview-invite-events", () => ({ recordInviteEvent: h.recordEve
 vi.mock("@/lib/interview-invite-notify", () => ({
   notifyFinalInterviewOfferLapsed: h.notifyLapsed,
 }));
-vi.mock("@/lib/company-sender", () => ({ resolveCompanySender: h.resolveSender }));
+vi.mock("@/lib/company-sender", () => ({
+  resolveCompanySender: h.resolveSender,
+  brandedCompanyName: (s: { companyName?: string | null }, r: string) => s.companyName?.trim() || r,
+}));
 vi.mock("@/lib/error-log", () => ({ logError: h.logError }));
 
 import {

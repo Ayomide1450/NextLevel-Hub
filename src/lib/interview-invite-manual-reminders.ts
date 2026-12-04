@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { sendInterviewInviteReminderEmail } from "@/lib/email";
 import { recordInviteEvent } from "@/lib/interview-invite-events";
 import { logError } from "@/lib/error-log";
-import { resolveCompanySender } from "@/lib/company-sender";
+import { resolveCompanySender, brandedCompanyName } from "@/lib/company-sender";
 import { LIVE_INVITE_SCOPE } from "@/lib/interview-invite-scope";
 
 // Recruiter-triggered nudges, as opposed to the automatic last-12-hours
@@ -215,7 +215,7 @@ export async function sendManualInviteReminders(
       const result = await sendInterviewInviteReminderEmail(
         invite.candidateEmail,
         invite.candidateName,
-        invite.companyName,
+        brandedCompanyName(sender, invite.companyName),
         invite.roleTitle,
         `${process.env.NEXT_PUBLIC_APP_URL ?? "https://www.nextlevelhub.xyz"}/interview/invite/${invite.token}`,
         invite.expiresAt,

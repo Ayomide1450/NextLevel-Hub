@@ -7,7 +7,7 @@ import { logError } from "@/lib/error-log";
 import { notifyScreeningCompleted } from "@/lib/application-notify";
 import { notifyInviteInterviewCompleted } from "@/lib/interview-invite-notify";
 import { sendInterviewCompletedEmail } from "@/lib/email";
-import { resolveCompanySender } from "@/lib/company-sender";
+import { resolveCompanySender, brandedCompanyName } from "@/lib/company-sender";
 
 export const maxDuration = 60;
 
@@ -115,7 +115,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
         await sendInterviewCompletedEmail(
           session.externalCandidate?.email ?? invite.candidateEmail,
           session.externalCandidate?.name ?? invite.candidateName,
-          invite.companyName,
+          brandedCompanyName(sender ?? { companyName: null }, invite.companyName),
           invite.roleTitle,
           { replyToEmail: sender?.replyTo ?? null }
         );

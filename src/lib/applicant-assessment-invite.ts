@@ -6,6 +6,7 @@ import {
   generateInviteToken,
 } from "@/lib/interview-invite";
 import { getApplicantAccess, canManageApplicantsOf } from "@/lib/recruiter-applicant-access";
+import { resolveVerifiedCompany } from "@/lib/recruiter-team";
 
 // Bridges an on-platform applicant into the invite-keyed assessment surface.
 //
@@ -128,6 +129,24 @@ export async function ensureInviteForApplication(
   }
   if (!application.user.email) return { ok: false, reason: "NOT_FOUND" };
 
+  // The company this candidate will see on every email from here on, and the
+  // one bug that made this a function call rather than a column read.
+  //
+  // This used to be `application.opportunity.organization` — free text from
+  // the posting, which nobody verified. A recruiter holding a posting for one
+  // organisation therefore emailed candidates branded as that organisation,
+  // from our sending domain, with that name in the From header. It was
+  // reported as "another company sent the interview", and it is an
+  // impersonation vector in the general case.
+  //
+  // The verified company is the only name we can stand behind. The posting's
+  // organisation is kept as the fallback and nothing more: these routes are
+  // already verified-gated, so NOT_VERIFIED here means something upstream
+  // changed, and a candidate seeing the posting's own name is a better
+  // failure than one seeing "A hiring company".
+  const company = await resolveVerifiedCompany(recruiterId);
+  const companyName = company.ok ? company.companyName : application.opportunity.organization;
+
   try {
     const created = await prisma.interviewInvite.create({
       data: {
@@ -136,7 +155,7 @@ export async function ensureInviteForApplication(
         recruiterId,
         applicationId,
         opportunityId: application.opportunity.id,
-        companyName: application.opportunity.organization,
+        companyName,
         candidateName: application.user.name ?? application.user.email,
         candidateEmail: application.user.email,
         roleTitle: application.opportunity.title.slice(0, 200),

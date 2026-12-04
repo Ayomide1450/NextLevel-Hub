@@ -1,11 +1,21 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 
-const { mockInviteFindFirst, mockInviteCreate, mockAppFindUnique, mockTeamFindMany, mockInviteUpdate } = vi.hoisted(() => ({
+const {
+  mockInviteFindFirst,
+  mockInviteCreate,
+  mockAppFindUnique,
+  mockTeamFindMany,
+  mockInviteUpdate,
+  mockUserFindUnique,
+  mockUserFindMany,
+} = vi.hoisted(() => ({
   mockInviteFindFirst: vi.fn(),
   mockInviteCreate: vi.fn(),
   mockAppFindUnique: vi.fn(),
   mockTeamFindMany: vi.fn(),
   mockInviteUpdate: vi.fn(),
+  mockUserFindUnique: vi.fn(),
+  mockUserFindMany: vi.fn(),
 }));
 
 vi.mock("@/lib/prisma", () => ({
@@ -13,6 +23,7 @@ vi.mock("@/lib/prisma", () => ({
     interviewInvite: { findFirst: mockInviteFindFirst, create: mockInviteCreate, update: mockInviteUpdate },
     application: { findUnique: mockAppFindUnique },
     recruiterTeamMember: { findMany: mockTeamFindMany },
+    user: { findUnique: mockUserFindUnique, findMany: mockUserFindMany },
   },
 }));
 
@@ -58,7 +69,67 @@ describe("ensureInviteForApplication", () => {
     mockInviteCreate.mockImplementation(async () => ({ id: "invite-new" }));
     mockAppFindUnique.mockResolvedValue(application());
     mockInviteUpdate.mockResolvedValue({});
+    // A verified recruiter at "Verisca" unless a test says otherwise. The
+    // invite's company name is resolved from here, not from the posting.
+    mockUserFindUnique.mockResolvedValue({
+      role: "RECRUITER",
+      name: "Sam Recruiter",
+      profile: { company: "Verisca", companyVerified: true },
+    });
+    mockUserFindMany.mockResolvedValue([]);
     withTeam([]); // solo recruiter unless a test says otherwise
+  });
+
+  // The reported bug. The posting's `organization` is free text the recruiter
+  // typed, verified by nobody, and it used to be stamped onto the invite —
+  // from where it became the From display name, letterhead and signature on
+  // every email this candidate received, including the final interview one. A
+  // recruiter at Verisca holding a posting for another organisation therefore
+  // emailed candidates as that organisation, from our sending domain.
+  it("stamps the verified company, not the posting's free-text organisation", async () => {
+    mockInviteFindFirst.mockResolvedValue(null);
+    mockAppFindUnique.mockResolvedValue(
+      application({
+        opportunity: {
+          id: "opp-1",
+          title: "Backend Engineer",
+          organization: "University of Toronto",
+          description: "Build things.",
+          submittedBy: "rec-1",
+        },
+      })
+    );
+
+    await ensureInviteForApplication("app-1", "rec-1");
+
+    expect(mockInviteCreate.mock.calls[0][0].data.companyName).toBe("Verisca");
+  });
+
+  // Not a silent "A hiring company": these routes are verified-gated, so this
+  // means something upstream changed, and the candidate seeing the posting's
+  // own name is a better failure than a placeholder.
+  it("falls back to the posting's organisation when no verified company resolves", async () => {
+    mockInviteFindFirst.mockResolvedValue(null);
+    mockAppFindUnique.mockResolvedValue(
+      application({
+        opportunity: {
+          id: "opp-1",
+          title: "Backend Engineer",
+          organization: "University of Toronto",
+          description: "Build things.",
+          submittedBy: "rec-1",
+        },
+      })
+    );
+    mockUserFindUnique.mockResolvedValue({
+      role: "RECRUITER",
+      name: "Sam Recruiter",
+      profile: { company: "Verisca", companyVerified: false },
+    });
+
+    await ensureInviteForApplication("app-1", "rec-1");
+
+    expect(mockInviteCreate.mock.calls[0][0].data.companyName).toBe("University of Toronto");
   });
 
   // The gap this closes: without an invite there is no way to send an

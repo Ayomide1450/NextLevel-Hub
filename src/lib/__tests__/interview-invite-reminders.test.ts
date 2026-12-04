@@ -14,7 +14,12 @@ vi.mock("@/lib/email", () => ({ sendInterviewInviteReminderEmail: mockSendRemind
 vi.mock("@/lib/interview-invite-events", () => ({ recordInviteEvent: mockRecordEvent }));
 vi.mock("@/lib/error-log", () => ({ logError: vi.fn() }));
 vi.mock("@/lib/company-sender", () => ({
-  resolveCompanySender: vi.fn(async () => ({ replyTo: "hello@verisca.org", logoUrl: null })),
+  resolveCompanySender: vi.fn(async () => ({
+    replyTo: "hello@verisca.org",
+    logoUrl: null,
+    companyName: null,
+  })),
+  brandedCompanyName: (s: { companyName?: string | null }, r: string) => s.companyName?.trim() || r,
 }));
 
 import { sendDueInviteReminders } from "@/lib/interview-invite-reminders";
