@@ -1,5 +1,63 @@
 import { describe, it, expect } from "vitest";
-import { classifyInvite, INVITE_WORKING_VIEWS } from "@/lib/interview-invite-views";
+import {
+  classifyInvite,
+  effectiveInviteStatus,
+  INVITE_WORKING_VIEWS,
+} from "@/lib/interview-invite-views";
+
+describe("effectiveInviteStatus", () => {
+  const future = new Date(Date.now() + 60_000);
+  const past = new Date(Date.now() - 60_000);
+
+  // The reported bug, and the reason this function exists. The invite→
+  // COMPLETED flip lives in a try/catch that swallows its error (rightly — a
+  // bookkeeping failure must not undo a finished interview), and nothing
+  // reconciled it. A candidate whose interview AND report both existed showed
+  // as "Expired", was filed as still-in-flight, and so never appeared in
+  // Awaiting decision. The session is the authority on what happened.
+  it("reports a finished interview as complete even when the invite never caught up", () => {
+    expect(
+      effectiveInviteStatus({ status: "STARTED", expiresAt: past, session: { status: "COMPLETED" } })
+    ).toBe("COMPLETED");
+    expect(
+      effectiveInviteStatus({ status: "PENDING", expiresAt: future, session: { status: "COMPLETED" } })
+    ).toBe("COMPLETED");
+  });
+
+  it("leaves an unfinished session alone", () => {
+    expect(
+      effectiveInviteStatus({ status: "STARTED", expiresAt: future, session: { status: "IN_PROGRESS" } })
+    ).toBe("STARTED");
+  });
+
+  // Expiry is computed, never stored: nothing sweeps PENDING rows on a
+  // schedule, so the clock has to be consulted on read.
+  it("computes expiry from the clock", () => {
+    expect(effectiveInviteStatus({ status: "PENDING", expiresAt: past, session: null })).toBe("EXPIRED");
+    expect(effectiveInviteStatus({ status: "PENDING", expiresAt: future, session: null })).toBe("PENDING");
+  });
+
+  it("never calls a revoked or completed invite expired", () => {
+    expect(effectiveInviteStatus({ status: "REVOKED", expiresAt: past, session: null })).toBe("REVOKED");
+    expect(effectiveInviteStatus({ status: "COMPLETED", expiresAt: past, session: null })).toBe("COMPLETED");
+  });
+
+  it("accepts the ISO string the API layer hands it", () => {
+    expect(
+      effectiveInviteStatus({ status: "PENDING", expiresAt: past.toISOString(), session: null })
+    ).toBe("EXPIRED");
+  });
+
+  // The two functions have to agree, or a candidate is correctly relabelled
+  // and still filed in the wrong tab.
+  it("feeds classifyInvite so a stranded completion lands in Awaiting decision", () => {
+    const invite = { status: "STARTED", expiresAt: past, session: { status: "COMPLETED" } };
+
+    expect(classifyInvite({ status: effectiveInviteStatus(invite), stage: "INTERVIEW" })).toBe(
+      "awaiting"
+    );
+  });
+});
 
 const at = (status: string, stage: string) => classifyInvite({ status, stage });
 

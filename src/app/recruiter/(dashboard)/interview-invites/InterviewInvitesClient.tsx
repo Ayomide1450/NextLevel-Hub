@@ -20,10 +20,11 @@ import {
   UserX,
   Search,
 } from "lucide-react";
-import { INTERVIEW_STAGES, interviewStageLabel } from "@/lib/interview-stage";
+import { INTERVIEW_STAGES, interviewStageLabel, isClosedStage } from "@/lib/interview-stage";
 import {
   classifyInvite,
   INVITE_VIEW_LABELS,
+  INVITE_WORKING_VIEWS,
   type InviteWorkingView,
 } from "@/lib/interview-invite-views";
 
@@ -144,6 +145,29 @@ const SECTIONS = [
   remindLabel?: string;
 }[];
 
+/**
+ * The Closed tab groups by DECISION, not by invite status.
+ *
+ * Reported as a bug, and it was one: a candidate the recruiter had closed out
+ * by hand still appeared under a heading reading "Expired & revoked". Both
+ * halves of that were true of the invite and neither was true of what had
+ * happened — the recruiter made a decision, and the invite merely happens to
+ * carry a lapsed timestamp underneath it. Grouping a closed candidate by the
+ * state of their invite describes the paperwork instead of the outcome, and
+ * reads as though the close-out never took effect.
+ *
+ * Rejected is split by WHO decided for the same reason the close-out trail
+ * records an actor: "we rejected them" and "they never took it" are different
+ * facts about a person, and the second must never be presented as the first.
+ */
+const CLOSED_SECTIONS = [
+  { key: "ACCEPTED", label: "Hired", stages: ["ACCEPTED"] },
+  { key: "REJECTED", label: "Rejected", stages: ["REJECTED"] },
+] as const;
+
+/** Revoked invites: switched off, never a decision about the person. */
+const REVOKED_SECTION = { key: "REVOKED", label: "Invite revoked" } as const;
+
 const STATUS_STYLES: Record<string, string> = {
   PENDING: "bg-ink/5 text-ink/60",
   STARTED: "bg-gold/15 text-gold-deep",
@@ -253,11 +277,28 @@ export default function InterviewInvitesClient() {
     ];
   }, [viewInvites]);
 
+  /**
+   * Searching looks across ALL the working tabs, not just the one you are on.
+   *
+   * This was the actual reported bug, and a sharp one: a recruiter went
+   * looking for a named candidate in Awaiting decision, searched for their
+   * email, and got nothing — because that candidate had been moved to a later
+   * stage and so lived in a different tab. A search that silently scopes
+   * itself to the current tab answers "is this person here" when the question
+   * asked was "where is this person", and answering the first one with
+   * "nothing found" reads as "this candidate does not exist".
+   *
+   * A tab is a place to work; a search is a way to find. The stage chips stay
+   * tab-scoped, because those ARE the tab being sliced.
+   */
   const visibleInvites = useMemo(() => {
-    const rows = viewInvites;
     const needle = query.trim().toLowerCase();
+    // `invites` already holds exactly the current scope — every non-deleted
+    // row on the working tabs, the deleted ones on Deleted — so searching it
+    // whole crosses tabs without ever crossing that boundary.
+    const rows = needle ? (invites ?? []) : viewInvites;
     return rows.filter((invite) => {
-      if (stageFilter !== ALL_STAGES && invite.stage !== stageFilter) return false;
+      if (!needle && stageFilter !== ALL_STAGES && invite.stage !== stageFilter) return false;
       if (!needle) return true;
       // Role included because "who did I interview for this role" is as
       // common a question as looking up one person by name.
@@ -267,18 +308,78 @@ export default function InterviewInvitesClient() {
         invite.roleTitle.toLowerCase().includes(needle)
       );
     });
-  }, [viewInvites, query, stageFilter]);
+  }, [invites, viewInvites, query, stageFilter]);
 
   const filtering = stageFilter !== ALL_STAGES || query.trim().length > 0;
 
-  /** How many status groups the current slice actually spans. */
-  const occupiedSections = useMemo(
-    () =>
-      SECTIONS.filter((section) =>
-        visibleInvites.some((i) => (section.statuses as readonly string[]).includes(i.status))
-      ).length,
-    [visibleInvites]
-  );
+  /**
+   * How the rows on screen are grouped, which depends on what the recruiter
+   * is doing — and all three cases answer a different question.
+   *
+   * - **Searching**: grouped by TAB, so a result found somewhere else says
+   *   where it lives. "Awaiting decision 0 / Interviews 1" is the answer to
+   *   "where is this person"; a flat list of one row is not.
+   * - **Closed**: grouped by DECISION. Invite status is the wrong axis here —
+   *   see CLOSED_SECTIONS.
+   * - **Otherwise**: grouped by invite status, which is what tells a
+   *   recruiter who still needs chasing.
+   */
+  type RenderSection = {
+    key: string;
+    label: string;
+    rows: Invite[];
+    remindGroup: "NOT_STARTED" | "IN_PROGRESS" | null;
+    remindLabel?: string;
+  };
+  const renderSections: RenderSection[] = useMemo(() => {
+    const byTab = (): RenderSection[] =>
+      INVITE_WORKING_VIEWS.map((tab) => ({
+        key: tab,
+        label: INVITE_VIEW_LABELS[tab],
+        rows: visibleInvites.filter((i) => classifyInvite(i) === tab),
+        remindGroup: null,
+      }));
+
+    const byDecision = (): RenderSection[] => [
+      ...CLOSED_SECTIONS.map((section) => ({
+        key: section.key,
+        label: section.label,
+        rows: visibleInvites.filter((i) => (section.stages as readonly string[]).includes(i.stage)),
+        remindGroup: null,
+      })),
+      {
+        key: REVOKED_SECTION.key,
+        label: REVOKED_SECTION.label,
+        // Everything in this tab that got here WITHOUT a decision — i.e. a
+        // revoked invite. Derived rather than matched on status, so it can
+        // never leave a row with no group to sit in.
+        rows: visibleInvites.filter((i) => !isClosedStage(i.stage)),
+        remindGroup: null,
+      },
+    ];
+
+    const byStatus = (): RenderSection[] =>
+      SECTIONS.map((section) => ({
+        key: section.key,
+        label: section.label,
+        rows: visibleInvites.filter((i) =>
+          (section.statuses as readonly string[]).includes(i.status)
+        ),
+        remindGroup: section.remindGroup,
+        remindLabel: "remindLabel" in section ? section.remindLabel : undefined,
+      }));
+
+    const groups =
+      query.trim() && view !== "deleted"
+        ? byTab()
+        : view === "closed"
+          ? byDecision()
+          : byStatus();
+
+    // An empty group is dropped rather than shown with its empty copy — four
+    // "nothing here" cards on a page with two real interviews is noise.
+    return groups.filter((group) => group.rows.length > 0);
+  }, [visibleInvites, view, query]);
 
   const load = useCallback(() => {
     const query = view === "deleted" ? "?view=deleted" : "";
@@ -602,7 +703,7 @@ export default function InterviewInvitesClient() {
           query param: it keeps the counts honest and instant, and the list is
           capped at 200 server-side anyway, so there is nothing a round-trip
           would reveal that is not already here. */}
-      {!showForm && view !== "deleted" && viewInvites.length > 0 && (
+      {!showForm && invites && invites.length > 0 && (
         <div className="mt-5">
           <div className="relative mb-3">
             <Search
@@ -619,8 +720,14 @@ export default function InterviewInvitesClient() {
           </div>
 
           {/* One chip is not a filter. Awaiting decision is all one stage by
-              definition, so the row would be a single dead "All" button. */}
-          <div className={`flex items-center gap-1.5 flex-wrap ${stageCounts.length < 3 ? "hidden" : ""}`}>
+              definition, so the row would be a single dead "All" button. And
+              the chips slice the current tab, which is meaningless while a
+              search is crossing all of them. */}
+          <div
+            className={`flex items-center gap-1.5 flex-wrap ${
+              stageCounts.length < 3 || view === "deleted" || query.trim() ? "hidden" : ""
+            }`}
+          >
             {stageCounts.map(({ value, label, count }) => (
               <button
                 key={value}
@@ -673,9 +780,9 @@ export default function InterviewInvitesClient() {
         </div>
       )}
 
-      {invites && invites.length > 0 && view === "deleted" && (
+      {invites && invites.length > 0 && view === "deleted" && visibleInvites.length > 0 && (
         <div className="mt-6 bg-white border border-line rounded-2xl divide-y divide-line">
-          {invites.map((invite) => (
+          {visibleInvites.map((invite) => (
             <InviteRow
               key={invite.id}
               invite={invite}
@@ -706,15 +813,18 @@ export default function InterviewInvitesClient() {
 
       {/* A filter that matches nobody has to say so. Falling through to the
           empty-tab card above would claim the tab itself is empty. */}
-      {invites && invites.length > 0 && view !== "deleted" && viewInvites.length > 0 && visibleInvites.length === 0 && (
+      {invites && invites.length > 0 && visibleInvites.length === 0 && (view === "deleted" || viewInvites.length > 0) && (
         <div className="bg-white border border-line rounded-2xl p-8 text-center mt-5">
           <p className="text-sm text-ink/70 font-semibold mb-1">No candidates match</p>
           <p className="text-sm text-ink/55 mb-4">
-            {stageFilter !== ALL_STAGES && query.trim()
-              ? `Nobody at ${interviewStageLabel(stageFilter)} matches "${query.trim()}".`
-              : query.trim()
-                ? `No candidate matches "${query.trim()}".`
-                : `Nobody is at ${interviewStageLabel(stageFilter)} right now.`}
+            {query.trim()
+              ? view === "deleted"
+                ? `No deleted candidate matches "${query.trim()}".`
+                : /* Searching spans every tab, so there is nowhere else to
+                     look — say so, rather than leaving them to check the
+                     other three by hand. */
+                  `No candidate matches "${query.trim()}" on any tab.`
+              : `Nobody is at ${interviewStageLabel(stageFilter)} right now.`}
           </p>
           <button
             onClick={() => {
@@ -730,23 +840,18 @@ export default function InterviewInvitesClient() {
 
       {invites && invites.length > 0 && view !== "deleted" && visibleInvites.length > 0 && (
         <div className="mt-6 space-y-6">
-          {SECTIONS.map((section) => {
-            const rows = visibleInvites.filter((i) =>
-              (section.statuses as readonly string[]).includes(i.status)
-            );
-            // An empty section is hidden rather than shown with its empty
-            // copy — four "nothing here" cards on a page with two real
-            // interviews is noise, not information.
-            if (rows.length === 0) return null;
+          {renderSections.map((section) => {
+            const rows = section.rows;
             return (
               <section key={section.key}>
                 {/* A lone header is noise: in Awaiting decision every row is
                     COMPLETED by definition, so "COMPLETED 3" above a list of
-                    three restates the tab in a different word. Shown only when
-                    there is more than one group to tell apart. */}
+                    three restates the tab in a different word. Kept while
+                    searching even then, because there the header is the
+                    answer — it names the tab the match was found in. */}
                 <div
                   className={`flex items-center gap-2 mb-2 px-1 ${
-                    occupiedSections < 2 ? "hidden" : ""
+                    renderSections.length < 2 && !query.trim() ? "hidden" : ""
                   }`}
                 >
                   <h2 className="text-xs font-semibold uppercase tracking-wide text-ink/45">{section.label}</h2>
@@ -757,7 +862,7 @@ export default function InterviewInvitesClient() {
                       emails and read as a bug. */}
                   {section.remindGroup && canInviteCandidates && !filtering && (
                     <button
-                      onClick={() => remindGroup(section.remindGroup)}
+                      onClick={() => remindGroup(section.remindGroup!)}
                       disabled={remindBusy !== null}
                       className="ml-auto flex items-center gap-1.5 text-xs font-semibold text-ink/70 hover:text-ink border border-line hover:border-ink/25 rounded-lg px-2.5 py-1.5 disabled:opacity-50 transition-colors"
                     >

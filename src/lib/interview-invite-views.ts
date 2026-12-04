@@ -49,6 +49,41 @@
 
 import { isClosedStage, DEFAULT_INTERVIEW_STAGE } from "@/lib/interview-stage";
 
+/**
+ * What the recruiter's list should SAY this invite is, which is not always
+ * what the invite row says.
+ *
+ * Two corrections, in this order.
+ *
+ * **A finished interview reads as finished even if the invite never caught
+ * up.** Flipping the invite to COMPLETED happens inside a try/catch in
+ * `/api/interviews/[id]/complete` that deliberately swallows its error —
+ * correctly, because a bookkeeping failure must never undo an interview that
+ * has happened or lose the report just generated. But nothing reconciled it
+ * afterwards, so a swallowed failure stranded a candidate whose interview and
+ * report both exist, showing as "Expired" and filed as still-in-flight, and
+ * therefore never appearing in Awaiting decision. The session is the
+ * authority on whether an interview happened; the invite is bookkeeping.
+ *
+ * **"EXPIRED" is computed, never stored.** Nothing sweeps PENDING rows on a
+ * schedule (no free Vercel cron slot — see CLAUDE.md), so it has to be
+ * derived from the clock, the same way `isInviteUsable` does.
+ */
+export function effectiveInviteStatus(
+  invite: {
+    status: string;
+    expiresAt: Date | string;
+    session?: { status: string } | null;
+  },
+  now: Date = new Date()
+): string {
+  if (invite.session?.status === "COMPLETED") return "COMPLETED";
+  if (invite.status === "COMPLETED" || invite.status === "REVOKED") return invite.status;
+  const expiresAt =
+    invite.expiresAt instanceof Date ? invite.expiresAt : new Date(invite.expiresAt);
+  return expiresAt.getTime() > now.getTime() ? invite.status : "EXPIRED";
+}
+
 export const INVITE_WORKING_VIEWS = ["active", "awaiting", "closed"] as const;
 export type InviteWorkingView = (typeof INVITE_WORKING_VIEWS)[number];
 

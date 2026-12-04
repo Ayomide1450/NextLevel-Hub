@@ -43,7 +43,15 @@ export type InterviewInviteEventType =
   // What the recruiter says actually happened. Recorded rather than inferred
   // from the clock, because "nobody turned up" and "nobody got round to
   // saying" are different facts and only a person can tell them apart.
-  | "FINAL_INTERVIEW_COMPLETED";
+  | "FINAL_INTERVIEW_COMPLETED"
+  // The company asked a candidate to sit the interview AGAIN. Recorded on
+  // BOTH rows — the finished one, which keeps its report, and the fresh one —
+  // because otherwise a reader of either sees an inexplicable duplicate: two
+  // interviews for one person and one role, with nothing saying the second
+  // was granted on purpose or by whom. The report of a retaken interview is
+  // also a thing a candidate might reasonably contest, so "who let them go
+  // again, and when" has to survive.
+  | "INTERVIEW_RETAKE_GRANTED";
 
 // CANDIDATE is deliberately part of this union rather than being folded into
 // SYSTEM: a trail that cannot distinguish "the platform did this" from "the

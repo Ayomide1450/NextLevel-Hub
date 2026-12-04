@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { isInviteUsable } from "@/lib/interview-invite";
+import { effectiveInviteStatus } from "@/lib/interview-invite-views";
 
 // GET /api/interview-invite/[token] — what the candidate sees BEFORE
 // entering their code: who invited them, for what role, and whether the
@@ -34,7 +34,13 @@ export async function GET(_request: Request, { params }: { params: Promise<{ tok
 
     if (!invite) return NextResponse.json({ error: "This interview link isn't valid." }, { status: 404 });
 
-    const usable = isInviteUsable(invite);
+    // The session is the authority on whether the interview happened. The
+    // invite's COMPLETED flip is allowed to fail silently (see
+    // effectiveInviteStatus), and a candidate holding a link whose invite
+    // never caught up would otherwise be offered their finished interview to
+    // sit a second time.
+    const effective = effectiveInviteStatus(invite);
+    const usable = effective === "PENDING" || effective === "STARTED";
 
     return NextResponse.json({
       companyName: invite.companyName,
@@ -51,7 +57,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ tok
       // Distinguishes "already done" from "ran out of time" — the candidate
       // needs different next steps for each, and lumping both into "invalid"
       // generates a support ticket every time.
-      state: invite.status === "COMPLETED" ? "COMPLETED" : usable ? invite.status : "EXPIRED",
+      state: effective,
       expiresAt: invite.expiresAt,
       // True when they started and stopped partway — the entry screen says
       // "resume" rather than "start" so a half-finished interview doesn't

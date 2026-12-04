@@ -12,6 +12,7 @@ import {
   CheckCircle2,
   Info,
   Trash2,
+  RotateCcw,
   LifeBuoy,
 } from "lucide-react";
 import FinalInterviewPanel, { type FinalInterview } from "./FinalInterviewPanel";
@@ -50,6 +51,8 @@ type IntegrityFlag = { kind: string; label: string; questions: number[] };
 type Payload = {
   canInviteCandidates: boolean;
   canResend: boolean;
+  /** A finished interview the recruiter can offer a second sitting of. */
+  canRetake?: boolean;
   invite: {
     id: string;
     candidateName: string;
@@ -181,10 +184,13 @@ export default function InviteReportClient({ inviteId }: { inviteId: string }) {
   const [data, setData] = useState<Payload | null>(null);
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
-  const [busy, setBusy] = useState<"resend" | "revoke" | "delete" | null>(null);
+  const [busy, setBusy] = useState<"resend" | "revoke" | "delete" | "retake" | null>(null);
   const [notice, setNotice] = useState("");
   const [confirmingRevoke, setConfirmingRevoke] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  // Confirmed rather than one-click: it emails a real person and asks them to
+  // sit an interview again, which is not something to do by mis-click.
+  const [confirmingRetake, setConfirmingRetake] = useState(false);
 
   const load = useCallback(() => {
     fetch(`/api/recruiter/interview-invites/${inviteId}`)
@@ -199,7 +205,7 @@ export default function InviteReportClient({ inviteId }: { inviteId: string }) {
 
   useEffect(load, [load]);
 
-  async function act(action: "resend" | "revoke" | "delete") {
+  async function act(action: "resend" | "revoke" | "delete" | "retake") {
     setBusy(action);
     setActionError("");
     setNotice("");
@@ -211,6 +217,12 @@ export default function InviteReportClient({ inviteId }: { inviteId: string }) {
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error || "That didn't work.");
+      // A retake creates a SECOND row, so the useful next step is going to
+      // it — this page still shows the first attempt, which is the point.
+      if (action === "retake" && body.inviteId) {
+        window.location.href = `/recruiter/interview-invites/${body.inviteId}`;
+        return;
+      }
       setNotice(
         action === "resend"
           ? "Invite resent with a fresh code — the code from the previous email no longer works."
@@ -220,6 +232,7 @@ export default function InviteReportClient({ inviteId }: { inviteId: string }) {
       );
       setConfirmingRevoke(false);
       setConfirmingDelete(false);
+      setConfirmingRetake(false);
       load();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "Something went wrong.");
@@ -268,7 +281,7 @@ export default function InviteReportClient({ inviteId }: { inviteId: string }) {
     );
   }
 
-  const { canInviteCandidates, canResend, invite, session, turns, integrity } = data;
+  const { canInviteCandidates, canResend, canRetake, invite, session, turns, integrity } = data;
   const report = session?.report ?? null;
   const isComplete = session?.status === "COMPLETED";
 
@@ -334,13 +347,50 @@ export default function InviteReportClient({ inviteId }: { inviteId: string }) {
                 </button>
               </div>
             </div>
+          ) : confirmingRetake ? (
+            <div className="flex items-start justify-between gap-3 flex-wrap">
+              <p className="text-sm text-ink/70 max-w-lg leading-relaxed">
+                Email {invite.candidateName} a fresh link and let them sit this interview again?{" "}
+                <strong className="text-ink">This report is kept</strong> — the retake becomes a second
+                entry on your list, so you can compare the two.
+              </p>
+              <div className="flex items-center gap-3 text-sm shrink-0">
+                <button
+                  onClick={() => act("retake")}
+                  disabled={busy !== null}
+                  className="font-semibold text-ink disabled:opacity-50"
+                >
+                  {busy === "retake" ? "Setting up..." : "Yes, let them retake"}
+                </button>
+                <button onClick={() => setConfirmingRetake(false)} className="text-ink/40">
+                  Cancel
+                </button>
+              </div>
+            </div>
           ) : (
-            <button
-              onClick={() => setConfirmingDelete(true)}
-              className="flex items-center gap-2 text-sm font-semibold text-ink/45 hover:text-coral"
-            >
-              <Trash2 size={14} /> Delete this interview
-            </button>
+            <div className="flex items-center gap-4 flex-wrap">
+              {/* Offered beside Delete on purpose. Granting a retake used to
+                  REQUIRE deleting the interview first — the duplicate guard
+                  ignores deleted invites, so that was the only way through —
+                  which charged the recruiter the existing report for a
+                  retake. The first attempt is exactly the evidence you want
+                  to keep when the reason for the retake is "the questions
+                  never played". */}
+              {canRetake && (
+                <button
+                  onClick={() => setConfirmingRetake(true)}
+                  className="flex items-center gap-2 text-sm font-semibold text-ink/70 hover:text-ink"
+                >
+                  <RotateCcw size={14} /> Let them retake
+                </button>
+              )}
+              <button
+                onClick={() => setConfirmingDelete(true)}
+                className="flex items-center gap-2 text-sm font-semibold text-ink/45 hover:text-coral"
+              >
+                <Trash2 size={14} /> Delete this interview
+              </button>
+            </div>
           )}
         </div>
       )}

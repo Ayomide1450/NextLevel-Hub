@@ -3,6 +3,58 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+### Round 64: the invite row could disagree with the interview, and five places believed it
+
+Three reports in one message, and two of them turned out to be the same root cause — a real one, latent
+since the feature was built.
+
+**`InterviewInvite.status` and `InterviewSession.status` can disagree, and nothing reconciled them.**
+`/api/interviews/[id]/complete` flips the invite to COMPLETED inside a `try/catch` that swallows its
+error. That swallow is *correct* — a bookkeeping failure must never undo an interview that happened or
+lose the report just generated — but nothing ever fixed it up afterwards. When it failed, a candidate
+whose interview and report both existed was left with an invite still reading PENDING/STARTED. Five
+places read that column and every one of them drew the wrong conclusion:
+
+1. The list rendered them **"Expired"** (computed from `expiresAt`), so they sat in Interviews and
+   **never appeared in Awaiting decision** → "I can't find one user who is supposed to be in awaiting
+   decision".
+2. `canResend` was true, so **Resend was enabled on a finished interview**.
+3. Resending emailed a fresh link whose landing page — which *does* read the invite column, but gets
+   there by a different route — told the candidate their interview was **complete and under review** →
+   exactly the reported symptom, and the reason Round 60d's "the email was right, the copy was wrong"
+   was only half the story.
+4. The landing route would have offered a **second sitting** of a finished interview.
+5. `verify` would have handed out a cookie for it.
+
+Fixed with one pure function, `effectiveInviteStatus` in `interview-invite-views.ts` (6 tests): **the
+session is the authority on whether an interview happened; the invite row is bookkeeping.** It also
+absorbs the computed-EXPIRED rule, which was duplicated in two routes. Applied to the list, the detail
+route, the resend guard (now reads the session directly and refuses with copy that explains *why*), the
+candidate landing route, and `verify` (which gained an explicit COMPLETED refusal as belt-and-braces).
+
+**Search only looked inside the current tab.** The sharper half of report #1. A recruiter searched
+Awaiting decision for a named candidate and got nothing, because that candidate had been moved to a
+later stage and so lived in a different tab — a search that silently scopes itself to the current tab
+answers "is this person here" when the question asked was "where is this person", and answers it with
+something that reads as "this candidate does not exist". Search now spans every working tab, and while
+searching the results are **grouped by tab**, so the header is the answer. Stage chips stay tab-scoped
+(they *are* the tab being sliced) and hide while a search is active. Search works on Deleted too — the
+tab you reach for precisely when you cannot find somebody.
+
+**The Closed tab grouped by invite status, so a closed-out candidate sat under "Expired & revoked".**
+Report #2, and a fair complaint: both words were true of the invite and neither was true of what had
+happened. The recruiter made a decision; the invite merely carries a lapsed timestamp underneath it.
+Closed now groups by DECISION — Hired / Rejected / Invite revoked — with Rejected separate from revoked
+for the same reason the close-out trail records an actor: "we rejected them" and "they never took it"
+are different facts about a person.
+
+**Still open.** The retake action (see Round 62's list) is now the last unexplained piece of this
+thread: "send another AI interview" to an already-interviewed candidate correctly refuses with
+`ALREADY_INTERVIEWED` and sends nothing, so the email the user then opened was the ORIGINAL one in
+their inbox — which is why the link said completed. Nothing is broken there, but there is still no
+route back in except delete-then-reinvite. And the three-minute/score-10 session remains unexplained;
+it needs the live turn rows, and the browser session was logged out again this round.
+
 ### Round 63: a tab for candidates awaiting a decision, and where dead rows go
 
 Asked for directly: "another place just like the deleted page for those who have done their interview and
