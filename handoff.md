@@ -3,6 +3,33 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+### Round 60b: the code fix was not enough, and why
+
+Reported again after Round 60 shipped: still University of Toronto. Two things were true at once.
+
+**The email was a pre-deploy artifact.** An email already in an inbox cannot change. Audited all 13
+candidate-email call sites to be sure there was no missed path — 11 now go through
+`brandedCompanyName`, and the other two (`assessments/public/[token]/register`,
+`interview-invites` create) were always stamped from `resolveVerifiedCompany` and were already right.
+So there is no remaining bad send path; that copy in the inbox is simply old.
+
+**But the stored string was still wrong**, and it is read by surfaces that send no email at all: the
+candidate's booking page (`loadFinalInterviewForCandidate`), their assessment page
+(`loadAssessmentForCandidate`), `AssessmentRunner`, the live interview screen, the candidate lists.
+Threading a resolver through every one of those — and every future one — is how one gets missed. It
+already had been.
+
+So: fix the data at rest (`20261204100000_backfill_applicant_invite_company_name`) and keep the
+send-time guard as defence. Scoped to `applicationId IS NOT NULL`, which is exactly the set the bug
+could have touched. **Self-correcting by construction**: the verified company is read from the invite's
+own recruiter, so an invite that genuinely belongs to a recruiter verified as "University of Toronto"
+keeps that name. Unverified profiles and empty names are excluded, so no row can be downgraded to NULL,
+to an empty string, or to an unreviewed name.
+
+The general lesson, worth more than this bug: **a denormalized copy stamped at creation needs its
+source of truth validated at creation, not at every read.** The original design copied an unvalidated
+string and then relied on eleven readers to compensate.
+
 ## Round 60: a candidate was emailed as the wrong company
 
 Reported straight after Round 59 shipped: a final-interview offer went out branded as **University of
