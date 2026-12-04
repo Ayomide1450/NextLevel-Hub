@@ -792,24 +792,22 @@ export async function sendInterviewCompletedEmail(
 
   return sendBranded(
     to,
-    `Interview Completed – Thank You | ${roleTitle}, ${companyName}`,
-    `Your interview for ${roleTitle} at ${companyName} is complete and under review.`,
-    `<h1 style="font-size:20px;color:#12203B;margin:0 0 16px;">Interview completed</h1>
+    `Recorded interview received | ${roleTitle}, ${companyName}`,
+    `We have your recorded interview for ${roleTitle} at ${companyName}.`,
+    `<h1 style="font-size:20px;color:#12203B;margin:0 0 16px;">We have your recorded interview</h1>
      <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">Dear ${safeName},</p>
      <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">
-       Thank you for taking the time to interview for the <strong style="color:#12203B;">${safeRole}</strong>
-       position at <strong style="color:#12203B;">${safeCompany}</strong>.
+       Thank you for completing the recorded interview for the
+       <strong style="color:#12203B;">${safeRole}</strong> position at
+       <strong style="color:#12203B;">${safeCompany}</strong>. It came through successfully and there is
+       nothing further for you to do with it.
      </p>
      <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">
-       We appreciate your interest in joining our team and the effort you put into the interview process. Your
-       interview has been successfully completed and is now under review.
-     </p>
-     <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">
-       Our hiring team will evaluate all candidates regarding the next steps within 5 business days. Only
-       shortlisted candidates will be contacted directly.
+       Our hiring team will review it and be in touch about the next steps. If those include speaking with
+       us directly, that will be arranged separately &mdash; so this is not the end of the process.
      </p>
      <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 20px;">
-       We appreciate your patience and thank you again for considering ${safeCompany} as your next opportunity.
+       Thank you again for considering ${safeCompany} as your next opportunity.
      </p>
      <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0;">
        Warm regards,<br />

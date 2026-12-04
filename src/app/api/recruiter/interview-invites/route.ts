@@ -24,16 +24,29 @@ import {
   CANDIDATE_EMAIL_TYPES,
 } from "@/lib/email-delivery";
 
-export const maxDuration = 30;
+// 300, not 30. This route does up to MAX_CANDIDATES_PER_REQUEST sequential
+// external email sends in one invocation, and 30s was a guess that the loop
+// would always fit — the comment below used to claim 25 sends "sit comfortably
+// inside maxDuration". They do not when the provider is slow: the function was
+// killed mid-batch, the platform answered with an HTML error page, and the
+// recruiter saw a JSON parse error while some invites had already gone out.
+//
+// Raising the ceiling is the right fix rather than shrinking the batch,
+// because the per-candidate work is already committed as it goes (so a kill is
+// genuinely partial) and the response is the only place the recruiter learns
+// which rows succeeded. Losing that is the actual damage.
+export const maxDuration = 300;
 
 const VALID_QUESTION_COUNTS = [4, 6, 8];
 const MAX_JD_CHARS = 6000; // mirrors MAX_JD_CHARS in voice-interview-ai.ts — no point storing more than the prompt will ever use
 
 // One request = one role, up to this many candidates. Each candidate costs a
 // DB write plus an external email send inside a single serverless
-// invocation, so the cap is really a runtime budget: 25 sequential sends sit
-// comfortably inside maxDuration, 200 would not. A recruiter working a
-// larger pipeline sends a second batch.
+// invocation, so the cap is really a runtime budget. 25 sequential sends fit
+// inside the 300s maxDuration above with a lot of room; they did NOT fit
+// inside the 30s it used to be, which is how a batch send came to die
+// mid-loop. 200 would still be too many. A recruiter working a larger
+// pipeline sends a second batch.
 const MAX_CANDIDATES_PER_REQUEST = 25;
 
 /** Per-candidate outcome, so one bad row never sinks the rest of the batch. */
