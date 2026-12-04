@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
 import Link from "next/link";
 import { readJsonResponse } from "@/lib/read-json-response";
 import {
@@ -18,6 +18,7 @@ import {
   BellRing,
   LifeBuoy,
   UserX,
+  Search,
 } from "lucide-react";
 import { INTERVIEW_STAGES, interviewStageLabel } from "@/lib/interview-stage";
 
@@ -95,6 +96,9 @@ const DELIVERY_BADGES: Record<string, { label: string; className: string; title:
 // buttons rather than one page-level "remind everyone": the two groups get
 // different emails (start vs. resume) and a recruiter normally wants to chase
 // exactly one of them.
+/** Sentinel for "no stage filter". Not a stage value, so it can't collide. */
+const ALL_STAGES = "__ALL__";
+
 const SECTIONS = [
   {
     key: "COMPLETED",
@@ -197,6 +201,52 @@ export default function InterviewInvitesClient() {
   // Kept separate from actionError: the result of a batch send is normally
   // good news ("4 reminded") and shouldn't render in the red error strip.
   const [remindNotice, setRemindNotice] = useState("");
+  const [query, setQuery] = useState("");
+  const [stageFilter, setStageFilter] = useState<string>(ALL_STAGES);
+
+  /**
+   * Counts come from the UNFILTERED list, and every stage that has somebody
+   * in it gets a chip even when the current filter hides them — otherwise
+   * filtering to Offer removes the only control that gets you back out, and
+   * the chip row reshuffles under the cursor on every click.
+   *
+   * Stages with nobody in them are dropped: a recruiter with four candidates
+   * does not need nine chips reading zero. "All" is always present, so the
+   * row never disappears entirely.
+   */
+  const stageCounts = useMemo(() => {
+    const rows = invites ?? [];
+    const counts = new Map<string, number>();
+    for (const invite of rows) {
+      counts.set(invite.stage, (counts.get(invite.stage) ?? 0) + 1);
+    }
+    return [
+      { value: ALL_STAGES, label: "All", count: rows.length },
+      ...INTERVIEW_STAGES.filter((stage) => (counts.get(stage.value) ?? 0) > 0).map((stage) => ({
+        value: stage.value,
+        label: stage.label,
+        count: counts.get(stage.value) ?? 0,
+      })),
+    ];
+  }, [invites]);
+
+  const visibleInvites = useMemo(() => {
+    const rows = invites ?? [];
+    const needle = query.trim().toLowerCase();
+    return rows.filter((invite) => {
+      if (stageFilter !== ALL_STAGES && invite.stage !== stageFilter) return false;
+      if (!needle) return true;
+      // Role included because "who did I interview for this role" is as
+      // common a question as looking up one person by name.
+      return (
+        invite.candidateName.toLowerCase().includes(needle) ||
+        invite.candidateEmail.toLowerCase().includes(needle) ||
+        invite.roleTitle.toLowerCase().includes(needle)
+      );
+    });
+  }, [invites, query, stageFilter]);
+
+  const filtering = stageFilter !== ALL_STAGES || query.trim().length > 0;
 
   const load = useCallback(() => {
     const query = view === "deleted" ? "?view=deleted" : "";
@@ -495,6 +545,60 @@ export default function InterviewInvitesClient() {
         </div>
       )}
 
+      {/* Find one person, or everyone at one stage.
+          The sections below group by invite STATUS — whether they sat the
+          interview — which answers "who still needs chasing" and answers
+          nothing at all about "who is awaiting an offer". A candidate moved to
+          Offer or Hired stays in the Completed pile, in date order, with their
+          stage legible only as a small badge on the row. Past a handful of
+          candidates that is unfindable, which is how a real offer gets
+          forgotten.
+          Filtered in the browser over the rows already loaded rather than as a
+          query param: it keeps the counts honest and instant, and the list is
+          capped at 200 server-side anyway, so there is nothing a round-trip
+          would reveal that is not already here. */}
+      {!showForm && view === "active" && invites && invites.length > 0 && (
+        <div className="mt-5">
+          <div className="relative mb-3">
+            <Search
+              size={14}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-ink/35 pointer-events-none"
+            />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search by name, email or role"
+              aria-label="Search candidates"
+              className="w-full border border-line rounded-lg pl-9 pr-3 py-2 text-sm text-ink bg-paper focus:outline-none focus:border-ink/30"
+            />
+          </div>
+
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {stageCounts.map(({ value, label, count }) => (
+              <button
+                key={value}
+                onClick={() => setStageFilter(value)}
+                aria-pressed={stageFilter === value}
+                className={`text-xs font-semibold rounded-lg px-2.5 py-1.5 border transition-colors ${
+                  stageFilter === value
+                    ? "border-ink/25 bg-ink text-white"
+                    : "border-line text-ink/60 hover:text-ink hover:border-ink/25"
+                }`}
+              >
+                {label}
+                <span
+                  className={`ml-1.5 font-mono ${
+                    stageFilter === value ? "text-white/60" : "text-ink/35"
+                  }`}
+                >
+                  {count}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {!invites && !loadError && <p className="text-sm text-ink/40 mt-8">Loading...</p>}
 
       {invites && invites.length === 0 && !showForm && view === "deleted" && (
@@ -535,10 +639,37 @@ export default function InterviewInvitesClient() {
         </div>
       )}
 
-      {invites && invites.length > 0 && view === "active" && (
+      {/* A filter that matches nobody has to say so. Falling through to the
+          "No interviews yet" card would tell a recruiter with 40 candidates
+          that they have none. */}
+      {invites && invites.length > 0 && view === "active" && visibleInvites.length === 0 && (
+        <div className="bg-white border border-line rounded-2xl p-8 text-center mt-5">
+          <p className="text-sm text-ink/70 font-semibold mb-1">No candidates match</p>
+          <p className="text-sm text-ink/55 mb-4">
+            {stageFilter !== ALL_STAGES && query.trim()
+              ? `Nobody at ${interviewStageLabel(stageFilter)} matches "${query.trim()}".`
+              : query.trim()
+                ? `No candidate matches "${query.trim()}".`
+                : `Nobody is at ${interviewStageLabel(stageFilter)} right now.`}
+          </p>
+          <button
+            onClick={() => {
+              setQuery("");
+              setStageFilter(ALL_STAGES);
+            }}
+            className="text-xs font-semibold text-ink border border-line hover:border-ink/25 rounded-lg px-3 py-1.5"
+          >
+            Clear filters
+          </button>
+        </div>
+      )}
+
+      {invites && invites.length > 0 && view === "active" && visibleInvites.length > 0 && (
         <div className="mt-6 space-y-6">
           {SECTIONS.map((section) => {
-            const rows = invites.filter((i) => (section.statuses as readonly string[]).includes(i.status));
+            const rows = visibleInvites.filter((i) =>
+              (section.statuses as readonly string[]).includes(i.status)
+            );
             // An empty section is hidden rather than shown with its empty
             // copy — four "nothing here" cards on a page with two real
             // interviews is noise, not information.
@@ -548,7 +679,11 @@ export default function InterviewInvitesClient() {
                 <div className="flex items-center gap-2 mb-2 px-1">
                   <h2 className="text-xs font-semibold uppercase tracking-wide text-ink/45">{section.label}</h2>
                   <span className="text-xs font-mono text-ink/35">{rows.length}</span>
-                  {section.remindGroup && canInviteCandidates && (
+                  {/* Hidden while filtering: this button reminds everyone in
+                      the status group server-side, not the rows on screen, so
+                      offering it next to a filtered count of 3 would send 30
+                      emails and read as a bug. */}
+                  {section.remindGroup && canInviteCandidates && !filtering && (
                     <button
                       onClick={() => remindGroup(section.remindGroup)}
                       disabled={remindBusy !== null}

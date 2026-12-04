@@ -3,6 +3,56 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+### Round 62: you could not find a candidate who was awaiting an offer
+
+Reported as "why can't I find a candidate that's done with his interview, awaiting offer or accepted",
+after two earlier messages circling the same thing ("we can't find ourselves listed", "this pipeline is
+still yet to be perfect"). Not a bug — a missing view, and the cause is one line.
+
+`/recruiter/interview-invites` groups rows by **invite status** (`SECTIONS`: Completed / In progress /
+Not started / Expired & revoked), which answers *who still needs chasing* and answers nothing whatsoever
+about *who is awaiting an offer*. The stage — Offer, Hired, Rejected, all of which already exist in
+`INTERVIEW_STAGES` and are all freely reachable — appeared only as a small coloured badge on each row,
+inside the Completed pile, in `createdAt desc` order, capped at 200. **There was also no search box at
+all.** So past a handful of candidates, the person you are looking for is genuinely unfindable, which is
+how a real offer gets forgotten.
+
+Note the asymmetry this closes: on-platform applicants already had filters and pipeline columns
+(`PIPELINE_COLUMNS`, `ApplicantFilters`). The sourced, no-account candidates — the group `InterviewInvite`
+exists for in the first place — had the worse view of the two.
+
+Added a stage-chip filter with counts plus a name/email/role search, both client-side over the rows
+already loaded. Four details are deliberate:
+
+- **Counts come from the unfiltered list, and a stage keeps its chip even while filtered out.**
+  Otherwise filtering to Offer removes the control that gets you back out, and the chip row reshuffles
+  under the cursor as you click.
+- **Zero-count stages are dropped**, so four candidates don't produce nine chips reading 0. "All" is
+  always present so the row can never vanish.
+- **An empty result says so, with a Clear filters button.** Falling through to the existing "No
+  interviews yet" card would tell a recruiter with 40 candidates that they have none.
+- **"Remind all" is hidden while filtering.** It reminds the whole status group server-side, not the
+  rows on screen, so offering it beside a filtered count of 3 would send 30 emails and read as a bug.
+
+Client-side because the list is already capped at 200 server-side, so a round-trip reveals nothing new
+and the counts stay instant and honest. If that cap is ever raised, the filter has to move to the query.
+
+**Still open from the same conversation**, and both bigger than this:
+
+1. **What marked an interview COMPLETED three minutes in with a score of 10?** Round 60d concluded the
+   recorded interview "genuinely completed" on the strength of the status column. That was too
+   credulous and has been retracted to the user: 11:22:50 → 11:25:42 is not an interview. It is NOT the
+   close-out sweep (that moves people to REJECTED and sends the "not completed" email). Unresolved —
+   needs the turn-by-turn rows for session on invite `cmx8w94iy0004csz5vv0biikx`, which needs the user
+   logged in.
+2. **There is no "let them retake" action.** Once an interview is COMPLETED, resend is refused
+   ("already completed their interview") and re-invite is refused (`ALREADY_INTERVIEWED`, "open their
+   report instead"). The only way back in is Delete the interview *then* re-invite — which works, since
+   `LIVE_INVITE_SCOPE` deliberately does not match deleted invites, but is undiscoverable and costs the
+   existing report. That dead end is what the user actually hit.
+3. No list of booked final interviews anywhere (Round 61's note): a booked time shows only on that one
+   candidate's detail page, and the list API never selects it.
+
 ### Round 61: bring your own meeting link (Google Meet / Zoom / Teams)
 
 Asked for directly: use Meet instead of Daily.co, and **spend nothing**. Built as an option rather than
