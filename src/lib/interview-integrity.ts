@@ -15,6 +15,8 @@
 // a look", and the UI must present it that way. There is intentionally no
 // `cheated: boolean` in this file's return type.
 
+import { shortAnswerReason, SHORT_ANSWER_MS } from "@/lib/short-answer";
+
 export type IntegrityTurnInput = {
   turnIndex: number;
   tabSwitchCount: number;
@@ -23,11 +25,16 @@ export type IntegrityTurnInput = {
   multiFaceMs: number;
   faceMonitoringSupported: boolean;
   hasVideo?: boolean;
+  // For the SHORT_ANSWER flag below. Both optional so existing callers and
+  // tests keep working — an absent pair simply produces no flag, which is
+  // the honest outcome when the data was never captured.
+  answerText?: string | null;
+  videoDurationMs?: number | null;
 };
 
 export type IntegrityFlag = {
   // Stable key for UI (icon choice, ordering), not shown to the user.
-  kind: "TAB_SWITCH" | "PASTE" | "NO_FACE" | "MULTI_FACE" | "VIDEO_MISSING";
+  kind: "TAB_SWITCH" | "PASTE" | "NO_FACE" | "MULTI_FACE" | "VIDEO_MISSING" | "SHORT_ANSWER";
   // Observational, past-tense, no inference. Shown verbatim.
   label: string;
   // 1-based question numbers this was observed on, for "during Q3".
@@ -127,6 +134,42 @@ export function summarizeIntegrity(turns: IntegrityTurnInput[]): IntegritySummar
     flags.push({
       kind: "MULTI_FACE",
       label: `More than one face was in frame for up to ${Math.round(worst / 1000)}s at a time — during ${pluralQuestions(questions)}.`,
+      questions,
+    });
+  }
+
+  // The one flag here that exists to PROTECT the candidate rather than to
+  // give the reviewer pause — the sibling of RAN_OUT_OF_TIME in
+  // assessment-integrity.ts, and for the sharper version of the same reason.
+  //
+  // A real session on production answered all six questions in 2–4 second
+  // clips that transcribed to "Okay, okay." and scored 10 out of 100. For a
+  // candidate who is not testing, that pattern almost never means "I had
+  // nothing to say": it means the microphone was never granted, or Stop was
+  // hit early, or they never realised it was recording. Without this flag, a
+  // score of 10 from a broken microphone and a score of 10 from a weak
+  // candidate render identically — and one of those is our fault, not theirs.
+  //
+  // Listed LAST but worded most strongly, because it is the one a reviewer
+  // must read before they read the score.
+  const shortTurns = turns.filter(
+    (t) =>
+      shortAnswerReason({ durationMs: t.videoDurationMs, answerText: t.answerText }) !== null
+  );
+  if (shortTurns.length > 0) {
+    const questions = shortTurns.map((t) => t.turnIndex + 1);
+    const silent = shortTurns.filter((t) => !(t.answerText ?? "").trim()).length;
+    const answered = turns.length;
+    flags.push({
+      kind: "SHORT_ANSWER",
+      // States the proportion, because "5 of 6" and "1 of 12" call for
+      // completely different reactions and the number is what carries that.
+      label:
+        `${shortTurns.length} of ${answered} answers ${shortTurns.length === 1 ? "was" : "were"} under ` +
+        `${Math.round(SHORT_ANSWER_MS / 1000)} seconds` +
+        (silent > 0 ? ` (${silent} with no speech detected at all)` : "") +
+        ` — on ${pluralQuestions(questions)}. This can mean the microphone wasn't picking them up` +
+        ` rather than that they had little to say, so read the scores with that in mind.`,
       questions,
     });
   }
