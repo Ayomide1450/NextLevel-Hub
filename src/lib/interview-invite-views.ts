@@ -11,13 +11,14 @@
  *
  * Three views, decided from `status` + `stage` together:
  *
- * - **AWAITING** — they sat the interview and nobody has made a call yet.
- *   This is the queue the recruiter actually owes work to.
+ * - **AWAITING** — they sat the interview and no final call has been made.
+ *   Mid-pipeline stages count (Shortlisted, Assessment, Final interview,
+ *   Offer): somebody is waiting on the company at every one of them. This is
+ *   the queue the recruiter owes work to.
  * - **CLOSED** — a decision exists (Hired / Rejected), or the invite was
  *   switched off (Revoked). Nothing here needs doing.
- * - **ACTIVE** — everything still in flight: not started, mid-interview,
- *   expired-but-still-recoverable, and every mid-pipeline stage
- *   (Shortlisted → Assessment → Final interview → Reference check → Offer).
+ * - **ACTIVE** — the interview itself is still outstanding: not started,
+ *   mid-interview, or expired-but-still-recoverable.
  *
  * ## An expired invite stays ACTIVE on purpose
  *
@@ -47,7 +48,7 @@
  * import it — same constraint as `interview-stage.ts` and `admin-roles.ts`.
  */
 
-import { isClosedStage, DEFAULT_INTERVIEW_STAGE } from "@/lib/interview-stage";
+import { isClosedStage } from "@/lib/interview-stage";
 
 /**
  * What the recruiter's list should SAY this invite is, which is not always
@@ -109,10 +110,22 @@ export function classifyInvite(invite: { status: string; stage: string }): Invit
   // something anyone is waiting on.
   if (invite.status === "REVOKED") return "closed";
 
-  // Sat it, and nobody has moved them anywhere since.
-  if (invite.status === "COMPLETED" && invite.stage === DEFAULT_INTERVIEW_STAGE) {
-    return "awaiting";
-  }
+  // Sat the interview, no final decision yet. That is the whole rule, and
+  // the first version of it was wrong in a way only real data showed.
+  //
+  // It originally also required the candidate to be at the DEFAULT stage —
+  // "finished, and nobody has touched them since". On the live workspace that
+  // matched **nobody**: all six candidates with completed interviews and real
+  // scores had already been moved to Final interview, so the tab built to
+  // answer "who is waiting on me" was empty while six people waited. The
+  // extra condition described a candidate nobody had got round to yet, not a
+  // candidate awaiting a decision, and those are different sets — the second
+  // is the one asked for, and it contains the first.
+  //
+  // So anything between finishing the interview and a final Hired/Rejected
+  // counts, Final interview and Offer included. Somebody is waiting on the
+  // company at every one of those points.
+  if (invite.status === "COMPLETED") return "awaiting";
 
   return "active";
 }

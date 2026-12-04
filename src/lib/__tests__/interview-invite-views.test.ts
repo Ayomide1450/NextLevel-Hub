@@ -92,16 +92,18 @@ describe("classifyInvite", () => {
     }
   });
 
-  // Stage outranks invite status: a recruiter who shortlisted somebody made a
-  // decision, and a decision outranks a deadline. Same rule the auto-close
-  // sweep follows by only ever touching rows at the default stage.
-  it("does not file a shortlisted candidate as awaiting a decision", () => {
-    expect(at("COMPLETED", "SHORTLISTED")).toBe("active");
-    expect(at("COMPLETED", "ASSESSMENT")).toBe("active");
-    expect(at("COMPLETED", "FINAL_INTERVIEW")).toBe("active");
-    expect(at("COMPLETED", "REFERENCE_CHECK")).toBe("active");
-    // Offer is live work, not a closed case — somebody is waiting on a reply.
-    expect(at("COMPLETED", "OFFER")).toBe("active");
+  // The correction real data forced. Requiring the DEFAULT stage as well
+  // matched NOBODY on the live workspace: all six candidates with completed
+  // interviews and real scores had been moved to Final interview, so the tab
+  // built to answer "who is waiting on me" was empty while six people waited.
+  // Every stage between finishing and a final decision counts.
+  it("counts every mid-pipeline stage as awaiting a decision", () => {
+    expect(at("COMPLETED", "SHORTLISTED")).toBe("awaiting");
+    expect(at("COMPLETED", "ASSESSMENT")).toBe("awaiting");
+    expect(at("COMPLETED", "FINAL_INTERVIEW")).toBe("awaiting");
+    expect(at("COMPLETED", "REFERENCE_CHECK")).toBe("awaiting");
+    // Offer too: somebody is waiting on a reply, which is not a closed case.
+    expect(at("COMPLETED", "OFFER")).toBe("awaiting");
   });
 
   it("files a revoked invite as closed without calling it a decision about the person", () => {
@@ -134,7 +136,8 @@ describe("classifyInvite", () => {
   // A stage added by a newer deploy must not make rows vanish. Falling
   // through to the working list is the safe default: visible and actionable
   // beats hidden.
-  it("falls back to the working list for an unknown stage", () => {
-    expect(at("COMPLETED", "SOME_FUTURE_STAGE")).toBe("active");
+  it("falls back to a visible tab for an unknown stage", () => {
+    expect(at("COMPLETED", "SOME_FUTURE_STAGE")).toBe("awaiting");
+    expect(at("PENDING", "SOME_FUTURE_STAGE")).toBe("active");
   });
 });

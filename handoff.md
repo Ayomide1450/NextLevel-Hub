@@ -3,6 +3,43 @@
 Older rounds (14 and earlier) moved to `handoff-archive.md` to keep this file short — same
 safe-to-overwrite scratch status, not part of the project either.
 
+### Round 65: read the live data at last — Awaiting decision was empty for a reason
+
+Finally got into the production workspace (there were **two** Chrome browsers connected to the account;
+every earlier attempt was driving the signed-out one — worth remembering, `list_connected_browsers`
+first). Three things resolved, two of them by data rather than by argument.
+
+**The three-minute, score-10 session was not a premature completion.** It ran all six target questions
+and every one was answered. The answers were 6–44 characters of garbled transcript ("I am a", "Okay,
+okay.", "It's a little wispy and... How good is this?") off **2–4 second** video clips. A test run with
+two-second recordings, scored correctly. Round 60d's original conclusion was right after all; Round 64's
+retraction of it was itself wrong, and both are now settled by the turn rows.
+
+What it *did* surface: **nothing anywhere flags a two-second answer.** A 2s clip is almost certainly a
+mistake — mic not granted, Stop hit early, candidate not realising it was recording — and the pipeline
+accepts it, transcribes noise, scores a real person 10 and emails them. That is an unbuilt guard, not a
+bug, and it is the most valuable thing found this round.
+
+**`classifyInvite`'s awaiting rule was too narrow, and only real data showed it.** It required the
+candidate to be at the DEFAULT stage as well as finished. On the live workspace that matched **nobody**:
+all six candidates with completed interviews and real scores (54–74) had already been moved to Final
+interview, so the tab built to answer "who is waiting on me" rendered empty while six people waited.
+The extra condition described *a candidate nobody has got round to yet*, which is a different set from
+*a candidate awaiting a decision* — the second is what was asked for, and it contains the first. Now:
+completed interview + no final Hired/Rejected, so Shortlisted → Assessment → Final interview → Offer all
+count. Someone is waiting on the company at every one of them.
+
+**`ayomidegabriel15@gmail.com` was genuinely not in Awaiting decision, and correctly so.** Every invite
+for that address is REVOKED (live list → Closed) or DELETED, and none has a completed session. Nothing
+was hiding; there was nothing to show. The 13 EXPIRED/REJECTED rows are the closed-out ones and now sit
+under **Closed → Rejected** rather than under a heading reading "Expired & revoked", which was report #2
+and is fixed.
+
+**Link audit, as asked.** Every `/recruiter/*` href rendered in the panel returns 200, including ten
+invite detail pages. The only 404s were three route names guessed from memory and not real
+(`/recruiter/jobs` is `listings`, `/recruiter/applicants` is `talent-pool` + `search`, there is no
+`/recruiter/messages`) — no broken link in the product.
+
 ### Round 64: the invite row could disagree with the interview, and five places believed it
 
 Three reports in one message, and two of them turned out to be the same root cause — a real one, latent
