@@ -211,6 +211,15 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
         candidateTimeZone: true,
         interviewerName: true,
         locationNote: true,
+        // The company's OWN meeting link — safe to hand back, because they
+        // supplied it. It is shown in full on the panel so the interviewer
+        // can copy it or put it in their calendar, instead of clicking a
+        // button here that only resolves to the same address.
+        //
+        // `roomUrl` (the built-in room) stays withheld: reading it is what
+        // creates it, and the Join button exists to do that at the right
+        // moment.
+        meetingUrl: true,
         // Never the token: possession of it is what lets somebody JOIN this
         // interview as the candidate, the same reason the invite token is
         // withheld above.

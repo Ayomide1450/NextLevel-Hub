@@ -51,8 +51,14 @@ import {
  * room in `resolveJoinUrl`, which costs nothing and removes the room cap
  * entirely. The emailed page link is what makes that possible with one link
  * and no OAuth: the recruiter pastes a reusable room URL once, before knowing
- * which time will be picked, and the page supplies it at the right moment.
- * See `src/lib/meeting-link.ts`.
+ * which time will be picked, and the page hands it over once a time exists.
+ *
+ * And then it hands it over PROPERLY — in the confirmation email, in the
+ * calendar entry, and on the page from the moment of booking, with no join
+ * window. Everything the window was protecting is a property of the room we
+ * host (it has to be created, and nobody admits people to it); none of it is
+ * true of a meeting link the company already owns and would have emailed out
+ * itself. See `src/lib/meeting-link.ts`.
  *
  * ## Booking is a conditional write
  *
@@ -164,17 +170,14 @@ export type CandidateFinalInterviewView = {
   /** Only meaningful once SCHEDULED. */
   join: { open: boolean; tooEarly: boolean; tooLate: boolean; opensAt: Date; closesAt: Date } | null;
   /**
-   * The company's own meeting link, included ONLY while the join window is
-   * open — so the candidate can copy the address when the Join button doesn't
-   * work for them (a blocked redirect, a locked-down work laptop, joining from
-   * a phone's meeting app instead of its browser). That click is the one in
-   * this whole product that must not fail silently, and until now a failure
-   * left them with nothing to try.
+   * The company's own meeting link, present from the moment the candidate
+   * books — so they can put it in their calendar, open it from their phone's
+   * meeting app, or copy it if a button misbehaves on a locked-down laptop.
    *
-   * Window-scoped rather than always present: the link is reusable, so a
-   * permanently-visible one would let anybody the email was forwarded to walk
-   * into the call on the day. Null outside the window, and null for the
-   * built-in room, whose URL is still handed out only by `resolveJoinUrl`
+   * Not window-scoped. It is a link the company owns, admits people to, and
+   * would have emailed out itself; withholding it until ten minutes before
+   * protects nothing and strands anyone whose Join click fails. Null for the
+   * built-in room, whose URL is still handed out only by `resolveJoinUrl`,
    * because reading it there is what CREATES it.
    */
   joinUrl: string | null;
@@ -230,7 +233,10 @@ export async function loadFinalInterviewForCandidate(
       ? joinWindowFor(row.scheduledAt, row.durationMins, now)
       : null;
   const external = row.format === "VIDEO" && Boolean(row.meetingUrl);
-  const externalLinkNow = external && join?.open === true;
+  // As soon as they have booked, not only inside the join window. See the
+  // branch in resolveJoinUrl: the window was protecting a room we host, and
+  // a company's own meeting link is something they would email out anyway.
+  const externalLinkNow = external && row.status === "SCHEDULED";
 
   return {
     id: row.id,
@@ -416,10 +422,14 @@ export type JoinUrlResult =
 /**
  * Hands out the video room, creating it on first use.
  *
- * Lazy by necessity (the 5-room cap — see the module header) and gated on the
- * join window by design: the URL is an unauthenticated join link, so it
- * should exist for the hour around the interview rather than from the moment
- * a time is picked.
+ * A company-supplied link is returned immediately, with no window — see the
+ * comment at the branch for why the window never applied to it.
+ *
+ * The BUILT-IN room is lazy by necessity (the 5-room cap — see the module
+ * header) and gated on the join window by design: that URL is an
+ * unauthenticated join link to a room we host and nobody admits people to,
+ * so it should exist for the hour around the interview rather than from the
+ * moment a time is picked.
  *
  * The created URL is cached on the row, so a refresh, a dropped connection,
  * or the interviewer and the candidate arriving separately all land in the
@@ -450,17 +460,25 @@ export async function resolveJoinUrl(
   if (row.status !== "SCHEDULED" || !row.scheduledAt) return { ok: false, reason: "NOT_SCHEDULED" };
   if (row.format !== "VIDEO") return { ok: false, reason: "NOT_VIDEO" };
 
-  const window = joinWindowFor(row.scheduledAt, row.durationMins, now);
-  if (window.tooEarly) return { ok: false, reason: "TOO_EARLY" };
-  if (window.tooLate) return { ok: false, reason: "TOO_LATE" };
-
   // The company's own link wins, and is checked BEFORE `roomUrl` so the two
   // can never both apply: whichever one the candidate got, the interviewer
   // resolves the same, since both sides come through here.
   //
-  // Still gated on the join window above. The link is reusable by nature, so
-  // the window is the only thing bounding it — see src/lib/meeting-link.ts.
+  // NOT gated on the join window, unlike the built-in room below. The window
+  // exists for two reasons that are both properties of OUR room and neither
+  // of which applies here: the Daily room does not exist until someone asks
+  // for it (so the window bounds when it gets created, against a 5-room cap),
+  // and a room we host has no doorman. A Meet/Zoom/Teams link is an ordinary
+  // meeting link the company already owns, admits people to by hand, and
+  // would email out itself — so making a candidate wait for it, and routing
+  // them through a page to get it, is ceremony that protects nothing. They
+  // get it the moment they book, in the confirmation email and on the page,
+  // which is how every other calendar invitation in the world works.
   if (row.meetingUrl) return { ok: true, url: row.meetingUrl, external: true };
+
+  const window = joinWindowFor(row.scheduledAt, row.durationMins, now);
+  if (window.tooEarly) return { ok: false, reason: "TOO_EARLY" };
+  if (window.tooLate) return { ok: false, reason: "TOO_LATE" };
 
   if (row.roomUrl) return { ok: true, url: row.roomUrl, external: false };
 

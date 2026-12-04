@@ -32,6 +32,8 @@ export type FinalInterview = {
   candidateTimeZone: string | null;
   interviewerName: string | null;
   locationNote: string | null;
+  /** The company's own Meet/Zoom/Teams link, null for the built-in room. */
+  meetingUrl: string | null;
   slots: Slot[];
 };
 
@@ -330,12 +332,36 @@ export default function FinalInterviewPanel({
                 <strong className="text-ink/65">{finalInterview.candidateTimeZone}</strong>.
               </p>
             ) : null}
+            {/* Two genuinely different situations, and the copy has to say
+                which one this is — the recruiter needs to know what the
+                candidate is holding, not just how to join themselves. */}
             <p className="text-xs text-ink/45 mt-2 leading-relaxed">
-              They were emailed a link that opens a Join button 10 minutes before the start. Use the
-              button below to join the same room from here.
+              {finalInterview.meetingUrl
+                ? "The candidate was emailed this link and a calendar invite, so they can join directly. Remember to admit them when they arrive."
+                : "They were emailed a link that opens a Join button 10 minutes before the start. Use the button below to join the same room from here."}
             </p>
 
-            {finalInterview.format === "VIDEO" ? (
+            {/* The company's own link is shown IN FULL rather than hidden
+                behind a button that resolves to the same address. It is their
+                meeting — they will want it in their own calendar, and a
+                second interviewer needs to be able to be sent it. The
+                built-in room gets a button instead, because reading that URL
+                is what CREATES the room. */}
+            {finalInterview.format === "VIDEO" && finalInterview.meetingUrl ? (
+              <div className="mt-3">
+                <a
+                  href={finalInterview.meetingUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full bg-ink text-white font-semibold text-sm rounded-xl py-2.5 hover:bg-ink/90 flex items-center justify-center gap-2"
+                >
+                  <Video size={15} /> Join the interview
+                </a>
+                <p className="text-[11px] text-ink/40 mt-2 font-mono break-all select-all leading-relaxed">
+                  {finalInterview.meetingUrl}
+                </p>
+              </div>
+            ) : finalInterview.format === "VIDEO" ? (
               <button
                 onClick={join}
                 disabled={joining}

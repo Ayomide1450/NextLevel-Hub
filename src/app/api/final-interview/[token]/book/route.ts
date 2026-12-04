@@ -119,9 +119,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
           locationNote: row.locationNote,
           replyToEmail: sender.replyTo,
           companyLogoUrl: sender.logoUrl,
-          // The label, not the link. The link is reusable and so is handed
-          // out only on the page inside the join window.
           meetingProvider: row.meetingUrl ? meetingProviderLabel(row.meetingUrl) : null,
+          // The link itself, when the company brought one. It is theirs, they
+          // admit people to it, and they would have emailed it out anyway —
+          // so it belongs in the confirmation and in the calendar entry. The
+          // built-in room's URL still never goes in an inbox: it does not
+          // exist until someone asks for it, and it expires.
+          meetingUrl: row.meetingUrl,
         }
       ).catch((err) => logError("final-interview-booked-email", err));
 
