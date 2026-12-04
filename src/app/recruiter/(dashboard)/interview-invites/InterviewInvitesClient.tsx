@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
+import { readJsonResponse } from "@/lib/read-json-response";
 import {
   Video,
   Plus,
@@ -1081,7 +1082,15 @@ function NewInviteForm({ onCancel, onCreated }: { onCancel: () => void; onCreate
           targetQuestions,
         }),
       });
-      const data = await res.json();
+      // Guarded rather than a bare res.json(): a batch of sequential email
+      // sends can outlive the function's own limit, and the HTML error page
+      // the platform returns then surfaced to the recruiter as "Unexpected
+      // token '<'". Worse than cryptic — a timed-out batch has already sent
+      // some of the invites, so "it failed" would invite a full re-send and
+      // double-invite everyone who got through.
+      const parsed = await readJsonResponse<{ error?: string; results?: InviteResult[] }>(res);
+      if (!parsed.ok) throw new Error(parsed.message);
+      const data = parsed.data;
 
       if (!res.ok && !Array.isArray(data.results)) {
         throw new Error(data.error || "Couldn't send those invites.");
