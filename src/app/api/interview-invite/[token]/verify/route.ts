@@ -117,6 +117,21 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
     : null;
   const resumingInProgress = existingSession?.status === "IN_PROGRESS";
 
+  // Belt and braces on the completed case. The check at the top of this route
+  // reads `invite.status`, whose COMPLETED flip is allowed to fail silently
+  // (see effectiveInviteStatus) — and if it did, a candidate with a valid
+  // code would be handed a fresh start on an interview they had already sat,
+  // overwriting nothing but producing a second, contradictory session.
+  if (existingSession?.status === "COMPLETED") {
+    return NextResponse.json(
+      {
+        error:
+          "You've already completed this interview. Your answers were submitted — there's nothing more to do.",
+      },
+      { status: 409 }
+    );
+  }
+
   if (!resumingInProgress && !isInviteUsable(invite)) {
     return NextResponse.json(
       { error: "This interview link has expired. Ask the company that invited you to send a new one." },

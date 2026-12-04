@@ -17,6 +17,7 @@ import {
   normalizeEmail,
 } from "@/lib/interview-invite";
 import { allowedStageTransitions } from "@/lib/interview-stage";
+import { effectiveInviteStatus } from "@/lib/interview-invite-views";
 import { LIVE_INVITE_SCOPE } from "@/lib/interview-invite-scope";
 import {
   getDeliveryForRecipients,
@@ -207,7 +208,9 @@ export async function GET(request: Request) {
     canInviteCandidates: team.canInviteCandidates,
     invites: invites.map((invite) => ({
       ...invite,
-      status: isInviteUsable(invite, now) ? invite.status : invite.status === "COMPLETED" ? "COMPLETED" : "EXPIRED",
+      // Not the raw column — see effectiveInviteStatus for the two
+      // corrections it makes and why each one exists.
+      status: effectiveInviteStatus(invite, now),
       // Computed server-side so the dropdown can't offer a move the route
       // would reject. "AI interview" drops out once the candidate has
       // actually sat it — see allowedStageTransitions.

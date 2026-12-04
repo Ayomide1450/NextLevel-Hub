@@ -21,6 +21,7 @@ import {
   allowedStageTransitions,
 } from "@/lib/interview-stage";
 import { recordInviteEvent, resolveActorName } from "@/lib/interview-invite-events";
+import { effectiveInviteStatus } from "@/lib/interview-invite-views";
 import { listDeliveriesForCandidate } from "@/lib/email-delivery";
 import {
   generateInviteCode,
@@ -125,13 +126,14 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
         )
       : null;
 
-  const displayStatus =
-    invite.status === "COMPLETED" || invite.status === "REVOKED"
-      ? invite.status
-      : isInviteUsable(invite)
-        ? invite.status
-        : "EXPIRED";
-  const canResend = invite.status !== "COMPLETED" && invite.status !== "REVOKED";
+  // The session is the authority on whether the interview happened — the
+  // invite row is bookkeeping, and the write that flips it is allowed to fail
+  // silently (see effectiveInviteStatus). Reading the raw column here showed
+  // a finished interview as "Expired" and, worse, left Resend enabled on it:
+  // the recruiter resent, the candidate opened the fresh email, and the link
+  // told them their interview was already complete and under review.
+  const displayStatus = effectiveInviteStatus({ ...invite, session }, new Date());
+  const canResend = displayStatus !== "COMPLETED" && displayStatus !== "REVOKED";
 
   // Resolved rather than read off the row, so the name on this page is the
   // name the candidate's emails actually carry. Older invites minted from a
@@ -492,6 +494,27 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: "Unknown action." }, { status: 400 });
   }
 
+  // Checked against the SESSION, not the invite column. The invite's
+  // COMPLETED flip can fail silently (see effectiveInviteStatus), and when it
+  // did, this guard passed on a finished interview: the recruiter resent, the
+  // candidate opened a brand-new email, and the link told them their
+  // interview was already complete and under review. The resend was the only
+  // step that did not know the interview had happened.
+  if (invite.sessionId) {
+    const session = await prisma.interviewSession.findUnique({
+      where: { id: invite.sessionId },
+      select: { status: true },
+    });
+    if (session?.status === "COMPLETED") {
+      return NextResponse.json(
+        {
+          error:
+            "This candidate has already completed their interview — resending would email them a link that tells them so. Open their report instead.",
+        },
+        { status: 400 }
+      );
+    }
+  }
   if (invite.status === "COMPLETED") {
     return NextResponse.json({ error: "This candidate has already completed their interview." }, { status: 400 });
   }
