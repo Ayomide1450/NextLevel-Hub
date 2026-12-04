@@ -30,6 +30,40 @@ The general lesson, worth more than this bug: **a denormalized copy stamped at c
 source of truth validated at creation, not at every read.** The original design copied an unvalidated
 string and then relied on eleven readers to compensate.
 
+### Round 60c: the backfill was scoped to the wrong rows
+
+Third report of the same symptom. Read the live data through the browser instead of guessing, and the
+answer was embarrassing: the affected invites had **`applicationId: null`**. The Round 60b backfill was
+scoped to `applicationId IS NOT NULL` on the reasoning that only application-derived invites could carry
+a bad name, so it skipped exactly the rows that prompted the report.
+
+Those invites were created directly for off-platform candidates on 2026-11-26, and their `companyName`
+was stamped from `resolveVerifiedCompany` **at that moment** and then frozen. The workspace has since
+been renamed (it is now verified as "Verisca Technologies Ltd"), so every candidate created before the
+rename still carried the old name.
+
+**The real defect is the freezing, not the source of the string.** A denormalized copy taken at creation
+is correct exactly once; after any rename it is a stale fact that the candidate's booking page, their
+assessment page, the runner and the recruiter's lists all read directly.
+`20261204130000_backfill_all_invite_company_names` re-resolves every invite against its workspace's
+CURRENT verified company, using the same own-first-then-oldest-team precedence `resolveVerifiedCompany`
+applies — matched deliberately, so a backfilled row and a newly created one in the same workspace can't
+disagree.
+
+**Rejected while fixing this:** resolving the name through `resolveVerifiedCompany` inside
+`resolveCompanySender`, to kill the staleness at the source rather than in the data. It broke three
+tests, and the reason it broke them is the reason not to ship it — it couples `company-sender` to
+`recruiter-team`, so any test (or future caller) that partially mocks `recruiter-team` silently degrades
+EVERY candidate email to the support reply address. Staleness after a rename therefore remains a known
+limitation: the stored name is re-resolved by migration, not continuously.
+
+**Process note worth more than the fix.** Three rounds were spent diagnosing production data while
+having no access to it, on a theory (two unrelated companies linked as a team) that the data disproved
+in one query — the workspace has four members, all @verisca.org, and no second organisation. Two further
+rounds went on a diagnostic script that failed on a stale dev DB and then on placeholder secrets in
+`.env.production.local`. Reading the live app through the browser with the user's own session answered
+it immediately. **Get the data first.**
+
 ## Round 60: a candidate was emailed as the wrong company
 
 Reported straight after Round 59 shipped: a final-interview offer went out branded as **University of
