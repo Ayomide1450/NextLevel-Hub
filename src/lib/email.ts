@@ -783,29 +783,84 @@ export async function sendInterviewCompletedEmail(
   roleTitle: string,
   // Company inbox, same as the invite — a candidate with a follow-up question
   // after finishing must reach the hiring company, not a no-reply address.
-  options: { replyToEmail?: string | null } = {}
+  options: {
+    replyToEmail?: string | null;
+    /**
+     * A live interview this candidate has ALREADY booked, if any.
+     *
+     * Load-bearing. Reported from production: a candidate with a Saturday
+     * interview booked sat the recorded one, and this email — which never
+     * mentioned the booking — read as "your Saturday interview has been
+     * recorded and is under review". Two interviews exist at that moment and
+     * a message naming only one of them is read as being about the other.
+     * So when a booking exists, this email must say it still stands.
+     */
+    scheduledFinalInterviewAt?: Date | null;
+    /**
+     * How many questions they answered, and how many were set.
+     *
+     * The second production report: a candidate ended the recorded interview
+     * after 1 of 2 questions and was told "it came through successfully and
+     * there is nothing further for you to do." It had not, and there was.
+     * Ending early and finishing are different events and this email was the
+     * only thing either of them sent, so it has to tell them apart — while
+     * they can still do something about it.
+     */
+    answeredCount?: number | null;
+    targetQuestions?: number | null;
+  } = {}
 ): Promise<{ success: boolean }> {
-  const { replyToEmail = null } = options;
+  const {
+    replyToEmail = null,
+    scheduledFinalInterviewAt = null,
+    answeredCount = null,
+    targetQuestions = null,
+  } = options;
+  const endedEarly =
+    typeof answeredCount === "number" &&
+    typeof targetQuestions === "number" &&
+    answeredCount > 0 &&
+    answeredCount < targetQuestions;
   const safeName = escapeHtml(candidateName?.trim() || "there");
   const safeCompany = escapeHtml(companyName);
   const safeRole = escapeHtml(roleTitle);
+  const booked = scheduledFinalInterviewAt
+    ? `<p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;background:#F3F7F4;border-left:3px solid #2F6B4F;padding:12px 14px;">
+         <strong style="color:#12203B;">This does not affect the interview you have booked.</strong>
+         Your live interview on ${escapeHtml(scheduledFinalInterviewAt.toUTCString())} still goes ahead as
+         arranged &mdash; the message above is only about the recorded questions you just finished.
+       </p>`
+    : "";
 
   return sendBranded(
     to,
+    // Names the recorded interview in the subject precisely because a
+    // candidate may have a live one booked at the same time.
     `Recorded interview received | ${roleTitle}, ${companyName}`,
     `We have your recorded interview for ${roleTitle} at ${companyName}.`,
     `<h1 style="font-size:20px;color:#12203B;margin:0 0 16px;">We have your recorded interview</h1>
      <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">Dear ${safeName},</p>
      <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">
-       Thank you for completing the recorded interview for the
-       <strong style="color:#12203B;">${safeRole}</strong> position at
-       <strong style="color:#12203B;">${safeCompany}</strong>. It came through successfully and there is
-       nothing further for you to do with it.
+       ${
+         endedEarly
+           ? `We received your recorded answers for the <strong style="color:#12203B;">${safeRole}</strong> position at <strong style="color:#12203B;">${safeCompany}</strong>. You answered <strong style="color:#12203B;">${answeredCount} of ${targetQuestions}</strong> questions &mdash; the interview was ended before the rest.`
+           : `Thank you for completing the recorded interview for the <strong style="color:#12203B;">${safeRole}</strong> position at <strong style="color:#12203B;">${safeCompany}</strong>. It came through successfully and there is nothing further for you to do with it.`
+       }
      </p>
+     ${
+       endedEarly
+         ? `<p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;background:#FDF6EC;border-left:3px solid #B07D2B;padding:12px 14px;">
+              <strong style="color:#12203B;">If you did not mean to stop there</strong>, reply to this email
+              and tell us &mdash; we can look at giving you another go at it. Say so now rather than later:
+              it is read alongside your answers.
+            </p>`
+         : ""
+     }
      <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 16px;">
        Our hiring team will review it and be in touch about the next steps. If those include speaking with
        us directly, that will be arranged separately &mdash; so this is not the end of the process.
      </p>
+     ${booked}
      <p style="font-size:14px;color:#4a4a48;line-height:1.6;margin:0 0 20px;">
        Thank you again for considering ${safeCompany} as your next opportunity.
      </p>
@@ -1875,6 +1930,14 @@ export async function sendFinalInterviewBookedEmail(
      * reusable and so must not sit in an inbox (see src/lib/meeting-link.ts).
      */
     meetingProvider?: string | null;
+    /**
+     * The company's own meeting link, when they brought one. Included in the
+     * email and in the calendar entry — it is a link they own and would have
+     * emailed out themselves, so routing the candidate through a page to get
+     * it is ceremony. Null for the built-in room, whose URL must NOT go in an
+     * inbox: it does not exist until someone asks for it, and it expires.
+     */
+    meetingUrl?: string | null;
   }
 ): Promise<EmailSendResult> {
   const {
@@ -1886,6 +1949,7 @@ export async function sendFinalInterviewBookedEmail(
     replyToEmail = null,
     companyLogoUrl = null,
     meetingProvider = null,
+    meetingUrl = null,
   } = args;
 
   const firstName = candidateName?.trim().split(/\s+/)[0] || "there";
@@ -1905,7 +1969,7 @@ export async function sendFinalInterviewBookedEmail(
   const howItWorks = isVideo
     ? meetingProvider
       ? para(
-          `Your interview is on <strong style="color:#1A1A18;">${escapeHtml(meetingProvider)}</strong>. Open the link below a few minutes before the start time and a <strong style="color:#1A1A18;">Join</strong> button will appear, along with the meeting address in case you would rather open it yourself. You may be held briefly in a waiting room before ${interviewerName ? escapeHtml(interviewerName) : "the interviewer"} lets you in &mdash; that&rsquo;s normal.`
+          `Your interview is on <strong style="color:#1A1A18;">${escapeHtml(meetingProvider)}</strong>. The joining link is below &mdash; add it to your calendar now, and open it at your interview time. You may be held briefly in a waiting room before ${interviewerName ? escapeHtml(interviewerName) : "the interviewer"} lets you in &mdash; that&rsquo;s normal.`
         )
       : para(
           `Open the link below a few minutes before your interview and a <strong style="color:#1A1A18;">Join</strong> button will appear. Nothing to install, and no account needed &mdash; it runs in your browser. The button becomes active 10 minutes before the start time.`
@@ -1923,10 +1987,19 @@ export async function sendFinalInterviewBookedEmail(
   // The event points at the interview PAGE, never at a room URL — the room
   // does not exist yet, and a calendar entry is the longest-lived copy of a
   // link there is, so it must be the one that cannot go stale.
+  // When the company brought its own link, the calendar entry points at the
+  // MEETING, not at our page. That is the whole value of a calendar entry for
+  // a video call: you open the event at the right time and the Join button is
+  // already there. The page URL rides along in the description so a candidate
+  // who needs to rearrange can still find it.
   const calendarArgs = {
     title: `${roleTitle} interview — ${companyName}`,
-    description: `Your interview with ${companyName}. Open this link to join: ${joinPageUrl}`,
-    location: joinPageUrl,
+    description: meetingUrl
+      ? `Your interview with ${companyName}.
+Join: ${meetingUrl}
+Details and rescheduling: ${joinPageUrl}`
+      : `Your interview with ${companyName}. Open this link to join: ${joinPageUrl}`,
+    location: meetingUrl ?? joinPageUrl,
     start: scheduledAt,
     durationMinutes: durationMins,
   };
@@ -1962,10 +2035,21 @@ export async function sendFinalInterviewBookedEmail(
       ) +
       (locationNote ? para(escapeHtml(locationNote)) : "") +
       howItWorks +
-      letterButton(joinPageUrl, isVideo ? "Your interview page" : "View the details") +
+      // The meeting link itself is the primary button when there is one, and
+      // the address is printed in full underneath it. A candidate joining
+      // from a phone pastes it into their meeting app; one on a locked-down
+      // work laptop may have the button stripped. The interview page stays
+      // available as a secondary link for rescheduling and for the details.
+      (meetingUrl
+        ? letterButton(meetingUrl, `Join on ${escapeHtml(meetingProvider ?? "video")}`) +
+          `<p style="font-size:13px;color:#6B6B66;line-height:1.7;margin:14px 0 0;">Or open this link at your interview time:<br /><a href="${meetingUrl}" style="color:#0f766e;word-break:break-all;">${escapeHtml(meetingUrl)}</a></p>` +
+          `<p style="font-size:14px;margin:14px 0 0;"><a href="${joinPageUrl}" style="color:#0f766e;font-weight:600;text-decoration:none;">Interview details and rescheduling</a></p>`
+        : letterButton(joinPageUrl, isVideo ? "Your interview page" : "View the details")) +
       `<p style="font-size:14px;margin:14px 0 0;"><a href="${googleCalendarUrl}" style="color:#0f766e;font-weight:600;text-decoration:none;">+ Add to Google Calendar</a> &mdash; or open the attached invite to add it to Outlook, Apple Calendar, or any other calendar app.</p>` +
       para(
-        `Keep this email &mdash; the same link works on the day. If you need to rearrange, reply to this email as early as you can.`
+        meetingUrl
+          ? `Keep this email &mdash; the joining link above is the one to use on the day. If you need to rearrange, reply to this email as early as you can.`
+          : `Keep this email &mdash; the same link works on the day. If you need to rearrange, reply to this email as early as you can.`
       ) +
       `<p style="font-size:15px;color:#2E2E2B;line-height:1.75;margin:26px 0 0;">With best regards,<br /><strong style="color:#1A1A18;">The ${safeCompany} Hiring Team</strong></p>`,
   });

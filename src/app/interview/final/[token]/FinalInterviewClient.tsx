@@ -28,11 +28,16 @@ import { hasWaitingRoom } from "@/lib/meeting-link";
  * why the email tells them to choose from here rather than converting it
  * themselves.
  *
- * **The booked state polls.** The Join button has to appear 10 minutes before
- * the interview, and a candidate who opened the page early would otherwise
- * sit looking at a countdown that never turns into a button — then reload in
- * a panic at the start time. The server owns the window (`join.open`), so the
+ * **The booked state polls — but only for the BUILT-IN room.** That room does
+ * not exist until somebody asks for it, so its Join button appears 10 minutes
+ * before the interview; a candidate who opened the page early would otherwise
+ * sit looking at a countdown that never turns into a button, then reload in a
+ * panic at the start time. The server owns the window (`join.open`), so the
  * page just re-asks.
+ *
+ * A company's own Meet/Zoom/Teams link has no window and nothing to poll for:
+ * it is live the moment they book, and shown in full so they can save it or
+ * put it in their calendar.
  */
 
 type Slot = {
@@ -58,7 +63,7 @@ type Interview = {
   slots: Slot[];
   lapsed: boolean;
   join: { open: boolean; tooEarly: boolean; tooLate: boolean; opensAt: string; closesAt: string } | null;
-  /** The company's own meeting link. Only sent while the window is open. */
+  /** The company's own meeting link. Sent from the moment they book. */
   joinUrl: string | null;
   /** "Google Meet", "Zoom", … or null for the built-in room. Always sent. */
   meetingProvider: string | null;
@@ -133,7 +138,11 @@ export default function FinalInterviewClient({ token }: { token: string }) {
 
   // Only while booked and not yet joinable — there is nothing to wait for in
   // any other state, and polling a settled page is pure load.
-  const awaitingWindow = interview?.status === "SCHEDULED" && interview.join?.tooEarly === true;
+  const awaitingWindow =
+    interview?.status === "SCHEDULED" &&
+    interview.join?.tooEarly === true &&
+    // Nothing to wait for when we already hold the company's own link.
+    !interview.joinUrl;
   useEffect(() => {
     if (!awaitingWindow) return;
     const timer = setInterval(() => void load(), POLL_MS);
@@ -294,7 +303,10 @@ export default function FinalInterviewClient({ token }: { token: string }) {
           </div>
         )}
 
-        {isVideo && interview.join?.open && interview.joinUrl ? (
+        {/* A company link is live from the moment they book — no window. The
+            countdown below is only for the built-in room, which does not
+            exist until someone asks for it. */}
+        {isVideo && interview.joinUrl ? (
           /* The company's own Meet/Zoom/Teams room.
              A plain anchor rather than the POST button: there is nothing to
              provision, and a link the browser handles natively is one fewer
@@ -320,7 +332,7 @@ export default function FinalInterviewClient({ token }: { token: string }) {
             </a>
             <div className="mt-3 border border-line-2 rounded-xl p-3.5">
               <p className="text-xs text-ink/55 mb-1.5">
-                If that button doesn&apos;t work, open this link yourself:
+                Your meeting link — save it, or add it to your calendar:
               </p>
               <p className="text-xs text-ink font-mono break-all select-all leading-relaxed">
                 {interview.joinUrl}
@@ -333,12 +345,11 @@ export default function FinalInterviewClient({ token }: { token: string }) {
                 {copied ? "Copied" : "Copy link"}
               </button>
             </div>
-            {hasWaitingRoom(interview.joinUrl) ? (
-              <p className="text-xs text-ink/45 leading-relaxed mt-3 text-center">
-                You may be asked to wait a moment before being let in. That&apos;s normal — stay on
-                the call and {interview.interviewerName ?? "the interviewer"} will admit you.
-              </p>
-            ) : null}
+            <p className="text-xs text-ink/45 leading-relaxed mt-3 text-center">
+              {hasWaitingRoom(interview.joinUrl)
+                ? `Join at your scheduled time. You may be asked to wait a moment before being let in — that's normal, stay on the call and ${interview.interviewerName ?? "the interviewer"} will admit you.`
+                : "Join at your scheduled time."}
+            </p>
           </>
         ) : isVideo && interview.join?.open ? (
           <button

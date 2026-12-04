@@ -36,7 +36,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     include: {
       application: { select: { opportunity: { select: { title: true } } } },
       user: { select: { name: true, email: true } },
-      invite: { select: { id: true, recruiterId: true, roleTitle: true, candidateName: true, candidateEmail: true, companyName: true } },
+      invite: { select: { id: true, recruiterId: true, roleTitle: true, candidateName: true, candidateEmail: true, companyName: true, targetQuestions: true } },
       externalCandidate: { select: { name: true, email: true } },
     },
   });
@@ -112,12 +112,30 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
       // the report that was just generated.
       void (async () => {
         const sender = await resolveCompanySender(invite.recruiterId).catch(() => null);
+        // A live interview they have ALREADY booked, if any. Without this the
+        // email read as "your Saturday interview has been recorded and is
+        // under review" to a candidate holding a Saturday booking — two
+        // interviews exist at that moment, and a message naming only one of
+        // them gets read as being about the other.
+        const booked = await prisma.finalInterview
+          .findFirst({
+            where: { inviteId: invite.id, status: "SCHEDULED", scheduledAt: { not: null } },
+            orderBy: { scheduledAt: "asc" },
+            select: { scheduledAt: true },
+          })
+          .catch(() => null);
         await sendInterviewCompletedEmail(
           session.externalCandidate?.email ?? invite.candidateEmail,
           session.externalCandidate?.name ?? invite.candidateName,
           brandedCompanyName(sender ?? { companyName: null }, invite.companyName),
           invite.roleTitle,
-          { replyToEmail: sender?.replyTo ?? null }
+          {
+            replyToEmail: sender?.replyTo ?? null,
+            scheduledFinalInterviewAt: booked?.scheduledAt ?? null,
+            // So "finished" and "ended early" stop sending the same message.
+            answeredCount: answeredTurns.length,
+            targetQuestions: invite.targetQuestions,
+          }
         );
       })().catch(() => {});
     }
